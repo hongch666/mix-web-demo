@@ -20,6 +20,6 @@ CREATE TABLE IF NOT EXISTS `articles` (
     KEY `idx_status_views` (`status`, `views`),
     KEY `idx_status_sub_category` (`status`, `sub_category_id`),
     KEY `idx_sub_category_id` (`sub_category_id`),
-    KEY `idx_title` (`title`),
+    UNIQUE KEY `uk_articles_title` (`title`),
     KEY `idx_update_at` (`update_at`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '文章表';
