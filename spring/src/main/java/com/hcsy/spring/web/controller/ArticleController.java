@@ -2,6 +2,7 @@ package com.hcsy.spring.web.controller;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ import com.hcsy.spring.common.constants.ParamSource;
 import com.hcsy.spring.common.constants.SyncAction;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.Result;
+import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.entity.dto.ArticleCreateDTO;
 import com.hcsy.spring.entity.dto.ArticleStatsBatchDTO;
 import com.hcsy.spring.entity.dto.ArticleUpdateDTO;
@@ -86,17 +88,19 @@ public class ArticleController {
     }
 
     /**
-     * GET /articles/user/{id} 接口，分页返回指定用户已发布的文章（含分类信息），未发布文章不对外展示
+     * GET /articles/user/{id} 接口，分页返回指定用户的文章（含分类信息）
+     * 查询本人时包含草稿，查询其他用户（含管理员）时只返回已发布文章
      */
     @GetMapping("user/{id}")
-    @Operation(summary = "获取用户文章", description = "返回该用户已发布的文章，未发布文章不返回")
+    @Operation(summary = "获取用户文章", description = "查询本人时返回全部文章（含草稿），查询其他用户时只返回已发布文章")
     @ApiLog("获取用户文章")
     public Mono<Result<PageVO<ArticleWithCategoryVO>>> getArticlesByUserId(
         @RequestParam(defaultValue = "1") int page,
         @RequestParam(defaultValue = "10") int size,
         @PathVariable Long id) {
-        return articleService.listArticlesByIdWithCategory(page, size, id)
-            .map(result -> Result.success(new PageVO<>(result.getTotal(), result.getRecords())));
+        return Mono.deferContextual(context -> articleService
+            .listArticlesByIdWithCategory(page, size, id, Objects.equals(UserContext.getUserId(context), id))
+            .map(result -> Result.success(new PageVO<>(result.getTotal(), result.getRecords()))));
     }
 
     /**

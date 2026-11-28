@@ -368,13 +368,13 @@ class ArticleServiceImplTest {
     }
 
     @Test
-    @DisplayName("带分类的文章分页只查询已发布文章且无记录时不查询关联表")
+    @DisplayName("查询他人文章时只查已发布且无记录时不查询关联表")
     void listArticlesWithCategorySkipsRelationsWhenEmpty() {
         when(articleRepository.findByUserIdAndStatusOrderByCreateAtAsc(USER_ID, 1, PageRequest.of(0, 10)))
             .thenReturn(Flux.empty());
         when(articleRepository.countByUserIdAndStatus(USER_ID, 1)).thenReturn(Mono.just(0L));
 
-        StepVerifier.create(articleService.listArticlesByIdWithCategory(1, 10, USER_ID))
+        StepVerifier.create(articleService.listArticlesByIdWithCategory(1, 10, USER_ID, false))
             .assertNext(page -> {
                 assertThat(page.getRecords()).isEmpty();
                 assertThat(page.getTotal()).isZero();
@@ -382,6 +382,23 @@ class ArticleServiceImplTest {
             .verifyComplete();
 
         verify(userService, never()).getUserNamesByIds(any());
+    }
+
+    @Test
+    @DisplayName("查询本人文章时包含草稿")
+    void listOwnArticlesIncludesDraft() {
+        when(articleRepository.findByUserIdOrderByCreateAtAsc(USER_ID, PageRequest.of(0, 10)))
+            .thenReturn(Flux.empty());
+        when(articleRepository.countByUserId(USER_ID)).thenReturn(Mono.just(0L));
+
+        StepVerifier.create(articleService.listArticlesByIdWithCategory(1, 10, USER_ID, true))
+            .assertNext(page -> {
+                assertThat(page.getRecords()).isEmpty();
+                assertThat(page.getTotal()).isZero();
+            })
+            .verifyComplete();
+
+        verify(articleRepository).countByUserId(USER_ID);
     }
 
     @Test

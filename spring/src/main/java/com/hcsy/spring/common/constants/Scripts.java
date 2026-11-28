@@ -35,9 +35,9 @@ public final class Scripts {
             github_id BIGINT COMMENT 'GitHub用户ID',
             github_login VARCHAR(255) COMMENT 'GitHub登录名',
             github_url VARCHAR(255) COMMENT 'GitHub主页地址',
-            name VARCHAR(255) NOT NULL UNIQUE COMMENT '用户名',
+            name VARCHAR(255) NOT NULL COMMENT '用户名',
             password VARCHAR(255) COMMENT '密码',
-            email VARCHAR(255) UNIQUE COMMENT '邮箱',
+            email VARCHAR(255) COMMENT '邮箱',
             age INT COMMENT '年龄',
             role VARCHAR(255) NOT NULL COMMENT '用户权限',
             img VARCHAR(255) COMMENT '用户头像',
@@ -46,6 +46,8 @@ public final class Scripts {
             last_login_at DATETIME COMMENT '最近登录时间',
             create_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
             update_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+            UNIQUE KEY uk_user_name (name),
+            UNIQUE KEY uk_user_email (email),
             UNIQUE KEY uk_user_github_id (github_id),
             INDEX idx_update_at (update_at)
         ) COMMENT='用户表'
@@ -70,7 +72,7 @@ public final class Scripts {
             INDEX idx_status_views (status, views),
             INDEX idx_status_sub_category (status, sub_category_id),
             INDEX idx_sub_category_id (sub_category_id),
-            INDEX idx_title (title),
+            UNIQUE KEY uk_articles_title (title),
             INDEX idx_update_at (update_at)
         ) COMMENT='文章表'
         """;
@@ -81,7 +83,8 @@ public final class Scripts {
             id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
             name VARCHAR(255) NOT NULL COMMENT '分类名称',
             create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-            update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+            update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+            UNIQUE KEY uk_category_name (name)
         ) COMMENT='分类表'
         """;
 
@@ -93,7 +96,7 @@ public final class Scripts {
             category_id BIGINT NOT NULL COMMENT '所属分类ID',
             create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
             update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-            INDEX idx_category_id (category_id),
+            UNIQUE KEY uk_sub_category_category_name (category_id, name),
             FOREIGN KEY (category_id) REFERENCES category(id) ON DELETE CASCADE
         ) COMMENT='子分类表'
         """;
