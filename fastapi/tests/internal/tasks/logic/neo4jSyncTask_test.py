@@ -183,6 +183,43 @@ def test_normalize_articles_computes_hash_and_tag_relations(
     ]
 
 
+# 文章归一化只保留已发布文章，草稿不进入知识图谱
+def test_normalize_articles_skips_unpublished_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _build_service(monkeypatch, _build_neo4j_client())
+    rows = [
+        {"id": 1, "title": "已发布", "status": 1},
+        {"id": 2, "title": "草稿", "status": 0},
+        {"id": 3, "title": "字符串状态", "status": "1"},
+    ]
+
+    articles = service._normalize_articles(rows)
+
+    assert [item["id"] for item in articles] == [1, 3]
+
+
+# 精确同步遇到未发布文章时按删除处理，避免取消发布后节点残留在图谱
+@pytest.mark.anyio
+async def test_sync_article_changes_deletes_unpublished_articles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _build_neo4j_client(run_write_query=AsyncMock())
+    service = _build_service(monkeypatch, client)
+    service.spring_client.get_articles_by_ids = AsyncMock(
+        return_value=[{"id": 1, "title": "草稿", "status": 0}]
+    )
+
+    result = await service._sync_article_changes(
+        [{"resource": "articles", "change_type": "update", "ids": [1]}]
+    )
+
+    assert result["articles_deleted"] == 1
+    client.run_write_query.assert_awaited_once_with(
+        task.Scripts.NEO4J_DELETE_ARTICLES_BY_IDS_CYPHER, {"ids": [1]}
+    )
+
+
 # 点赞与关注记录缺少用户或目标时被跳过
 def test_normalize_likes_and_focus_skip_incomplete_rows(
     monkeypatch: pytest.MonkeyPatch,
@@ -453,6 +490,7 @@ async def test_sync_all_merges_snapshot_without_cleanup(
                         "title": "标题",
                         "content": "内容",
                         "tags": "go",
+                        "status": 1,
                         "user_id": "1",
                         "sub_category_id": None,
                     }
