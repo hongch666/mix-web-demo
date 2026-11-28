@@ -2627,6 +2627,11 @@ class Messages:
 
     # ===== 参考资料提取器 =====
 
+    REFERENCE_TEXT_TOO_SHORT_TEMPLATE: str = (
+        "抓取正文过短，已放弃参考文本: {}，有效字符数: {}"
+    )
+    """抓取正文过短时的日志模板，依次填入参考地址与有效字符数"""
+
     KEY_POINT_KEYWORDS: list[str] = [
         "定义",
         "概念",
@@ -2638,8 +2643,17 @@ class Messages:
         "应用",
         "案例",
         "注意事项",
+        "Definition",
+        "Overview",
+        "Introduction",
+        "Getting Started",
+        "Configuration",
+        "Example",
+        "Usage",
+        "Tutorial",
+        "Reference",
     ]
-    """识别文章要点使用的关键词列表"""
+    """识别文章要点使用的关键词列表，中英文站点共用"""
 
     REFERENCE_STEP_DOWNLOAD_PDF: str = "下载PDF"
     """参考资料提取步骤：下载 PDF"""

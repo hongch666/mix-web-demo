@@ -130,29 +130,56 @@ class Defaults:
         ),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        "Accept-Encoding": "gzip, deflate, br",
+        "Accept-Encoding": "gzip, deflate",
         "Connection": "keep-alive",
     }
-    """抓取外部参考资料时携带的请求头，模拟浏览器规避反爬"""
+    """抓取外部参考资料时携带的请求头，只声明 httpx 内置可解码的编码，避免拿到 br 压缩体后正文乱码"""
 
     EXTRACTOR_NOISE_PATTERNS: list[str] = [
         r"<!--.*?-->",
         r"<script.*?</script>",
         r"<style.*?</style>",
-        r"<nav.*?</nav>",
-        r"<footer.*?</footer>",
-        r"<header.*?</header>",
-        r"<aside.*?</aside>",
         r"<advertisement.*?</advertisement>",
-        r'class=".*?ad.*?"[^>]*>.*?</[^>]*>',
-        r'class=".*?nav.*?"[^>]*>.*?</[^>]*>',
-        r'class=".*?sidebar.*?"[^>]*>.*?</[^>]*>',
-        r'id=".*?ad.*?"[^>]*>.*?</[^>]*>',
         r"\s+(?:Click|Buy|Share|Like|Follow|Subscribe)\s+",
         r"(?:Advertisement|广告|赞助|推广):?",
         r"(?:Copyright|©|®|™)",
     ]
-    """正文提取前剔除的噪音元素正则，覆盖注释、脚本、样式、导航与广告"""
+    """正文提取前必定剔除的噪音正则，覆盖注释、脚本、样式与广告文案"""
+
+    EXTRACTOR_LAYOUT_PATTERNS: list[str] = [
+        r"<nav.*?</nav>",
+        r"<footer.*?</footer>",
+        r"<header.*?</header>",
+        r"<aside.*?</aside>",
+        r'class=".*?ad.*?"[^>]*>.*?</[^>]*>',
+        r'class=".*?nav.*?"[^>]*>.*?</[^>]*>',
+        r'class=".*?sidebar.*?"[^>]*>.*?</[^>]*>',
+        r'id=".*?ad.*?"[^>]*>.*?</[^>]*>',
+    ]
+    """布局噪音正则，标签未闭合导致跨度异常时保留原内容以免误删正文"""
+
+    EXTRACTOR_CONTENT_SELECTORS: list[str] = [
+        r"<article\b[^>]*>.*?</article>",
+        r"<main\b[^>]*>.*?</main>",
+        r"<div\b[^>]*class=\"[^\"]*(?:markdown-body|doc-content|article-content|post-content|entry-content)[^\"]*\"[^>]*>.*?</div>",
+    ]
+    """正文容器候选正则，命中后优先在容器内取正文而不是整页"""
+
+    EXTRACTOR_CONTENT_MIN_LENGTH: int = 200
+    """正文容器内纯文本的最低字符数，低于该值回退整页文本"""
+
+    EXTRACTOR_NOISE_MAX_SPAN: int = 20000
+    """块级噪音正则允许的最大匹配跨度，超过该跨度视为标签未闭合并保留原内容"""
+
+    EXTRACTOR_MIN_CONTENT_LENGTH: int = 100
+    """抓取后正文的最低字符数，低于该值视为未取到正文并放弃该参考文本"""
+
+    EXTRACTOR_CODE_LINE_PATTERN: str = (
+        r"(?:\bfunction\b\s*[\w$]*\s*\(|\bvar\b\s+\w+\s*=|\bconst\b\s+\w+\s*=|"
+        r"\blet\b\s+\w+\s*=|\w+\s*=>|window\.|document\.|JSON\.parse|localStorage|"
+        r"addEventListener|__\w+__|;\s*\}\s*$|\}\s*\(\s*\))"
+    )
+    """识别脚本片段的正则，命中后该句子不参与关键要点抽取"""
 
     # ===== 流式对话协议 =====
 

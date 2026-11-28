@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import html
 import os
 import re
 from collections.abc import Awaitable, Callable
@@ -51,7 +52,64 @@ class ReferenceContentExtractor:
                 )
 
     @staticmethod
-    def _clean_text(text: str) -> str:
+    def _visible_length(block: str) -> int:
+        """统计 HTML 片段剥离标签后的可见文本长度
+
+        Args:
+            block: HTML 片段
+
+        Returns:
+            可见文本字符数
+        """
+        plain = re.sub(r"<[^>]+>", " ", block)
+        return len(re.sub(r"\s+", " ", html.unescape(plain)).strip())
+
+    @staticmethod
+    def _strip_noise_blocks(text: str) -> str:
+        """按块剔除脚本、样式、导航等噪音元素，必须先于标签剥离执行
+
+        Args:
+            text: 原始 HTML 或文本
+
+        Returns:
+            剔除块级噪音后的内容
+        """
+
+        def _drop_block(match: re.Match[str]) -> str:
+            """匹配跨度正常时整块删除，跨度过大说明标签未闭合，保留原内容"""
+            if match.end() - match.start() > Defaults.EXTRACTOR_NOISE_MAX_SPAN:
+                return match.group(0)
+            return " "
+
+        # 脚本与样式必定剔除，导航与页脚才做跨度保护，避免布局标签缺闭合时吞掉正文
+        for pattern in Defaults.EXTRACTOR_NOISE_PATTERNS:
+            text = re.sub(pattern, " ", text, flags=re.IGNORECASE | re.DOTALL)
+
+        for pattern in Defaults.EXTRACTOR_LAYOUT_PATTERNS:
+            text = re.sub(pattern, _drop_block, text, flags=re.IGNORECASE | re.DOTALL)
+        return text
+
+    @classmethod
+    def _extract_main_block(cls, text: str) -> str:
+        """优先截取正文容器，容器内可见文本过少时回退整页
+
+        Args:
+            text: 已剔除块级噪音的 HTML
+
+        Returns:
+            正文容器内容或整页内容
+        """
+        for selector in Defaults.EXTRACTOR_CONTENT_SELECTORS:
+            match = re.search(selector, text, flags=re.IGNORECASE | re.DOTALL)
+            if not match:
+                continue
+            block = match.group(0)
+            if cls._visible_length(block) >= Defaults.EXTRACTOR_CONTENT_MIN_LENGTH:
+                return block
+        return text
+
+    @classmethod
+    def _clean_text(cls, text: str) -> str:
         """清理和规范化文本
 
         Args:
@@ -63,23 +121,44 @@ class ReferenceContentExtractor:
         if not text:
             return ""
 
-        # 移除 HTML 标签
-        text = re.sub(r"<[^>]+>", "", text)
-
-        # 应用噪音过滤模式
-        for pattern in Defaults.EXTRACTOR_NOISE_PATTERNS:
-            text = re.sub(pattern, "", text, flags=re.IGNORECASE | re.DOTALL)
-
-        # 规范化空白字符
+        # 先按块剔除脚本与导航，再剥离剩余标签，避免标签先被删除导致脚本正文残留
+        text = cls._strip_noise_blocks(text)
+        text = cls._extract_main_block(text)
+        text = re.sub(r"<[^>]+>", " ", text)
+        text = html.unescape(text)
         text = re.sub(r"\s+", " ", text)
-
-        # 移除多余的换行符
-        text = re.sub(r"\n\s*\n", "\n\n", text)
 
         return text.strip()
 
     @staticmethod
-    def _extract_key_points(text: str, max_length: int = 2000) -> str:
+    def _split_sentences(text: str) -> list[str]:
+        """按中英文句末标点切分句子
+
+        Args:
+            text: 已清理的正文
+
+        Returns:
+            句子列表
+        """
+        # 英文句号仅在后面跟空白时切分，避免把 4.2.0 这类版本号拆开
+        parts = re.split(r"(?<=[。！？!?;；])\s*|(?<=\.)\s+", text)
+        sentences = [part.strip().rstrip("。！？!?;；.") for part in parts]
+        return [sentence for sentence in sentences if sentence]
+
+    @staticmethod
+    def _looks_like_code(sentence: str) -> bool:
+        """判断句子是否更像脚本片段
+
+        Args:
+            sentence: 待判断句子
+
+        Returns:
+            命中脚本特征时返回 True
+        """
+        return bool(re.search(Defaults.EXTRACTOR_CODE_LINE_PATTERN, sentence))
+
+    @classmethod
+    def _extract_key_points(cls, text: str, max_length: int = 2000) -> str:
         """提取关键要点
 
         Args:
@@ -92,35 +171,62 @@ class ReferenceContentExtractor:
         if not text:
             return ""
 
-        # 简单的关键要点提取策略
-        sentences = re.split(r"[。！？]", text)
-        key_points: list[str] = []
-
-        # 优先选择包含关键词的句子
         keywords = Messages.KEY_POINT_KEYWORDS
-        for sentence in sentences:
-            sentence = sentence.strip()
-            if not sentence:
-                continue
+        sentences = cls._split_sentences(text)
 
-            # 检查是否包含关键词
-            if any(keyword in sentence for keyword in keywords):
-                key_points.append(sentence)
-                if len("".join(key_points)) > max_length:
-                    break
+        # 优先选择包含中英文关键词且不含脚本特征的句子
+        key_points: list[str] = [
+            sentence
+            for sentence in sentences
+            if any(keyword.lower() in sentence.lower() for keyword in keywords)
+            and not cls._looks_like_code(sentence)
+        ]
 
-        # 如果没有找到关键词句子，按段落提取
+        # 没有关键词命中时按段落取前若干段，段落不足再退化为前若干句
         if not key_points:
-            paragraphs = text.split("\n\n")
-            for para in paragraphs[:5]:  # 取前5段
-                para = para.strip()
-                if para:
-                    key_points.append(para)
-                    if len("".join(key_points)) > max_length:
-                        break
+            paragraphs = [para.strip() for para in text.split("\n\n") if para.strip()]
+            if len(paragraphs) > 1:
+                key_points = paragraphs[:5]
+            else:
+                key_points = [
+                    sentence
+                    for sentence in sentences
+                    if not cls._looks_like_code(sentence)
+                ][:10]
 
-        result = "。".join(key_points)
+        result = "。".join(point for point in key_points if point)
         return result[:max_length] if len(result) > max_length else result
+
+    @classmethod
+    def _compose_reference_text(cls, text: str, max_length: int = 2000) -> str:
+        """整理参考文本，要点不足时按原文顺序补足正文句子
+
+        Args:
+            text: 已清理的正文
+            max_length: 最大长度限制，默认 2000
+
+        Returns:
+            供大模型使用的参考文本
+        """
+        if not text:
+            return ""
+
+        # 关键词要点覆盖不足时只用要点会丢掉上下文，改为按原文顺序补足正文句子
+        key_points = cls._extract_key_points(text, max_length)
+        if len(key_points) >= max_length // 2:
+            return key_points
+
+        parts: list[str] = [key_points] if key_points else []
+        total = len(key_points)
+        for sentence in cls._split_sentences(text):
+            if total >= max_length:
+                break
+            if cls._looks_like_code(sentence) or sentence in key_points:
+                continue
+            parts.append(sentence)
+            total += len(sentence)
+
+        return "。".join(part for part in parts if part)[:max_length]
 
     @classmethod
     async def extract_pdf_content(cls, pdf_url: str, max_length: int = 2000) -> str:
@@ -168,16 +274,23 @@ class ReferenceContentExtractor:
 
             # 清理文本
             full_text = cls._clean_text(full_text)
+            if len(full_text) < Defaults.EXTRACTOR_MIN_CONTENT_LENGTH:
+                Logger.warning(
+                    Messages.REFERENCE_TEXT_TOO_SHORT_TEMPLATE.format(
+                        pdf_url, len(full_text)
+                    )
+                )
+                return ""
 
-            # 提取关键要点
-            key_points: str = cls._extract_key_points(full_text, max_length)
+            # 整理参考文本，要点不足时按正文顺序补足
+            reference_text: str = cls._compose_reference_text(full_text, max_length)
 
             Logger.info(
                 Messages.REFERENCE_CONTENT_COMPLETED(
-                    Messages.REFERENCE_STEP_EXTRACT_PDF, len(key_points)
+                    Messages.REFERENCE_STEP_EXTRACT_PDF, len(reference_text)
                 )
             )
-            return key_points
+            return reference_text
 
         except Exception as e:
             Logger.error(
@@ -224,20 +337,27 @@ class ReferenceContentExtractor:
                 link_url, headers=headers
             )
             response.raise_for_status()
-            html_content: str = response.text
+            page_html: str = response.text
 
             # 清理文本
-            full_text: str = cls._clean_text(html_content)
+            full_text: str = cls._clean_text(page_html)
+            if len(full_text) < Defaults.EXTRACTOR_MIN_CONTENT_LENGTH:
+                Logger.warning(
+                    Messages.REFERENCE_TEXT_TOO_SHORT_TEMPLATE.format(
+                        link_url, len(full_text)
+                    )
+                )
+                return ""
 
-            # 提取关键要点
-            key_points: str = cls._extract_key_points(full_text, max_length)
+            # 整理参考文本，要点不足时按正文顺序补足
+            reference_text: str = cls._compose_reference_text(full_text, max_length)
 
             Logger.info(
                 Messages.REFERENCE_CONTENT_COMPLETED(
-                    Messages.REFERENCE_STEP_EXTRACT_LINK_CONTENT, len(key_points)
+                    Messages.REFERENCE_STEP_EXTRACT_LINK_CONTENT, len(reference_text)
                 )
             )
-            return key_points
+            return reference_text
 
         except Exception as e:
             Logger.error(
