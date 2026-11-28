@@ -19,8 +19,8 @@ CREATE TABLE IF NOT EXISTS `user` (
     `create_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_name` (`name`),
-    UNIQUE KEY `uk_email` (`email`),
+    UNIQUE KEY `uk_user_name` (`name`),
+    UNIQUE KEY `uk_user_email` (`email`),
     UNIQUE KEY `uk_user_github_id` (`github_id`),
     INDEX `idx_update_at` (`update_at`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户表';

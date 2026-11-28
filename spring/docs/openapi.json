@@ -7699,7 +7699,7 @@
           "文章模块"
         ],
         "summary" : "获取用户文章",
-        "description" : "返回该用户已发布的文章，未发布文章不返回",
+        "description" : "查询本人时返回全部文章（含草稿），查询其他用户时只返回已发布文章",
         "operationId" : "getArticlesByUserId",
         "parameters" : [
           {

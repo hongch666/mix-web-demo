@@ -71,14 +71,15 @@ public interface ArticleService {
     Mono<Boolean> deleteArticles(List<Long> ids);
 
     /**
-     * 分页查询指定用户已发布的文章
+     * 分页查询指定用户的文章，includeDraft 为 true 时包含草稿
      */
-    Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id);
+    Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id, boolean includeDraft);
 
     /**
-     * 分页查询指定用户已发布的文章并补充作者与分类信息
+     * 分页查询指定用户的文章并补充作者与分类信息，includeDraft 为 true 时包含草稿
      */
-    Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(long page, long size, Long id);
+    Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(long page, long size, Long id,
+        boolean includeDraft);
 
     /**
      * 发布指定文章，文章不存在或发布失败时抛出业务异常

@@ -37,6 +37,16 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
     Mono<Long> countByStatus(Integer status);
 
     /**
+     * 按创建时间升序分页查询指定用户的全部文章列表
+     */
+    Flux<Article> findByUserIdOrderByCreateAtAsc(Long userId, Pageable pageable);
+
+    /**
+     * 统计指定用户的全部文章总数
+     */
+    Mono<Long> countByUserId(Long userId);
+
+    /**
      * 按创建时间升序分页查询指定用户处于指定状态的文章列表
      */
     Flux<Article> findByUserIdAndStatusOrderByCreateAtAsc(Long userId, Integer status, Pageable pageable);

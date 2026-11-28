@@ -212,22 +212,28 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现分页查询指定用户已发布的文章
+     * 实现分页查询指定用户的文章，includeDraft 为 true 时返回全部文章
      */
     @Override
-    public Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id) {
+    public Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id, boolean includeDraft) {
         PageRequest pageable = pageRequest(page, size);
+        if (includeDraft) {
+            return toPage(page, size,
+                articleRepository.findByUserIdOrderByCreateAtAsc(id, pageable).collectList(),
+                articleRepository.countByUserId(id));
+        }
         return toPage(page, size,
             articleRepository.findByUserIdAndStatusOrderByCreateAtAsc(id, 1, pageable).collectList(),
             articleRepository.countByUserIdAndStatus(id, 1));
     }
 
     /**
-     * 实现分页查询指定用户已发布文章并转换为带分类视图
+     * 实现分页查询指定用户文章并转换为带分类视图，includeDraft 为 true 时返回全部文章
      */
     @Override
-    public Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(long page, long size, Long id) {
-        return listArticlesById(page, size, id).flatMap(this::toArticleVoPage);
+    public Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(
+        long page, long size, Long id, boolean includeDraft) {
+        return listArticlesById(page, size, id, includeDraft).flatMap(this::toArticleVoPage);
     }
 
     /**
