@@ -517,7 +517,7 @@ class Scripts:
         double collectsBoost = params.collectsWeight * (doc['collect_count'].size() > 0 ? Math.min((double)doc['collect_count'].value / params.maxCollectsNormalized, 1.0) : 0);
         double followBoost = params.followWeight * (doc['author_follow_count'].size() > 0 ? Math.min((double)doc['author_follow_count'].value / params.maxFollowsNormalized, 1.0) : 0);
         long now = System.currentTimeMillis();
-        long articleTime = doc['create_at'].value.getMillis();
+        long articleTime = doc['create_at'].value.toInstant().toEpochMilli();
         long daysDiff = (now - articleTime) / (1000L * 86400L);
         double recencyScore = Math.exp(-1.0 * (daysDiff * daysDiff) / (2.0 * params.decayDaysSq));
         double recencyBoost = params.recencyWeight * recencyScore;

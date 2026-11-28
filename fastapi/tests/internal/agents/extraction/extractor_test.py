@@ -96,6 +96,98 @@ def test_extract_key_points_returns_empty_for_blank_text() -> None:
     assert ReferenceContentExtractor._extract_key_points("") == ""
 
 
+# 脚本与样式块内容不得进入正文，需在剥离标签之前整体剔除
+def test_clean_text_removes_script_and_style_blocks() -> None:
+    """脚本与样式块内容在清理后不残留"""
+    cleaned = ReferenceContentExtractor._clean_text(
+        "<html><head><style>.a{color:red}</style>"
+        "<script>function setGTM(){var a=1;window.x=a}</script></head>"
+        "<body><p>正文内容</p></body></html>"
+    )
+
+    assert cleaned == "正文内容"
+
+
+# 命中正文容器时只取容器内文本，容器外的普通节点被忽略
+def test_clean_text_prefers_article_container() -> None:
+    """article 容器存在时优先提取容器内正文"""
+    body = "正文段落内容" * 40
+    page = f"<div>容器外说明</div><article><h1>标题</h1><p>{body}</p></article>"
+
+    cleaned = ReferenceContentExtractor._clean_text(page)
+
+    assert "正文段落内容" in cleaned
+    assert "容器外说明" not in cleaned
+
+
+# 英文站点按英文关键词命中要点句子
+def test_extract_key_points_supports_english_keywords() -> None:
+    """英文句子按英文关键词命中"""
+    text = (
+        "This page has nothing useful. "
+        "Configuration properties are listed below. "
+        "Random footer text."
+    )
+
+    result = ReferenceContentExtractor._extract_key_points(text)
+
+    assert "Configuration properties" in result
+    assert "nothing useful" not in result
+
+
+# 含脚本特征的句子不参与要点抽取
+def test_extract_key_points_skips_code_fragments() -> None:
+    """脚本片段在抽取要点时被丢弃"""
+    text = "概念说明如下。function setGTM(){var a=1}; 另一个概念的解释。"
+
+    result = ReferenceContentExtractor._extract_key_points(text)
+
+    assert "概念说明" in result
+    assert "setGTM" not in result
+
+
+# 关键词全不命中且正文超长时按句子边界兜底，不再整段返回
+def test_extract_key_points_falls_back_to_leading_sentences() -> None:
+    """无关键词命中时按句子顺序取前置句子"""
+    text = "第一句话说明背景。第二句话陈述事实。第三句话给出结论。"
+
+    result = ReferenceContentExtractor._extract_key_points(text, max_length=30)
+
+    assert result.startswith("第一句话说明背景")
+    assert len(result) <= 30
+
+
+# 关键词要点不足时按正文顺序补足，保证参考文本有足够上下文
+def test_compose_reference_text_supplements_short_key_points() -> None:
+    """要点覆盖不足时补足正文句子"""
+    text = (
+        "概念定义在此。"
+        + "这是正文的背景描述。" * 120
+        + "Configuration reference 部分。"
+    )
+
+    result = ReferenceContentExtractor._compose_reference_text(text, max_length=600)
+
+    assert result.startswith("概念定义在此")
+    assert len(result) > 300
+
+
+# 补足正文时含脚本特征的句子被丢弃，正常正文保留
+def test_compose_reference_text_drops_code_sentences() -> None:
+    """补足正文时丢弃脚本片段"""
+    text = (
+        "概述说明。"
+        + "var a window.b=1;" * 5
+        + "function f(){var x=1}; "
+        + "正文描述内容。" * 60
+    )
+
+    result = ReferenceContentExtractor._compose_reference_text(text, max_length=400)
+
+    assert "window.b" not in result
+    assert "正文描述内容" in result
+
+
 # 替换配置的分割器后按分割器返回的文本块列表返回
 def test_split_text_uses_configured_splitter(
     monkeypatch: pytest.MonkeyPatch,
@@ -142,7 +234,8 @@ def test_split_text_returns_original_when_split_fails(
 async def test_link_content_uses_shared_client_and_cleans_html(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = _FakeLinkClient(_FakeResponse("<p>概念定义说明</p>"))
+    body = "概念定义说明。" + "正文内容补充。" * 40
+    client = _FakeLinkClient(_FakeResponse(f"<p>{body}</p>"))
     monkeypatch.setattr(extractor_module, "get_shared_http_client", lambda: client)
 
     result = await ReferenceContentExtractor.extract_link_content(
@@ -153,6 +246,20 @@ async def test_link_content_uses_shared_client_and_cleans_html(
     call = client.get.await_args
     assert call.args[0] == "http://example.com/a"
     assert call.kwargs["headers"] == Defaults.EXTRACTOR_REQUEST_HEADERS
+
+
+# 抓取到的正文过短说明页面没有可读内容，直接放弃该参考文本
+@pytest.mark.anyio
+async def test_link_content_returns_empty_when_text_too_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _FakeLinkClient(_FakeResponse("<div>Search in all docs</div>"))
+    monkeypatch.setattr(extractor_module, "get_shared_http_client", lambda: client)
+
+    assert (
+        await ReferenceContentExtractor.extract_link_content("http://example.com/d")
+        == ""
+    )
 
 
 # 共享客户端未初始化时直接降级，不再创建生命周期外的临时 AsyncClient
@@ -255,7 +362,7 @@ class _FakePyPDFLoader:
         self.path = path
 
     def load(self) -> list[Document]:
-        return [Document(page_content="概念定义很重要。无关句子。")]
+        return [Document(page_content="概念定义很重要。" + "正文描述。" * 40)]
 
 
 class _FailingPyPDFLoader:
