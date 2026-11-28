@@ -72,6 +72,22 @@ public class PermissionCheckerImpl implements PermissionChecker {
     }
 
     /**
+     * 实现判断资源是否已对外公开，当前仅已发布文章视为公开资源
+     */
+    @Override
+    public Mono<Boolean> isPubliclyReadable(Long targetId, BusinessType businessType) {
+        if (targetId == null || businessType == null) {
+            return Mono.just(false);
+        }
+        return switch (businessType) {
+            case ARTICLE -> articleService.getById(targetId)
+                .map(article -> Integer.valueOf(1).equals(article.getStatus()))
+                .defaultIfEmpty(false);
+            case USER, COMMENT, CATEGORY, SUB_CATEGORY, CATEGORY_REFERENCE -> Mono.just(false);
+        };
+    }
+
+    /**
      * 实现解析一批资源的共同属主，归属不一致或缺失时抛业务异常
      */
     @Override

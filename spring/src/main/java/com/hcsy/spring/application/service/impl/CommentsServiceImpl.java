@@ -58,11 +58,11 @@ public class CommentsServiceImpl implements CommentsService {
     private final TransactionalOperator transactionalOperator;
 
     /**
-     * 实现按文章标题与用户名解析关联ID后创建评论
+     * 实现按文章标题与用户名解析关联ID后创建评论，仅允许对已发布文章评论
      */
     @Override
     public Mono<Comments> createComment(CommentCreateDTO dto) {
-        return Mono.zip(articleRepository.findFirstByTitle(dto.getArticleTitle()),
+        return Mono.zip(articleRepository.findFirstByTitleAndStatus(dto.getArticleTitle(), 1),
             userRepository.findByName(dto.getUsername()))
             .flatMap(relations -> {
                 Comments comment = BeanUtil.toBean(dto, Comments.class);
@@ -73,23 +73,26 @@ public class CommentsServiceImpl implements CommentsService {
     }
 
     /**
-     * 实现按文章标题与用户名校验存在性后更新评论
+     * 实现按文章标题与用户名校验存在性后更新评论，仅允许关联已发布文章
      */
     @Override
     public Mono<Comments> updateComment(CommentUpdateDTO dto) {
         Comments comment = BeanUtil.toBean(dto, Comments.class);
         return Mono.zip(
-            articleRepository.findFirstByTitle(dto.getArticleTitle()),
+            articleRepository.findFirstByTitleAndStatus(dto.getArticleTitle(), 1),
             userRepository.findByName(dto.getUsername()))
             .flatMap(ignored -> update(comment));
     }
 
     /**
-     * 实现查询单条评论详情并补充用户与文章信息
+     * 实现查询单条评论详情并补充用户与文章信息，草稿文章的评论不返回
      */
     @Override
     public Mono<CommentsVO> getCommentDetail(Long id) {
-        return getById(id).flatMap(this::toCommentsVO);
+        return getById(id)
+            .flatMap(comment -> articleRepository.findById(comment.getArticleId())
+                .filter(this::isPublishedArticle)
+                .flatMap(article -> toCommentsVO(comment, article)));
     }
 
     /**
@@ -104,6 +107,7 @@ public class CommentsServiceImpl implements CommentsService {
             .collectMap(Article::getId, Function.identity());
         return Mono.zip(users, articles).map(relations -> {
             List<CommentsVO> records = page.getRecords().stream()
+                .filter(comment -> isPublishedArticle(relations.getT2().get(comment.getArticleId())))
                 .map(comment -> mapComment(comment, relations.getT1().get(comment.getUserId()),
                     relations.getT2().get(comment.getArticleId())))
                 .toList();
@@ -166,36 +170,44 @@ public class CommentsServiceImpl implements CommentsService {
     }
 
     /**
-     * 实现分页查询文章下普通用户评论，支持按评分或时间排序
+     * 实现分页查询文章下普通用户评论，支持按评分或时间排序，草稿文章返回空页
      */
     @Override
     public Mono<PageDTO<Comments>> listCommentsByArticleId(
         long page, long size, Long articleId, String sortWay) {
-        return userRepository.findIdsByRoleNot(Defaults.AI_ROLE).collectList().flatMap(userIds -> {
-            if (userIds.isEmpty()) {
-                return Mono.just(emptyPage(page, size));
-            }
-            Criteria criteria = Criteria.where("article_id").is(articleId).and("user_id").in(userIds);
-            Sort sort = "star".equals(sortWay)
-                ? Sort.by(Sort.Direction.DESC, "star")
-                : Sort.by(Sort.Direction.DESC, "create_time");
-            return queryPage(criteria, page, size, sort);
-        });
+        return articleRepository.findById(articleId)
+            .filter(this::isPublishedArticle)
+            .flatMap(article -> userRepository.findIdsByRoleNot(Defaults.AI_ROLE).collectList()
+                .flatMap(userIds -> {
+                    if (userIds.isEmpty()) {
+                        return Mono.just(emptyPage(page, size));
+                    }
+                    Criteria criteria = Criteria.where("article_id").is(articleId).and("user_id").in(userIds);
+                    Sort sort = "star".equals(sortWay)
+                        ? Sort.by(Sort.Direction.DESC, "star")
+                        : Sort.by(Sort.Direction.DESC, "create_time");
+                    return queryPage(criteria, page, size, sort);
+                }))
+            .switchIfEmpty(Mono.just(emptyPage(page, size)));
     }
 
     /**
-     * 实现流式查询文章下所有AI用户评论
+     * 实现流式查询文章下所有AI用户评论，草稿文章返回空流
      */
     @Override
     public Flux<Comments> listAICommentsByArticleId(Long articleId) {
-        return userRepository.findIdsByRole(Defaults.AI_ROLE).collectList().flatMapMany(userIds -> {
-            if (userIds.isEmpty()) {
-                return Flux.empty();
-            }
-            Query query = Query.query(Criteria.where("article_id").is(articleId).and("user_id").in(userIds))
-                .sort(Sort.by(Sort.Direction.DESC, "create_time"));
-            return entityTemplate.select(Comments.class).matching(query).all();
-        });
+        return articleRepository.findById(articleId)
+            .filter(this::isPublishedArticle)
+            .flatMapMany(article -> userRepository.findIdsByRole(Defaults.AI_ROLE).collectList()
+                .flatMapMany(userIds -> {
+                    if (userIds.isEmpty()) {
+                        return Flux.empty();
+                    }
+                    Query query = Query
+                        .query(Criteria.where("article_id").is(articleId).and("user_id").in(userIds))
+                        .sort(Sort.by(Sort.Direction.DESC, "create_time"));
+                    return entityTemplate.select(Comments.class).matching(query).all();
+                }));
     }
 
     /**
@@ -353,12 +365,19 @@ public class CommentsServiceImpl implements CommentsService {
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
     /**
-     * 查询评论关联的用户与文章并组装为评论视图
+     * 查询评论关联的用户并组装为评论视图
      */
-    private Mono<CommentsVO> toCommentsVO(Comments comment) {
-        Mono<User> user = userRepository.findById(comment.getUserId()).defaultIfEmpty(new User());
-        Mono<Article> article = articleRepository.findById(comment.getArticleId()).defaultIfEmpty(new Article());
-        return Mono.zip(user, article).map(relations -> mapComment(comment, relations.getT1(), relations.getT2()));
+    private Mono<CommentsVO> toCommentsVO(Comments comment, Article article) {
+        return userRepository.findById(comment.getUserId())
+            .defaultIfEmpty(new User())
+            .map(user -> mapComment(comment, user, article));
+    }
+
+    /**
+     * 判断文章是否已发布，草稿文章的评论不对外展示
+     */
+    private boolean isPublishedArticle(Article article) {
+        return article != null && Integer.valueOf(1).equals(article.getStatus());
     }
 
     /**
@@ -368,8 +387,9 @@ public class CommentsServiceImpl implements CommentsService {
         CommentsVO vo = BeanUtil.copyProperties(comment, CommentsVO.class);
         vo.setUsername(user == null || user.getName() == null ? Defaults.DEFAULT_USER : user.getName());
         vo.setPic(user == null ? null : user.getImg());
+        boolean articleVisible = article != null && Integer.valueOf(1).equals(article.getStatus());
         vo.setArticleTitle(
-            article == null || article.getTitle() == null ? Defaults.DEFAULT_ARTICLE : article.getTitle());
+            articleVisible && article.getTitle() != null ? article.getTitle() : Defaults.DEFAULT_ARTICLE);
         return vo;
     }
 
@@ -379,7 +399,7 @@ public class CommentsServiceImpl implements CommentsService {
     private Mono<PageDTO<Comments>> listWithFilter(
         long page, long size, CommentsQueryDTO queryDTO, boolean aiOnly) {
         Flux<Long> articleIds = hasText(queryDTO.getArticleTitle())
-            ? articleRepository.findByTitleContaining(queryDTO.getArticleTitle()).map(Article::getId)
+            ? articleRepository.findByTitleContainingAndStatus(queryDTO.getArticleTitle(), 1).map(Article::getId)
             : Flux.empty();
         Flux<Long> userIds;
         if (aiOnly) {

@@ -41,21 +41,23 @@ public class ArticleInteractionAssembler {
     private final CategoryRepository categoryRepository;
 
     /**
-     * 将收藏记录列表转换为携带文章、作者与分类信息的收藏 VO 列表
+     * 将收藏记录列表转换为携带文章、作者与分类信息的收藏 VO 列表，未发布文章的记录不参与组装
      */
     public Mono<List<ArticleCollectVO>> toCollectVOs(List<ArticleCollect> interactions) {
         return loadRelations(interactions.stream().map(ArticleCollect::getArticleId).collect(Collectors.toSet()))
             .map(relations -> interactions.stream()
+                .filter(interaction -> isPublished(interaction.getArticleId(), relations))
                 .map(interaction -> toCollectVO(interaction, relations))
                 .toList());
     }
 
     /**
-     * 将点赞记录列表转换为携带文章、作者与分类信息的点赞 VO 列表
+     * 将点赞记录列表转换为携带文章、作者与分类信息的点赞 VO 列表，未发布文章的记录不参与组装
      */
     public Mono<List<ArticleLikeVO>> toLikeVOs(List<ArticleLike> interactions) {
         return loadRelations(interactions.stream().map(ArticleLike::getArticleId).collect(Collectors.toSet()))
             .map(relations -> interactions.stream()
+                .filter(interaction -> isPublished(interaction.getArticleId(), relations))
                 .map(interaction -> toLikeVO(interaction, relations))
                 .toList());
     }
@@ -142,6 +144,14 @@ public class ArticleInteractionAssembler {
             likeVO.setSubCategoryName(subCategory.getName());
             likeVO.setCategoryName(category.getName());
         }
+    }
+
+    /**
+     * 判断指定文章是否存在且已发布，草稿与已删除文章不对外展示互动记录
+     */
+    private boolean isPublished(Long articleId, Relations relations) {
+        Article article = relations.articles().get(articleId);
+        return article != null && Integer.valueOf(1).equals(article.getStatus());
     }
 
     /**

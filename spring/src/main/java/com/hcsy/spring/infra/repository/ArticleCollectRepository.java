@@ -30,6 +30,11 @@ public interface ArticleCollectRepository extends ReactiveCrudRepository<Article
     Mono<Void> deleteByArticleIdAndUserId(Long articleId, Long userId);
 
     /**
+     * 删除指定文章的全部收藏记录，用于文章取消发布时清理互动数据
+     */
+    Mono<Void> deleteByArticleId(Long articleId);
+
+    /**
      * 按收藏时间倒序分页查询用户收藏的文章记录
      */
     Flux<ArticleCollect> findByUserIdOrderByCreatedTimeDesc(Long userId, Pageable pageable);

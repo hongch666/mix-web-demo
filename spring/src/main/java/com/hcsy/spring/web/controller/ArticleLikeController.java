@@ -52,11 +52,13 @@ public class ArticleLikeController {
     private final ArticleLikeService articleLikeService;
 
     /**
-     * POST /likes 接口，为指定用户新增一条文章点赞记录，重复点赞时返回409冲突
+     * POST /likes 接口，为指定用户新增一条文章点赞记录，仅已发布文章可点赞，重复点赞时返回409冲突
      */
     @PostMapping
-    @Operation(summary = "添加点赞", description = "为文章添加点赞")
+    @Operation(summary = "添加点赞", description = "为已发布文章添加点赞，未发布文章不可点赞")
+    @ApiErrorCode(code = "404", description = "文章不存在")
     @ApiErrorCode(code = "409", description = "已经点赞过该文章")
+    @ApiErrorCode(code = "422", description = "文章未发布")
     @ArticleSync(action = SyncAction.LIKE, resource = SyncResource.LIKES, description = "点赞了1篇文章")
     @ApiLog("添加点赞")
     @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.USER,

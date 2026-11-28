@@ -54,7 +54,7 @@ class SqlToolsServiceImplTest {
     @Test
     @DisplayName("多条语句被拒绝")
     void rejectsMultipleStatements() {
-        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM articles LIMIT 1; DROP TABLE user", null))
+        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM comments LIMIT 1; DROP TABLE user", null))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST,
                 Messages.SQL_PROXY_MULTIPLE_STATEMENTS))
             .verify();
@@ -63,7 +63,7 @@ class SqlToolsServiceImplTest {
     @Test
     @DisplayName("非只读前缀的语句被拒绝")
     void rejectsNonReadonlyStatement() {
-        StepVerifier.create(sqlToolsService.executeQuery("DELETE FROM articles LIMIT 1", null))
+        StepVerifier.create(sqlToolsService.executeQuery("DELETE FROM comments LIMIT 1", null))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST,
                 Messages.SQL_PROXY_FORBIDDEN_STATEMENT))
             .verify();
@@ -80,9 +80,19 @@ class SqlToolsServiceImplTest {
     }
 
     @Test
+    @DisplayName("文章表已移出白名单")
+    void rejectsArticlesTable() {
+        String expectedMessage = String.format(Messages.SQL_PROXY_TABLE_NOT_IN_WHITELIST, "articles");
+
+        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM articles LIMIT 5", null))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST, expectedMessage))
+            .verify();
+    }
+
+    @Test
     @DisplayName("缺少 LIMIT 的查询被拒绝")
     void rejectsQueryWithoutLimit() {
-        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM articles", null))
+        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM comments", null))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST,
                 Messages.SQL_PROXY_LIMIT_REQUIRED))
             .verify();
@@ -91,7 +101,7 @@ class SqlToolsServiceImplTest {
     @Test
     @DisplayName("LIMIT 超过上限的查询被拒绝")
     void rejectsQueryBeyondMaxLimit() {
-        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM articles LIMIT 101", null))
+        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM comments LIMIT 101", null))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST,
                 Messages.SQL_PROXY_LIMIT_EXCEEDED))
             .verify();
@@ -100,7 +110,7 @@ class SqlToolsServiceImplTest {
     @Test
     @DisplayName("通过校验的查询按列顺序返回行数据")
     void executesValidQueryAndMapsRows() {
-        String sql = "SELECT id FROM articles WHERE user_id = :uid LIMIT 10";
+        String sql = "SELECT id FROM comments WHERE user_id = :uid LIMIT 10";
         when(databaseClient.sql(sql)).thenReturn(executeSpec);
         when(executeSpec.bind("uid", 7)).thenReturn(executeSpec);
         when(executeSpec.fetch()).thenReturn(fetchSpec);
@@ -119,7 +129,7 @@ class SqlToolsServiceImplTest {
     @Test
     @DisplayName("查询无结果时返回空结果集")
     void executesValidQueryWithoutRows() {
-        String sql = "SELECT id FROM articles LIMIT 10";
+        String sql = "SELECT id FROM comments LIMIT 10";
         when(databaseClient.sql(sql)).thenReturn(executeSpec);
         when(executeSpec.fetch()).thenReturn(fetchSpec);
         when(fetchSpec.all()).thenReturn(Flux.empty());
@@ -136,11 +146,11 @@ class SqlToolsServiceImplTest {
     @Test
     @DisplayName("仅带尾部单分号的查询被视为单条语句执行")
     void acceptsTrailingSemicolon() {
-        when(databaseClient.sql("SELECT id FROM articles LIMIT 10")).thenReturn(executeSpec);
+        when(databaseClient.sql("SELECT id FROM comments LIMIT 10")).thenReturn(executeSpec);
         when(executeSpec.fetch()).thenReturn(fetchSpec);
         when(fetchSpec.all()).thenReturn(Flux.just(Map.of("id", 1L)));
 
-        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM articles LIMIT 10; ", null))
+        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM comments LIMIT 10; ", null))
             .assertNext(result -> assertThat(result.getRowCount()).isEqualTo(1))
             .verifyComplete();
     }

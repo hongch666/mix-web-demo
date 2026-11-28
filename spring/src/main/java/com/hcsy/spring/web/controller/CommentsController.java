@@ -174,11 +174,15 @@ public class CommentsController {
 
     /**
      * GET /comments/article/{id} 接口，分页返回指定文章的评论，支持按创建时间或评分排序，排序参数非法时返回400
+     * 已发布文章的评论公开可读，未发布文章的评论仅作者本人与管理员可读
      */
     @GetMapping("/article/{id}")
     @Operation(summary = "根据文章id分页获取评论",
         description = "分页返回指定文章的评论，支持按创建时间或评分排序；排序参数非法时返回 400")
     @ApiErrorCode(code = "400", description = "排序参数非法")
+    @ApiErrorCode(code = "403", description = "未发布文章的评论无权查看")
+    @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
+        paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
     @ApiLog("根据文章id分页获取评论")
     public Mono<Result<PageVO<CommentsVO>>> listCommentsByArticleId(
         @PathVariable Long id,
@@ -194,11 +198,13 @@ public class CommentsController {
     }
 
     /**
-     * GET /comments/article/ai/{id} 接口，返回指定文章的全部AI评论列表
+     * GET /comments/article/ai/{id} 接口，返回指定文章的全部AI评论列表，未发布文章的评论仅作者本人与管理员可读
      */
     @GetMapping("/article/ai/{id}")
     @Operation(summary = "根据文章id获取AI评论",
         description = "返回指定文章下的全部 AI 评论（由 FastAPI 生成并写入），不含普通用户评论；分页列表请用 /comments/article/{id}")
+    @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
+        paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
     @ApiLog("根据文章id获取AI评论")
     public Mono<Result<List<AICommentsVO>>> listAICommentsByArticleId(@PathVariable Long id) {
         return commentsService.listAICommentDetailsByArticleId(id).map(Result::success);

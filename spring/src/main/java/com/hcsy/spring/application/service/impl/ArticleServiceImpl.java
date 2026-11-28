@@ -15,16 +15,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.ArticleService;
+import com.hcsy.spring.application.service.AsyncSyncService;
 import com.hcsy.spring.application.service.CategoryService;
 import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.Scripts;
+import com.hcsy.spring.common.constants.SyncAction;
+import com.hcsy.spring.common.constants.SyncChangeType;
+import com.hcsy.spring.common.constants.SyncResource;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.ArticleCreateDTO;
 import com.hcsy.spring.entity.dto.ArticleUpdateDTO;
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.event.ChangeEvent;
 import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.projection.ArticleExcelRow;
 import com.hcsy.spring.entity.vo.ArticleExportVO;
@@ -33,7 +38,10 @@ import com.hcsy.spring.entity.vo.ArticleWithCategoryVO;
 import com.hcsy.spring.entity.vo.CategoryArticleCountVO;
 import com.hcsy.spring.entity.vo.MonthlyPublishCountVO;
 import com.hcsy.spring.entity.vo.SubCategoryWithParentVO;
+import com.hcsy.spring.infra.repository.ArticleCollectRepository;
+import com.hcsy.spring.infra.repository.ArticleLikeRepository;
 import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.CommentsRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 
 import cn.hutool.core.bean.BeanUtil;
@@ -50,9 +58,13 @@ import reactor.core.publisher.Mono;
 public class ArticleServiceImpl implements ArticleService {
 
     private final ArticleRepository articleRepository;
+    private final ArticleLikeRepository articleLikeRepository;
+    private final ArticleCollectRepository articleCollectRepository;
+    private final CommentsRepository commentsRepository;
     private final UserRepository userRepository;
     private final UserService userService;
     private final CategoryService categoryService;
+    private final AsyncSyncService asyncSyncService;
     private final TransactionalOperator transactionalOperator;
     private final DatabaseClient databaseClient;
 
@@ -99,16 +111,34 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现根据用户名解析作者并更新文章与更新时间
+     * 实现根据用户名解析作者并更新文章与更新时间，文章由已发布改为草稿时清空互动数据并从知识图谱删除节点
      */
     @Override
     public Mono<Boolean> updateArticle(ArticleUpdateDTO dto) {
-        return userRepository.findByName(dto.getUsername())
-            .flatMap(user -> {
+        return articleRepository.findById(dto.getId())
+            .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_ARTICLE)))
+            .zipWith(userRepository.findByName(dto.getUsername()))
+            .flatMap(relations -> {
+                Article existing = relations.getT1();
                 Article article = BeanUtil.copyProperties(dto, Article.class);
-                article.setUserId(user.getId());
+                article.setUserId(relations.getT2().getId());
                 article.setUpdateAt(LocalDateTime.now());
-                return updateArticle(article);
+                boolean unpublish = isPublished(existing) && !isPublished(article);
+                Mono<Void> operation = articleRepository.updateArticle(
+                    article.getId(),
+                    article.getTitle(),
+                    article.getContent(),
+                    article.getUserId(),
+                    article.getTags(),
+                    article.getStatus(),
+                    article.getSubCategoryId(),
+                    article.getUpdateAt())
+                    .then(unpublish ? clearArticleInteractions(article.getId()) : Mono.empty());
+                return transactionalOperator.transactional(operation)
+                    .thenReturn(true)
+                    .flatMap(updated -> unpublish
+                        ? removeUnpublishedArticleFromGraph(article.getId()).thenReturn(updated)
+                        : Mono.just(updated));
             });
     }
 
@@ -135,7 +165,7 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现按ID批量查询文章并转为视图对象列表
+     * 实现按ID批量查询文章并转为视图对象列表，内部接口按全量返回（含草稿）供服务间同步使用
      */
     @Override
     public Mono<List<ArticleWithCategoryVO>> getArticleDetailsByIds(Collection<Long> ids) {
@@ -144,31 +174,13 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现按标题模糊查询文章并转为视图对象列表
+     * 实现按标题模糊查询文章并转为视图对象列表，内部接口按全量返回（含草稿）供管理端使用
      */
     @Override
     public Mono<List<ArticleWithCategoryVO>> getArticleDetailsByTitle(String title) {
         return listAllArticlesByTitle(title)
             .map(article -> BeanUtil.copyProperties(article, ArticleWithCategoryVO.class))
             .collectList();
-    }
-
-    /**
-     * 实现在事务中按字段更新文章，成功返回 true
-     */
-    @Override
-    public Mono<Boolean> updateArticle(Article article) {
-        return transactionalOperator.transactional(
-            articleRepository.updateArticle(
-                article.getId(),
-                article.getTitle(),
-                article.getContent(),
-                article.getUserId(),
-                article.getTags(),
-                article.getStatus(),
-                article.getSubCategoryId(),
-                article.getUpdateAt()))
-            .thenReturn(true);
     }
 
     /**
@@ -200,28 +212,22 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现分页查询指定用户的文章，可仅看已发布
+     * 实现分页查询指定用户已发布的文章
      */
     @Override
-    public Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id, boolean onlyPublished) {
+    public Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id) {
         PageRequest pageable = pageRequest(page, size);
-        if (onlyPublished) {
-            return toPage(page, size,
-                articleRepository.findByUserIdAndStatusOrderByCreateAtAsc(id, 1, pageable).collectList(),
-                articleRepository.countByUserIdAndStatus(id, 1));
-        }
         return toPage(page, size,
-            articleRepository.findByUserIdOrderByCreateAtAsc(id, pageable).collectList(),
-            articleRepository.countByUserId(id));
+            articleRepository.findByUserIdAndStatusOrderByCreateAtAsc(id, 1, pageable).collectList(),
+            articleRepository.countByUserIdAndStatus(id, 1));
     }
 
     /**
-     * 实现分页查询指定用户文章并转换为带分类视图
+     * 实现分页查询指定用户已发布文章并转换为带分类视图
      */
     @Override
-    public Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(
-        long page, long size, Long id, boolean onlyPublished) {
-        return listArticlesById(page, size, id, onlyPublished).flatMap(this::toArticleVoPage);
+    public Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(long page, long size, Long id) {
+        return listArticlesById(page, size, id).flatMap(this::toArticleVoPage);
     }
 
     /**
@@ -309,18 +315,21 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现统计文章总数
+     * 实现统计已发布文章总数
      */
     @Override
     public Mono<Long> getTotalArticles() {
-        return articleRepository.count();
+        return articleRepository.countByStatus(1);
     }
 
     // ==================== 统计方法 ====================
 
+    /**
+     * 实现统计已发布文章的总阅读量
+     */
     @Override
     public Mono<Integer> getTotalViews() {
-        return articleRepository.findAll()
+        return articleRepository.findByStatusOrderByCreateAtAsc(1)
             .map(article -> article.getViews() != null ? article.getViews() : 0)
             .reduce(0, Integer::sum);
     }
@@ -334,11 +343,11 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现计算所有文章的平均阅读量，结果保留两位小数
+     * 实现计算已发布文章的平均阅读量，结果保留两位小数
      */
     @Override
     public Mono<Double> getAverageViews() {
-        return articleRepository.findAll()
+        return articleRepository.findByStatusOrderByCreateAtAsc(1)
             .map(article -> article.getViews() != null ? article.getViews() : 0)
             .collectList()
             .map(views -> {
@@ -398,6 +407,7 @@ public class ArticleServiceImpl implements ArticleService {
 
     /**
      * 实现查询文章数据用于Neo4j同步，支持按更新时间增量
+     * 内部接口保持全量返回（含草稿），由图谱侧按发布状态筛选
      */
     @Override
     public Mono<List<ArticleSyncVO>> getNeo4jSyncArticles(String updatedAfter) {
@@ -412,6 +422,33 @@ public class ArticleServiceImpl implements ArticleService {
             .map(this::articleToVO)
             .collectList()
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
+    }
+
+    /**
+     * 判断文章是否处于已发布状态
+     */
+    private boolean isPublished(Article article) {
+        return article != null && Integer.valueOf(1).equals(article.getStatus());
+    }
+
+    /**
+     * 清空文章关联的点赞、收藏与评论，用于取消发布
+     */
+    private Mono<Void> clearArticleInteractions(Long articleId) {
+        return Mono.when(
+            articleLikeRepository.deleteByArticleId(articleId),
+            articleCollectRepository.deleteByArticleId(articleId),
+            commentsRepository.deleteByArticleId(articleId));
+    }
+
+    /**
+     * 取消发布后向知识图谱发送删除事件，重新发布时由常规同步重新写入节点
+     */
+    private Mono<Void> removeUnpublishedArticleFromGraph(Long articleId) {
+        ChangeEvent event = ChangeEvent.of(SyncResource.ARTICLES, SyncChangeType.DELETE,
+            List.of(articleId), SyncAction.UNPUBLISH.value());
+        return asyncSyncService.syncNeo4jAsync("ArticleServiceImpl#updateArticle",
+            Messages.UNPUBLISH_GRAPH_SYNC_DESCRIPTION, event);
     }
 
     /**

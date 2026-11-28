@@ -30,6 +30,11 @@ public interface ArticleLikeRepository extends ReactiveCrudRepository<ArticleLik
     Mono<Void> deleteByArticleIdAndUserId(Long articleId, Long userId);
 
     /**
+     * 删除指定文章的全部点赞记录，用于文章取消发布时清理互动数据
+     */
+    Mono<Void> deleteByArticleId(Long articleId);
+
+    /**
      * 按点赞时间倒序分页查询用户点赞的文章记录
      */
     Flux<ArticleLike> findByUserIdOrderByCreatedTimeDesc(Long userId, Pageable pageable);

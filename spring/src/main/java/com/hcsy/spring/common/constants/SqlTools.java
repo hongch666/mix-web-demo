@@ -21,9 +21,10 @@ public final class SqlTools {
 
     /**
      * 表名白名单：Spring 服务自管的 MySQL 业务表
+     * 文章表含草稿正文与未发布内容，不开放给文本转 SQL 工具，文章统计走数仓指标
      */
     public static final Set<String> TABLE_WHITELIST = new HashSet<>(Arrays.asList(
-        "articles", "user", "comments", "likes", "collects", "focus",
+        "user", "comments", "likes", "collects", "focus",
         "category", "sub_category", "category_reference"));
 
     /**

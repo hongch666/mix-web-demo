@@ -14,6 +14,9 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import com.hcsy.spring.application.service.ArticleLikeService;
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.common.constants.Defaults;
+import com.hcsy.spring.common.constants.HttpCode;
+import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.assembler.ArticleInteractionAssembler;
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.po.ArticleLike;
@@ -38,22 +41,24 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
     private final ArticleService articleService;
 
     /**
-     * 实现点赞文章，在事务中查重后写入点赞记录，已存在返回 false
+     * 实现点赞文章，仅已发布文章可点赞，在事务中查重后写入点赞记录，已存在返回 false
      */
     @Override
     public Mono<Boolean> addLike(Long articleId, Long userId) {
-        Mono<Boolean> operation = articleLikeRepository.existsByArticleIdAndUserId(articleId, userId)
-            .flatMap(exists -> {
-                if (exists) {
-                    return Mono.just(false);
-                }
-                ArticleLike like = new ArticleLike();
-                like.setArticleId(articleId);
-                like.setUserId(userId);
-                like.setCreatedTime(LocalDateTime.now());
-                return articleLikeRepository.save(like).thenReturn(true);
-            });
-        return transactionalOperator.transactional(operation);
+        return ensurePublished(articleId).then(Mono.defer(() -> {
+            Mono<Boolean> operation = articleLikeRepository.existsByArticleIdAndUserId(articleId, userId)
+                .flatMap(exists -> {
+                    if (exists) {
+                        return Mono.just(false);
+                    }
+                    ArticleLike like = new ArticleLike();
+                    like.setArticleId(articleId);
+                    like.setUserId(userId);
+                    like.setCreatedTime(LocalDateTime.now());
+                    return articleLikeRepository.save(like).thenReturn(true);
+                });
+            return transactionalOperator.transactional(operation);
+        }));
     }
 
     /**
@@ -195,6 +200,19 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
      */
     private ArticleRelationSyncVO likeToVO(ArticleLike like) {
         return new ArticleRelationSyncVO(like.getUserId(), like.getArticleId(), like.getCreatedTime());
+    }
+
+    /**
+     * 校验文章已发布，文章不存在或未发布时抛出业务异常
+     */
+    private Mono<Void> ensurePublished(Long articleId) {
+        return articleService.getById(articleId)
+            .switchIfEmpty(Mono.error(BusinessException.builder().httpStatus(HttpCode.NOT_FOUND)
+                .errorMessage(Messages.UNDEFINED_ARTICLE).build()))
+            .filter(article -> Integer.valueOf(1).equals(article.getStatus()))
+            .switchIfEmpty(Mono.error(BusinessException.builder().httpStatus(HttpCode.UNPROCESSABLE_ENTITY)
+                .errorMessage(Messages.ARTICLE_INTERACTION_UNPUBLISHED).build()))
+            .then();
     }
 
 }

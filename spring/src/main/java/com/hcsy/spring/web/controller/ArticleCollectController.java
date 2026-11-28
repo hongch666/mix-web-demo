@@ -52,11 +52,13 @@ public class ArticleCollectController {
     private final ArticleCollectService articleCollectService;
 
     /**
-     * POST /collects 接口，为指定用户新增一条文章收藏记录，重复收藏时返回409冲突
+     * POST /collects 接口，为指定用户新增一条文章收藏记录，仅已发布文章可收藏，重复收藏时返回409冲突
      */
     @PostMapping
-    @Operation(summary = "添加收藏", description = "为文章添加收藏")
+    @Operation(summary = "添加收藏", description = "为已发布文章添加收藏，未发布文章不可收藏")
+    @ApiErrorCode(code = "404", description = "文章不存在")
     @ApiErrorCode(code = "409", description = "已经收藏过该文章")
+    @ApiErrorCode(code = "422", description = "文章未发布")
     @ArticleSync(action = SyncAction.COLLECT, resource = SyncResource.COLLECTS, description = "收藏了1篇文章")
     @ApiLog("添加收藏")
     @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.USER,

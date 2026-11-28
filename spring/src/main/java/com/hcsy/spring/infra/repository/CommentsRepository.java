@@ -37,6 +37,11 @@ public interface CommentsRepository extends ReactiveCrudRepository<Comments, Lon
         @Param("userIds") List<Long> userIds);
 
     /**
+     * 删除指定文章的全部评论，用于文章取消发布时清理互动数据
+     */
+    Mono<Void> deleteByArticleId(Long articleId);
+
+    /**
      * 按天分组统计用户在指定时间段内的评论数量并按日期升序返回，用于评论月度趋势统计
      */
     @Query("""

@@ -2510,7 +2510,7 @@
           "文章点赞模块"
         ],
         "summary" : "添加点赞",
-        "description" : "为文章添加点赞",
+        "description" : "为已发布文章添加点赞，未发布文章不可点赞",
         "operationId" : "addLike",
         "requestBody" : {
           "content" : {
@@ -2533,8 +2533,28 @@
               }
             }
           },
+          "404" : {
+            "description" : "文章不存在",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409" : {
             "description" : "已经点赞过该文章",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "文章未发布",
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -3075,7 +3095,7 @@
           "文章收藏模块"
         ],
         "summary" : "添加收藏",
-        "description" : "为文章添加收藏",
+        "description" : "为已发布文章添加收藏，未发布文章不可收藏",
         "operationId" : "addCollect",
         "requestBody" : {
           "content" : {
@@ -3098,8 +3118,28 @@
               }
             }
           },
+          "404" : {
+            "description" : "文章不存在",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409" : {
             "description" : "已经收藏过该文章",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "文章未发布",
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -6147,6 +6187,16 @@
               }
             }
           },
+          "403" : {
+            "description" : "未发布文章的评论无权查看",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "401" : {
             "description" : "用户未登录或登录已失效",
             "content" : {
@@ -6196,6 +6246,16 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultListAICommentsVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "无权限访问该资源",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -7485,7 +7545,7 @@
           "文章模块"
         ],
         "summary" : "获取文章详情",
-        "description" : "根据ID获取文章详情",
+        "description" : "已发布文章任何人可查看，未发布文章仅作者本人与管理员可查看",
         "operationId" : "getArticleById",
         "parameters" : [
           {
@@ -7505,6 +7565,16 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultArticleWithCategoryVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "未发布文章无权查看",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -7629,7 +7699,7 @@
           "文章模块"
         ],
         "summary" : "获取用户文章",
-        "description" : "返回用户文章，可指定是否只查询已发布的文章",
+        "description" : "返回该用户已发布的文章，未发布文章不返回",
         "operationId" : "getArticlesByUserId",
         "parameters" : [
           {
@@ -7659,16 +7729,6 @@
             "schema" : {
               "type" : "integer",
               "format" : "int64"
-            }
-          },
-          {
-            "name" : "published",
-            "in" : "query",
-            "required" : false,
-            "schema" : {
-              "type" : "integer",
-              "format" : "int32",
-              "default" : 0
             }
           }
         ],

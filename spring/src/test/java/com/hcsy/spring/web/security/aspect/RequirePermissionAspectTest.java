@@ -141,6 +141,42 @@ class RequirePermissionAspectTest {
         verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
     }
 
+    @Test
+    @DisplayName("已发布文章未登录也可访问")
+    void allowsPublishedArticleWithoutLogin() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(true));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L);
+
+        StepVerifier.create(result).expectNextMatches("ok"::equals).verifyComplete();
+        verify(permissionChecker, never()).hasAnyRole(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("未发布文章未登录时拒绝访问")
+    void rejectsDraftArticleWithoutLogin() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(false));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L);
+
+        StepVerifier.create(result)
+            .expectErrorMatches(error -> hasStatus(error, HttpCode.FORBIDDEN))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("未发布文章作者本人可以访问")
+    void allowsDraftArticleOwner() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(false));
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" })).thenReturn(Mono.just(false));
+        when(permissionChecker.isOwner(7L, 21L, BusinessType.ARTICLE)).thenReturn(Mono.just(true));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result).expectNextMatches("ok"::equals).verifyComplete();
+    }
+
     private Mono<?> invoke(String methodName, Class<?>[] parameterTypes, Object... arguments) throws Throwable {
         Method method = EndpointFixture.class.getDeclaredMethod(methodName, parameterTypes);
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
@@ -175,6 +211,12 @@ class RequirePermissionAspectTest {
         @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
             paramSource = ParamSource.PATH_SINGLE, paramName = "ids")
         Mono<String> articleBatch(@PathVariable("ids") String ids) {
+            return Mono.just("ok");
+        }
+
+        @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
+            paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
+        Mono<String> articleRead(@PathVariable("id") Long id) {
             return Mono.just("ok");
         }
     }

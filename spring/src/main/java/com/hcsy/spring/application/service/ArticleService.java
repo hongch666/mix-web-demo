@@ -61,11 +61,6 @@ public interface ArticleService {
     Mono<List<ArticleWithCategoryVO>> getArticleDetailsByTitle(String title);
 
     /**
-     * 在事务中按字段更新文章，成功返回 true
-     */
-    Mono<Boolean> updateArticle(Article article);
-
-    /**
      * 删除指定文章，文章不存在时抛出404业务异常
      */
     Mono<Boolean> deleteArticle(Long id);
@@ -76,15 +71,14 @@ public interface ArticleService {
     Mono<Boolean> deleteArticles(List<Long> ids);
 
     /**
-     * 分页查询指定用户的文章，可仅看已发布
+     * 分页查询指定用户已发布的文章
      */
-    Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id, boolean onlyPublished);
+    Mono<PageDTO<Article>> listArticlesById(long page, long size, Long id);
 
     /**
-     * 分页查询指定用户的文章并补充作者与分类信息
+     * 分页查询指定用户已发布的文章并补充作者与分类信息
      */
-    Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(
-        long page, long size, Long id, boolean onlyPublished);
+    Mono<PageDTO<ArticleWithCategoryVO>> listArticlesByIdWithCategory(long page, long size, Long id);
 
     /**
      * 发布指定文章，文章不存在或发布失败时抛出业务异常
