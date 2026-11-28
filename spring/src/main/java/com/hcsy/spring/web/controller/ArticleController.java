@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.application.service.ArticleStatsService;
+import com.hcsy.spring.application.service.PermissionChecker;
 import com.hcsy.spring.common.constants.BusinessType;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
@@ -59,6 +60,7 @@ public class ArticleController {
 
     private final ArticleService articleService;
     private final ArticleStatsService articleStatsService;
+    private final PermissionChecker permissionChecker;
 
     /**
      * POST /articles 接口，根据创建DTO新增文章并返回新文章ID，作者不存在时返回404
@@ -120,10 +122,11 @@ public class ArticleController {
     }
 
     /**
-     * PUT /articles 接口，根据更新DTO修改文章内容，需管理员或作者本人权限
+     * PUT /articles 接口，根据更新DTO修改文章内容，需管理员或作者本人权限，非管理员不允许修改发布状态
      */
     @PutMapping
-    @Operation(summary = "更新文章", description = "根据DTO更新文章信息")
+    @Operation(summary = "更新文章", description = "根据DTO更新文章信息，发布状态仅管理员可修改")
+    @ApiErrorCode(code = "403", description = "非管理员不能修改发布状态")
     @ApiErrorCode(code = "404", description = "文章或作者不存在")
     @RequirePermission(roles = {
         "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE, paramSource = ParamSource.BODY,
@@ -131,8 +134,12 @@ public class ArticleController {
     @ArticleSync(action = SyncAction.EDIT, esSync = true, vectorSync = true, description = "编辑了1篇文章")
     @ApiLog("更新文章")
     public Mono<Result<Void>> updateArticle(@Valid @RequestBody ArticleUpdateDTO dto) {
-        return articleService.updateArticle(dto).map(ignored -> Result.<Void>success())
-            .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_USER)));
+        return Mono.deferContextual(context -> permissionChecker
+            .hasAnyRole(UserContext.getUserId(context), new String[] { "admin" })
+            .defaultIfEmpty(false)
+            .flatMap(isAdmin -> articleService.updateArticle(dto, isAdmin)
+                .map(ignored -> Result.<Void>success())
+                .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_USER)))));
     }
 
     /**

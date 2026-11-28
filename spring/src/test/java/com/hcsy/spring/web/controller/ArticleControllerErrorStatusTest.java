@@ -10,6 +10,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.application.service.ArticleStatsService;
+import com.hcsy.spring.application.service.PermissionChecker;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.entity.vo.ArticleWithCategoryVO;
 import com.hcsy.spring.web.exception.GlobalExceptionHandler;
@@ -19,7 +20,8 @@ import reactor.core.publisher.Mono;
 class ArticleControllerErrorStatusTest {
     private final ArticleService articleService = mock(ArticleService.class);
     private final WebTestClient client = WebTestClient
-        .bindToController(new ArticleController(articleService, mock(ArticleStatsService.class)))
+        .bindToController(new ArticleController(articleService, mock(ArticleStatsService.class),
+            mock(PermissionChecker.class)))
         .controllerAdvice(new GlobalExceptionHandler(mock(SimpleLogger.class)))
         .build();
 

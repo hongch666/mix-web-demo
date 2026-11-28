@@ -659,7 +659,7 @@ paths:
       tags:
       - "文章模块"
       summary: "更新文章"
-      description: "根据DTO更新文章信息"
+      description: "根据DTO更新文章信息，发布状态仅管理员可修改"
       operationId: "updateArticle"
       requestBody:
         content:
@@ -674,14 +674,14 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResultVoid"
-        "404":
-          description: "文章或作者不存在"
+        "403":
+          description: "非管理员不能修改发布状态"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: "无权限访问该资源"
+        "404":
+          description: "文章或作者不存在"
           content:
             application/json:
               schema:
@@ -5772,9 +5772,11 @@ components:
           maxLength: 200
           minLength: 0
         status:
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
           format: "int32"
-          description: "状态，0草稿 1已发布"
+          description: "状态，0草稿 1已发布；创建时不传按草稿处理，更新时不传沿用原状态"
           maximum: 1
           minimum: 0
         sub_category_id:
@@ -5790,7 +5792,6 @@ components:
       required:
       - "content"
       - "id"
-      - "status"
       - "sub_category_id"
       - "title"
       - "username"
@@ -6780,9 +6781,11 @@ components:
           maxLength: 200
           minLength: 0
         status:
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
           format: "int32"
-          description: "状态，0草稿 1已发布"
+          description: "状态，0草稿 1已发布；创建时不传按草稿处理，更新时不传沿用原状态"
           maximum: 1
           minimum: 0
         sub_category_id:
@@ -6792,7 +6795,6 @@ components:
           minimum: 1
       required:
       - "content"
-      - "status"
       - "sub_category_id"
       - "title"
       - "username"
