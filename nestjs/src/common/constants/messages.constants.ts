@@ -829,6 +829,10 @@ export class Messages {
   static readonly SELF_OR_ADMIN_REQUIRED =
     "仅允许访问本人数据，或需要管理员权限";
 
+  /** 下载他人文章且非管理员时的错误消息 */
+  static readonly ARTICLE_DOWNLOAD_FORBIDDEN =
+    "仅允许下载本人的文章，或需要管理员权限";
+
   /** 目标用户标识非法的错误消息 */
   static readonly USER_SCOPE_TARGET_INVALID = "目标用户标识必须为正整数";
 

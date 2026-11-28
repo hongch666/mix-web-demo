@@ -6,7 +6,13 @@ import * as marked from "marked";
 import * as os from "os";
 import * as path from "path";
 import { Browser, launch, Page } from "puppeteer";
-import { ErrorIds, ExportTemplate, Messages } from "src/common/constants";
+import { ClsService } from "nestjs-cls";
+import {
+  ErrorIds,
+  ExportTemplate,
+  HttpCode,
+  Messages,
+} from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 import type { ArticleExportMeta } from "src/common/interfaces";
 import { SpringClientService } from "src/module/common/client";
@@ -71,6 +77,7 @@ export class DownloadService {
     private readonly ossService: OssService,
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
+    private readonly cls: ClsService,
   ) {}
 
   // 生成word并保存到指定位置
@@ -226,6 +233,7 @@ export class DownloadService {
         ErrorIds.ARTICLE_NOT_FOUND,
       );
     }
+    await this.assertDownloadable(article);
 
     // 文章未关联作者（user_id 为空）时跳过，避免调用 GET /users/null 触发 spring 路径变量类型转换 400
     if (article.user_id == null) {
@@ -237,6 +245,36 @@ export class DownloadService {
       article,
       user: SpringClientService.extractData<RemoteUser | null>(userRes),
     };
+  }
+
+  /**
+   * 校验下载权限，已发布文章任何人可下载，未发布文章仅作者本人或管理员可下载
+   * @param article 远程文章数据
+   */
+  private async assertDownloadable(article: RemoteArticle): Promise<void> {
+    if (article.status === ARTICLE_STATUS_PUBLISHED) {
+      return;
+    }
+    const currentUserId: number | undefined = this.cls.get<number>("userId");
+    if (!currentUserId) {
+      throw new BusinessException(
+        Messages.USER_IDENTITY_MISSING,
+        HttpCode.UNAUTHORIZED,
+        ErrorIds.UNAUTHORIZED_USER_ERROR,
+      );
+    }
+    if (Number(article.user_id) === Number(currentUserId)) {
+      return;
+    }
+    const result: Record<string, unknown> =
+      await this.springClient.isAdminUser(currentUserId);
+    if (SpringClientService.extractData<boolean>(result) !== true) {
+      throw new BusinessException(
+        Messages.ARTICLE_DOWNLOAD_FORBIDDEN,
+        HttpCode.FORBIDDEN,
+        ErrorIds.SELF_OR_ADMIN_REQUIRED,
+      );
+    }
   }
 
   /**
