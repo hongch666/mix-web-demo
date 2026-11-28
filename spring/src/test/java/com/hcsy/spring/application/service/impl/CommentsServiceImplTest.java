@@ -71,7 +71,7 @@ class CommentsServiceImplTest {
         Article article = new Article();
         article.setId(ARTICLE_ID);
         User author = user(NORMAL_USER_ID, "user");
-        when(articleRepository.findFirstByTitle("文章")).thenReturn(Mono.just(article));
+        when(articleRepository.findFirstByTitleAndStatus("文章", 1)).thenReturn(Mono.just(article));
         when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
         when(commentsRepository.save(any(Comments.class)))
             .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
@@ -89,7 +89,7 @@ class CommentsServiceImplTest {
     @Test
     @DisplayName("创建评论时文章不存在则不保存")
     void createCommentSkipsSaveWhenArticleMissing() {
-        when(articleRepository.findFirstByTitle("不存在")).thenReturn(Mono.empty());
+        when(articleRepository.findFirstByTitleAndStatus("不存在", 1)).thenReturn(Mono.empty());
         when(userRepository.findByName("alice")).thenReturn(Mono.just(user(NORMAL_USER_ID, "user")));
 
         StepVerifier.create(commentsService.createComment(new CommentCreateDTO("内容", 5D, "不存在", "alice")))
@@ -106,7 +106,7 @@ class CommentsServiceImplTest {
         dto.setUsername("alice");
         dto.setContent("新内容");
         dto.setStar(5D);
-        when(articleRepository.findFirstByTitle("不存在")).thenReturn(Mono.empty());
+        when(articleRepository.findFirstByTitleAndStatus("不存在", 1)).thenReturn(Mono.empty());
         when(userRepository.findByName("alice")).thenReturn(Mono.just(user(NORMAL_USER_ID, "user")));
 
         StepVerifier.create(commentsService.updateComment(dto)).verifyComplete();
@@ -115,18 +115,29 @@ class CommentsServiceImplTest {
     }
 
     @Test
-    @DisplayName("评论详情缺失关联数据时补默认名称")
+    @DisplayName("评论详情缺失用户时补默认名称")
     void getCommentDetailUsesDefaultsForMissingRelations() {
         when(commentsRepository.findById(COMMENT_ID)).thenReturn(Mono.just(comment(NORMAL_USER_ID)));
         when(userRepository.findById(NORMAL_USER_ID)).thenReturn(Mono.empty());
-        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article(1, "文章")));
 
         StepVerifier.create(commentsService.getCommentDetail(COMMENT_ID))
             .assertNext(detail -> {
                 assertThat(detail.getUsername()).isEqualTo(Defaults.DEFAULT_USER);
-                assertThat(detail.getArticleTitle()).isEqualTo(Defaults.DEFAULT_ARTICLE);
+                assertThat(detail.getArticleTitle()).isEqualTo("文章");
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("草稿文章的评论详情不返回")
+    void getCommentDetailSkipsDraftArticle() {
+        when(commentsRepository.findById(COMMENT_ID)).thenReturn(Mono.just(comment(NORMAL_USER_ID)));
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article(0, "草稿")));
+
+        StepVerifier.create(commentsService.getCommentDetail(COMMENT_ID)).verifyComplete();
+
+        verify(userRepository, never()).findById(any(Long.class));
     }
 
     @Test
@@ -140,6 +151,7 @@ class CommentsServiceImplTest {
         Article article = new Article();
         article.setId(ARTICLE_ID);
         article.setTitle("文章");
+        article.setStatus(1);
         when(userRepository.findAllById(anyIterable())).thenReturn(Flux.just(author));
         when(articleRepository.findAllById(anyIterable())).thenReturn(Flux.just(article));
 
@@ -150,6 +162,22 @@ class CommentsServiceImplTest {
                 assertThat(result.getList().get(0).getUsername()).isEqualTo("alice");
                 assertThat(result.getList().get(0).getArticleTitle()).isEqualTo("文章");
             })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("草稿文章的评论不进入分页结果")
+    void listCommentDetailsHidesDraftComments() {
+        PageDTO<Comments> page = new PageDTO<>();
+        page.setTotal(1L);
+        page.setRecords(List.of(comment(NORMAL_USER_ID)));
+        when(userRepository.findAllById(anyIterable()))
+            .thenReturn(Flux.just(user(NORMAL_USER_ID, "alice")));
+        when(articleRepository.findAllById(anyIterable()))
+            .thenReturn(Flux.just(article(0, "草稿")));
+
+        StepVerifier.create(commentsService.listCommentDetails(page))
+            .assertNext(result -> assertThat(result.getList()).isEmpty())
             .verifyComplete();
     }
 
@@ -266,6 +294,7 @@ class CommentsServiceImplTest {
     @Test
     @DisplayName("按文章查询评论时没有普通用户直接返回空分页")
     void listCommentsByArticleIdReturnsEmptyWithoutNormalUsers() {
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article(1, "文章")));
         when(userRepository.findIdsByRoleNot(Defaults.AI_ROLE)).thenReturn(Flux.empty());
 
         StepVerifier.create(commentsService.listCommentsByArticleId(1, 10, ARTICLE_ID, "star"))
@@ -274,6 +303,21 @@ class CommentsServiceImplTest {
                 assertThat(page.getTotal()).isZero();
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("草稿文章不返回任何评论")
+    void listCommentsByArticleIdReturnsEmptyForDraftArticle() {
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article(0, "草稿")));
+
+        StepVerifier.create(commentsService.listCommentsByArticleId(1, 10, ARTICLE_ID, "star"))
+            .assertNext(page -> {
+                assertThat(page.getRecords()).isEmpty();
+                assertThat(page.getTotal()).isZero();
+            })
+            .verifyComplete();
+
+        verify(userRepository, never()).findIdsByRoleNot(Defaults.AI_ROLE);
     }
 
     @Test
@@ -326,6 +370,17 @@ class CommentsServiceImplTest {
         user.setId(id);
         user.setRole(role);
         return user;
+    }
+
+    /**
+     * 构造指定发布状态的文章实体
+     */
+    private Article article(int status, String title) {
+        Article article = new Article();
+        article.setId(ARTICLE_ID);
+        article.setTitle(title);
+        article.setStatus(status);
+        return article;
     }
 
     private boolean isBusinessError(Throwable error, int expectedStatus, String expectedMessage) {

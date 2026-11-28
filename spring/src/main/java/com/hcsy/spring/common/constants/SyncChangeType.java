@@ -30,7 +30,7 @@ public enum SyncChangeType {
 
     /**
      * 根据文章操作类型推导变更类型
-     * 点赞、收藏、关注等关系类新增为 INSERT，取消除外；浏览与发布为 UPDATE；新增为 INSERT
+     * 点赞、收藏、关注等关系类新增为 INSERT，取消与取消发布为 DELETE；浏览与发布为 UPDATE；新增为 INSERT
      */
     public static SyncChangeType fromAction(SyncAction action) {
         if (action == null) {
@@ -38,7 +38,7 @@ public enum SyncChangeType {
         }
         return switch (action) {
             case ADD, LIKE, COLLECT, FOCUS -> INSERT;
-            case DELETE, UNLIKE, UNCOLLECT, UNFOCUS -> DELETE;
+            case DELETE, UNLIKE, UNCOLLECT, UNFOCUS, UNPUBLISH -> DELETE;
             default -> UPDATE;
         };
     }

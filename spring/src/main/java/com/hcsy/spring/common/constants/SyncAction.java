@@ -8,8 +8,8 @@ import com.fasterxml.jackson.annotation.JsonValue;
  */
 public enum SyncAction {
 
-    ADD("add"), EDIT("edit"), DELETE("delete"), PUBLISH("publish"), VIEW("view"), LIKE("like"), UNLIKE(
-        "unlike"), COLLECT("collect"), UNCOLLECT("uncollect"), FOCUS("focus"), UNFOCUS("unfocus");
+    ADD("add"), EDIT("edit"), DELETE("delete"), PUBLISH("publish"), UNPUBLISH("unpublish"), VIEW("view"), LIKE(
+        "like"), UNLIKE("unlike"), COLLECT("collect"), UNCOLLECT("uncollect"), FOCUS("focus"), UNFOCUS("unfocus");
 
     private final String value;
 

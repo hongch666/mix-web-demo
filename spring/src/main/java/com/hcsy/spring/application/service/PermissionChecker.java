@@ -23,6 +23,11 @@ public interface PermissionChecker {
     Mono<Boolean> isOwner(Long currentUserId, Long targetId, BusinessType businessType);
 
     /**
+     * 判断目标资源是否已对外公开，公开资源无需登录即可读取
+     */
+    Mono<Boolean> isPubliclyReadable(Long targetId, BusinessType businessType);
+
+    /**
      * 解析批量资源的唯一所有者，资源不存在或归属不一致时返回业务异常
      */
     Mono<Long> resolveSharedOwner(List<Long> resourceIds, BusinessType businessType);

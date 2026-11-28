@@ -14,6 +14,9 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import com.hcsy.spring.application.service.ArticleCollectService;
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.common.constants.Defaults;
+import com.hcsy.spring.common.constants.HttpCode;
+import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.assembler.ArticleInteractionAssembler;
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.po.ArticleCollect;
@@ -38,22 +41,24 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
     private final ArticleService articleService;
 
     /**
-     * 实现收藏文章，在事务中查重后写入收藏记录，已存在返回 false
+     * 实现收藏文章，仅已发布文章可收藏，在事务中查重后写入收藏记录，已存在返回 false
      */
     @Override
     public Mono<Boolean> addCollect(Long articleId, Long userId) {
-        Mono<Boolean> operation = articleCollectRepository.existsByArticleIdAndUserId(articleId, userId)
-            .flatMap(exists -> {
-                if (exists) {
-                    return Mono.just(false);
-                }
-                ArticleCollect collect = new ArticleCollect();
-                collect.setArticleId(articleId);
-                collect.setUserId(userId);
-                collect.setCreatedTime(LocalDateTime.now());
-                return articleCollectRepository.save(collect).thenReturn(true);
-            });
-        return transactionalOperator.transactional(operation);
+        return ensurePublished(articleId).then(Mono.defer(() -> {
+            Mono<Boolean> operation = articleCollectRepository.existsByArticleIdAndUserId(articleId, userId)
+                .flatMap(exists -> {
+                    if (exists) {
+                        return Mono.just(false);
+                    }
+                    ArticleCollect collect = new ArticleCollect();
+                    collect.setArticleId(articleId);
+                    collect.setUserId(userId);
+                    collect.setCreatedTime(LocalDateTime.now());
+                    return articleCollectRepository.save(collect).thenReturn(true);
+                });
+            return transactionalOperator.transactional(operation);
+        }));
     }
 
     /**
@@ -196,6 +201,19 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
      */
     private ArticleRelationSyncVO collectToVO(ArticleCollect collect) {
         return new ArticleRelationSyncVO(collect.getUserId(), collect.getArticleId(), collect.getCreatedTime());
+    }
+
+    /**
+     * 校验文章已发布，文章不存在或未发布时抛出业务异常
+     */
+    private Mono<Void> ensurePublished(Long articleId) {
+        return articleService.getById(articleId)
+            .switchIfEmpty(Mono.error(BusinessException.builder().httpStatus(HttpCode.NOT_FOUND)
+                .errorMessage(Messages.UNDEFINED_ARTICLE).build()))
+            .filter(article -> Integer.valueOf(1).equals(article.getStatus()))
+            .switchIfEmpty(Mono.error(BusinessException.builder().httpStatus(HttpCode.UNPROCESSABLE_ENTITY)
+                .errorMessage(Messages.ARTICLE_INTERACTION_UNPUBLISHED).build()))
+            .then();
     }
 
 }

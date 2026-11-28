@@ -209,8 +209,13 @@ class KnowledgeGraphSyncService:
             if row.get("id") is not None
         ]
 
+    @staticmethod
+    def _is_published_article(row: dict[str, Any]) -> bool:
+        """判断文章行是否为已发布状态，知识图谱只收录已发布文章"""
+        return str(row.get("status") or "").strip() == "1"
+
     def _normalize_articles(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """将文章原始行归一化为图谱文章节点字段并附加内容哈希"""
+        """将文章原始行归一化为图谱文章节点字段并附加内容哈希，只保留已发布文章"""
         return [
             {
                 "id": int(row["id"]),
@@ -232,7 +237,7 @@ class KnowledgeGraphSyncService:
                 "updatedAt": self._format_datetime(row.get("update_at")),
             }
             for row in rows
-            if row.get("id") is not None
+            if row.get("id") is not None and self._is_published_article(row)
         ]
 
     def _normalize_likes(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -937,6 +942,9 @@ class KnowledgeGraphSyncService:
         if upsert_ids:
             rows = await self.spring_client.get_articles_by_ids(upsert_ids)
             articles = self._normalize_articles(rows)
+            # 已取消发布或已删除的文章不进图，转为删除以清掉取消发布后残留的节点
+            published_ids = {item["id"] for item in articles}
+            delete_ids = sorted(set(delete_ids) | (set(upsert_ids) - published_ids))
             # 写入前先收敛关系，避免改子分类、作者或标签后旧关系残留
             await self._prune_article_relations(articles)
             result["articles"] = await self._batch_write(

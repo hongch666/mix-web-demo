@@ -19,7 +19,11 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.common.constants.Defaults;
+import com.hcsy.spring.common.constants.HttpCode;
+import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.assembler.ArticleInteractionAssembler;
+import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.ArticleLike;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
 import com.hcsy.spring.infra.repository.ArticleLikeRepository;
@@ -55,6 +59,7 @@ class ArticleLikeServiceImplTest {
     @Test
     @DisplayName("重复点赞返回失败且不写入记录")
     void addLikeRejectsDuplicate() {
+        when(articleService.getById(ARTICLE_ID)).thenReturn(Mono.just(article(1)));
         when(articleLikeRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(true));
         stubTransactional();
 
@@ -68,6 +73,7 @@ class ArticleLikeServiceImplTest {
     @Test
     @DisplayName("首次点赞写入记录并返回成功")
     void addLikePersistsNewRecord() {
+        when(articleService.getById(ARTICLE_ID)).thenReturn(Mono.just(article(1)));
         when(articleLikeRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(false));
         stubTransactional();
         when(articleLikeRepository.save(any(ArticleLike.class))).thenReturn(Mono.just(new ArticleLike()));
@@ -81,6 +87,19 @@ class ArticleLikeServiceImplTest {
         assertThat(captor.getValue().getArticleId()).isEqualTo(ARTICLE_ID);
         assertThat(captor.getValue().getUserId()).isEqualTo(USER_ID);
         assertThat(captor.getValue().getCreatedTime()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("草稿文章不能点赞")
+    void addLikeRejectsDraftArticle() {
+        when(articleService.getById(ARTICLE_ID)).thenReturn(Mono.just(article(0)));
+
+        StepVerifier.create(articleLikeService.addLike(ARTICLE_ID, USER_ID))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNPROCESSABLE_ENTITY,
+                Messages.ARTICLE_INTERACTION_UNPUBLISHED))
+            .verify();
+
+        verify(articleLikeRepository, never()).save(any(ArticleLike.class));
     }
 
     @Test
@@ -162,5 +181,25 @@ class ArticleLikeServiceImplTest {
     private void stubTransactional() {
         when(transactionalOperator.transactional(any(Mono.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    /**
+     * 构造指定发布状态的文章实体
+     */
+    private Article article(int status) {
+        Article article = new Article();
+        article.setId(ARTICLE_ID);
+        article.setUserId(USER_ID);
+        article.setStatus(status);
+        return article;
+    }
+
+    /**
+     * 判断异常是否为指定状态码与文案的业务异常
+     */
+    private boolean isBusinessError(Throwable error, int expectedStatus, String expectedMessage) {
+        return error instanceof BusinessException businessException
+            && businessException.getHttpStatus() == expectedStatus
+            && expectedMessage.equals(businessException.getErrorMessage());
     }
 }

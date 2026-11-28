@@ -24,6 +24,7 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.r2dbc.core.RowsFetchSpec;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
+import com.hcsy.spring.application.service.AsyncSyncService;
 import com.hcsy.spring.application.service.CategoryService;
 import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
@@ -37,7 +38,10 @@ import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.projection.ArticleExcelRow;
 import com.hcsy.spring.entity.vo.ArticleExportVO;
+import com.hcsy.spring.infra.repository.ArticleCollectRepository;
+import com.hcsy.spring.infra.repository.ArticleLikeRepository;
 import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.CommentsRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 
 import reactor.core.publisher.Flux;
@@ -52,6 +56,14 @@ class ArticleServiceImplTest {
 
     @Mock
     private ArticleRepository articleRepository;
+    @Mock
+    private ArticleLikeRepository articleLikeRepository;
+    @Mock
+    private ArticleCollectRepository articleCollectRepository;
+    @Mock
+    private CommentsRepository commentsRepository;
+    @Mock
+    private AsyncSyncService asyncSyncService;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -71,7 +83,8 @@ class ArticleServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        articleService = new ArticleServiceImpl(articleRepository, userRepository, userService, categoryService,
+        articleService = new ArticleServiceImpl(articleRepository, articleLikeRepository, articleCollectRepository,
+            commentsRepository, userRepository, userService, categoryService, asyncSyncService,
             transactionalOperator, databaseClient);
     }
 
@@ -135,6 +148,7 @@ class ArticleServiceImplTest {
         dto.setSubCategoryId(2);
         User author = new User();
         author.setId(USER_ID);
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article()));
         when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
         when(articleRepository.updateArticle(eq(ARTICLE_ID), eq("新标题"), eq("新内容"), eq(USER_ID),
             any(), eq(1), eq(2), any())).thenReturn(Mono.just(1));
@@ -144,6 +158,36 @@ class ArticleServiceImplTest {
 
         verify(articleRepository).updateArticle(eq(ARTICLE_ID), eq("新标题"), eq("新内容"), eq(USER_ID),
             any(), eq(1), eq(2), any());
+        verify(articleLikeRepository, never()).deleteByArticleId(ARTICLE_ID);
+    }
+
+    @Test
+    @DisplayName("文章由已发布改为草稿时清空互动数据并从知识图谱删除节点")
+    void updateArticleClearsInteractionsWhenUnpublished() {
+        ArticleUpdateDTO dto = new ArticleUpdateDTO(ARTICLE_ID);
+        dto.setTitle("新标题");
+        dto.setContent("新内容");
+        dto.setUsername("alice");
+        dto.setStatus(0);
+        dto.setSubCategoryId(2);
+        User author = new User();
+        author.setId(USER_ID);
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article()));
+        when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
+        when(articleRepository.updateArticle(eq(ARTICLE_ID), eq("新标题"), eq("新内容"), eq(USER_ID),
+            any(), eq(0), eq(2), any())).thenReturn(Mono.just(1));
+        when(articleLikeRepository.deleteByArticleId(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(articleCollectRepository.deleteByArticleId(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(commentsRepository.deleteByArticleId(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(asyncSyncService.syncNeo4jAsync(any(), any(), any())).thenReturn(Mono.empty());
+        stubTransactional();
+
+        StepVerifier.create(articleService.updateArticle(dto)).expectNext(true).verifyComplete();
+
+        verify(articleLikeRepository).deleteByArticleId(ARTICLE_ID);
+        verify(articleCollectRepository).deleteByArticleId(ARTICLE_ID);
+        verify(commentsRepository).deleteByArticleId(ARTICLE_ID);
+        verify(asyncSyncService).syncNeo4jAsync(any(), any(), any());
     }
 
     @Test
@@ -296,9 +340,20 @@ class ArticleServiceImplTest {
     }
 
     @Test
-    @DisplayName("没有文章时平均阅读量返回零")
+    @DisplayName("文章总数与总阅读量只统计已发布文章")
+    void statisticsOnlyCountPublishedArticles() {
+        when(articleRepository.countByStatus(1)).thenReturn(Mono.just(2L));
+        when(articleRepository.findByStatusOrderByCreateAtAsc(1))
+            .thenReturn(Flux.just(articleWithViews(3), articleWithViews(4)));
+
+        StepVerifier.create(articleService.getTotalArticles()).expectNext(2L).verifyComplete();
+        StepVerifier.create(articleService.getTotalViews()).expectNext(7).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("没有已发布文章时平均阅读量返回零")
     void getAverageViewsReturnsZeroWhenEmpty() {
-        when(articleRepository.findAll()).thenReturn(Flux.empty());
+        when(articleRepository.findByStatusOrderByCreateAtAsc(1)).thenReturn(Flux.empty());
 
         StepVerifier.create(articleService.getAverageViews()).expectNext(0.0).verifyComplete();
     }
@@ -306,19 +361,20 @@ class ArticleServiceImplTest {
     @Test
     @DisplayName("平均阅读量按两位小数四舍五入")
     void getAverageViewsRoundsToTwoDecimals() {
-        when(articleRepository.findAll()).thenReturn(Flux.just(articleWithViews(1), articleWithViews(2)));
+        when(articleRepository.findByStatusOrderByCreateAtAsc(1))
+            .thenReturn(Flux.just(articleWithViews(1), articleWithViews(2)));
 
         StepVerifier.create(articleService.getAverageViews()).expectNext(1.5).verifyComplete();
     }
 
     @Test
-    @DisplayName("带分类的文章分页在无记录时不查询关联表")
+    @DisplayName("带分类的文章分页只查询已发布文章且无记录时不查询关联表")
     void listArticlesWithCategorySkipsRelationsWhenEmpty() {
-        when(articleRepository.findByUserIdOrderByCreateAtAsc(USER_ID, PageRequest.of(0, 10)))
+        when(articleRepository.findByUserIdAndStatusOrderByCreateAtAsc(USER_ID, 1, PageRequest.of(0, 10)))
             .thenReturn(Flux.empty());
-        when(articleRepository.countByUserId(USER_ID)).thenReturn(Mono.just(0L));
+        when(articleRepository.countByUserIdAndStatus(USER_ID, 1)).thenReturn(Mono.just(0L));
 
-        StepVerifier.create(articleService.listArticlesByIdWithCategory(1, 10, USER_ID, false))
+        StepVerifier.create(articleService.listArticlesByIdWithCategory(1, 10, USER_ID))
             .assertNext(page -> {
                 assertThat(page.getRecords()).isEmpty();
                 assertThat(page.getTotal()).isZero();

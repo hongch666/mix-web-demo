@@ -274,23 +274,23 @@ class Prompts:
     # ===== Spring SQL 代理工具描述 =====
 
     SPRING_SQL_TABLE_TOOL_DESC: str = """获取 Spring 服务的 MySQL 业务数据库表结构信息。
-    可查表: articles(文章), user(用户), comments(评论), likes(点赞),
-            collects(收藏), focus(关注), category(分类), sub_category(子分类),
-            category_reference(权威参考文本)
-    参数格式: 表名(字符串)，如 'articles'，留空则返回所有表。
-    使用场景: 查询文章统计、用户信息、排行榜、分类统计、互动数据前，先了解表结构。
+    可查表: user(用户), comments(评论), likes(点赞),
+           collects(收藏), focus(关注), category(分类), sub_category(子分类),
+           category_reference(权威参考文本)
+    参数格式: 表名(字符串)，如 'comments'，留空则返回所有表。
+    使用场景: 查询用户信息、排行榜、分类统计、互动数据前，先了解表结构。
     """
     """Spring 业务库表结构工具的说明"""
 
     SPRING_SQL_QUERY_TOOL_DESC: str = """执行 Spring 服务的 MySQL 业务数据库只读 SQL 查询。
-    可查表: articles(文章), user(用户), comments(评论), likes(点赞),
-            collects(收藏), focus(关注), category(分类), sub_category(子分类),
-            category_reference(权威参考文本)
+    可查表: user(用户), comments(评论), likes(点赞),
+           collects(收藏), focus(关注), category(分类), sub_category(子分类),
+           category_reference(权威参考文本)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
     参数格式: query 为完整只读SQL，params 为参数字典。
-    示例: query="SELECT * FROM articles WHERE user_id = :uid LIMIT 10", params={"uid": 123}
-    使用场景: 查询文章统计、用户信息、排行榜、分类统计、互动数据。
+    示例: query="SELECT * FROM comments WHERE user_id = :uid LIMIT 10", params={"uid": 123}
+    使用场景: 查询用户信息、排行榜、分类统计、互动数据。
     """
     """Spring 业务库只读 SQL 查询工具的说明"""
 

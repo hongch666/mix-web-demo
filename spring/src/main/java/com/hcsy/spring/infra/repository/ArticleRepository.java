@@ -37,16 +37,6 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
     Mono<Long> countByStatus(Integer status);
 
     /**
-     * 按创建时间升序分页查询指定用户发布的文章列表
-     */
-    Flux<Article> findByUserIdOrderByCreateAtAsc(Long userId, Pageable pageable);
-
-    /**
-     * 统计指定用户发布的文章总数
-     */
-    Mono<Long> countByUserId(Long userId);
-
-    /**
      * 按创建时间升序分页查询指定用户处于指定状态的文章列表
      */
     Flux<Article> findByUserIdAndStatusOrderByCreateAtAsc(Long userId, Integer status, Pageable pageable);
@@ -62,9 +52,19 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
     Mono<Article> findFirstByTitle(String title);
 
     /**
+     * 按标题与状态查找第一篇文章，用于限制只能对已发布文章评论
+     */
+    Mono<Article> findFirstByTitleAndStatus(String title, Integer status);
+
+    /**
      * 按标题模糊查询文章列表
      */
     Flux<Article> findByTitleContaining(String title);
+
+    /**
+     * 按标题模糊查询指定状态的文章列表，用于只检索已发布文章
+     */
+    Flux<Article> findByTitleContainingAndStatus(String title, Integer status);
 
     /**
      * 将指定文章状态更新为已发布，用于文章发布操作
@@ -97,9 +97,9 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
         @Param("updateAt") LocalDateTime updateAt);
 
     /**
-     * 统计发布过文章的去重作者数量，用于活跃作者指标
+     * 统计发布过已发布文章的去重作者数量，用于活跃作者指标
      */
-    @Query("SELECT COUNT(DISTINCT user_id) FROM articles")
+    @Query("SELECT COUNT(DISTINCT user_id) FROM articles WHERE status = 1")
     Mono<Long> countDistinctUserId();
 
     /**

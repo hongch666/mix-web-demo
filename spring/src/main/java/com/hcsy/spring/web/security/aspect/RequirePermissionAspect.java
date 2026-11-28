@@ -44,7 +44,7 @@ public class RequirePermissionAspect {
     private final ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
 
     /**
-     * 环绕通知，对标注 @RequirePermission 的接口先校验登录与角色，角色不匹配时按注解配置校验资源归属，未通过则抛出403业务异常
+     * 环绕通知，对标注 @RequirePermission 的接口先校验资源是否已公开，再校验登录与角色，角色不匹配时按注解配置校验资源归属，未通过则抛出403业务异常
      */
     @Around("@annotation(requirePermission)")
     public Object checkPermission(ProceedingJoinPoint joinPoint, RequirePermission requirePermission)
@@ -55,11 +55,18 @@ public class RequirePermissionAspect {
         }
         return Mono.deferContextual(context -> {
             Long currentUserId = UserContext.getUserId(context);
-            if (currentUserId == null) {
-                logger.info(Messages.UNLOGIN_DEFAULT);
-                return Mono.error(forbidden());
-            }
-            return authorize(joinPoint, requirePermission, currentUserId).then(businessMono);
+            return isPublishedReadable(joinPoint, requirePermission)
+                .flatMap(publishedReadable -> {
+                    if (Boolean.TRUE.equals(publishedReadable)) {
+                        logger.info(Messages.PUBLIC_RESOURCE_PASS);
+                        return businessMono;
+                    }
+                    if (currentUserId == null) {
+                        logger.info(Messages.UNLOGIN_DEFAULT);
+                        return Mono.error(forbidden());
+                    }
+                    return authorize(joinPoint, requirePermission, currentUserId).then(businessMono);
+                });
         });
     }
 
@@ -81,6 +88,30 @@ public class RequirePermissionAspect {
                     .switchIfEmpty(Mono.error(forbidden()))
                     .then();
             });
+    }
+
+    /**
+     * 注解声明 allowPublished 时解析目标资源并判断是否已对外公开，公开资源跳过登录与角色校验
+     */
+    private Mono<Boolean> isPublishedReadable(ProceedingJoinPoint joinPoint, RequirePermission permission) {
+        if (!permission.allowPublished()) {
+            return Mono.just(false);
+        }
+        return resolveTargetId(joinPoint, permission)
+            .flatMap(targetId -> permissionChecker.isPubliclyReadable(targetId, permission.businessType()))
+            .defaultIfEmpty(false);
+    }
+
+    /**
+     * 按注解声明的参数来源解析单个目标资源标识，批量或解析失败时返回空
+     */
+    private Mono<Long> resolveTargetId(ProceedingJoinPoint joinPoint, RequirePermission permission) {
+        return switch (permission.paramSource()) {
+            case PATH_SINGLE, PATH_MULTI ->
+                Mono.justOrEmpty(toLong(getPathParameter(joinPoint, permission.paramName())));
+            case BODY -> resolveTargetFromBody(joinPoint, permission.paramName());
+            case QUERY -> Mono.justOrEmpty(toLong(getQueryParameter(joinPoint, permission.paramName())));
+        };
     }
 
     /**

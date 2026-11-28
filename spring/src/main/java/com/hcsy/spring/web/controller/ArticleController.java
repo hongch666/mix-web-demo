@@ -86,26 +86,28 @@ public class ArticleController {
     }
 
     /**
-     * GET /articles/user/{id} 接口，分页返回指定用户的文章（含分类信息），可通过 published 参数筛选仅已发布文章
+     * GET /articles/user/{id} 接口，分页返回指定用户已发布的文章（含分类信息），未发布文章不对外展示
      */
     @GetMapping("user/{id}")
-    @Operation(summary = "获取用户文章", description = "返回用户文章，可指定是否只查询已发布的文章")
+    @Operation(summary = "获取用户文章", description = "返回该用户已发布的文章，未发布文章不返回")
     @ApiLog("获取用户文章")
     public Mono<Result<PageVO<ArticleWithCategoryVO>>> getArticlesByUserId(
         @RequestParam(defaultValue = "1") int page,
         @RequestParam(defaultValue = "10") int size,
-        @PathVariable Long id,
-        @RequestParam(defaultValue = "0") int published) {
-        return articleService.listArticlesByIdWithCategory(page, size, id, published == 1)
+        @PathVariable Long id) {
+        return articleService.listArticlesByIdWithCategory(page, size, id)
             .map(result -> Result.success(new PageVO<>(result.getTotal(), result.getRecords())));
     }
 
     /**
-     * GET /articles/{id} 接口，按ID返回文章详情（含分类信息），不存在时返回404
+     * GET /articles/{id} 接口，按ID返回文章详情（含分类信息），已发布文章公开可读，未发布文章仅作者本人与管理员可读
      */
     @GetMapping("/{id}")
-    @Operation(summary = "获取文章详情", description = "根据ID获取文章详情")
+    @Operation(summary = "获取文章详情", description = "已发布文章任何人可查看，未发布文章仅作者本人与管理员可查看")
+    @ApiErrorCode(code = "403", description = "未发布文章无权查看")
     @ApiErrorCode(code = "404", description = "文章不存在")
+    @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
+        paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
     @ApiLog("获取文章详情")
     public Mono<Result<ArticleWithCategoryVO>> getArticleById(@PathVariable Long id) {
         return articleService.getArticleDetail(id)

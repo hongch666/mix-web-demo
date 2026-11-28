@@ -107,6 +107,8 @@ public class Messages {
     public static final String PUBLISH_ARTICLE = "发布失败：文章不存在或更新失败";
     /** 文章未发布无法增加阅读量的提示 */
     public static final String UNPUBLISH_ADD_VIEW = "文章未发布，无法增加阅读量";
+    /** 文章未发布无法点赞收藏评论的提示 */
+    public static final String ARTICLE_INTERACTION_UNPUBLISHED = "文章未发布，无法点赞、收藏或评论";
     /** 增加阅读量失败时文章不存在或更新失败的提示 */
     public static final String ADD_VIEW_ARTICLE = "增加阅读量失败：文章不存在或更新失败";
 
@@ -282,6 +284,10 @@ public class Messages {
     public static final String UNKNOWN_HTTP_METHOD = "UNKNOWN";
     /** 管理员权限校验直接通过的日志消息 */
     public static final String ADMIN_PASS = "用户具有管理员权限，直接通过";
+    /** 资源已对外公开免登录校验通过的日志消息 */
+    public static final String PUBLIC_RESOURCE_PASS = "资源已对外公开，跳过登录与权限校验";
+    /** 取消发布文章触发知识图谱删除的操作描述 */
+    public static final String UNPUBLISH_GRAPH_SYNC_DESCRIPTION = "取消发布了1篇文章，同步删除知识图谱节点";
     /** 权限不足无法执行操作的提示 */
     public static final String NO_PERMISSION = "权限不足，无法执行此操作";
     /** 获取目标资源 ID 失败的日志前缀 */
