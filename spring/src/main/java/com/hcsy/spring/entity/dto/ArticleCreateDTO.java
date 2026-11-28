@@ -36,8 +36,7 @@ public class ArticleCreateDTO {
     @Size(max = 200, message = "标签字符串长度不能超过200个字符")
     private String tags; // 多个标签用英文逗号分隔
 
-    @Schema(description = "状态，0草稿 1已发布")
-    @NotNull(message = "状态不能为空")
+    @Schema(description = "状态，0草稿 1已发布；创建时不传按草稿处理，更新时不传沿用原状态")
     @Min(value = 0, message = "状态值无效")
     @Max(value = 1, message = "状态值无效")
     private Integer status;

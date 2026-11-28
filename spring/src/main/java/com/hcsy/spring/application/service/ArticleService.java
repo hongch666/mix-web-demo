@@ -41,9 +41,9 @@ public interface ArticleService {
     Mono<Article> createArticle(ArticleCreateDTO dto);
 
     /**
-     * 根据更新DTO解析作者并更新文章内容与更新时间
+     * 根据更新DTO解析作者并更新文章内容与更新时间，allowStatusChange 为 false 时不允许修改发布状态
      */
-    Mono<Boolean> updateArticle(ArticleUpdateDTO dto);
+    Mono<Boolean> updateArticle(ArticleUpdateDTO dto, boolean allowStatusChange);
 
     /**
      * 查询单篇文章详情并补充作者用户名

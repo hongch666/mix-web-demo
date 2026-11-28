@@ -109,6 +109,8 @@ public class Messages {
     public static final String UNPUBLISH_ADD_VIEW = "文章未发布，无法增加阅读量";
     /** 文章未发布无法点赞收藏评论的提示 */
     public static final String ARTICLE_INTERACTION_UNPUBLISHED = "文章未发布，无法点赞、收藏或评论";
+    /** 非管理员修改文章发布状态的提示 */
+    public static final String ARTICLE_STATUS_ADMIN_ONLY = "发布状态仅管理员可修改";
     /** 增加阅读量失败时文章不存在或更新失败的提示 */
     public static final String ADD_VIEW_ARTICLE = "增加阅读量失败：文章不存在或更新失败";
 

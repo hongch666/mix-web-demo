@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -106,15 +107,17 @@ public class ArticleServiceImpl implements ArticleService {
                 Article article = BeanUtil.copyProperties(dto, Article.class);
                 article.setUserId(user.getId());
                 article.setViews(0);
+                article.setStatus(dto.getStatus() == null ? 0 : dto.getStatus());
                 return saveArticle(article);
             });
     }
 
     /**
      * 实现根据用户名解析作者并更新文章与更新时间，文章由已发布改为草稿时清空互动数据并从知识图谱删除节点
+     * 非管理员不允许修改发布状态
      */
     @Override
-    public Mono<Boolean> updateArticle(ArticleUpdateDTO dto) {
+    public Mono<Boolean> updateArticle(ArticleUpdateDTO dto, boolean allowStatusChange) {
         return articleRepository.findById(dto.getId())
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_ARTICLE)))
             .zipWith(userRepository.findByName(dto.getUsername()))
@@ -123,6 +126,12 @@ public class ArticleServiceImpl implements ArticleService {
                 Article article = BeanUtil.copyProperties(dto, Article.class);
                 article.setUserId(relations.getT2().getId());
                 article.setUpdateAt(LocalDateTime.now());
+                article.setStatus(dto.getStatus() == null ? existing.getStatus() : dto.getStatus());
+                boolean statusChanged = !Objects.equals(existing.getStatus(), article.getStatus());
+                if (statusChanged && !allowStatusChange) {
+                    return Mono.error(BusinessException.builder().httpStatus(HttpCode.FORBIDDEN)
+                        .errorMessage(Messages.ARTICLE_STATUS_ADMIN_ONLY).build());
+                }
                 boolean unpublish = isPublished(existing) && !isPublished(article);
                 Mono<Void> operation = articleRepository.updateArticle(
                     article.getId(),

@@ -138,6 +138,22 @@ class ArticleServiceImplTest {
     }
 
     @Test
+    @DisplayName("创建文章不传状态时按草稿保存")
+    void createArticleDefaultsToDraftWhenStatusMissing() {
+        ArticleCreateDTO dto = new ArticleCreateDTO("标题", "内容", "alice", "go", null, 2);
+        User author = new User();
+        author.setId(USER_ID);
+        when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
+        when(articleRepository.save(any(Article.class)))
+            .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        stubTransactional();
+
+        StepVerifier.create(articleService.createArticle(dto))
+            .assertNext(saved -> assertThat(saved.getStatus()).isZero())
+            .verifyComplete();
+    }
+
+    @Test
     @DisplayName("更新文章时解析作者并传递文章主键")
     void updateArticleResolvesAuthor() {
         ArticleUpdateDTO dto = new ArticleUpdateDTO(ARTICLE_ID);
@@ -154,11 +170,33 @@ class ArticleServiceImplTest {
             any(), eq(1), eq(2), any())).thenReturn(Mono.just(1));
         stubTransactional();
 
-        StepVerifier.create(articleService.updateArticle(dto)).expectNext(true).verifyComplete();
+        StepVerifier.create(articleService.updateArticle(dto, true)).expectNext(true).verifyComplete();
 
         verify(articleRepository).updateArticle(eq(ARTICLE_ID), eq("新标题"), eq("新内容"), eq(USER_ID),
             any(), eq(1), eq(2), any());
         verify(articleLikeRepository, never()).deleteByArticleId(ARTICLE_ID);
+    }
+
+    @Test
+    @DisplayName("普通用户不传发布状态时沿用原状态并更新成功")
+    void updateArticleKeepsStatusWhenNotProvided() {
+        ArticleUpdateDTO dto = new ArticleUpdateDTO(ARTICLE_ID);
+        dto.setTitle("新标题");
+        dto.setContent("新内容");
+        dto.setUsername("alice");
+        dto.setSubCategoryId(2);
+        User author = new User();
+        author.setId(USER_ID);
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article()));
+        when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
+        when(articleRepository.updateArticle(eq(ARTICLE_ID), eq("新标题"), eq("新内容"), eq(USER_ID),
+            any(), eq(1), eq(2), any())).thenReturn(Mono.just(1));
+        stubTransactional();
+
+        StepVerifier.create(articleService.updateArticle(dto, false)).expectNext(true).verifyComplete();
+
+        verify(articleRepository).updateArticle(eq(ARTICLE_ID), eq("新标题"), eq("新内容"), eq(USER_ID),
+            any(), eq(1), eq(2), any());
     }
 
     @Test
@@ -182,12 +220,34 @@ class ArticleServiceImplTest {
         when(asyncSyncService.syncNeo4jAsync(any(), any(), any())).thenReturn(Mono.empty());
         stubTransactional();
 
-        StepVerifier.create(articleService.updateArticle(dto)).expectNext(true).verifyComplete();
+        StepVerifier.create(articleService.updateArticle(dto, true)).expectNext(true).verifyComplete();
 
         verify(articleLikeRepository).deleteByArticleId(ARTICLE_ID);
         verify(articleCollectRepository).deleteByArticleId(ARTICLE_ID);
         verify(commentsRepository).deleteByArticleId(ARTICLE_ID);
         verify(asyncSyncService).syncNeo4jAsync(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("非管理员不能修改发布状态")
+    void updateArticleRejectsStatusChangeForNormalUser() {
+        ArticleUpdateDTO dto = new ArticleUpdateDTO(ARTICLE_ID);
+        dto.setTitle("新标题");
+        dto.setContent("新内容");
+        dto.setUsername("alice");
+        dto.setStatus(0);
+        dto.setSubCategoryId(2);
+        User author = new User();
+        author.setId(USER_ID);
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article()));
+        when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
+
+        StepVerifier.create(articleService.updateArticle(dto, false))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.FORBIDDEN,
+                Messages.ARTICLE_STATUS_ADMIN_ONLY))
+            .verify();
+
+        verify(articleRepository, never()).updateArticle(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
