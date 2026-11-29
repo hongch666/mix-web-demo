@@ -2670,27 +2670,27 @@
           "api_path": {
             "type": "string",
             "title": "Api Path",
-            "description": "API 路径"
+            "description": "API 路径，尾部合并扇区取值为「其他」"
           },
           "api_method": {
             "type": "string",
             "title": "Api Method",
-            "description": "请求方法"
+            "description": "请求方法，尾部合并扇区取值为 *"
           },
           "api_description": {
             "type": "string",
             "title": "Api Description",
-            "description": "API 描述"
+            "description": "API 描述，尾部合并扇区取值为「其余接口合并」"
           },
           "avg_response_time": {
             "type": "number",
             "title": "Avg Response Time",
-            "description": "平均响应时间"
+            "description": "平均响应时间，尾部合并扇区按各接口调用次数加权"
           },
           "call_count": {
             "type": "integer",
             "title": "Call Count",
-            "description": "调用次数"
+            "description": "调用次数，尾部合并扇区为被合并接口的调用次数之和"
           }
         },
         "type": "object",
