@@ -3445,6 +3445,12 @@ class Messages:
     PIE_OTHER_SLICE: str = "其他"
     """饼图尾部小占比数据合并后的扇区名称，前端直接按名称展示"""
 
+    PIE_VIEW_BUCKET_RANGE_TEMPLATE: str = "{}-{} 次（{} 篇）"
+    """文章浏览分布分档区间的扇区名称模板，依次填入最小浏览量、最大浏览量、文章篇数"""
+
+    PIE_VIEW_BUCKET_ABOVE_TEMPLATE: str = "{} 次以上（{} 篇）"
+    """文章浏览分布最高档的扇区名称模板，依次填入最小浏览量、文章篇数"""
+
     PIE_OTHER_API_METHOD: str = "*"
     """饼图「其他」扇区中接口方法的占位标识，表示多种请求方法已合并"""
 
