@@ -1,13 +1,14 @@
 name: CI
 
 # 触发（main 为开发分支，不触发任何 CI/CD）：
-#   pull_request      → prod 质量门禁（合并前必须全绿）
-#   push prod         → 合并后复验一次，防止绕过 PR 的 merge commit
+#   pull_request      → prod 质量门禁，合并前必须全绿，是唯一的阻断点
 #   workflow_dispatch → 手工只跑指定服务，便于排障
+#
+# 刻意不监听 push prod：prod 已禁止直推，PR 门禁校验的就是即将合入的内容，
+# 合并后再跑一遍同一份代码的 lint/compile/test 只是重复消耗额度与时间；
+# 合入后若真出问题，由 release.yml 的构建失败邮件与 deploy.yml 的部署失败邮件兜住
 on:
   pull_request:
-    branches: [prod]
-  push:
     branches: [prod]
   workflow_dispatch:
     inputs:
@@ -20,7 +21,7 @@ permissions:
   contents: read
   pull-requests: read
 
-# 同一分支连续推送时取消旧任务，节省额度
+# 同一 PR 连续推送时取消旧任务，节省额度
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
