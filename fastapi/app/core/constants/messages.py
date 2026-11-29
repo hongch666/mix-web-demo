@@ -3440,6 +3440,17 @@ class Messages:
     UNKNOWN_ARTICLE: str = "未知文章"
     """文章信息缺失时使用的兜底名称"""
 
+    # ===== 饼图扇区聚合 =====
+
+    PIE_OTHER_SLICE: str = "其他"
+    """饼图尾部小占比数据合并后的扇区名称，前端直接按名称展示"""
+
+    PIE_OTHER_API_METHOD: str = "*"
+    """饼图「其他」扇区中接口方法的占位标识，表示多种请求方法已合并"""
+
+    PIE_OTHER_API_DESCRIPTION: str = "其余接口合并"
+    """饼图「其他」扇区中接口描述的占位文案"""
+
     USER_NOT_EXISTS_ERROR: str = "用户不存在"
     """用户不存在的错误消息"""
 

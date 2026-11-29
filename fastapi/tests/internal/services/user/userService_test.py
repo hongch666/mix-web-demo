@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from dateutil.relativedelta import relativedelta
 
+from app.core.constants import Defaults, Messages
 from app.internal.services.user import UserService, get_user_service
 
 
@@ -219,8 +220,32 @@ async def test_article_view_distribution_prefers_clickhouse(service_deps) -> Non
     rows = {"total_views": 10, "articles": [{"article_id": 1, "views": 10}]}
     mapper.get_article_view_distribution.return_value = rows
 
-    assert await service.get_article_view_distribution_service(7) is rows
+    assert await service.get_article_view_distribution_service(7) == rows
     nestjs.get_article_view_distribution.assert_not_awaited()
+
+
+# 文章数超过饼图扇区上限时把尾部小占比文章合并为「其他」，总阅读量不变
+@pytest.mark.anyio
+async def test_article_view_distribution_merges_tail_into_other(service_deps) -> None:
+    service, _spring, _nestjs, mapper = service_deps
+    articles = [
+        {"article_id": index, "title": f"文章{index}", "views": index}
+        for index in range(1, 26)
+    ]
+    mapper.get_article_view_distribution.return_value = {
+        "total_views": sum(item["views"] for item in articles),
+        "articles": articles,
+    }
+
+    result = await service.get_article_view_distribution_service(7)
+
+    assert len(result["articles"]) == 20
+    assert result["total_views"] == sum(range(1, 26))
+    assert result["articles"][-1] == {
+        "article_id": Defaults.PIE_OTHER_ID,
+        "title": Messages.PIE_OTHER_SLICE,
+        "views": sum(range(1, 7)),
+    }
 
 
 # ClickHouse 失败时降级调用 NestJS 阅读分布

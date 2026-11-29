@@ -39,6 +39,13 @@ class Defaults:
     )
     """允许的聚合阶段白名单，需与 NestJS MongoTools.ALLOWED_AGGREGATE_STAGES 一致"""
 
+    # ===== 饼图扇区 =====
+
+    PIE_MAX_SLICES: int = 20
+    """饼图接口返回的扇区数上限（含「其他」），超出时把占比最小的尾部合并为「其他」"""
+    PIE_OTHER_ID: int = 0
+    """饼图「其他」扇区使用的占位 ID，真实业务 ID 均为正数不会冲突"""
+
     # ===== 权限 =====
 
     SYSTEM_USER_ID: int = -1

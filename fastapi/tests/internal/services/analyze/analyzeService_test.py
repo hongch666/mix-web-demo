@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from dateutil.relativedelta import relativedelta
 
-from app.core.constants import HttpCode, Messages
+from app.core.constants import Defaults, HttpCode, Messages
 from app.core.errors import BusinessException
 from app.internal.services.analyze import AnalyzeService
 
@@ -619,6 +619,30 @@ async def test_category_count_maps_clickhouse_and_sorts_desc() -> None:
     assert [item["category_name"] for item in result] == ["B", "A"]
     assert result[0] == {"category_id": 2, "category_name": "B", "article_count": 5}
     service._category_cache.set.assert_awaited_once_with(result)
+
+
+# 分类数超过饼图扇区上限时把尾部小占比分类合并为「其他」
+@pytest.mark.anyio
+async def test_category_count_merges_tail_into_other_slice() -> None:
+    rows = [
+        {"category_id": index, "category_name": f"分类{index}", "article_count": index}
+        for index in range(1, 26)
+    ]
+    mapper = AsyncMock()
+    mapper.get_category_article_count_clickhouse_mapper_async = AsyncMock(
+        return_value=rows
+    )
+    service = _make_service(articleMapper=mapper)
+
+    result = await service.get_category_article_count_service(MagicMock())
+
+    assert len(result) == Defaults.PIE_MAX_SLICES
+    assert result[-1] == {
+        "category_id": Defaults.PIE_OTHER_ID,
+        "category_name": Messages.PIE_OTHER_SLICE,
+        "article_count": sum(range(1, 7)),
+    }
+    assert [item["article_count"] for item in result[:-1]] == list(range(25, 6, -1))
 
 
 # ClickHouse 为空时按 Spring 子分类聚合到父分类并补零

@@ -39,7 +39,7 @@ async def get_api_average_speed(
 @router.get(
     "/called-count",
     summary="获取接口调用次数",
-    description="返回各接口的调用次数（同时带出平均响应耗时），数据来源与平均响应速度接口一致",
+    description="返回各接口的调用次数（同时带出平均响应耗时），数据来源与平均响应速度接口一致；按调用次数降序返回，接口超过 20 个时把调用次数最少的接口合并为「其他」",
     response_model=ApiResponse[list[ApiLogResponse]],
     responses={
         **SwaggerConfig.FORBIDDEN_RESPONSE,

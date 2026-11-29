@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from app.core.constants import Messages
 from app.internal.services.apiLog import ApiLogService
 
 
@@ -87,8 +88,34 @@ async def test_called_count_prefers_ads_result() -> None:
     ads_rows = [{"api_path": "/b", "call_count": 12}]
     mapper.get_called_count_clickhouse_mapper_async.return_value = ads_rows
 
-    assert await service.get_called_count_apis_service() is ads_rows
+    assert await service.get_called_count_apis_service() == ads_rows
     nestjs.get_called_count.assert_not_awaited()
+
+
+# 接口数超过饼图扇区上限时把尾部小占比接口合并为「其他」并按调用次数排序
+@pytest.mark.anyio
+async def test_called_count_merges_tail_into_other_slice() -> None:
+    service, _nestjs, mapper = _make_service()
+    ads_rows = [
+        {
+            "api_path": f"/api/{index}",
+            "api_method": "GET",
+            "api_description": "描述",
+            "call_count": index,
+            "avg_response_time": 10.0,
+        }
+        for index in range(1, 26)
+    ]
+    mapper.get_called_count_clickhouse_mapper_async.return_value = ads_rows
+
+    result = await service.get_called_count_apis_service()
+
+    assert len(result) == 20
+    assert result[-1]["api_path"] == Messages.PIE_OTHER_SLICE
+    assert result[-1]["api_method"] == Messages.PIE_OTHER_API_METHOD
+    assert result[-1]["call_count"] == sum(range(1, 7))
+    assert result[-1]["avg_response_time"] == 10.0
+    assert [item["call_count"] for item in result[:-1]] == list(range(25, 6, -1))
 
 
 # ClickHouse 返回空时降级到 NestJS 调用次数
