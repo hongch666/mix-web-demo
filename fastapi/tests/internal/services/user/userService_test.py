@@ -248,55 +248,28 @@ async def test_article_view_distribution_merges_tail_into_other(service_deps) ->
     }
 
 
-# 长尾过重导致「其他」占比过大时改按浏览量区间分档，扇区数固定且合计等于总阅读量
+# 大量文章浏览量都很低时仍按尾部合并为「其他」，扇区数不超过上限且总量不变
 @pytest.mark.anyio
-async def test_article_view_distribution_buckets_when_tail_dominates(
-    service_deps,
-) -> None:
+async def test_article_view_distribution_merges_flat_long_tail(service_deps) -> None:
     service, _spring, _nestjs, mapper = service_deps
+    views = [index % 5 + 1 for index in range(1, 1852)]
     articles = [
-        {"article_id": index, "title": f"文章{index}", "views": index % 50 + 1}
-        for index in range(200)
+        {"article_id": index, "title": f"文章{index}", "views": view}
+        for index, view in enumerate(views, start=1)
     ]
     mapper.get_article_view_distribution.return_value = {
-        "total_views": sum(item["views"] for item in articles),
-        "articles": articles,
-    }
-
-    result = await service.get_article_view_distribution_service(7)
-
-    assert [item["title"] for item in result["articles"]] == [
-        "21-50 次（120 篇）",
-        "11-20 次（40 篇）",
-        "6-10 次（20 篇）",
-        "1-5 次（20 篇）",
-    ]
-    assert [item["views"] for item in result["articles"]] == [4260, 620, 160, 60]
-    assert result["total_views"] == 5100
-    assert all(
-        item["article_id"] == Defaults.PIE_OTHER_ID for item in result["articles"]
-    )
-
-
-# 浏览量全部落进同一档时分档没有意义，退回前 19 篇明细加「其他」
-@pytest.mark.anyio
-async def test_article_view_distribution_falls_back_when_bucket_collapses(
-    service_deps,
-) -> None:
-    service, _spring, _nestjs, mapper = service_deps
-    articles = [
-        {"article_id": index, "title": f"文章{index}", "views": index % 30 + 51}
-        for index in range(100)
-    ]
-    mapper.get_article_view_distribution.return_value = {
-        "total_views": sum(item["views"] for item in articles),
+        "total_views": sum(views),
         "articles": articles,
     }
 
     result = await service.get_article_view_distribution_service(7)
 
     assert len(result["articles"]) == Defaults.PIE_MAX_SLICES
-    assert result["articles"][-1]["title"] == Messages.PIE_OTHER_SLICE
+    assert result["articles"][-1] == {
+        "article_id": Defaults.PIE_OTHER_ID,
+        "title": Messages.PIE_OTHER_SLICE,
+        "views": sum(sorted(views, reverse=True)[Defaults.PIE_MAX_SLICES - 1 :]),
+    }
     assert sum(item["views"] for item in result["articles"]) == result["total_views"]
 
 
