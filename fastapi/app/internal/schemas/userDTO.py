@@ -22,10 +22,10 @@ class UserFollowerResponse(BaseModel):
 class ArticleViewItem(BaseModel):
     """单篇文章阅读分布响应项"""
 
-    article_id: int = Field(description="文章 ID，合并或分档扇区使用 0")
+    article_id: int = Field(description="文章 ID，值为 0 表示合并后的「其他」扇区")
     title: Optional[str] = Field(
         default=None,
-        description="文章标题，合并扇区为「其他」，分档扇区为浏览量区间文案",
+        description="文章标题，合并后的「其他」扇区取值为「其他」",
     )
     views: int = Field(description="文章阅读量")
 
@@ -35,7 +35,7 @@ class ArticleViewDistributionResponse(BaseModel):
 
     total_views: int = Field(description="总阅读量")
     articles: list[ArticleViewItem] = Field(
-        description="文章阅读分布，按浏览量降序的文章明细或按浏览量分档的区间扇区"
+        description="文章阅读分布，按浏览量降序排列，合并后的「其他」扇区排在最后"
     )
 
 

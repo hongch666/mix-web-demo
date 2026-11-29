@@ -27,66 +27,6 @@ def _build_view_other_slice(tail: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _build_view_buckets(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """按浏览量区间把文章归入固定分档，返回按浏览量降序排列的分档扇区"""
-    edges: tuple[int, ...] = Defaults.PIE_VIEW_BUCKET_EDGES
-    counts: list[int] = [0] * (len(edges) + 1)
-    totals: list[int] = [0] * (len(edges) + 1)
-    for item in articles:
-        views: int = int(item.get("views") or 0)
-        if views <= 0:
-            continue
-        index: int = len(edges)
-        for position, edge in enumerate(edges):
-            if views <= edge:
-                index = position
-                break
-        counts[index] += 1
-        totals[index] += views
-
-    slices: list[dict[str, Any]] = []
-    for index, count in enumerate(counts):
-        if count == 0:
-            continue
-        lower: int = 1 if index == 0 else edges[index - 1] + 1
-        title: str = (
-            Messages.PIE_VIEW_BUCKET_RANGE_TEMPLATE.format(lower, edges[index], count)
-            if index < len(edges)
-            else Messages.PIE_VIEW_BUCKET_ABOVE_TEMPLATE.format(lower, count)
-        )
-        slices.append(
-            {
-                "article_id": Defaults.PIE_OTHER_ID,
-                "title": title,
-                "views": totals[index],
-            }
-        )
-    slices.sort(key=lambda item: item["views"], reverse=True)
-    return slices
-
-
-def _build_view_slices(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """文章数未超扇区上限时原样降序返回，超出时尾部占比小就合并、占比大就改按浏览量区间分档"""
-    ordered: list[dict[str, Any]] = sorted(
-        articles, key=lambda item: int(item.get("views") or 0), reverse=True
-    )
-    if len(ordered) <= Defaults.PIE_MAX_SLICES:
-        return ordered
-
-    total: int = sum(int(item.get("views") or 0) for item in ordered)
-    tail: int = sum(
-        int(item.get("views") or 0) for item in ordered[Defaults.PIE_MAX_SLICES - 1 :]
-    )
-    if total <= 0 or tail / total <= Defaults.PIE_OTHER_RATIO_LIMIT:
-        return collapse_top_slices(ordered, "views", _build_view_other_slice)
-
-    buckets: list[dict[str, Any]] = _build_view_buckets(ordered)
-    # 分档后只剩一档说明所有文章的浏览量都落在同一区间，退回尾部合并以保证饼图仍有多块
-    if len(buckets) >= 2:
-        return buckets
-    return collapse_top_slices(ordered, "views", _build_view_other_slice)
-
-
 class UserService:
     """用户数据分析 Service"""
 
@@ -288,7 +228,7 @@ class UserService:
         )
 
     async def _load_article_view_distribution(self, user_id: int) -> dict[str, Any]:
-        """回源获取用户的文章浏览分布，并按扇区上限收敛为明细、合并或分档结果"""
+        """回源获取用户的文章浏览分布，并把尾部小占比文章合并为「其他」"""
         try:
             distribution: dict[
                 str, Any
@@ -307,9 +247,10 @@ class UserService:
                 # 项目 Logger 只接收消息，异常内容已由消息模板带上，不能再传 exc_info
                 self._logger.error(Messages.ARTICLE_VIEW_DISTRIBUTION_FAILED(e))
                 return {"total_views": 0, "articles": []}
+        articles: list[dict[str, Any]] = list(distribution.get("articles") or [])
         return {
             "total_views": int(distribution.get("total_views") or 0),
-            "articles": _build_view_slices(list(distribution.get("articles") or [])),
+            "articles": collapse_top_slices(articles, "views", _build_view_other_slice),
         }
 
     async def get_author_follow_statistics_service(

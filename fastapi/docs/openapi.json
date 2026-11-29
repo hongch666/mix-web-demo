@@ -1758,7 +1758,7 @@
           "用户个人数据分析模块"
         ],
         "summary": "获取文章浏览分布",
-        "description": "查询用户浏览过的文章及其浏览次数分布；按浏览次数降序返回，文章超过 20 篇时按长尾占比收敛：尾部小则返回前 19 篇加「其他」，长尾过重时改按浏览量区间分档（article_id 为 0、title 为区间文案），total_views 始终为全部文章的真实总量",
+        "description": "查询用户浏览过的文章及其浏览次数分布；按浏览次数降序返回，文章超过 20 篇时把浏览次数最少的文章合并为「其他」（article_id 为 0，排在最后），total_views 仍为全部文章的真实总量",
         "operationId": "get_article_view_distribution_analyze_user_article_view_distribution_get",
         "parameters": [
           {
@@ -3525,7 +3525,7 @@
             },
             "type": "array",
             "title": "Articles",
-            "description": "文章阅读分布，按浏览量降序的文章明细或按浏览量分档的区间扇区"
+            "description": "文章阅读分布，按浏览量降序排列，合并后的「其他」扇区排在最后"
           }
         },
         "type": "object",
@@ -3541,7 +3541,7 @@
           "article_id": {
             "type": "integer",
             "title": "Article Id",
-            "description": "文章 ID，合并或分档扇区使用 0"
+            "description": "文章 ID，值为 0 表示合并后的「其他」扇区"
           },
           "title": {
             "anyOf": [
@@ -3553,7 +3553,7 @@
               }
             ],
             "title": "Title",
-            "description": "文章标题，合并扇区为「其他」，分档扇区为浏览量区间文案"
+            "description": "文章标题，合并后的「其他」扇区取值为「其他」"
           },
           "views": {
             "type": "integer",
