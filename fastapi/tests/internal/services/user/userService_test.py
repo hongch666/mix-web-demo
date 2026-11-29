@@ -248,6 +248,58 @@ async def test_article_view_distribution_merges_tail_into_other(service_deps) ->
     }
 
 
+# 长尾过重导致「其他」占比过大时改按浏览量区间分档，扇区数固定且合计等于总阅读量
+@pytest.mark.anyio
+async def test_article_view_distribution_buckets_when_tail_dominates(
+    service_deps,
+) -> None:
+    service, _spring, _nestjs, mapper = service_deps
+    articles = [
+        {"article_id": index, "title": f"文章{index}", "views": index % 50 + 1}
+        for index in range(200)
+    ]
+    mapper.get_article_view_distribution.return_value = {
+        "total_views": sum(item["views"] for item in articles),
+        "articles": articles,
+    }
+
+    result = await service.get_article_view_distribution_service(7)
+
+    assert [item["title"] for item in result["articles"]] == [
+        "21-50 次（120 篇）",
+        "11-20 次（40 篇）",
+        "6-10 次（20 篇）",
+        "1-5 次（20 篇）",
+    ]
+    assert [item["views"] for item in result["articles"]] == [4260, 620, 160, 60]
+    assert result["total_views"] == 5100
+    assert all(
+        item["article_id"] == Defaults.PIE_OTHER_ID for item in result["articles"]
+    )
+
+
+# 浏览量全部落进同一档时分档没有意义，退回前 19 篇明细加「其他」
+@pytest.mark.anyio
+async def test_article_view_distribution_falls_back_when_bucket_collapses(
+    service_deps,
+) -> None:
+    service, _spring, _nestjs, mapper = service_deps
+    articles = [
+        {"article_id": index, "title": f"文章{index}", "views": index % 30 + 51}
+        for index in range(100)
+    ]
+    mapper.get_article_view_distribution.return_value = {
+        "total_views": sum(item["views"] for item in articles),
+        "articles": articles,
+    }
+
+    result = await service.get_article_view_distribution_service(7)
+
+    assert len(result["articles"]) == Defaults.PIE_MAX_SLICES
+    assert result["articles"][-1]["title"] == Messages.PIE_OTHER_SLICE
+    assert sum(item["views"] for item in result["articles"]) == result["total_views"]
+
+
 # ClickHouse 失败时降级调用 NestJS 阅读分布
 @pytest.mark.anyio
 async def test_article_view_distribution_degrades_to_remote(service_deps) -> None:
