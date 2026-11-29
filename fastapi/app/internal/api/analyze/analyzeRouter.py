@@ -117,7 +117,7 @@ async def get_article_statistics(
 @router.get(
     "/article-count-by-category",
     summary="按分类统计文章数量",
-    description="获取所有大分类的文章数量分布，包括没有文章的分类",
+    description="获取所有大分类的文章数量分布，包括没有文章的分类；按文章数降序返回，分类超过 20 个时把文章数最少的分类合并为「其他」",
     response_model=ApiResponse[ListResponse[CategoryArticleCountResponse]],
     responses=SwaggerConfig.REMOTE_FAILURE_RESPONSES,
 )

@@ -19,8 +19,8 @@ class ArticleStatisticsResponse(BaseModel):
 class CategoryArticleCountResponse(BaseModel):
     """单个分类文章数量统计项的响应模型"""
 
-    category_id: int = Field(description="分类 ID")
-    category_name: str = Field(description="分类名称")
+    category_id: int = Field(description="分类 ID，合并扇区使用 0")
+    category_name: str = Field(description="分类名称，合并扇区为「其他」")
     article_count: int = Field(description="文章数量")
 
 

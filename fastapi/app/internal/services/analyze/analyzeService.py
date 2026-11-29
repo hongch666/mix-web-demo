@@ -14,9 +14,9 @@ from openpyxl.cell import WriteOnlyCell
 from sqlalchemy.ext.asyncio import AsyncSession
 from wordcloud import WordCloud
 
-from app.core.base import LoggerProtocol
+from app.core.base import LoggerProtocol, collapse_top_slices
 from app.core.config import load_config
-from app.core.constants import HttpCode, Messages
+from app.core.constants import Defaults, HttpCode, Messages
 from app.core.errors import BusinessException
 from app.internal.cache import (
     ArticleCache,
@@ -49,6 +49,15 @@ def _excel_value(worksheet: Any, value: Any) -> Any:
     cell: Any = WriteOnlyCell(worksheet, value=_sanitize_excel_text(value))
     cell.data_type = "s"
     return cell
+
+
+def _build_category_other_slice(tail: list[dict[str, Any]]) -> dict[str, Any]:
+    """把尾部各分类的文章数求和，生成饼图的「其他」扇区"""
+    return {
+        "category_id": Defaults.PIE_OTHER_ID,
+        "category_name": Messages.PIE_OTHER_SLICE,
+        "article_count": sum(int(item.get("article_count") or 0) for item in tail),
+    }
 
 
 class AnalyzeService:
@@ -702,7 +711,10 @@ class AnalyzeService:
                 }
                 for item in local_category_data
             ]
-            result.sort(key=lambda item: item["article_count"], reverse=True)
+            # 分类数超过饼图扇区上限时把尾部小占比分类合并为「其他」
+            result = collapse_top_slices(
+                result, "article_count", _build_category_other_slice
+            )
             await self._category_cache.set(result)
             return result
 
@@ -735,6 +747,11 @@ class AnalyzeService:
         non_zero_count: int = len([c for c in result if c["article_count"] > 0])
         self._logger.info(
             Messages.CATEGORY_ARTICLE_COUNT_RESULT(len(result), non_zero_count)
+        )
+
+        # 分类数超过饼图扇区上限时把尾部小占比分类合并为「其他」
+        result = collapse_top_slices(
+            result, "article_count", _build_category_other_slice
         )
 
         data_source = local_data_source

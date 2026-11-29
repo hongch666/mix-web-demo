@@ -6,8 +6,8 @@ from typing import Any, Optional
 
 from dateutil.relativedelta import relativedelta
 
-from app.core.base import LoggerProtocol
-from app.core.constants import Messages
+from app.core.base import LoggerProtocol, collapse_top_slices
+from app.core.constants import Defaults, Messages
 from app.internal.cache import (
     KeyedVersionedCache,
     UserDayCache,
@@ -16,6 +16,15 @@ from app.internal.cache import (
 )
 from app.internal.clients import NestjsClient, SpringClient
 from app.internal.crud import UserMapper
+
+
+def _build_view_other_slice(tail: list[dict[str, Any]]) -> dict[str, Any]:
+    """把尾部文章的阅读量求和，生成饼图的「其他」扇区"""
+    return {
+        "article_id": Defaults.PIE_OTHER_ID,
+        "title": Messages.PIE_OTHER_SLICE,
+        "views": sum(int(item.get("views") or 0) for item in tail),
+    }
 
 
 class UserService:
@@ -219,21 +228,35 @@ class UserService:
         )
 
     async def _load_article_view_distribution(self, user_id: int) -> dict[str, Any]:
-        """回源获取用户的文章浏览分布"""
+        """回源获取用户的文章浏览分布，并把尾部小占比文章合并为「其他」"""
         try:
-            return await self._user_mapper.get_article_view_distribution(user_id)
+            distribution: dict[
+                str, Any
+            ] = await self._user_mapper.get_article_view_distribution(user_id)
         except Exception as ch_error:
             self._logger.warning(
                 Messages.SERVICE_CLICKHOUSE_DEGRADE_TO_DB(
                     "get_article_view_distribution_service", ch_error
                 )
             )
-        try:
-            return await self._nestjs_client.get_article_view_distribution(user_id)
-        except Exception as e:
-            # 项目 Logger 只接收消息，异常内容已由消息模板带上，不能再传 exc_info
-            self._logger.error(Messages.ARTICLE_VIEW_DISTRIBUTION_FAILED(e))
-            return {"total_views": 0, "articles": []}
+            try:
+                distribution = await self._nestjs_client.get_article_view_distribution(
+                    user_id
+                )
+            except Exception as e:
+                # 项目 Logger 只接收消息，异常内容已由消息模板带上，不能再传 exc_info
+                self._logger.error(Messages.ARTICLE_VIEW_DISTRIBUTION_FAILED(e))
+                return {"total_views": 0, "articles": []}
+        return self._collapse_view_distribution(distribution)
+
+    @staticmethod
+    def _collapse_view_distribution(distribution: dict[str, Any]) -> dict[str, Any]:
+        """按阅读量降序排列并把尾部小占比文章合并为「其他」，总阅读量保持数据源口径"""
+        articles: list[dict[str, Any]] = list(distribution.get("articles") or [])
+        return {
+            "total_views": int(distribution.get("total_views") or 0),
+            "articles": collapse_top_slices(articles, "views", _build_view_other_slice),
+        }
 
     async def get_author_follow_statistics_service(
         self, user_id: int

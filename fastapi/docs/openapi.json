@@ -372,7 +372,7 @@
           "文章分析模块"
         ],
         "summary": "按分类统计文章数量",
-        "description": "获取所有大分类的文章数量分布，包括没有文章的分类",
+        "description": "获取所有大分类的文章数量分布，包括没有文章的分类；按文章数降序返回，分类超过 20 个时把文章数最少的分类合并为「其他」",
         "operationId": "get_article_count_by_category_analyze_article_count_by_category_get",
         "responses": {
           "200": {
@@ -588,7 +588,7 @@
           "API日志分析模块"
         ],
         "summary": "获取接口调用次数",
-        "description": "返回各接口的调用次数（同时带出平均响应耗时），数据来源与平均响应速度接口一致",
+        "description": "返回各接口的调用次数（同时带出平均响应耗时），数据来源与平均响应速度接口一致；按调用次数降序返回，接口超过 20 个时把调用次数最少的接口合并为「其他」",
         "operationId": "get_called_count_apis_analyze_api_called_count_get",
         "responses": {
           "200": {
@@ -1758,7 +1758,7 @@
           "用户个人数据分析模块"
         ],
         "summary": "获取文章浏览分布",
-        "description": "查询用户浏览过的文章及其浏览次数分布",
+        "description": "查询用户浏览过的文章及其浏览次数分布；按浏览次数降序返回，文章超过 20 篇时把浏览次数最少的文章合并为「其他」，total_views 仍为全部文章的真实总量",
         "operationId": "get_article_view_distribution_analyze_user_article_view_distribution_get",
         "parameters": [
           {
@@ -3541,7 +3541,7 @@
           "article_id": {
             "type": "integer",
             "title": "Article Id",
-            "description": "文章 ID"
+            "description": "文章 ID，合并扇区使用 0"
           },
           "title": {
             "anyOf": [
@@ -3553,7 +3553,7 @@
               }
             ],
             "title": "Title",
-            "description": "文章标题"
+            "description": "文章标题，合并扇区为「其他」"
           },
           "views": {
             "type": "integer",
@@ -3598,12 +3598,12 @@
           "category_id": {
             "type": "integer",
             "title": "Category Id",
-            "description": "分类 ID"
+            "description": "分类 ID，合并扇区使用 0"
           },
           "category_name": {
             "type": "string",
             "title": "Category Name",
-            "description": "分类名称"
+            "description": "分类名称，合并扇区为「其他」"
           },
           "article_count": {
             "type": "integer",

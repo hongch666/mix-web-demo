@@ -2,11 +2,29 @@ import traceback
 from functools import lru_cache
 from typing import Any, Optional
 
-from app.core.base import LoggerProtocol
+from app.core.base import LoggerProtocol, collapse_top_slices
 from app.core.constants import Messages
 from app.internal.cache import ApiLogCalledCountCache, ApiLogSpeedCache
 from app.internal.clients import NestjsClient
 from app.internal.crud import ApiLogMapper
+
+
+def _build_api_other_slice(tail: list[dict[str, Any]]) -> dict[str, Any]:
+    """把尾部接口的调用次数求和并按调用次数加权平均响应时间，生成饼图的「其他」扇区"""
+    call_count: int = sum(int(item.get("call_count") or 0) for item in tail)
+    total_response_time: float = sum(
+        float(item.get("avg_response_time") or 0) * int(item.get("call_count") or 0)
+        for item in tail
+    )
+    return {
+        "api_path": Messages.PIE_OTHER_SLICE,
+        "api_method": Messages.PIE_OTHER_API_METHOD,
+        "api_description": Messages.PIE_OTHER_API_DESCRIPTION,
+        "avg_response_time": round(total_response_time / call_count, 2)
+        if call_count
+        else 0.0,
+        "call_count": call_count,
+    }
 
 
 class ApiLogService:
@@ -55,16 +73,23 @@ class ApiLogService:
         return result or []
 
     async def get_called_count_apis_service(self) -> list[dict[str, Any]]:
-        """获取接口调用次数，命中结果缓存时直接返回，未命中时合并并发回源"""
+        """获取接口调用次数，命中结果缓存时直接返回，未命中时合并并发回源并把尾部小占比接口归入「其他」"""
         result: Optional[
             list[dict[str, Any]]
         ] = await self._called_count_cache.get_or_load(
-            lambda: self._query_ads_with_fallback(
-                self._apiLogMapper.get_called_count_clickhouse_mapper_async,
-                self._nestjs_client.get_called_count,
-            )
+            self._load_called_count_with_fallback
         )
         return result or []
+
+    async def _load_called_count_with_fallback(self) -> list[dict[str, Any]]:
+        """回源接口调用次数并把尾部小占比接口合并为「其他」，合并结果随结果缓存复用"""
+        rows: list[dict[str, Any]] = await self._query_ads_with_fallback(
+            self._apiLogMapper.get_called_count_clickhouse_mapper_async,
+            self._nestjs_client.get_called_count,
+        )
+        return collapse_top_slices(
+            list(rows or []), "call_count", _build_api_other_slice
+        )
 
 
 @lru_cache

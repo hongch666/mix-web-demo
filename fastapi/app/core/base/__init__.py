@@ -12,6 +12,7 @@ from .logger import (
     write_log,
 )
 from .response import ApiResponse, error, success
+from .sliceCollapse import collapse_top_slices
 from .streamFrame import (
     StreamFrameContext,
     build_native_frame,
@@ -31,6 +32,7 @@ __all__: list[str] = [
     "ListResponse",
     "Alias",
     "to_snake",
+    "collapse_top_slices",
     "write_log",
     "log_info",
     "log_error",

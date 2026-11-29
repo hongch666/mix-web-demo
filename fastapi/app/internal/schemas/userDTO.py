@@ -22,8 +22,10 @@ class UserFollowerResponse(BaseModel):
 class ArticleViewItem(BaseModel):
     """单篇文章阅读分布响应项"""
 
-    article_id: int = Field(description="文章 ID")
-    title: Optional[str] = Field(default=None, description="文章标题")
+    article_id: int = Field(description="文章 ID，合并扇区使用 0")
+    title: Optional[str] = Field(
+        default=None, description="文章标题，合并扇区为「其他」"
+    )
     views: int = Field(description="文章阅读量")
 
 

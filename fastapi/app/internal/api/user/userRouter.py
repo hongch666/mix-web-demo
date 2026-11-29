@@ -44,7 +44,7 @@ async def get_new_followers(
 @router.get(
     "/article-view-distribution",
     summary="获取文章浏览分布",
-    description="查询用户浏览过的文章及其浏览次数分布",
+    description="查询用户浏览过的文章及其浏览次数分布；按浏览次数降序返回，文章超过 20 篇时把浏览次数最少的文章合并为「其他」，total_views 仍为全部文章的真实总量",
     response_model=ApiResponse[ArticleViewDistributionResponse],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
