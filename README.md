@@ -2483,10 +2483,12 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | 事件                     | 触发的工作流                          | 说明                                                                                         |
 | ------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `pull_request` → `prod`  | `CI`                                  | 合并前质量门禁，必须全绿                                                                     |
-| `push` → `prod`          | `CI`、`Release Images`、`Apifox Sync` | CI 复验一次；镜像构建（仅改观测配置时不构建，只触发配置部署）；文档/README 变更时同步 Apifox |
+| `push` → `prod`          | `Release Images`、`Apifox Sync`       | 镜像构建（仅改观测配置时不构建，只触发配置部署）；文档/README 变更时同步 Apifox               |
 | `push` → `main`          | 无                                    | `main` 是开发分支，不触发任何 CI/CD                                                          |
 | tag `vX.Y.Z`             | `Release Images`、`Deploy`            | 追加 `X.Y.Z` 版本号镜像，并按 tag 部署                                                       |
 | 手动 `workflow_dispatch` | 全部                                  | 单服务门禁、补建镜像、手工部署/回滚、Apifox 干跑                                             |
+
+`CI` 只在 PR 上跑：`prod` 禁止直推，PR 门禁校验的就是即将合入的代码，合并后重跑同一份 lint/compile/test 没有额外校验价值；合入后的问题由 `Release Images` 构建失败与 `Deploy` 部署失败的邮件兜住。需要补跑时用 `gh workflow run ci.yml -f services="spring gozero"`。
 
 #### 工作流清单
 
