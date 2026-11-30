@@ -1,0 +1,179 @@
+name: Deploy Config
+
+# 生成最小可运行目录并推送到独立的配置仓库 mix-web-demo-deploy
+#
+# 触发：
+#   push prod          业务代码、compose、网关与观测配置、生成器变更都可能在配置里体现
+#   workflow_dispatch  手工重新生成（可指定 ref，排障时用）
+#
+# 产物：配置仓库根目录的 compose、网关与观测配置、部署脚本、deploy-manifest.txt
+# 真实运行配置不进这里：四个服务的 env 文件由部署机从 Nacos 导出，且在配置仓库 .gitignore 中排除
+# 镜像 tag 与变更服务写进 deploy-manifest.txt，供 deploy.yml 决定拉取哪些镜像
+on:
+  push:
+    branches: [prod]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 生成配置的目标提交或分支，留空取本次触发提交
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# 连续合并多个 PR 时排队执行，避免后一次生成被前一次覆盖
+concurrency:
+  group: deploy-config
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 生成并推送配置仓库
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          # 需要与父提交做 diff 来判定本次重建了哪些镜像
+          fetch-depth: 0
+
+      - name: 计算本次变更
+        id: plan
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          # 路径集合与 release.yml 的构建触发保持一致，只统计真正进入镜像的文件
+          files=""
+          if git rev-parse --verify -q "HEAD^" >/dev/null 2>&1; then
+            files="$(git diff --name-only HEAD^ HEAD)"
+          fi
+
+          services=""
+          add_service() {
+            case " $services " in
+              *" $1 "*) ;;
+              *) services="${services:+$services }$1" ;;
+            esac
+          }
+          config=""
+          add_config() {
+            case " $config " in
+              *" $1 "*) ;;
+              *) config="${config:+$config }$1" ;;
+            esac
+          }
+
+          for f in $files; do
+            case "$f" in
+              spring/pom.xml | spring/eclipse-formatter.xml | spring/settings-docker.xml | spring/Dockerfile)
+                add_service spring
+                ;;
+              spring/src/main/*)
+                add_service spring
+                ;;
+              gozero/app/* | gozero/Dockerfile)
+                add_service gozero
+                ;;
+              nestjs/Dockerfile | nestjs/nest-cli.json | nestjs/tsconfig.json | nestjs/tsconfig.build.json | nestjs/package.json | nestjs/package-lock.json)
+                add_service nestjs
+                ;;
+              nestjs/src/*)
+                add_service nestjs
+                ;;
+              fastapi/Dockerfile | fastapi/main.py | fastapi/requirements.txt)
+                add_service fastapi
+                ;;
+              fastapi/app/*)
+                add_service fastapi
+                ;;
+              gateway/*)
+                add_config gateway
+                ;;
+              observability/*)
+                add_config observability
+                ;;
+            esac
+          done
+
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "tag=${commit:0:7}" >> "$GITHUB_OUTPUT"
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "config=$config" >> "$GITHUB_OUTPUT"
+          echo "::notice::源码提交 ${commit:0:7}，重建镜像=[${services:-无}]，配置变更=[${config:-无}]"
+
+      - name: 生成最小可运行目录
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SERVICES: ${{ steps.plan.outputs.services }}
+          CONFIG: ${{ steps.plan.outputs.config }}
+        run: |
+          set -euo pipefail
+          # 空值必须显式写成 none：生成器把空字符串当作「未指定」，会退化成四个服务全量
+          bash ./mix skeleton ./generated --force \
+            --source-commit "$COMMIT" \
+            --image-tag "$TAG" \
+            --changed-services "${SERVICES:-none}" \
+            --changed-config "${CONFIG:-none}"
+          echo "--- deploy-manifest.txt"
+          cat ./generated/deploy-manifest.txt
+
+      - name: 校验生成的编排配置
+        run: |
+          set -euo pipefail
+          cd generated
+          # CI 没有 .env，生成器用 .env.example 的默认值填出占位 env 文件，足以完成 compose 校验
+          docker compose config --quiet
+          echo "compose 配置校验通过"
+
+      - name: 推送到配置仓库
+        env:
+          # 目标仓库，格式 owner/repo
+          DEPLOY_REPO: ${{ vars.DEPLOY_REPO || 'hongch666/mix-web-demo-deploy' }}
+          # 对配置仓库有写权限的令牌（PAT 或 fine-grained token）
+          DEPLOY_PUSH_TOKEN: ${{ secrets.DEPLOY_PUSH_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          SERVICES: ${{ steps.plan.outputs.services }}
+          CONFIG: ${{ steps.plan.outputs.config }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_PUSH_TOKEN:-}" ]; then
+            echo "::error::缺少仓库密钥 DEPLOY_PUSH_TOKEN，无法推送到配置仓库"
+            exit 1
+          fi
+
+          repo_dir="$RUNNER_TEMP/deploy-repo"
+          remote="https://x-access-token:${DEPLOY_PUSH_TOKEN}@github.com/${DEPLOY_REPO}.git"
+          rm -rf "$repo_dir"
+          # 保留配置仓库历史：部署与回滚都按配置仓库的提交选取版本
+          if ! git clone "$remote" "$repo_dir" 2>/dev/null; then
+            mkdir -p "$repo_dir"
+            git -C "$repo_dir" init -q
+            git -C "$repo_dir" remote add origin "$remote"
+            git -C "$repo_dir" checkout -q -b main
+          fi
+
+          # --delete 保证源码里删掉的配置在配置仓库同步消失
+          # env 文件在 CI 里只有 .env.example 的占位值，仍显式排除，避免把凭证类文件推进公开仓库
+          rsync -a --delete --exclude '.git' --exclude '.env' --exclude '*.env.docker' \
+            ./generated/ "$repo_dir/"
+
+          cd "$repo_dir"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "::notice::配置内容与配置仓库一致，跳过推送"
+            exit 0
+          fi
+          git commit -q -m "chore: 同步最小可运行目录 ${TAG}
+
+          源码提交: ${COMMIT}
+          重建镜像: ${SERVICES:-无}
+          配置变更: ${CONFIG:-无}"
+          git push origin HEAD:main
+          echo "::notice::配置仓库已更新: ${DEPLOY_REPO} @ ${TAG}"

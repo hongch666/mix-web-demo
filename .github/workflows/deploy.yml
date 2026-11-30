@@ -2,19 +2,24 @@ name: Deploy
 
 # 生产部署（WSL 内网，自托管 runner，仅出站 443，无任何入站要求）
 #
+# 部署目录不再是源码仓库，而是独立的配置仓库 mix-web-demo-deploy 的克隆：
+#   - 目录名保持 mix-web-demo，remote 只有配置仓库，结构上不存在源码分支
+#   - 每次部署都先 fetch + checkout 配置仓库最新提交，配置永远是流水线刚生成的那份
+#   - 四个服务的运行配置由部署机本地 Nacos 管理，compose 启动前导出为临时 env 文件、启动后删除
+#
 # 触发：
 #   1. workflow_run：Release Images 在 prod 分支构建成功后自动部署（受 environment 审批保护）
 #   2. release published：发布 GitHub Release 时部署对应 tag
-#   3. workflow_dispatch：手工部署 / 回滚，image_tag 填短 sha 或 vX.Y.Z
+#   3. workflow_dispatch：手工部署 / 回滚，image_tag 填短 sha 或 vX.Y.Z，config_commit 填配置仓库提交
 #
-# 配置类变更（observability/、gateway/）不产生新镜像，
-# 走 CONFIG_ONLY：同步代码与配置后只重启命中目录的观测/网关容器（见最后一步），业务服务不动。
+# 配置类变更（observability/、gateway/）不产生新镜像，清单里 changed_services 为空，
+# 走 CONFIG_ONLY：同步配置后只重启命中目录的观测/网关容器（见最后一步），业务服务不动
 #
-# 部署机要求（一次配置，见 README 或交接说明）：
+# 部署机要求（一次配置）：
 #   - 自托管 runner，labels 含 deploy（svc.sh 注册为 systemd 服务）
-#   - 仓库克隆于仓库变量 DEPLOY_DIR（如 /home/hongch666/mix-web-demo），
-#     并备好 .env（DOCKER_IMAGE_PREFIX / HOST_UID / HOST_GID）与四个 .env.docker
-#     （这些文件被 gitignore，部署目录不随 checkout 重置，正好保留）
+#   - 配置仓库克隆于仓库变量 DEPLOY_DIR（如 /home/hongch666/mix-web-demo）
+#   - 目录内 .env 只放 compose 级变量（HOST_UID / HOST_GID / NACOS_CONFIG_URL），不带任何服务凭证
+#   - 四个服务的 env 文件由 Nacos 提供，本地 Nacos 需可从 runner 直接访问
 #   - runner 用户具备 docker 权限
 on:
   workflow_run:
@@ -26,7 +31,11 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: 镜像 tag（短 sha 或 vX.Y.Z）；留空则部署 prod 最新 commit 的短 sha
+        description: 镜像 tag（短 sha 或 vX.Y.Z）；留空则部署配置仓库最新提交
+        required: false
+        type: string
+      config_commit:
+        description: 指定配置仓库提交（配置回滚用）；留空则跟随最新
         required: false
         type: string
 
@@ -34,8 +43,6 @@ permissions:
   contents: read
   # 从 GHCR 拉取镜像需要 packages: read
   packages: read
-  # workflow_run 触发时下载上游 Release Images 的制品（deploy-plan）需要 actions: read
-  actions: read
 
 # 部署全局互斥：同 group 的两次部署排队执行，不取消进行中的那次
 concurrency:
@@ -51,7 +58,7 @@ jobs:
     # 供邮件通知使用：成功邮件要带出本次部署的版本与服务范围
     outputs:
       tag: ${{ steps.sync.outputs.tag }}
-      commit: ${{ steps.sync.outputs.commit }}
+      commit: ${{ steps.sync.outputs.source_commit }}
       services: ${{ steps.plan.outputs.services }}
     steps:
       - name: 上游结果检查
@@ -63,11 +70,14 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 同步部署目录到目标版本
+      # 配置仓库由 Deploy Config 工作流在同一次 push 后生成并推送，
+      # 两边的耗时不完全对齐，所以按源码提交轮询等待清单出现，避免部署到上一份配置
+      - name: 同步配置仓库到目标版本
         id: sync
         if: steps.guard.outputs.skip != 'true'
         env:
           INPUT_TAG: ${{ inputs.image_tag }}
+          INPUT_CONFIG: ${{ inputs.config_commit }}
           # workflow_run 事件的 GITHUB_SHA 指向默认分支头，不是触发构建的 commit；
           # 必须用触发工作流的 head_sha，否则会部署错版本
           WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -79,43 +89,89 @@ jobs:
             exit 1
           fi
           cd "$DEPLOY_DIR"
-          # 每次部署都先从远端拉取（等价于 git fetch + 检查最新 prod），不再依赖人工去 WSL 手动 pull
-          git fetch origin --prune --tags
-          prod_head="$(git rev-parse origin/prod)"
 
-          if [ -n "${INPUT_TAG:-}" ]; then
-            # 手工指定版本（部署/回滚到某个具体镜像）
-            tag="$INPUT_TAG"
-            if [[ "$tag" == v* ]]; then
-              commit="$(git rev-list -n 1 "refs/tags/$tag")"
-            else
-              commit="$tag"
-            fi
-          elif [ -n "${WORKFLOW_SHA:-}" ]; then
-            # 自动部署：跟随「触发构建的那个提交」，保证部署的就是构建出来的
-            commit="$WORKFLOW_SHA"
-            tag="${commit:0:7}"
-          else
-            # 手工触发且未指定 image_tag：直接跟 prod 最新提交，把 compose / workflow 等改动一并同步下来
-            commit="$prod_head"
-            tag="${commit:0:7}"
-            echo "::notice::未指定 image_tag，同步到 prod 最新提交 ${commit:0:7}"
-          fi
-          git cat-file -e "${commit}^{commit}" 2>/dev/null \
-            || { echo "::error::提交不存在: $commit（在部署目录执行 git fetch origin main 后重试）"; exit 1; }
+          origin_url="$(git remote get-url origin 2>/dev/null || true)"
+          case "$origin_url" in
+            *mix-web-demo-deploy* | *mix-web-demo-deploy.git*) ;;
+            *)
+              echo "::error::部署目录 origin 必须指向配置仓库 mix-web-demo-deploy，当前: ${origin_url:-无}"
+              exit 1
+              ;;
+          esac
+
+          git fetch origin --prune --tags
           prev_commit="$(git rev-parse HEAD)"
-          # 用 -B 把本地 prod 分支固定到目标提交，而不是 --detach：
-          # detached HEAD 会让部署机上的 git pull 报「not currently on a branch」，
-          # 运维手动拉取/排障就被卡住了
-          git checkout -f -B prod "$commit"
-          git reset --hard "$commit"
-          # 确保入口脚本可直接执行
-          chmod +x mix
+
+          # 在配置仓库历史里按清单字段反查目标提交，mode=exact 精确匹配，prefix 前缀匹配
+          find_commit() {
+            local field="$1" value="$2" mode="${3:-exact}" c
+            for c in $(git rev-list origin/main -- deploy-manifest.txt | head -n 80); do
+              if [ "$mode" = "prefix" ]; then
+                git show "$c:deploy-manifest.txt" 2>/dev/null | grep -q "^${field}=${value}" && {
+                  echo "$c"
+                  return 0
+                }
+              else
+                git show "$c:deploy-manifest.txt" 2>/dev/null | grep -qxF "${field}=${value}" && {
+                  echo "$c"
+                  return 0
+                }
+              fi
+            done
+            return 1
+          }
+
+          commit=""
+          if [ -n "${INPUT_CONFIG:-}" ]; then
+            # 配置回滚：直接指定配置仓库提交
+            commit="$INPUT_CONFIG"
+          elif [ -n "${INPUT_TAG:-}" ]; then
+            # 手工部署 / 回滚到指定镜像版本：找清单里 image_tag 匹配的那份配置
+            commit="$(find_commit image_tag "$INPUT_TAG" || true)"
+            [ -n "$commit" ] || { echo "::error::配置仓库里找不到 image_tag=$INPUT_TAG 的清单"; exit 1; }
+          elif [ -n "${WORKFLOW_SHA:-}" ]; then
+            # 自动部署：等待 Deploy Config 把该源码提交的清单推上来，最多等 5 分钟
+            attempt=1
+            while [ "$attempt" -le 30 ]; do
+              commit="$(find_commit source_commit "$WORKFLOW_SHA" || true)"
+              if [ -z "$commit" ]; then
+                commit="$(find_commit source_commit "${WORKFLOW_SHA:0:7}" prefix || true)"
+              fi
+              [ -n "$commit" ] && break
+              echo "等待配置仓库同步源码提交 ${WORKFLOW_SHA:0:7}（第 $attempt/30 次）"
+              sleep 10
+              git fetch origin --prune >/dev/null 2>&1 || true
+              attempt=$((attempt + 1))
+            done
+            [ -n "$commit" ] || { echo "::error::等待超时，配置仓库里没有源码提交 ${WORKFLOW_SHA:0:7} 的清单"; exit 1; }
+          else
+            commit="$(git rev-parse origin/main)"
+            echo "::notice::未指定版本，同步到配置仓库最新提交"
+          fi
+
+          git cat-file -e "${commit}^{commit}" 2>/dev/null \
+            || { echo "::error::配置仓库提交不存在: $commit"; exit 1; }
+          # 用 -B 把本地 main 固定到目标提交：detached HEAD 会让运维在部署机上的 git 操作处处受阻
+          git checkout -f -B main "$commit"
+          # 入口与脚本的可执行位在部分检出方式下会丢失，统一补一次
+          chmod +x mix 2>/dev/null || true
+          find scripts -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
+
+          [ -f deploy-manifest.txt ] || { echo "::error::配置目录缺少 deploy-manifest.txt"; exit 1; }
+          manifest_value() { grep -E "^$1=" deploy-manifest.txt | head -n 1 | cut -d= -f2- || true; }
+          tag="$(manifest_value image_tag)"
+          source_commit="$(manifest_value source_commit)"
+          services="$(manifest_value changed_services)"
+          changed_config="$(manifest_value changed_config)"
+
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "changed_config=$changed_config" >> "$GITHUB_OUTPUT"
           echo "prev_commit=$prev_commit" >> "$GITHUB_OUTPUT"
+          echo "config_commit=$commit" >> "$GITHUB_OUTPUT"
           echo "deploy_dir=$DEPLOY_DIR" >> "$GITHUB_OUTPUT"
-          echo "::notice::目标版本 tag=$tag（上一版本 ${prev_commit:0:7}）"
+          echo "::notice::配置提交 ${commit:0:7}（上一次 ${prev_commit:0:7}）源码提交 ${source_commit:0:7} 镜像 tag=$tag"
 
       - name: 部署前检查
         if: steps.sync.outputs.tag
@@ -124,80 +180,61 @@ jobs:
           cd "${{ steps.sync.outputs.deploy_dir }}"
           command -v docker >/dev/null || { echo "::error::docker 不可用"; exit 1; }
           docker compose version >/dev/null || { echo "::error::docker compose v2 不可用"; exit 1; }
-          [ -f .env ] || { echo "::error::缺少 .env（需含 DOCKER_IMAGE_PREFIX，建议含 HOST_UID/HOST_GID）"; exit 1; }
-          grep -q '^DOCKER_IMAGE_PREFIX=' .env || { echo "::error::.env 缺少 DOCKER_IMAGE_PREFIX"; exit 1; }
-          for f in spring/.env.docker gozero/app/.env.docker nestjs/.env.docker fastapi/.env.docker; do
-            [ -f "$f" ] || echo "::warning::缺少 $f"
-          done
-          # 前置条件：部署机 .env 的 DOCKER_IMAGE_PREFIX 必须与构建产物一致（GHCR）
-          if ! grep -q '^DOCKER_IMAGE_PREFIX=ghcr\.io/' .env; then
-            echo "::error::.env 的 DOCKER_IMAGE_PREFIX 应为 ghcr.io/<owner>/<repo>/ 前缀，否则 compose 拉不到本次构建的镜像"
+          [ -f docker-compose.yml ] || { echo "::error::缺少 docker-compose.yml"; exit 1; }
+          # 镜像前缀已在生成时固化进 compose，部署机不再依赖根目录 .env
+          if ! grep -q 'image: ghcr\.io/' docker-compose.yml; then
+            echo "::error::docker-compose.yml 未固化 ghcr.io 镜像前缀，检查生成器与 .env.example"
             exit 1
           fi
-
-      - name: 下载本次构建清单
-        if: steps.sync.outputs.tag && github.event_name == 'workflow_run'
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: deploy-plan
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ runner.temp }}/deploy-plan
+          # .env 只承载 compose 级变量；缺省时 HOST_UID 取 1000，与常见 WSL 用户一致
+          if [ ! -f .env ]; then
+            echo "::warning::缺少 .env（建议配置 HOST_UID / HOST_GID / NACOS_CONFIG_URL）"
+          fi
+          if [ ! -f scripts/deploy/nacos-config.sh ]; then
+            echo "::error::缺少 scripts/deploy/nacos-config.sh，配置仓库生成不完整"
+            exit 1
+          fi
+          bash scripts/deploy/nacos-config.sh status
 
       - name: 解析部署范围
         id: plan
         if: steps.sync.outputs.tag
         run: |
           set -euo pipefail
-          plan=""
-          f="${{ runner.temp }}/deploy-plan/deploy-plan.txt"
-          if [ -f "$f" ]; then
-            plan="$(tr '\n' ' ' < "$f" | xargs)"
-          fi
-          # 取不到清单（手工触发 / Release 事件 / 制品过期）时按全量部署，保证不遗漏服务
+          # 清单里没有重建服务即纯配置变更，按 CONFIG_ONLY 处理
+          plan="$(echo "${{ steps.sync.outputs.services }}" | xargs)"
           if [ -z "$plan" ]; then
-            plan="all"
-            echo "::notice::未取到构建清单，按全量部署处理"
+            plan="none"
+            echo "::notice::本次无镜像重建，按配置变更部署"
           fi
           echo "services=$plan" >> "$GITHUB_OUTPUT"
           echo "::notice::本次部署服务: $plan"
 
-      - name: 登录镜像仓库（GHCR）
+      - name: 导出服务配置（Nacos）
         if: steps.sync.outputs.tag
-        env:
-          COMMIT: ${{ steps.sync.outputs.commit }}
-          DEPLOY_DIR: ${{ steps.sync.outputs.deploy_dir }}
         run: |
           set -euo pipefail
-          cd "$DEPLOY_DIR"
+          cd "${{ steps.sync.outputs.deploy_dir }}"
+          # 四个服务的 env 文件不在配置仓库里，启动前从 Nacos 导出为临时文件（权限 600）
+          bash scripts/deploy/nacos-config.sh export
+          for svc in spring gozero nestjs fastapi; do
+            [ -s "$svc.env.docker" ] || { echo "::error::缺少 $svc.env.docker，Nacos 未提供该服务配置"; exit 1; }
+          done
+
+      - name: 登录镜像仓库（GHCR）
+        if: steps.sync.outputs.tag && steps.plan.outputs.services != 'none'
+        run: |
+          set -euo pipefail
           # GHCR 用 GITHUB_TOKEN 登录，无需自定义 Secret（job 已声明 packages: read）
-          # 纯配置变更不产生新镜像，无需登录：部署机出站网络不通时登录失败会连带跳过后续所有部署步骤
-          state_file="${RUNNER_WORKSPACE}/mix-deploy-state/last-deploy.txt"
-          last_commit="$(grep -E '^__commit__=' "$state_file" 2>/dev/null | head -1 | cut -d= -f2 || true)"
-          need_login=true
-          if [ -n "$last_commit" ] && git cat-file -e "${last_commit}^{commit}" 2>/dev/null; then
-            # 路径对齐 release.yml 的 changes job：只列真正进镜像的文件，测试与文档变更不触发登录
-            if ! git diff --name-only "$last_commit" "$COMMIT" -- \
-              spring/pom.xml spring/eclipse-formatter.xml spring/settings-docker.xml spring/src/main spring/Dockerfile \
-              gozero/app gozero/Dockerfile \
-              nestjs/package.json nestjs/package-lock.json nestjs/tsconfig.json nestjs/tsconfig.build.json nestjs/nest-cli.json nestjs/src nestjs/Dockerfile \
-              fastapi/requirements.txt fastapi/main.py fastapi/app fastapi/Dockerfile | grep -q .; then
-              need_login=false
-            fi
-          fi
-          if [ "$need_login" = false ]; then
-            echo "::notice::本次相对上次部署无业务代码变更，跳过 GHCR 登录"
-          else
-            echo "${{ secrets.GITHUB_TOKEN }}" \
-              | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          fi
+          # 纯配置变更不产生新镜像，部署机出站网络不通时登录失败会连带跳过后续所有部署步骤
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: 拉取镜像并启动（失败自动回滚）
         if: steps.sync.outputs.tag
         env:
           TAG: ${{ steps.sync.outputs.tag }}
-          COMMIT: ${{ steps.sync.outputs.commit }}
+          CONFIG_COMMIT: ${{ steps.sync.outputs.config_commit }}
           PLAN: ${{ steps.plan.outputs.services }}
         run: |
           set -euo pipefail
@@ -230,8 +267,9 @@ jobs:
           }
 
           PREFIX="${{ vars.DOCKER_IMAGE_PREFIX }}"
+          [ -n "$PREFIX" ] || PREFIX="ghcr.io/${{ github.repository }}/"
 
-          # CONFIG_ONLY=true：没有新镜像，只同步代码与配置（compose / restart 策略 / env 等）
+          # PLAN=none：没有新镜像，只同步配置（compose / restart 策略 / 网关与观测配置等）
           if [ "$PLAN" = "none" ]; then
             CONFIG_ONLY=true
           else
@@ -247,7 +285,6 @@ jobs:
             done
             CHANGED="$(echo $CHANGED)"
             if [ -z "$CHANGED" ]; then
-              # 例如只改了 .github/ 或 compose：没有镜像，退化为配置同步
               CONFIG_ONLY=true
             else
               CONFIG_ONLY=false
@@ -274,7 +311,7 @@ jobs:
               exit 1
             fi
           done
-          echo "本次部署: 新tag=$TAG 变更=[${CHANGED:-无}] 版本: spring=$(get_t spring) gozero=$(get_t gozero) nestjs=$(get_t nestjs) fastapi=$(get_t fastapi)"
+          echo "本次部署: 新tag=$TAG 配置提交=${CONFIG_COMMIT:0:7} 变更=[${CHANGED:-无}] 版本: spring=$(get_t spring) gozero=$(get_t gozero) nestjs=$(get_t nestjs) fastapi=$(get_t fastapi)"
 
           # 拉取变更服务的镜像，并二次确认已在本地：
           # compose 在 up 阶段才发现缺镜像时，会先把旧容器停掉再失败，造成「服务全停但没人拉起」
@@ -321,17 +358,19 @@ jobs:
             [ "$svc" = "gateway" ] && continue
             set_tag "$svc" "$TAG"
           done
-          set_tag "__commit__" "$COMMIT"
+          set_tag "__commit__" "$CONFIG_COMMIT"
           echo "::notice::部署完成: 新tag=$TAG 变更=[${CHANGED:-无}]"
 
       - name: 配置文件变更时重启对应容器
         if: steps.sync.outputs.tag
         env:
           PREV_COMMIT: ${{ steps.sync.outputs.prev_commit }}
-          TARGET_COMMIT: ${{ steps.sync.outputs.commit }}
+          TARGET_COMMIT: ${{ steps.sync.outputs.config_commit }}
         run: |
           set -uo pipefail
           cd "${{ steps.sync.outputs.deploy_dir }}"
+          # 重新导出配置：上一步已经启动完成，这里要再用 compose 操作容器
+          bash scripts/deploy/nacos-config.sh ensure
 
           # compose 只会把「服务定义变化」升级为重建；bind mount 里的配置文件内容变化不会让容器重启。
           # 下面这些组件都是进程启动时读一次配置（APISIX / Grafana / Loki / Promtail / Prometheus /
@@ -371,6 +410,13 @@ jobs:
           restart_svc otel-collector observability/otel-collector/
           restart_svc tempo          observability/tempo/
 
+      # 无论部署成功与否都要删除临时凭证文件，部署目录里不残留任何服务配置
+      - name: 删除临时服务配置
+        if: always() && steps.sync.outputs.deploy_dir != ''
+        run: |
+          cd "${{ steps.sync.outputs.deploy_dir }}" || exit 0
+          bash scripts/deploy/nacos-config.sh clean || echo "::warning::临时配置清理失败，需人工检查部署目录"
+
   # ---------------------------------------------------------------------------
   # 邮件通知：部署成功或失败都发（GitHub 自带邮件只有失败通知，成功通知靠这一条补）
   # 上游 Release Images 失败时部署 job 会被守卫跳过、结论仍是 success，
@@ -397,4 +443,4 @@ jobs:
         部署服务=${{ needs.deploy.outputs.services || '未确定' }}
         目标提交=${{ needs.deploy.outputs.commit || '未确定' }}
         触发方式=${{ github.event_name }}
-      note: ${{ needs.deploy.result == 'success' && '部署已由 docker compose up --wait 确认容器就绪，可到部署机执行 docker compose ps 复核实际运行版本' || '部署失败时脚本已按服务回滚到上一版本，请到部署机确认容器状态；若回滚也失败需人工介入（docker compose ps / docker compose logs <service>）' }}
+      note: ${{ needs.deploy.result == 'success' && '部署已由 docker compose up --wait 确认容器就绪，可到部署机执行 ./mix compose status 复核实际运行版本' || '部署失败时脚本已按服务回滚到上一版本，请到部署机确认容器状态；若回滚也失败需人工介入（./mix compose status / ./mix compose logs <service>）' }}

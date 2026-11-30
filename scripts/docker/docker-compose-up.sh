@@ -18,6 +18,29 @@ fi
 
 cd "$WORKDIR"
 
+# 最小目录部署时四个服务的 env 文件不在本地：启动前从 Nacos 导出临时文件，启动流程结束后删除
+# 源码仓库执行时没有 deploy-manifest.txt，此段整体不生效，开发用的本地 env 文件不受影响
+NACOS_CONFIG_SCRIPT="$WORKDIR/scripts/deploy/nacos-config.sh"
+NACOS_CONFIG_ACTIVE=false
+if [ -f "$WORKDIR/deploy-manifest.txt" ] && [ -f "$NACOS_CONFIG_SCRIPT" ] \
+    && [ "${NACOS_CONFIG_ENABLED:-true}" != "false" ]; then
+    NACOS_CONFIG_ACTIVE=true
+fi
+
+cleanup_nacos_config() {
+    [ "$NACOS_CONFIG_ACTIVE" = true ] || return 0
+    bash "$NACOS_CONFIG_SCRIPT" clean || true
+}
+
+if [ "$NACOS_CONFIG_ACTIVE" = true ]; then
+    # 中途失败也要删除临时凭证文件，避免真实配置残留在部署目录
+    trap cleanup_nacos_config EXIT
+    if ! bash "$NACOS_CONFIG_SCRIPT" export; then
+        echo "错误: 从 Nacos 导出服务配置失败，已中止启动"
+        exit 1
+    fi
+fi
+
 # 确保与 docker-services.sh 使用同一网络
 if ! docker network inspect hcsy >/dev/null 2>&1; then
     echo "Docker网络 hcsy 不存在，正在创建..."
@@ -32,9 +55,11 @@ for d in gateway spring gozero nestjs fastapi; do
 done
 
 # 预创建静态目录，word 目录存放 Word 模板与导出产物
+# 目录可能已由容器内用户创建，宿主机无权限修改时只告警，不能让整条启动链路退出
 for d in pic excel upload word; do
     mkdir -p "$WORKDIR/static/$d"
-    chmod -R 777 "$WORKDIR/static/$d"
+    chmod -R 777 "$WORKDIR/static/$d" 2>/dev/null || \
+        echo "警告：无法修改静态目录权限，将由容器初始化步骤处理: $WORKDIR/static/$d"
 done
 
 # 远程镜像前缀：未在环境中配置时读取根目录 .env 的 DOCKER_IMAGE_PREFIX
@@ -131,5 +156,10 @@ if command -v curl >/dev/null 2>&1; then
         echo "警告：仍有服务经网关不可达，服务就绪后执行 $COMPOSE_CMD -f $COMPOSE_FILE restart gateway"
     fi
 fi
+
+# 启动流程（含网关收敛）已结束，删除从 Nacos 导出的临时配置
+# 后续查看状态与日志由 ./mix compose status|logs 按需重新导出
+cleanup_nacos_config
+trap - EXIT
 
 echo "应用服务已启动，使用 $COMPOSE_CMD -f $COMPOSE_FILE ps 查看状态"
