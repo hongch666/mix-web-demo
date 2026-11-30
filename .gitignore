@@ -232,7 +232,9 @@ _*.txt
 
 ### 根目录基础中间件账号密码配置（由 .env.example 复制生成，不入库）
 /.env
-/nacos/
+### Nacos 中间件容器 env 含数据库口令与鉴权 token，只提交示例文件
+/nacos/*
+!/nacos/custom.env.example
 ### 最小目录部署时由 Nacos 导出的临时服务配置，根目录仅部署仓库使用
 /*.env.docker
 

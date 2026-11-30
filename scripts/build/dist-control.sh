@@ -63,12 +63,24 @@ container_status() {
 wait_for_nacos_instance() {
     local service=$1
     local nacos_server="${NACOS_SERVER:-127.0.0.1:8848}"
-    local nacos_url="http://${nacos_server}/nacos/v1/ns/instance/list?serviceName=${service}&groupName=${NACOS_GROUP_NAME:-DEFAULT_GROUP}&healthyOnly=true"
+    local nacos_query="serviceName=${service}&groupName=${NACOS_GROUP_NAME:-DEFAULT_GROUP}&healthyOnly=true"
+    local nacos_token=""
 
     if ! command -v curl >/dev/null 2>&1; then
         print_error "未找到 curl，无法确认 Nacos 服务实例"
         return 1
     fi
+
+    # Nacos 开启鉴权后实例查询需要 accessToken，未配置账号密码时按匿名查询处理
+    if [ -n "${NACOS_USERNAME:-}" ] && [ -n "${NACOS_PASSWORD:-}" ]; then
+        nacos_token="$(curl --noproxy '*' --connect-timeout 2 --max-time 5 -sS -X POST \
+            "http://${nacos_server}/nacos/v1/auth/login" \
+            --data-urlencode "username=${NACOS_USERNAME}" \
+            --data-urlencode "password=${NACOS_PASSWORD}" 2>/dev/null \
+            | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')"
+        [ -n "$nacos_token" ] && nacos_query="${nacos_query}&accessToken=${nacos_token}"
+    fi
+    local nacos_url="http://${nacos_server}/nacos/v1/ns/instance/list?${nacos_query}"
 
     for _ in $(seq 1 30); do
         local response
