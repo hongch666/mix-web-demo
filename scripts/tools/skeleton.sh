@@ -11,6 +11,7 @@ SOURCE_COMMIT=""
 IMAGE_TAG=""
 CHANGED_SERVICES=""
 CHANGED_CONFIG=""
+ENV_SOURCE_ARG=""
 
 show_help() {
     cat << 'EOF'
@@ -387,6 +388,7 @@ escape_replacement() {
 
 apply_docker_env() {
     local file="$1" svc="$2"
+    [ -f "$file" ] || return 0
     local otel_endpoint="http://otel-collector:4318"
     local nacos_server="nacos:8848"
     [ "$svc" = "gozero" ] && otel_endpoint="otel-collector:4318"
