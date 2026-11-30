@@ -8,3 +8,6 @@ spring:
         server-addr: ${NACOS_SERVER:127.0.0.1:8848}
         namespace: ${NACOS_NAMESPACE:public}
         group: ${NACOS_GROUP_NAME:DEFAULT_GROUP}
+        # Nacos 开启鉴权后注册与订阅需要账号密码，未开启时留空即可
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
