@@ -63,6 +63,7 @@ jobs:
               - '.github/workflows/ci.yml'
             gozero:
               - 'gozero/app/**'
+              - '!gozero/app/.env.example'
               - 'gozero/app/.golangci.yml'
               - 'gozero/api/**'
               - 'gozero/template/**'

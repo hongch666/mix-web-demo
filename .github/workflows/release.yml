@@ -71,6 +71,7 @@ jobs:
             gozero:
               - 'gozero/app/**'
               - '!gozero/app/**/*_test.go'
+              - '!gozero/app/.env.example'
               - 'gozero/Dockerfile'
             nestjs:
               - 'nestjs/package*.json'
