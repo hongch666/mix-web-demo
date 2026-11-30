@@ -14,6 +14,9 @@ nacos:
   port: ${NACOS_PORT:8848}
   namespace: ${NACOS_NAMESPACE:public}
   clusterName: ${NACOS_CLUSTER_NAME:DEFAULT}
+  # Nacos 开启鉴权后注册与订阅需要账号密码，未开启时留空即匿名接入
+  username: ${NACOS_USERNAME:}
+  password: ${NACOS_PASSWORD:}
 
 database:
   mysql:
