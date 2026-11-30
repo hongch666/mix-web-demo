@@ -75,10 +75,12 @@ nacos_login() {
 }
 
 # 拼接查询串，命名空间留空时不带 tenant，等价于 public
+# 开启鉴权时同时把 accessToken 放进查询串，兼容只接受查询参数的接口形态
 nacos_query() {
     local data_id="$1" query=""
     query="dataId=$data_id&group=$NACOS_CONFIG_GROUP"
     [ -n "$NACOS_CONFIG_NAMESPACE" ] && query="$query&tenant=$NACOS_CONFIG_NAMESPACE"
+    [ -n "$NACOS_TOKEN" ] && query="$query&accessToken=$NACOS_TOKEN"
     printf '%s' "$query"
 }
 
@@ -154,6 +156,7 @@ import_config() {
         --data-urlencode "dataId=$data_id" \
         --data-urlencode "group=$NACOS_CONFIG_GROUP" \
         "${tenant[@]}" \
+        --data-urlencode "accessToken=$NACOS_TOKEN" \
         --data-urlencode "type=properties" \
         --data-urlencode "content@$src" 2>&1)"
 

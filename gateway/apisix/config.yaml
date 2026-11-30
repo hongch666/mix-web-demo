@@ -14,7 +14,9 @@ deployment:
 discovery:
   nacos:
     host:
-      - "http://nacos:8848"
+      # 由 render-config.sh 用 NACOS_DISCOVERY_HOST 渲染后再加载
+      # Nacos 开启鉴权时该值形如 http://用户名:密码@nacos:8848，凭据只存在部署机的 .env 里
+      - "__NACOS_DISCOVERY_HOST__"
     prefix: "/nacos/v1/"
     fetch_interval: 5
     weight: 100

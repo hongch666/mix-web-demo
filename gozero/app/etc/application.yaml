@@ -27,6 +27,8 @@ nacos:
   serviceName: ${NACOS_SERVICE_NAME:gozero}
   groupName: ${NACOS_GROUP_NAME:DEFAULT_GROUP}
   clusterName: ${NACOS_CLUSTER_NAME:DEFAULT}
+  username: ${NACOS_USERNAME:}
+  password: ${NACOS_PASSWORD:}
   cacheDir: ${NACOS_CACHE_DIR:./tmp/nacos/cache}
   logDir: ${NACOS_LOG_DIR:./tmp/nacos/log}
 

@@ -149,12 +149,22 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    // Nacos 开启鉴权后注册与订阅需要账号密码，未配置时传空值，客户端按匿名接入处理
+    const nacosUsername: string = (
+      this.configService.get<string>("nacos.username") ?? ""
+    ).trim();
+    const nacosPassword: string =
+      this.configService.get<string>("nacos.password") ?? "";
+
     this.client = new NacosNamingClient({
       logger: silentLogger,
       // Nacos 服务地址，默认端口为 8848
       serverList: nacosServerList,
       // 命名空间 ID
       namespace: this.configService.get<string>("nacos.namespace")!,
+      // 鉴权账号密码，两项都为空时客户端不发起登录
+      username: nacosUsername,
+      password: nacosPassword,
     });
 
     await this.client.ready();

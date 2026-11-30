@@ -36,6 +36,8 @@ type NacosConfig struct {
 	ServiceName string `json:"serviceName"`
 	GroupName   string `json:"groupName"`
 	ClusterName string `json:"clusterName"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
 	CacheDir    string `json:"cacheDir"`
 	LogDir      string `json:"logDir"`
 }

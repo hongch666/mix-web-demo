@@ -228,6 +228,8 @@ services:
     entrypoint: ["/bin/sh", "/usr/local/apisix/scripts/render-config.sh"]
     environment:
       APISIX_OTEL_ENABLED: "true"
+      # Nacos 开启鉴权时填 http://用户名:密码@nacos:8848，凭据只放部署机 .env，不写入本文件
+      NACOS_DISCOVERY_HOST: ${NACOS_DISCOVERY_HOST:-http://nacos:8848}
     depends_on:
       gateway-log-init:
         condition: service_completed_successfully
@@ -247,7 +249,7 @@ services:
     expose:
       - "9091"
     volumes:
-      - ./gateway/apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./gateway/apisix/config.yaml:/usr/local/apisix/conf/config.yaml.template:ro
       - ./gateway/apisix/apisix.yaml:/usr/local/apisix/conf/apisix.yaml.template:ro
       - ./gateway/apisix/render-config.sh:/usr/local/apisix/scripts/render-config.sh:ro
       - ./gateway/swagger-ui:/usr/local/apisix/html/swagger-ui:ro
