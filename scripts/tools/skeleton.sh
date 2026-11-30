@@ -7,18 +7,27 @@ set -euo pipefail
 WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET=""
 FORCE=false
+SOURCE_COMMIT=""
+IMAGE_TAG=""
+CHANGED_SERVICES=""
+CHANGED_CONFIG=""
 
 show_help() {
     cat << 'EOF'
-用法: ./mix skeleton [目标目录] [--force]
+用法: ./mix skeleton [目标目录] [--force] [清单参数]
 
-生成仅保留 compose 配置、网关与观测配置、四个服务 .env.docker 的最小目录
-四个 .env.docker 置于根目录，yaml 配置由镜像内置，镜像前缀写入 compose
-不含业务源码、服务目录、DDL 备份、开发用 .env 与 logs 目录
+生成仅保留 compose 配置、网关与观测配置、部署脚本的最小目录
+运行配置由 Nacos 管理，生成目录里只有占位 env 文件且在 .gitignore 中被排除
+不含业务源码、服务目录、yaml 配置、DDL 备份、开发用 .env 与 logs 目录
 
 参数:
-  目标目录   默认 ../mix-web-demo-minimal
-  --force   目标目录非空时先清空，默认拒绝覆盖
+  目标目录               默认 ../mix-web-demo-minimal
+  --force              目标目录非空时先清空，默认拒绝覆盖
+  --source-commit SHA  写入 deploy-manifest.txt 的源码提交，缺省取当前仓库 HEAD
+  --image-tag TAG      写入清单的镜像 tag，缺省取源码提交的短 sha
+  --changed-services S 本次重建镜像的服务，none 表示纯配置变更，缺省为四个业务服务全量
+  --changed-config S   本次变更的配置目录，缺省为空
+  --env-source FILE    生成用的变量来源，缺省根目录 .env，缺失时回退 .env.example
 
 生成后启动:
   cd <目标目录>
@@ -31,6 +40,26 @@ while [ $# -gt 0 ]; do
         --force)
             FORCE=true
             shift
+            ;;
+        --source-commit)
+            SOURCE_COMMIT="${2:-}"
+            shift 2
+            ;;
+        --image-tag)
+            IMAGE_TAG="${2:-}"
+            shift 2
+            ;;
+        --changed-services)
+            CHANGED_SERVICES="${2:-}"
+            shift 2
+            ;;
+        --changed-config)
+            CHANGED_CONFIG="${2:-}"
+            shift 2
+            ;;
+        --env-source)
+            ENV_SOURCE_ARG="${2:-}"
+            shift 2
             ;;
         -h|--help)
             show_help
@@ -112,6 +141,7 @@ write_slim_mix() {
 
 WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS_DIR="$WORKDIR/scripts"
+NACOS_CONFIG_SCRIPT="$SCRIPTS_DIR/deploy/nacos-config.sh"
 
 show_help() {
     cat << 'EOF'
@@ -122,10 +152,13 @@ Mix Web Demo - Compose Launcher
 Usage: ./mix <COMMAND> [ARGS] ...
 
 Commands:
-  compose up                  - 通过 docker compose 启动整套服务
+  compose up                  - 导出 Nacos 配置并启动整套服务，启动完成后删除临时配置
   compose down [services...]  - 停止并移除服务，默认保留数据卷
   compose status              - 查看服务状态
   compose logs <service>      - 查看指定服务日志
+  config export [services...] - 从 Nacos 导出四个服务的临时 env 文件
+  config clean [services...]  - 删除临时 env 文件
+  config status               - 查看 Nacos 中各服务配置是否存在
   help                        - 显示帮助
 
 Examples:
@@ -133,6 +166,7 @@ Examples:
   ./mix compose status
   ./mix compose logs spring
   ./mix compose down
+  ./mix config status
 EOF
 }
 
@@ -142,6 +176,12 @@ if [ $# -lt 1 ]; then
 fi
 
 COMMAND="$1"
+
+# 四个服务的 env 文件平时不存在，compose 的任意子命令都要求它存在，执行前先按需导出
+ensure_config() {
+    [ -f "$NACOS_CONFIG_SCRIPT" ] || return 0
+    bash "$NACOS_CONFIG_SCRIPT" ensure || exit 1
+}
 
 case "$COMMAND" in
     compose)
@@ -164,9 +204,11 @@ case "$COMMAND" in
                 bash "$SCRIPTS_DIR/docker/docker-compose-up.sh"
                 ;;
             down)
+                ensure_config
                 bash "$SCRIPTS_DIR/docker/docker-compose-down.sh" "${@:3}"
                 ;;
             status)
+                ensure_config
                 $COMPOSE_CMD -f "$WORKDIR/docker-compose.yml" ps
                 ;;
             logs)
@@ -174,6 +216,7 @@ case "$COMMAND" in
                     echo "Error: compose logs requires a service name"
                     exit 1
                 fi
+                ensure_config
                 $COMPOSE_CMD -f "$WORKDIR/docker-compose.yml" logs -f "$3"
                 ;;
             help|--help|-h)
@@ -184,6 +227,17 @@ case "$COMMAND" in
                 exit 1
                 ;;
         esac
+        ;;
+    config)
+        if [ ! -f "$NACOS_CONFIG_SCRIPT" ]; then
+            echo "Error: 缺少 $NACOS_CONFIG_SCRIPT"
+            exit 1
+        fi
+        if [ $# -lt 2 ]; then
+            echo "用法: ./mix config <export|clean|status> [services...]"
+            exit 1
+        fi
+        bash "$NACOS_CONFIG_SCRIPT" "${@:2}"
         ;;
     help|--help|-h)
         show_help
@@ -208,11 +262,101 @@ copy_file "$WORKDIR/scripts/docker/docker-compose-down.sh" "$TARGET/scripts/dock
 copy_file "$WORKDIR/scripts/docker/prepull-images.sh" "$TARGET/scripts/docker/prepull-images.sh"
 copy_file "$WORKDIR/scripts/gateway/gateway-cleanup.sh" "$TARGET/scripts/gateway/gateway-cleanup.sh"
 copy_file "$WORKDIR/scripts/observability/loki-control.sh" "$TARGET/scripts/observability/loki-control.sh"
+copy_file "$WORKDIR/scripts/deploy/nacos-config.sh" "$TARGET/scripts/deploy/nacos-config.sh"
+copy_file "$WORKDIR/.env.example" "$TARGET/.env.example"
 
 mkdir -p "$TARGET/static/pic" "$TARGET/static/excel" "$TARGET/static/upload" "$TARGET/static/word"
 
+# 运行配置由 Nacos 导出、启动后即删，任何情况下都不入库
+# logs 与 static 是容器写入的运行期数据，配置仓库反复替换时保留在宿主机
+write_gitignore() {
+    cat > "$TARGET/.gitignore" << 'GITIGNORE_EOF'
+# 真实运行配置由 Nacos 导出为临时文件，启动完成后删除，禁止入库
+.env
+*.env.docker
+
+# 运行期数据：容器日志与上传文件，目录被反复替换时仍需保留
+logs/
+static/
+
+# 编辑器与系统附带产物
+.DS_Store
+*.swp
+GITIGNORE_EOF
+}
+
+# 配置仓库的换行符约定：Windows 上生成的分支也必须存成 LF，否则服务器上的 .sh 直接执行失败
+write_gitattributes() {
+    cat > "$TARGET/.gitattributes" << 'GITATTRIBUTES_EOF'
+# 统一文本文件换行符为 LF，避免在 Windows 上生成时把 CRLF 推给 Linux 部署机
+* text=auto eol=lf
+
+# 二进制文件不做换行符转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg binary
+GITATTRIBUTES_EOF
+}
+
+# 生成目录里的脚本与配置文件统一去掉 CR，保证不依赖 git 的换行符转换也直接可用
+normalize_line_endings() {
+    find "$TARGET" -type f \
+        \( -name '*.sh' -o -name '*.yml' -o -name '*.yaml' -o -name '*.js' -o -name '*.json' \
+        -o -name '*.txt' -o -name '*.md' -o -name 'mix' -o -name '.gitignore' \
+        -o -name '.gitattributes' -o -name '.env.example' -o -name 'deploy-manifest.txt' \) \
+        -exec sed -i 's/\r$//' {} +
+}
+
+# 部署清单：记录这批配置对应的源码提交与镜像 tag，部署机据此决定拉哪个版本的镜像
+write_manifest() {
+    local commit="${SOURCE_COMMIT}"
+    local tag="${IMAGE_TAG}"
+    local services="${CHANGED_SERVICES}"
+    local config="${CHANGED_CONFIG}"
+
+    if [ -z "$commit" ] && [ -d "$WORKDIR/.git" ]; then
+        commit="$(git -C "$WORKDIR" rev-parse HEAD 2>/dev/null || true)"
+    fi
+    [ -n "$tag" ] || tag="${commit:0:7}"
+    [ -n "$tag" ] || tag="latest"
+    # 未指定变更服务时按四个业务服务全量处理，避免部署机拿不到可运行的版本
+    # 显式传 none 表示纯配置变更、没有任何服务重建镜像
+    if [ -z "$CHANGED_SERVICES" ]; then
+        services="spring gozero nestjs fastapi"
+    elif [ "$CHANGED_SERVICES" = "none" ]; then
+        services=""
+    fi
+    if [ "$config" = "none" ]; then
+        config=""
+    fi
+
+    cat > "$TARGET/deploy-manifest.txt" << MANIFEST_EOF
+# 由 mix skeleton 生成，部署机读取本文件决定拉取的镜像与需要重启的配置组件
+source_commit=${commit:-unknown}
+image_tag=${tag}
+changed_services=${services}
+changed_config=${config}
+generated_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+generator=mix skeleton
+MANIFEST_EOF
+}
+
+# 生成用的变量来源：显式指定优先，其次根目录 .env，最后回退 .env.example
+# CI 没有 .env，用 .env.example 的默认值即可，镜像前缀与占位密码不进版本库
 ENV_SOURCE="$WORKDIR/.env"
+[ -n "$ENV_SOURCE_ARG" ] && ENV_SOURCE="$ENV_SOURCE_ARG"
 [ -f "$ENV_SOURCE" ] || ENV_SOURCE="$WORKDIR/.env.example"
+case "$ENV_SOURCE" in
+    /*) ;;
+    *) ENV_SOURCE="$WORKDIR/$ENV_SOURCE" ;;
+esac
+[ -f "$ENV_SOURCE" ] || {
+    echo "错误: 变量来源文件不存在: $ENV_SOURCE_ARG"
+    exit 1
+}
 set +u
 set -a
 . "$ENV_SOURCE"
@@ -344,10 +488,21 @@ for svc in spring gozero nestjs fastapi; do
     fi
 done
 
-chmod +x "$TARGET/mix" "$TARGET/scripts/docker/"*.sh "$TARGET/scripts/gateway/"*.sh "$TARGET/scripts/observability/"*.sh
+chmod +x "$TARGET/mix" "$TARGET/scripts/docker/"*.sh "$TARGET/scripts/gateway/"*.sh \
+    "$TARGET/scripts/observability/"*.sh "$TARGET/scripts/deploy/"*.sh 2>/dev/null || true
+
+# 生成目录里的 env 文件含真实凭证时收紧权限，Nacos 导出的文件同样按 600 落盘
+chmod 600 "$TARGET/spring.env.docker" "$TARGET/gozero.env.docker" \
+    "$TARGET/nestjs.env.docker" "$TARGET/fastapi.env.docker" 2>/dev/null || true
+
+write_gitignore
+write_gitattributes
+write_manifest
+normalize_line_endings
 
 echo "最小可运行目录已生成: $TARGET"
-echo "保留: 编排配置、网关与观测配置、compose 所需脚本，以及根目录 spring/gozero/nestjs/fastapi.env.docker"
-echo "剔除: 业务源码、服务目录、yaml、DDL 备份、开发用 .env、git 配置与 logs 目录"
-echo "启动: cd $TARGET && ./mix compose up"
-echo "注意: JWT / OSS / OAuth / API Key 等占位值需按实际情况填写，镜像前缀已写入 compose"
+echo "保留: 编排配置、网关与观测配置、compose 与配置导出脚本、deploy-manifest.txt、占位 env 文件"
+echo "剔除: 业务源码、服务目录、yaml 配置、DDL 备份、开发用 .env、git 配置与 logs 目录"
+echo "配置: 真实运行配置由 Nacos 管理（见 scripts/deploy/nacos-config.sh），.gitignore 已排除 .env 与 *.env.docker"
+echo "启动: cd $TARGET && ./mix compose up（先从 Nacos 导出临时配置，启动完成后自动删除）"
+echo "注意: JWT / OSS / OAuth / API Key 等占位值需写入 Nacos，镜像前缀已写入 compose"
