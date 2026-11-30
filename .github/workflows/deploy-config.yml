@@ -113,11 +113,13 @@ jobs:
         run: |
           set -euo pipefail
           # 空值必须显式写成 none：生成器把空字符串当作「未指定」，会退化成四个服务全量
+          # 变量来源固定取 .env.example：CI 没有任何真实凭证，也不受工作区里意外存在的 .env 影响
           bash ./mix skeleton ./generated --force \
             --source-commit "$COMMIT" \
             --image-tag "$TAG" \
             --changed-services "${SERVICES:-none}" \
-            --changed-config "${CONFIG:-none}"
+            --changed-config "${CONFIG:-none}" \
+            --env-source .env.example
           echo "--- deploy-manifest.txt"
           cat ./generated/deploy-manifest.txt
 
