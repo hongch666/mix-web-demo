@@ -269,6 +269,8 @@ func initNacos(c config.Config, logger *utils.ZeroLogger) naming_client.INamingC
 	}}
 	clientConfig := constant.ClientConfig{
 		NamespaceId:         nacosConf.Namespace,
+		Username:            nacosConf.Username,
+		Password:            nacosConf.Password,
 		TimeoutMs:           constants.NacosClientTimeoutMs,
 		NotLoadCacheAtStart: true,
 		LogLevel:            "error",
