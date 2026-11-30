@@ -145,6 +145,7 @@
     - [服务间调用工具](#服务间调用工具)
     - [内部调用客户端（Client）规范](#内部调用客户端client规范)
 - [其他说明](#其他说明)
+  - [最小可运行目录生成](#最小可运行目录生成)
   - [GoZero 代码生成](#gozero-代码生成)
   - [生成产物校验](#生成产物校验)
   - [FastAPI MCP 工具扩展说明](#fastapi-mcp-工具扩展说明)
@@ -718,7 +719,7 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 - FastAPI：Python 后端服务，支撑系统数据分析和 Agent 服务
 - Apache APISIX：API 网关
 - JWT：身份验证
-- Nacos：服务发现与配置中心
+- Nacos：服务发现
 - MySQL：关系型数据库，系统核心数据库
 - PostgreSQL：RAG 向量数据库
 - MongoDB：非关系型数据库，系统日志数据库
@@ -953,7 +954,7 @@ default = true
 | **Redis**         | 6379        | -        | 123456   | 缓存服务                             |
 | **MongoDB**       | 27017       | root     | 123456   | 非关系型数据库                       |
 | **ElasticSearch** | 9200, 9300  | elastic  | 123456   | 搜索引擎(7.12.1，自动安装 IK 分词器) |
-| **Nacos**         | 8848, 9848  | -        | -        | 服务发现与配置中心（未开启鉴权）     |
+| **Nacos**         | 8848, 9848  | -        | -        | 服务发现（未开启鉴权）               |
 | **ClickHouse**    | 8123, 9002  | hcsy     | 123456   | 大数据分析数据库                     |
 | **RabbitMQ**      | 5672, 15672 | hcsy     | 123456   | 消息队列(管理界面 15672)             |
 | **Neo4j**         | 7474, 7687  | neo4j    | 12345678 | 知识图谱数据库                       |
@@ -1583,7 +1584,8 @@ Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 Powe
 
 | 脚本                        | 位置                   | 功能                                                                                              | 适用系统            |
 | --------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------- |
-| `mix`                       | 项目根目录             | 便捷启动器，用于快速调用 scripts/ 下的脚本                                                        | Linux/macOS         |
+| `mix`                       | 项目根目录             | 便捷启动器，用于快速调用 scripts/ 下的脚本，含 `skeleton` 最小目录生成命令                       | Linux/macOS         |
+| `skeleton.sh`               | scripts/tools/         | 生成仅含编排配置与四个服务 `.env.docker` 的最小可运行目录，不含源码与 yaml                       | Linux/macOS         |
 | `run_multi.sh`              | scripts/dev/           | 使用 tmux 多窗格布局启动所有服务（推荐）                                                          | Linux/macOS         |
 | `run.sh`                    | scripts/dev/           | 使用 tmux 顺序窗口模式启动所有服务                                                                | Linux/macOS         |
 | `stop.sh`                   | scripts/dev/           | 停止所有 tmux 服务                                                                                | Linux/macOS         |
@@ -2951,6 +2953,37 @@ app/internal/clients/nestjsClient.py                         # NestJS 客户端
 - 类名使用 PascalCase `<TargetService>Client`
 
 ## 其他说明
+
+### 最小可运行目录生成
+
+`./mix skeleton [目标目录] [--force]` 用于生成仅含编排配置的最小目录，供服务器脱离源码单独运行 compose 栈。默认目标为 `../mix-web-demo-minimal`；目标非空时需显式追加 `--force` 才会清空，且不允许指向源码仓库根目录、父目录或已有工程目录。
+
+生成目录结构：
+
+```text
+docker-compose.yml
+mix                    # 精简启动器，仅保留 compose up/down/status/logs
+spring.env.docker      # 四个服务的运行环境变量，平铺在根目录
+gozero.env.docker
+nestjs.env.docker
+fastapi.env.docker
+gateway/               # APISIX 配置与 swagger-ui 静态资源
+observability/         # Loki / Prometheus / Grafana / Tempo / Collector 配置
+scripts/               # compose 启动链路所需脚本
+static/                # pic / excel / upload / word 挂载目录，保持为空
+```
+
+目录中不含四个服务的源码、服务目录、yaml 配置、DDL 备份（`db/`）、开发用 `.env` / `.env.example`、git 配置文件与 `logs/`；yaml 配置随镜像打包，`logs/` 由启动脚本创建，镜像仓库前缀已写入生成的 `docker-compose.yml` 与启动脚本，因此不需要根目录 `.env`。
+
+生成后启动：
+
+```bash
+./mix skeleton ../deploy-minimal
+cd ../deploy-minimal
+./mix compose up
+```
+
+四个 `*.env.docker` 优先复制源仓库中已有的同名文件；不存在时从各服务 `.env.example` 派生，并把数据库、Redis、RabbitMQ、Nacos、ElasticSearch 与 OTel 地址替换为容器服务名，RabbitMQ vhost 统一改为 `/`。JWT、OSS、OAuth、API Key 等占位值仍需按实际填写；基础中间件需提前启动，生成目录内的 `mix` 只提供 `./mix compose up|down|status|logs` 与帮助命令。
 
 ### GoZero 代码生成
 

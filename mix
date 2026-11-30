@@ -45,6 +45,7 @@ show_help() {
     echo "  dist restart [services...] - Restart built services (or all if not specified)"
     echo "  dist status [services...] - Check status of services (or all if not specified)"
     echo "  dist logs <service>      - View latest logs of a specific service"
+    echo "  skeleton [目标目录]      - 生成仅含 compose 配置与 env 的最小目录，不含源码与 DDL"
     echo ""
     echo "Docker Commands (Docker 容器管理):"
     echo "  docker [command]         - Manage Docker containers"
@@ -148,6 +149,7 @@ show_help() {
     echo ""
     echo "Examples (示例):"
     echo "  ./mix setup                    # Initialize environment (first time)"
+    echo "  ./mix skeleton ../deploy-minimal # 生成无源码的最小可运行目录"
     echo "  ./mix swag                     # Generate static OpenAPI docs for all services"
     echo "  ./mix swag spring gozero       # Generate docs for specific services only"
     echo "  ./mix apifox                   # Sync all service docs/ and README to Apifox"
@@ -386,6 +388,9 @@ case $COMMAND in
         ;;
     skills)
         bash "$SCRIPTS_DIR/tools/skills-sync.sh" "${@:2}"
+        ;;
+    skeleton)
+        bash "$SCRIPTS_DIR/tools/skeleton.sh" "${@:2}"
         ;;
     dev)
         run_dev_command "${@:2}"
