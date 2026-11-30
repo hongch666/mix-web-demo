@@ -74,6 +74,9 @@ jobs:
               spring/src/main/*)
                 add_service spring
                 ;;
+              gozero/app/.env.example)
+                # 示例配置不进镜像，与 release.yml 的构建过滤保持一致
+                ;;
               gozero/app/* | gozero/Dockerfile)
                 add_service gozero
                 ;;
