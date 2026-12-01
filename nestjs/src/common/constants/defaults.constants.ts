@@ -31,6 +31,9 @@ export class Defaults {
   /** 手机号格式，需与 Spring 侧 PHONE_PATTERN 保持一致 */
   static readonly PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
+  /** 短信认证模板中验证码变量的占位符，传该值表示由平台按 CodeType 生成验证码 */
+  static readonly SMS_CODE_PLACEHOLDER = "##code##";
+
   /** OSS 清理允许操作的 key 前缀白名单，避免误删配置或其它业务对象 */
   static readonly OSS_CLEANUP_KEY_PREFIXES = [
     "pic/",

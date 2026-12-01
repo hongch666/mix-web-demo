@@ -1,3 +1,5 @@
+import { Defaults } from "src/common/constants";
+
 /**
  * 阿里云短信认证客户端建立参数
  */
@@ -13,6 +15,10 @@ export interface AliyunSmsClientOptions {
   validTimeSeconds: number;
   /** 平台生成的验证码位数 */
   codeLength: number;
+  /** 模板中验证码变量的名称 */
+  codeVarName: string;
+  /** 模板中有效期变量的名称，为空表示模板没有该变量 */
+  minVarName: string;
 }
 
 /**
@@ -69,12 +75,22 @@ export async function createAliyunSmsClient(
     async sendVerificationCode(
       sendOptions: SmsSendOptions,
     ): Promise<SmsSendResult> {
-      // 验证码由平台生成并填入模板变量，这里不传 TemplateParam，避免与模板变量定义冲突
+      // TemplateParam 必填：验证码变量传平台占位符即由系统按 CodeType 生成
+      // 变量集合必须与模板完全一致，多传或漏传都会被判成模板变量非法
+      const templateParam: Record<string, string> = {
+        [options.codeVarName]: Defaults.SMS_CODE_PLACEHOLDER,
+      };
+      if (options.minVarName) {
+        templateParam[options.minVarName] = String(
+          Math.max(1, Math.round(options.validTimeSeconds / 60)),
+        );
+      }
       // returnVerifyCode 为 true 时响应体会带回 verifyCode，供 Spring 存入 Redis 自行校验
       const request = new SendSmsVerifyCodeRequest({
         phoneNumber: sendOptions.phone,
         signName: sendOptions.signName,
         templateCode: sendOptions.templateCode,
+        templateParam: JSON.stringify(templateParam),
         codeLength: options.codeLength,
         codeType: 1,
         interval: options.intervalSeconds,

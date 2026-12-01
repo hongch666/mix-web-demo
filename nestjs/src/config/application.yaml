@@ -86,6 +86,10 @@ sms:
   # 系统赠送签名与模板，必须配套使用，可在号码认证控制台「快速测试」页查看
   sign_name: ${SMS_SIGN_NAME:}
   template_code: ${SMS_TEMPLATE_CODE:}
+  # 模板变量名：验证码变量名必须与模板一致，默认 code
+  template_code_var: ${SMS_TEMPLATE_CODE_VAR:code}
+  # 模板含有效期变量（如 ${min}）时填变量名，值取 valid_time_seconds 换算的分钟数；留空表示模板没有该变量
+  template_min_var: ${SMS_TEMPLATE_MIN_VAR:}
   # 平台生成的验证码位数，默认 6
   code_length: ${SMS_CODE_LENGTH:6}
   # 平台侧发送间隔与验证码有效期，单位均为秒，有效期需与 Spring 的 SMS_CODE_TTL_SECONDS 保持一致
