@@ -33,6 +33,8 @@ const smsClientProvider: Provider = {
       validTimeSeconds:
         Number(configService.get<string>("sms.valid_time_seconds")) || 300,
       codeLength: Number(configService.get<string>("sms.code_length")) || 6,
+      codeVarName: configService.get<string>("sms.template_code_var") ?? "code",
+      minVarName: configService.get<string>("sms.template_min_var") ?? "",
     });
   },
 };
