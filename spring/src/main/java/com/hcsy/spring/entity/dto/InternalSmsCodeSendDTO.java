@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * NestJS 内部短信发送 DTO
+ * NestJS 内部短信发送 DTO，验证码由阿里云平台生成并回传，这里只传手机号与场景
  */
 @Data
 @NoArgsConstructor
@@ -18,15 +18,7 @@ public class InternalSmsCodeSendDTO {
     @Schema(description = "接收手机号")
     private String phone;
 
-    /** 验证码，传给阿里云作为自定义 Code */
-    @Schema(description = "验证码")
-    private String code;
-
     /** 验证码场景（login/reset） */
     @Schema(description = "验证码场景，login 或 reset")
     private String type;
-
-    /** 过期时间（分钟），默认 5 */
-    @Schema(description = "验证码过期时间，单位分钟")
-    private Integer expireMinutes;
 }
