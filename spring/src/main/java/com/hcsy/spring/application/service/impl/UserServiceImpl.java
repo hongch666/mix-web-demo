@@ -13,6 +13,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.EmailVerificationService;
 import com.hcsy.spring.application.service.ImageCaptchaService;
+import com.hcsy.spring.application.service.SmsVerificationService;
 import com.hcsy.spring.application.service.TokenService;
 import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
@@ -31,6 +32,7 @@ import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
 import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
+import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
@@ -69,6 +71,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncryptor passwordEncryptor;
     private final UserPasswordProperties userPasswordProperties;
     private final EmailVerificationService emailVerificationService;
+    private final SmsVerificationService smsVerificationService;
     private final ImageCaptchaService imageCaptchaService;
     private final ObjectMapper objectMapper;
     private final TransactionalOperator transactionalOperator;
@@ -135,6 +138,27 @@ public class UserServiceImpl implements UserService {
             return emailVerificationService.sendVerificationCode(email, type)
                 .thenReturn(EmailCodeSendOutcome.SENT);
         });
+    }
+
+    /**
+     * 校验手机号格式与用途类型后发送验证码，login场景不校验手机号是否存在以支持登录即注册
+     */
+    @Override
+    public Mono<SmsCodeSendOutcome> sendSmsVerificationCode(String phone, String type) {
+        if (phone == null || !phone.matches(Defaults.PHONE_PATTERN)) {
+            return Mono.just(SmsCodeSendOutcome.INVALID_PHONE);
+        }
+        if (!"login".equals(type) && !"reset".equals(type)) {
+            return Mono.just(SmsCodeSendOutcome.INVALID_TYPE);
+        }
+        if ("login".equals(type)) {
+            return smsVerificationService.sendVerificationCode(phone, type)
+                .thenReturn(SmsCodeSendOutcome.SENT);
+        }
+        return findByPhone(phone).hasElement().flatMap(exists -> exists
+            ? smsVerificationService.sendVerificationCode(phone, type)
+                .thenReturn(SmsCodeSendOutcome.SENT)
+            : Mono.just(SmsCodeSendOutcome.PHONE_NOT_FOUND));
     }
 
     /**
@@ -211,6 +235,14 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
+     * 手机号非空时按手机号精确查询用户，否则返回空的Mono
+     */
+    @Override
+    public Mono<User> findByPhone(String phone) {
+        return hasText(phone) ? userRepository.findByPhone(phone) : Mono.empty();
+    }
+
+    /**
      * 用户名非空时模糊匹配查询用户，否则返回全部用户的Flux流
      */
     @Override
@@ -251,6 +283,27 @@ public class UserServiceImpl implements UserService {
                 }
                 return findByEmail(dto.getEmail())
                     .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER_REGISTER)));
+            })
+            .flatMap(this::loginUser)
+            .flatMap(login -> imageCaptchaService.deleteCaptcha(dto.getCaptchaId()).thenReturn(login));
+    }
+
+    /**
+     * 并行校验图形验证码与短信验证码后按手机号查找或创建用户并创建登录会话
+     */
+    @Override
+    public Mono<UserLoginVO> smsLogin(SmsLoginDTO dto) {
+        Mono<Boolean> captchaValid = imageCaptchaService.verifyCaptcha(dto.getCaptchaId(), dto.getCaptchaText());
+        Mono<Boolean> smsCodeValid = smsVerificationService.verifyCode(dto.getPhone(), dto.getVerificationCode());
+        return Mono.zip(captchaValid, smsCodeValid)
+            .flatMap(valid -> {
+                if (!valid.getT1()) {
+                    return Mono.error(unauthorized(Messages.IMAGE_CAPTCHA_INVALID));
+                }
+                if (!valid.getT2()) {
+                    return Mono.error(unauthorized(Messages.SMS_VERIFY_CODE));
+                }
+                return findOrCreatePhoneUser(dto.getPhone());
             })
             .flatMap(this::loginUser)
             .flatMap(login -> imageCaptchaService.deleteCaptcha(dto.getCaptchaId()).thenReturn(login));
@@ -626,6 +679,27 @@ public class UserServiceImpl implements UserService {
     private Mono<UserLoginVO> loginUser(User user) {
         return tokenService.createLoginSession(user.getId(), user.getName())
             .flatMap(login -> markLastLoginTime(user).thenReturn(login));
+    }
+
+    /**
+     * 按手机号查找用户，不存在时以手机号生成用户名创建账号并初始化登录状态
+     */
+    private Mono<User> findOrCreatePhoneUser(String phone) {
+        return findByPhone(phone)
+            .switchIfEmpty(Mono.defer(() -> {
+                User newUser = new User();
+                newUser.setPhone(phone);
+                newUser.setName(Defaults.PHONE_USER_NAME_PREFIX + phone);
+                newUser.setRole("user");
+                newUser.setAuthProvider("phone");
+                newUser.setLastLoginAt(LocalDateTime.now());
+                return encryptServerPassword(userPasswordProperties.defaultPassword())
+                    .flatMap(password -> {
+                        newUser.setPassword(password);
+                        return saveUserAndStatus(newUser);
+                    })
+                    .flatMap(saved -> evictAllUsersCache().thenReturn(saved));
+            }));
     }
 
     /**

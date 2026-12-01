@@ -42,6 +42,8 @@ import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.RefreshTokenDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
+import com.hcsy.spring.entity.dto.SmsCodeSendDTO;
+import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserQueryDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
@@ -375,6 +377,41 @@ public class UserController {
                 case EMAIL_NOT_FOUND -> Mono
                     .error(new BusinessException(HttpCode.NOT_FOUND, Messages.EMAIL_UNREGISTER));
             });
+    }
+
+    /**
+     * POST /users/sms/send 接口，向指定手机号发送验证码，login 场景未注册手机号也可发送
+     */
+    @PostMapping("/sms/send")
+    @Operation(summary = "发送手机号验证码",
+        description = "向指定手机号发送验证码，支持 login 与 reset 两种场景，login 场景下手机号不存在也可发送")
+    @ApiErrorCode(code = "422", description = "手机号格式不正确")
+    @ApiErrorCode(code = "400", description = "不支持的类型，请使用 login 或 reset")
+    @ApiErrorCode(code = "404", description = "手机号未绑定")
+    @ApiErrorCode(code = "503", description = "短信服务暂时不可用")
+    @ApiLog(value = "发送手机号验证码", excludeFields = { "phone" })
+    public Mono<Result<Void>> sendSmsVerificationCode(@Valid @RequestBody SmsCodeSendDTO smsCodeSendDTO) {
+        return userService.sendSmsVerificationCode(smsCodeSendDTO.getPhone(), smsCodeSendDTO.getType())
+            .flatMap(outcome -> switch (outcome) {
+                case SENT -> Mono.just(Result.<Void>success());
+                case INVALID_PHONE -> Mono
+                    .error(new BusinessException(HttpCode.UNPROCESSABLE_ENTITY, Messages.PHONE));
+                case INVALID_TYPE -> Mono
+                    .error(new BusinessException(HttpCode.BAD_REQUEST, Messages.SMS_VERIFY_CODE_UNSUPPORT));
+                case PHONE_NOT_FOUND -> Mono
+                    .error(new BusinessException(HttpCode.NOT_FOUND, Messages.PHONE_UNREGISTER));
+            });
+    }
+
+    /**
+     * POST /users/sms-login 接口，通过手机号与验证码登录，手机号未注册时自动创建账号后登录
+     */
+    @PostMapping("/sms-login")
+    @Operation(summary = "手机号验证码登录",
+        description = "通过手机号和验证码登录，手机号未注册时自动创建账号，成功后返回JWT令牌，Token保存到Redis")
+    @ApiLog(value = "手机号验证码登录", excludeFields = { "verificationCode", "phone" })
+    public Mono<Result<UserLoginVO>> smsLogin(@Valid @RequestBody SmsLoginDTO smsLoginDTO) {
+        return userService.smsLogin(smsLoginDTO).map(Result::success);
     }
 
     /**

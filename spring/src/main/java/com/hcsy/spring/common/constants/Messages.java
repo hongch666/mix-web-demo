@@ -71,6 +71,20 @@ public class Messages {
     public static final String VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 register、login 或 reset";
     /** 邮箱格式不正确的提示 */
     public static final String EMAIL = "邮箱格式不正确";
+    /** 手机号格式不正确的提示 */
+    public static final String PHONE = "手机号格式不正确";
+    /** 手机号为空的提示 */
+    public static final String PHONE_NOT_EMPTY = "手机号不能为空";
+    /** 手机号未绑定的提示 */
+    public static final String PHONE_UNREGISTER = "手机号未绑定，请先绑定";
+    /** 短信验证码类型不受支持的提示 */
+    public static final String SMS_VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 login 或 reset";
+    /** 短信验证码无效或已过期的提示 */
+    public static final String SMS_VERIFY_CODE = "短信验证码无效或已过期";
+    /** 短信通道投递失败的提示 */
+    public static final String SMS_SEND_FAILED = "短信发送失败，请稍后再试";
+    /** 验证码场景为空的提示 */
+    public static final String VERIFY_CODE_TYPE_NOT_EMPTY = "验证码场景不能为空";
     /** 没有可重置密码用户的提示 */
     public static final String PASSWORD_NO_USER = "没有用户可重置";
     /** 默认密码不能为空的提示 */
@@ -206,6 +220,10 @@ public class Messages {
     public static final String CODE_VERIFY_SUCCESS = "邮箱验证成功: ";
     /** 验证码验证失败的日志前缀 */
     public static final String CODE_VERIFY_EXCEPTION = "验证码验证失败: ";
+    /** 短信验证码已写入 Redis 的日志前缀 */
+    public static final String SMS_CODE_SAVE = "短信验证码已保存到 Redis: ";
+    /** 短信验证码发送成功的日志前缀 */
+    public static final String SMS_CODE_SUCCESS = "验证码短信已成功发送到: ";
     /** 图形验证码已写入 Redis 的日志前缀 */
     public static final String IMAGE_CAPTCHA_SAVE = "图形验证码已保存到 Redis: ";
     /** 图形验证码已删除的日志前缀 */
@@ -401,6 +419,8 @@ public class Messages {
     public static final String ES_SERVICE_UNAVAILABLE = "ES 同步服务暂时不可用，已触发降级";
     /** 邮件服务不可用的用户提示 */
     public static final String NESTJS_EMAIL_SERVICE_UNAVAILABLE_MSG = "邮件服务暂时不可用，请稍后再试";
+    /** 短信服务不可用的用户提示 */
+    public static final String NESTJS_SMS_SERVICE_UNAVAILABLE_MSG = "短信服务暂时不可用，请稍后再试";
 
     // ===== AI 初始化 =====
 
