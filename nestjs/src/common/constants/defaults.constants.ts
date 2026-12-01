@@ -26,6 +26,11 @@ export class Defaults {
   /** multipart 单文件体积上限默认值（MB），可由配置 files.max_size 覆盖 */
   static readonly MAX_UPLOAD_SIZE_MB = 5;
 
+  // ===== 手机验证码 =====
+
+  /** 手机号格式，需与 Spring 侧 PHONE_PATTERN 保持一致 */
+  static readonly PHONE_PATTERN = /^1[3-9]\d{9}$/;
+
   /** OSS 清理允许操作的 key 前缀白名单，避免误删配置或其它业务对象 */
   static readonly OSS_CLEANUP_KEY_PREFIXES = [
     "pic/",

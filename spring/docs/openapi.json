@@ -1405,6 +1405,160 @@
         }
       }
     },
+    "/users/sms/send" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "发送手机号验证码",
+        "description" : "向指定手机号发送验证码，支持 login 与 reset 两种场景，login 场景下手机号不存在也可发送",
+        "operationId" : "sendSmsVerificationCode",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SmsCodeSendDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "手机号格式不正确",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "不支持的类型，请使用 login 或 reset",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "手机号未绑定",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "短信服务暂时不可用",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/sms-login" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "手机号验证码登录",
+        "description" : "通过手机号和验证码登录，手机号未注册时自动创建账号，成功后返回JWT令牌，Token保存到Redis",
+        "operationId" : "smsLogin",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SmsLoginDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUserLoginVO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/reset-password" : {
       "post" : {
         "tags" : [
@@ -9464,6 +9618,151 @@
           }
         }
       },
+      "SmsCodeSendDTO" : {
+        "description" : "发送手机验证码请求",
+        "properties" : {
+          "phone" : {
+            "type" : "string",
+            "description" : "接收短信的手机号",
+            "pattern" : "^1[3-9]\\d{9}$"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "验证码场景，login 或 reset",
+            "pattern" : "^(login|reset)$"
+          }
+        },
+        "required" : [
+          "phone",
+          "type"
+        ]
+      },
+      "SmsLoginDTO" : {
+        "description" : "手机号验证码登录请求",
+        "properties" : {
+          "phone" : {
+            "type" : "string",
+            "description" : "登录手机号",
+            "pattern" : "^1[3-9]\\d{9}$"
+          },
+          "verification_code" : {
+            "type" : "string",
+            "description" : "短信验证码",
+            "maxLength" : 6,
+            "minLength" : 6
+          },
+          "captcha_id" : {
+            "type" : "string",
+            "description" : "图形验证码ID"
+          },
+          "captcha_text" : {
+            "type" : "string",
+            "description" : "图形验证码文本",
+            "maxLength" : 4,
+            "minLength" : 4
+          }
+        },
+        "required" : [
+          "captcha_id",
+          "captcha_text",
+          "phone",
+          "verification_code"
+        ]
+      },
+      "ResultUserLoginVO" : {
+        "description" : "统一响应",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "响应码"
+          },
+          "msg" : {
+            "type" : "string",
+            "description" : "响应信息"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/UserLoginVO",
+            "description" : "返回数据"
+          }
+        },
+        "required" : [
+          "code",
+          "msg"
+        ]
+      },
+      "UserLoginVO" : {
+        "description" : "登录结果",
+        "properties" : {
+          "access_token" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "访问令牌"
+          },
+          "refresh_token" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "刷新令牌"
+          },
+          "token_type" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "令牌类型"
+          },
+          "expires_in" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "访问令牌有效期，单位秒"
+          },
+          "refresh_expires_in" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "刷新令牌有效期，单位秒"
+          },
+          "user_id" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "用户ID"
+          },
+          "username" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "用户名"
+          },
+          "session_id" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "会话ID"
+          },
+          "online_device_count" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "在线设备数"
+          }
+        }
+      },
       "ResetPasswordDTO" : {
         "description" : "重置密码请求",
         "properties" : {
@@ -9574,100 +9873,6 @@
           "name",
           "password"
         ]
-      },
-      "ResultUserLoginVO" : {
-        "description" : "统一响应",
-        "properties" : {
-          "code" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "响应码"
-          },
-          "msg" : {
-            "type" : "string",
-            "description" : "响应信息"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/UserLoginVO",
-            "description" : "返回数据"
-          }
-        },
-        "required" : [
-          "code",
-          "msg"
-        ]
-      },
-      "UserLoginVO" : {
-        "description" : "登录结果",
-        "properties" : {
-          "access_token" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "访问令牌"
-          },
-          "refresh_token" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "刷新令牌"
-          },
-          "token_type" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "令牌类型"
-          },
-          "expires_in" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "访问令牌有效期，单位秒"
-          },
-          "refresh_expires_in" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "刷新令牌有效期，单位秒"
-          },
-          "user_id" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "用户ID"
-          },
-          "username" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "用户名"
-          },
-          "session_id" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "会话ID"
-          },
-          "online_device_count" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "在线设备数"
-          }
-        }
       },
       "KickOtherDevicesVO" : {
         "description" : "踢出其他设备结果",

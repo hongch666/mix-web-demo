@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +26,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.EmailVerificationService;
 import com.hcsy.spring.application.service.ImageCaptchaService;
+import com.hcsy.spring.application.service.SmsVerificationService;
 import com.hcsy.spring.application.service.TokenService;
 import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
@@ -38,6 +41,7 @@ import com.hcsy.spring.config.properties.UserPasswordProperties;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
+import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.vo.UserLoginVO;
@@ -55,6 +59,7 @@ class UserServiceImplTest {
     private static final Long USER_ID = 12L;
     private static final String USERNAME = "alice";
     private static final String EMAIL = "alice@example.com";
+    private static final String PHONE = "13800138000";
     private static final String CAPTCHA_ID = "captcha-1";
     private static final String CAPTCHA_TEXT = "abcd";
     private static final String PASSWORD_DIGEST = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -72,6 +77,8 @@ class UserServiceImplTest {
     @Mock
     private EmailVerificationService emailVerificationService;
     @Mock
+    private SmsVerificationService smsVerificationService;
+    @Mock
     private ImageCaptchaService imageCaptchaService;
     @Mock
     private ObjectMapper objectMapper;
@@ -87,7 +94,7 @@ class UserServiceImplTest {
     @BeforeEach
     void setUp() {
         userService = new UserServiceImpl(userRepository, redisUtil, tokenService, passwordEncryptor,
-            new UserPasswordProperties("Default123"), emailVerificationService,
+            new UserPasswordProperties("Default123"), emailVerificationService, smsVerificationService,
             imageCaptchaService, objectMapper, transactionalOperator, cacheUtil, metricsRecorder);
         lenient().when(passwordEncryptor.requireSha256Digest(anyString()))
             .thenAnswer(invocation -> invocation.getArgument(0));
@@ -308,6 +315,80 @@ class UserServiceImplTest {
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.VERIFY_CODE))
             .verify();
 
+        verify(tokenService, never()).createLoginSession(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("短信验证码 login 场景不校验手机号是否已绑定")
+    void sendSmsCodeForLoginSkipsPhoneExistenceCheck() {
+        when(smsVerificationService.sendVerificationCode(PHONE, "login")).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "login"))
+            .expectNext(UserService.SmsCodeSendOutcome.SENT)
+            .verifyComplete();
+
+        verify(userRepository, never()).findByPhone(anyString());
+    }
+
+    @Test
+    @DisplayName("短信验证码 reset 场景手机号未绑定返回未绑定状态")
+    void sendSmsCodeForResetRejectsUnboundPhone() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "reset"))
+            .expectNext(UserService.SmsCodeSendOutcome.PHONE_NOT_FOUND)
+            .verifyComplete();
+
+        verify(smsVerificationService, never()).sendVerificationCode(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("短信验证码手机号格式非法时直接拒绝")
+    void sendSmsCodeRejectsInvalidPhone() {
+        StepVerifier.create(userService.sendSmsVerificationCode("12345", "login"))
+            .expectNext(UserService.SmsCodeSendOutcome.INVALID_PHONE)
+            .verifyComplete();
+
+        verify(smsVerificationService, never()).sendVerificationCode(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("手机号登录时验证码正确且手机号不存在则自动建号并登录")
+    void smsLoginCreatesUserWhenPhoneAbsent() {
+        UserLoginVO login = UserLoginVO.builder().accessToken("access-token").userId(USER_ID).build();
+        when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        stubTransactional();
+        stubUserCacheEviction();
+        when(redisUtil.set(anyString(), anyString())).thenReturn(Mono.just(true));
+        when(tokenService.createLoginSession(any(), anyString())).thenReturn(Mono.just(login));
+        when(imageCaptchaService.deleteCaptcha(CAPTCHA_ID)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.smsLogin(smsLoginDTO()))
+            .assertNext(result -> assertThat(result.getAccessToken()).isEqualTo("access-token"))
+            .verifyComplete();
+
+        verify(userRepository, atLeastOnce()).save(argThat(user -> PHONE.equals(user.getPhone())
+            && Defaults.PHONE_USER_NAME_PREFIX.concat(PHONE).equals(user.getName())
+            && "phone".equals(user.getAuthProvider())));
+        verify(imageCaptchaService).deleteCaptcha(CAPTCHA_ID);
+    }
+
+    @Test
+    @DisplayName("手机号登录时短信验证码错误返回未授权且不建号")
+    void smsLoginRejectsInvalidSmsCode() {
+        when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+
+        StepVerifier.create(userService.smsLogin(smsLoginDTO()))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
+                Messages.SMS_VERIFY_CODE))
+            .verify();
+
+        verify(userRepository, never()).save(any(User.class));
         verify(tokenService, never()).createLoginSession(any(), anyString());
     }
 
@@ -575,6 +656,10 @@ class UserServiceImplTest {
 
     private EmailLoginDTO emailLoginDTO() {
         return new EmailLoginDTO(EMAIL, VERIFICATION_CODE, CAPTCHA_ID, CAPTCHA_TEXT);
+    }
+
+    private SmsLoginDTO smsLoginDTO() {
+        return new SmsLoginDTO(PHONE, VERIFICATION_CODE, CAPTCHA_ID, CAPTCHA_TEXT);
     }
 
     private UserRegisterDTO registerDTO() {

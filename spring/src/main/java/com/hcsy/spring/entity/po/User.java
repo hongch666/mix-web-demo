@@ -41,6 +41,9 @@ public class User {
     @Schema(description = "邮箱")
     private String email;
 
+    @Schema(description = "手机号")
+    private String phone;
+
     @Schema(description = "角色")
     private String role;
 

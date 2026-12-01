@@ -28,6 +28,11 @@ public interface UserRepository extends ReactiveCrudRepository<User, Long> {
     Mono<User> findByEmail(String email);
 
     /**
+     * 按手机号查找用户，用于手机号登录与自动注册
+     */
+    Mono<User> findByPhone(String phone);
+
+    /**
      * 按 GitHub 账号 ID 查找用户，用于 GitHub 登录时匹配已有账号
      */
     Mono<User> findByGithubId(Long githubId);

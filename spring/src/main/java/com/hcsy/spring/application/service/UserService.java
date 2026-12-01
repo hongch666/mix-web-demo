@@ -10,6 +10,7 @@ import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
 import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
+import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
@@ -33,6 +34,13 @@ public interface UserService {
      */
     enum EmailCodeSendOutcome {
         SENT, INVALID_EMAIL, INVALID_TYPE, EMAIL_EXISTS, EMAIL_NOT_FOUND
+    }
+
+    /**
+     * 手机验证码发送结果枚举，标识已发送、手机号非法、类型非法与手机号未绑定四种状态
+     */
+    enum SmsCodeSendOutcome {
+        SENT, INVALID_PHONE, INVALID_TYPE, PHONE_NOT_FOUND
     }
 
     /**
@@ -100,6 +108,11 @@ public interface UserService {
     Mono<User> findByEmail(String email);
 
     /**
+     * 按手机号精确查询用户并返回Mono响应式结果
+     */
+    Mono<User> findByPhone(String phone);
+
+    /**
      * 按用户名模糊查询用户，未提供名称时返回全部用户的Flux流
      */
     Flux<User> listAllUserByUsername(String username);
@@ -123,6 +136,16 @@ public interface UserService {
      * 校验图形验证码与邮箱验证码后按邮箱登录并创建会话
      */
     Mono<UserLoginVO> emailLogin(EmailLoginDTO emailLoginDTO);
+
+    /**
+     * 按用途类型校验手机号后发送验证码，返回发送结果的Mono响应式结果
+     */
+    Mono<SmsCodeSendOutcome> sendSmsVerificationCode(String phone, String type);
+
+    /**
+     * 校验图形验证码与短信验证码后登录，手机号未注册时自动创建账号
+     */
+    Mono<UserLoginVO> smsLogin(SmsLoginDTO smsLoginDTO);
 
     /**
      * 为用户创建登录会话并将登录凭证以一次性票据形式缓存于Redis，返回票据信息

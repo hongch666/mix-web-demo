@@ -211,6 +211,26 @@ export class Messages {
     maskedEmail: string,
   ): string => `验证码邮件发送失败: ${maskedEmail}`;
 
+  // ===== 手机验证码 =====
+
+  /** 构造发送手机验证码预处理失败的消息 */
+  static readonly VERIFICATION_CODE_SMS_SENDING = (
+    maskedPhone: string,
+    type: string,
+  ): string => `发送验证码短信到: ${maskedPhone}, 场景: ${type}`;
+
+  /** 构造手机验证码发送成功的日志消息 */
+  static readonly VERIFICATION_CODE_SMS_SENT = (maskedPhone: string): string =>
+    `验证码短信已成功发送到: ${maskedPhone}`;
+
+  /** 构造手机验证码发送失败的错误消息 */
+  static readonly VERIFICATION_CODE_SMS_FAILED = (
+    maskedPhone: string,
+    code?: string,
+    message?: string,
+  ): string =>
+    `验证码短信发送失败: ${maskedPhone}${code ? `, 错误码: ${code}` : ""}${message ? `, 原因: ${message}` : ""}`;
+
   // ===== 进程内日志 =====
 
   /** 构造日志配置加载成功的日志消息 */
@@ -1036,6 +1056,29 @@ export class Messages {
   /** 邮件服务配置不正确的错误消息 */
   static readonly MAIL_SERVICE_CONFIG_INCORRECT =
     "邮件服务未正确配置，请检查 SMTP 配置";
+
+  // ===== 短信 =====
+
+  /** 短信认证配置不完整的错误消息 */
+  static readonly SMS_SERVICE_CONFIG_INCOMPLETE =
+    "短信认证 AccessKey 或系统签名模板配置不完整，短信服务不可用";
+
+  /** 短信认证配置不正确的错误消息 */
+  static readonly SMS_SERVICE_CONFIG_INCORRECT =
+    "短信服务未正确配置，请检查 AccessKey、系统签名与模板";
+
+  /** 短信发送失败的用户提示 */
+  static readonly SMS_SEND_FAILED = "短信发送失败，请稍后再试";
+
+  /** 手机号格式不正确的校验提示 */
+  static readonly DTO_PHONE_FORMAT_INVALID = "手机号格式不正确";
+
+  /** 手机号不能为空的校验提示 */
+  static readonly DTO_PHONE_NOT_EMPTY = "手机号不能为空";
+
+  /** 短信验证码类型不受支持的校验提示 */
+  static readonly DTO_SMS_VERIFICATION_CODE_TYPE_INVALID =
+    "不支持的类型，请使用 login 或 reset";
 
   // ===== Redis 分布式锁消息 =====
 

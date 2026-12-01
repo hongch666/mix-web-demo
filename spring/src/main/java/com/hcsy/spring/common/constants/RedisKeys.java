@@ -232,6 +232,16 @@ public final class RedisKeys {
         return EMAIL_VERIFIED_PREFIX + email;
     }
 
+    // ===== 手机验证码 =====
+
+    /** 手机验证码 key 的前缀 */
+    private static final String SMS_VERIFY_PREFIX = "sms:verify:";
+
+    /** 生成手机验证码的 Redis key */
+    public static String smsVerify(String phone) {
+        return SMS_VERIFY_PREFIX + phone;
+    }
+
     // ===== 图形验证码 =====
 
     /** 图形验证码 key 的前缀 */

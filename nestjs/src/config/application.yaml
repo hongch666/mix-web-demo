@@ -79,6 +79,23 @@ mail:
   from: ${MAIL_FROM:}
   timeout: ${MAIL_TIMEOUT:5000}
 
+sms:
+  # 短信认证服务的 AccessKey，留空时不创建客户端
+  access_key_id: ${SMS_ACCESS_KEY_ID:}
+  access_key_secret: ${SMS_ACCESS_KEY_SECRET:}
+  # 系统赠送签名与模板，必须配套使用，可在号码认证控制台「快速测试」页查看
+  sign_name: ${SMS_SIGN_NAME:}
+  template_code: ${SMS_TEMPLATE_CODE:}
+  # 模板变量名，模板中验证码变量通常为 code、有效期变量通常为 min，min 留空表示不传该变量
+  template_code_var: ${SMS_TEMPLATE_CODE_VAR:code}
+  template_min_var: ${SMS_TEMPLATE_MIN_VAR:min}
+  # 平台侧发送间隔与验证码有效期，单位均为秒，有效期需与 Spring 的 SMS_CODE_TTL_SECONDS 保持一致
+  interval_seconds: ${SMS_INTERVAL_SECONDS:60}
+  valid_time_seconds: ${SMS_VALID_TIME_SECONDS:300}
+  endpoint: ${SMS_ENDPOINT:dypnsapi.aliyuncs.com}
+  connect_timeout: ${SMS_CONNECT_TIMEOUT:5000}
+  read_timeout: ${SMS_READ_TIMEOUT:10000}
+
 oss:
   bucket_name: ${OSS_BUCKET_NAME:mix-web-demo}
   endpoint: ${OSS_ENDPOINT:oss-cn-guangzhou.aliyuncs.com}
