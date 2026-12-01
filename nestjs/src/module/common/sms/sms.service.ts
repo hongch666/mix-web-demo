@@ -1,0 +1,95 @@
+import { Inject, Injectable, Optional } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { HttpCode, Messages } from "src/common/constants";
+import { BusinessException } from "src/common/exceptions";
+import { LoggerService } from "src/module/common/logger";
+import { InternalSmsCodeSendDto } from "./dto/sms.dto";
+import type { SmsClient, SmsSendResult } from "./sms.client";
+import { SMS_CLIENT } from "./sms.tokens";
+
+/**
+ * 短信服务，通过阿里云短信认证服务同步发送验证码短信并记录发送结果日志
+ */
+@Injectable()
+export class SmsService {
+  private readonly client: SmsClient | null;
+
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly logger: LoggerService,
+    @Optional()
+    @Inject(SMS_CLIENT)
+    client: SmsClient | null = null,
+  ) {
+    this.client = client;
+    if (!this.client) {
+      this.logger.warning(Messages.SMS_SERVICE_CONFIG_INCOMPLETE);
+    }
+  }
+
+  /**
+   * 向指定手机号发送验证码短信，配置缺失或阿里云返回失败时抛出业务异常
+   */
+  async sendVerificationCode(dto: InternalSmsCodeSendDto): Promise<void> {
+    const { phone, code, type } = dto;
+    const maskedPhone: string = phone.replace(
+      /^(\d{3})\d{4}(\d{4})$/,
+      "$1****$2",
+    );
+    this.logger.info(Messages.VERIFICATION_CODE_SMS_SENDING(maskedPhone, type));
+
+    if (!this.client) {
+      throw new BusinessException(
+        Messages.SMS_SERVICE_CONFIG_INCORRECT,
+        HttpCode.INTERNAL_SERVER_ERROR,
+      );
+    }
+
+    const signName: string =
+      this.configService.get<string>("sms.sign_name") ?? "";
+    const templateCode: string =
+      this.configService.get<string>("sms.template_code") ?? "";
+    if (!signName || !templateCode) {
+      throw new BusinessException(
+        Messages.SMS_SERVICE_CONFIG_INCORRECT,
+        HttpCode.INTERNAL_SERVER_ERROR,
+      );
+    }
+
+    let result: SmsSendResult;
+    try {
+      result = await this.client.sendVerificationCode({
+        phone,
+        code,
+        signName,
+        templateCode,
+        expireMinutes: dto.expireMinutes,
+      });
+    } catch (error: unknown) {
+      const errorMessage: string =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `${Messages.VERIFICATION_CODE_SMS_FAILED(maskedPhone)}: ${errorMessage}`,
+      );
+      throw new BusinessException(
+        Messages.SMS_SEND_FAILED,
+        HttpCode.BAD_GATEWAY,
+      );
+    }
+
+    if (!result.success) {
+      this.logger.error(
+        Messages.VERIFICATION_CODE_SMS_FAILED(
+          maskedPhone,
+          result.code,
+          result.message,
+        ),
+      );
+      throw new BusinessException(
+        Messages.SMS_SEND_FAILED,
+        HttpCode.BAD_GATEWAY,
+      );
+    }
+    this.logger.info(Messages.VERIFICATION_CODE_SMS_SENT(maskedPhone));
+  }
+}

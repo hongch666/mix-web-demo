@@ -153,6 +153,57 @@ paths:
       summary: 发送邮箱验证码
       tags:
         - 邮件模块
+  /sms/send-code:
+    post:
+      description: 通过阿里云短信认证服务发送验证码短信，发送失败返回 502
+      operationId: SmsController_sendSmsCode
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalSmsCodeSendDto'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NestjsSmsSendCodePostResponse'
+        '400':
+          description: 请求参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 内部接口禁止外部访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 短信认证配置不完整
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 阿里云短信认证返回失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 发送手机号验证码
+      tags:
+        - 短信模块
   /test/nestjs:
     get:
       description: 输出欢迎信息
@@ -1874,6 +1925,34 @@ components:
         - email
         - code
         - type
+    InternalSmsCodeSendDto:
+      type: object
+      properties:
+        phone:
+          type: string
+          description: 接收手机号
+          example: '13800138000'
+        code:
+          type: string
+          description: 验证码
+          example: '123456'
+        type:
+          type: string
+          description: 验证码场景
+          example: login
+          enum:
+            - login
+            - reset
+        expire_minutes:
+          type:
+            - number
+            - 'null'
+          description: 过期时间（分钟）
+          example: 5
+      required:
+        - phone
+        - code
+        - type
     QueryMongoDto:
       type: object
       properties:
@@ -2059,6 +2138,26 @@ components:
         - msg
         - data
     NestjsEmailSendCodePostResponse:
+      type: object
+      description: 统一接口响应体
+      properties:
+        code:
+          type: integer
+          format: int32
+          example: 200
+          description: 响应码，与 HTTP 状态码一致
+        msg:
+          type: string
+          example: success
+          description: 响应消息
+        data:
+          type: 'null'
+          description: 返回数据
+      required:
+        - code
+        - msg
+        - data
+    NestjsSmsSendCodePostResponse:
       type: object
       description: 统一接口响应体
       properties:
