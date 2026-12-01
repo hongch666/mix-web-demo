@@ -8,7 +8,7 @@ import type { SmsClient, SmsSendResult } from "./sms.client";
 import { SMS_CLIENT } from "./sms.tokens";
 
 /**
- * 短信服务，通过阿里云短信认证服务同步发送验证码短信并记录发送结果日志
+ * 短信服务，通过阿里云短信认证服务同步发送验证码短信并把平台生成的验证码回传给调用方
  */
 @Injectable()
 export class SmsService {
@@ -28,10 +28,10 @@ export class SmsService {
   }
 
   /**
-   * 向指定手机号发送验证码短信，配置缺失或阿里云返回失败时抛出业务异常
+   * 向指定手机号发送验证码短信并返回平台生成的验证码，配置缺失或阿里云返回失败时抛出业务异常
    */
-  async sendVerificationCode(dto: InternalSmsCodeSendDto): Promise<void> {
-    const { phone, code, type } = dto;
+  async sendVerificationCode(dto: InternalSmsCodeSendDto): Promise<string> {
+    const { phone, type } = dto;
     const maskedPhone: string = phone.replace(
       /^(\d{3})\d{4}(\d{4})$/,
       "$1****$2",
@@ -60,10 +60,8 @@ export class SmsService {
     try {
       result = await this.client.sendVerificationCode({
         phone,
-        code,
         signName,
         templateCode,
-        expireMinutes: dto.expireMinutes,
       });
     } catch (error: unknown) {
       const errorMessage: string =
@@ -90,6 +88,22 @@ export class SmsService {
         HttpCode.BAD_GATEWAY,
       );
     }
+
+    if (!result.verifyCode) {
+      this.logger.error(
+        Messages.VERIFICATION_CODE_SMS_FAILED(
+          maskedPhone,
+          result.code,
+          Messages.SMS_VERIFY_CODE_MISSING,
+        ),
+      );
+      throw new BusinessException(
+        Messages.SMS_SEND_FAILED,
+        HttpCode.BAD_GATEWAY,
+      );
+    }
+
     this.logger.info(Messages.VERIFICATION_CODE_SMS_SENT(maskedPhone));
+    return result.verifyCode;
   }
 }

@@ -13,7 +13,7 @@ import { HttpCode } from "src/common/constants";
 import {
   ApiResponse,
   ApiResponseModel,
-  SwaggerNullData,
+  SwaggerSmsVerifyCodeData,
   success,
 } from "src/common/utils";
 import { RequireInternalToken } from "src/framework/decorators";
@@ -29,22 +29,23 @@ export class SmsController {
   constructor(private readonly smsService: SmsService) {}
 
   /**
-   * 发送手机验证码接口，同步等待阿里云返回，失败直接抛出业务异常
+   * 发送手机验证码接口，同步等待阿里云返回并回传平台生成的验证码，失败直接抛出业务异常
    */
   @Post("send-code")
   @HttpCodeDecorator(HttpCode.OK)
   @RequireInternalToken("spring")
   @ApiOperation({
     summary: "发送手机号验证码",
-    description: "通过阿里云短信认证服务发送验证码短信，发送失败返回 502",
+    description:
+      "通过阿里云短信认证服务发送验证码短信，并回传平台生成的验证码供调用方存储与校验",
   })
   @ApiErrorResponse({ status: 500, description: "短信认证配置不完整" })
   @ApiErrorResponse({ status: 502, description: "阿里云短信认证返回失败" })
-  @ApiResponseModel({ data: SwaggerNullData })
+  @ApiResponseModel({ data: SwaggerSmsVerifyCodeData })
   async sendSmsCode(
     @Body() dto: InternalSmsCodeSendDto,
-  ): Promise<ApiResponse<null>> {
-    await this.smsService.sendVerificationCode(dto);
-    return success(null);
+  ): Promise<ApiResponse<{ code: string }>> {
+    const code: string = await this.smsService.sendVerificationCode(dto);
+    return success({ code });
   }
 }

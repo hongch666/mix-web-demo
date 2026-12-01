@@ -11,10 +11,8 @@ export interface AliyunSmsClientOptions {
   intervalSeconds: number;
   /** 平台侧验证码有效时长，单位秒 */
   validTimeSeconds: number;
-  /** 模板中验证码变量的名称 */
-  codeVarName: string;
-  /** 模板中有效期变量的名称，为空时不传该变量 */
-  minVarName: string;
+  /** 平台生成的验证码位数 */
+  codeLength: number;
 }
 
 /**
@@ -22,10 +20,8 @@ export interface AliyunSmsClientOptions {
  */
 export interface SmsSendOptions {
   phone: string;
-  code: string;
   signName: string;
   templateCode: string;
-  expireMinutes?: number;
 }
 
 /**
@@ -35,6 +31,8 @@ export interface SmsSendResult {
   success: boolean;
   code: string;
   message: string;
+  /** 平台生成的验证码，由 Spring 写入 Redis 并自行校验 */
+  verifyCode?: string;
 }
 
 /**
@@ -71,21 +69,17 @@ export async function createAliyunSmsClient(
     async sendVerificationCode(
       sendOptions: SmsSendOptions,
     ): Promise<SmsSendResult> {
-      // 模板参数直接传具体验证码值即为自定义验证码，阿里云不负责校验，由 Spring 自行比对
-      const templateParam: Record<string, string> = {
-        [options.codeVarName]: sendOptions.code,
-      };
-      if (options.minVarName && sendOptions.expireMinutes) {
-        templateParam[options.minVarName] = String(sendOptions.expireMinutes);
-      }
+      // 验证码由平台生成并填入模板变量，这里不传 TemplateParam，避免与模板变量定义冲突
+      // returnVerifyCode 为 true 时响应体会带回 verifyCode，供 Spring 存入 Redis 自行校验
       const request = new SendSmsVerifyCodeRequest({
         phoneNumber: sendOptions.phone,
         signName: sendOptions.signName,
         templateCode: sendOptions.templateCode,
-        templateParam: JSON.stringify(templateParam),
+        codeLength: options.codeLength,
+        codeType: 1,
         interval: options.intervalSeconds,
         validTime: options.validTimeSeconds,
-        returnVerifyCode: false,
+        returnVerifyCode: true,
       });
       const response = await client.sendSmsVerifyCodeWithOptions(
         request,
@@ -96,6 +90,7 @@ export async function createAliyunSmsClient(
         success: body?.code === "OK",
         code: body?.code ?? "UNKNOWN",
         message: body?.message ?? "",
+        verifyCode: body?.model?.verifyCode,
       };
     },
   };
