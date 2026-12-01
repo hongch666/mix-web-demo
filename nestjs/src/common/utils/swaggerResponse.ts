@@ -109,6 +109,18 @@ export const SwaggerGithubAuthorizeData: SchemaObject = {
   },
 };
 
+export const SwaggerSmsVerifyCodeData: SchemaObject = {
+  type: "object",
+  description: "阿里云短信认证返回的验证码信息",
+  properties: {
+    code: {
+      type: "string",
+      description: "平台生成的验证码，由调用方写入缓存并负责校验",
+    },
+  },
+  required: ["code"],
+};
+
 export const SwaggerUploadResultData: SchemaObject = {
   type: "object",
   description: "上传文件结果",

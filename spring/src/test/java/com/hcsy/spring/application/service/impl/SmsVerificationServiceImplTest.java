@@ -1,17 +1,18 @@
 package com.hcsy.spring.application.service.impl;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -50,44 +51,40 @@ class SmsVerificationServiceImplTest {
     }
 
     @Test
-    @DisplayName("发送验证码写入六位数字并将同一验证码下发给短信服务")
-    void sendVerificationCodeStoresCodeAndForwardsIt() {
-        ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
-        when(redisUtil.set(eq(RedisKeys.smsVerify(PHONE)), codeCaptor.capture(),
-            eq(Defaults.SMS_CODE_TTL_SECONDS))).thenReturn(Mono.just(true));
-        when(nestjsClient.sendSmsCode(any(InternalSmsCodeSendDTO.class))).thenReturn(okResult());
+    @DisplayName("发送验证码时把平台回传的验证码写入缓存")
+    void sendVerificationCodeStoresReturnedCode() {
+        when(nestjsClient.sendSmsCode(eventDto())).thenReturn(codeResult());
+        when(redisUtil.set(RedisKeys.smsVerify(PHONE), CODE, Defaults.SMS_CODE_TTL_SECONDS))
+            .thenReturn(Mono.just(true));
 
         StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login")).verifyComplete();
 
-        String storedCode = codeCaptor.getValue();
-        assertThat(storedCode).matches("\\d{6}");
-
-        ArgumentCaptor<InternalSmsCodeSendDTO> dtoCaptor = ArgumentCaptor
-            .forClass(InternalSmsCodeSendDTO.class);
-        verify(nestjsClient).sendSmsCode(dtoCaptor.capture());
-        InternalSmsCodeSendDTO dto = dtoCaptor.getValue();
-        assertThat(dto.getPhone()).isEqualTo(PHONE);
-        assertThat(dto.getType()).isEqualTo("login");
-        assertThat(dto.getCode()).isEqualTo(storedCode);
-        assertThat(dto.getExpireMinutes()).isEqualTo(Defaults.SMS_CODE_TTL_MINUTES);
+        verify(redisUtil).set(RedisKeys.smsVerify(PHONE), CODE, Defaults.SMS_CODE_TTL_SECONDS);
     }
 
     @Test
-    @DisplayName("短信服务返回失败时清理已写入的验证码并抛出服务不可用")
-    void sendVerificationCodeClearsCodeOnDeliveryFailure() {
-        when(redisUtil.set(eq(RedisKeys.smsVerify(PHONE)), any(String.class),
-            eq(Defaults.SMS_CODE_TTL_SECONDS))).thenReturn(Mono.just(true));
-        when(nestjsClient.sendSmsCode(any(InternalSmsCodeSendDTO.class)))
+    @DisplayName("短信服务返回失败时抛出服务不可用且不写缓存")
+    void sendVerificationCodeFailsWhenClientFails() {
+        when(nestjsClient.sendSmsCode(eventDto()))
             .thenReturn(Mono.just(Result.error(HttpCode.SERVICE_UNAVAILABLE, Messages.SMS_SEND_FAILED)));
-        when(redisUtil.delete(RedisKeys.smsVerify(PHONE))).thenReturn(Mono.just(true));
 
         StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login"))
-            .expectErrorMatches(error -> error instanceof BusinessException businessException
-                && businessException.getHttpStatus() == HttpCode.SERVICE_UNAVAILABLE
-                && Messages.SMS_SEND_FAILED.equals(businessException.getErrorMessage()))
+            .expectErrorMatches(SmsVerificationServiceImplTest::isServiceUnavailable)
             .verify();
 
-        verify(redisUtil).delete(RedisKeys.smsVerify(PHONE));
+        verify(redisUtil, never()).set(anyString(), anyString(), eq(Defaults.SMS_CODE_TTL_SECONDS));
+    }
+
+    @Test
+    @DisplayName("返回体缺少验证码时抛出服务不可用且不写缓存")
+    void sendVerificationCodeFailsWhenCodeMissing() {
+        when(nestjsClient.sendSmsCode(eventDto())).thenReturn(Mono.just(Result.success(Map.of())));
+
+        StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login"))
+            .expectErrorMatches(SmsVerificationServiceImplTest::isServiceUnavailable)
+            .verify();
+
+        verify(redisUtil, never()).set(anyString(), anyString(), eq(Defaults.SMS_CODE_TTL_SECONDS));
     }
 
     @Test
@@ -125,7 +122,17 @@ class SmsVerificationServiceImplTest {
             .verifyComplete();
     }
 
-    private Mono<Result<?>> okResult() {
-        return Mono.just(Result.success());
+    private InternalSmsCodeSendDTO eventDto() {
+        return new InternalSmsCodeSendDTO(PHONE, "login");
+    }
+
+    private Mono<Result<?>> codeResult() {
+        return Mono.just(Result.success(Map.of("code", CODE)));
+    }
+
+    private static boolean isServiceUnavailable(Throwable error) {
+        return error instanceof BusinessException businessException
+            && businessException.getHttpStatus() == HttpCode.SERVICE_UNAVAILABLE
+            && Messages.SMS_SEND_FAILED.equals(businessException.getErrorMessage());
     }
 }

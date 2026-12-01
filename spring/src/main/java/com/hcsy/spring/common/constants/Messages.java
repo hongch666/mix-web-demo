@@ -220,9 +220,7 @@ public class Messages {
     public static final String CODE_VERIFY_SUCCESS = "邮箱验证成功: ";
     /** 验证码验证失败的日志前缀 */
     public static final String CODE_VERIFY_EXCEPTION = "验证码验证失败: ";
-    /** 短信验证码已写入 Redis 的日志前缀 */
-    public static final String SMS_CODE_SAVE = "短信验证码已保存到 Redis: ";
-    /** 短信验证码发送成功的日志前缀 */
+    /** 短信验证码发送成功并已写入 Redis 的日志前缀 */
     public static final String SMS_CODE_SUCCESS = "验证码短信已成功发送到: ";
     /** 图形验证码已写入 Redis 的日志前缀 */
     public static final String IMAGE_CAPTCHA_SAVE = "图形验证码已保存到 Redis: ";

@@ -2,7 +2,7 @@ import type { SmsClient, SmsSendResult } from "./sms.client";
 import { SmsService } from "./sms.service";
 
 /**
- * 构造读取短信配置的桩，未指定键时返回传入的默认值
+ * 构造读取短信配置的桩，未指定键时返回 undefined
  */
 function configStub(values: Record<string, string>): { get: jest.Mock } {
   return {
@@ -28,11 +28,7 @@ describe("SmsService", () => {
     const service = new SmsService(configStub({}) as never, logger as never);
 
     await expect(
-      service.sendVerificationCode({
-        phone: "13800138000",
-        code: "123456",
-        type: "login",
-      }),
+      service.sendVerificationCode({ phone: "13800138000", type: "login" }),
     ).rejects.toThrow();
     expect(logger.warning).toHaveBeenCalled();
   });
@@ -42,8 +38,8 @@ describe("SmsService", () => {
     const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
     const { client } = clientStub({
       success: false,
-      code: "isv.BUSINESS_LIMIT_CONTROL",
-      message: "触发分钟级流控",
+      code: "isv.INVALID_PARAMETERS",
+      message: "模板变量内容非法",
     });
     const service = new SmsService(
       configStub({
@@ -55,23 +51,37 @@ describe("SmsService", () => {
     );
 
     await expect(
-      service.sendVerificationCode({
-        phone: "13800138000",
-        code: "123456",
-        type: "login",
-        expireMinutes: 5,
-      }),
+      service.sendVerificationCode({ phone: "13800138000", type: "login" }),
     ).rejects.toThrow();
     expect(logger.error).toHaveBeenCalled();
   });
 
-  // 验证发送成功时把签名、模板与验证码一并传给客户端，且日志里手机号已脱敏
-  it("验证发送成功时传递签名模板并脱敏手机号", async () => {
+  // 验证成功但未带回验证码时同样按失败处理，避免上层写入空值
+  it("验证响应缺少验证码时抛出异常", async () => {
+    const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
+    const { client } = clientStub({ success: true, code: "OK", message: "OK" });
+    const service = new SmsService(
+      configStub({
+        "sms.sign_name": "恒信众联",
+        "sms.template_code": "100001",
+      }) as never,
+      logger as never,
+      client,
+    );
+
+    await expect(
+      service.sendVerificationCode({ phone: "13800138000", type: "login" }),
+    ).rejects.toThrow();
+  });
+
+  // 验证发送成功时把签名与模板传给客户端、返回平台验证码，且日志里手机号已脱敏
+  it("验证发送成功时回传验证码并脱敏手机号", async () => {
     const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
     const { client, sendVerificationCode } = clientStub({
       success: true,
       code: "OK",
       message: "OK",
+      verifyCode: "654321",
     });
     const service = new SmsService(
       configStub({
@@ -82,24 +92,21 @@ describe("SmsService", () => {
       client,
     );
 
-    await service.sendVerificationCode({
+    const code: string = await service.sendVerificationCode({
       phone: "13800138000",
-      code: "123456",
       type: "login",
-      expireMinutes: 5,
     });
 
+    expect(code).toBe("654321");
     expect(sendVerificationCode).toHaveBeenCalledWith({
       phone: "13800138000",
-      code: "123456",
       signName: "恒信众联",
       templateCode: "100001",
-      expireMinutes: 5,
     });
     const loggedText: string = logger.info.mock.calls
       .map((call: unknown[]): string => String(call[0]))
       .join("\n");
     expect(loggedText).toContain("138****8000");
-    expect(loggedText).not.toContain("123456");
+    expect(loggedText).not.toContain("654321");
   });
 });

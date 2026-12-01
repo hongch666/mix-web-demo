@@ -1070,6 +1070,9 @@ export class Messages {
   /** 短信发送失败的用户提示 */
   static readonly SMS_SEND_FAILED = "短信发送失败，请稍后再试";
 
+  /** 阿里云返回成功但未带回验证码时的日志说明 */
+  static readonly SMS_VERIFY_CODE_MISSING = "响应未返回验证码";
+
   /** 手机号格式不正确的校验提示 */
   static readonly DTO_PHONE_FORMAT_INVALID = "手机号格式不正确";
 

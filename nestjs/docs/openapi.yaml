@@ -155,7 +155,7 @@ paths:
         - 邮件模块
   /sms/send-code:
     post:
-      description: 通过阿里云短信认证服务发送验证码短信，发送失败返回 502
+      description: 通过阿里云短信认证服务发送验证码短信，并回传平台生成的验证码供调用方存储与校验
       operationId: SmsController_sendSmsCode
       parameters: []
       requestBody:
@@ -1932,10 +1932,6 @@ components:
           type: string
           description: 接收手机号
           example: '13800138000'
-        code:
-          type: string
-          description: 验证码
-          example: '123456'
         type:
           type: string
           description: 验证码场景
@@ -1943,15 +1939,8 @@ components:
           enum:
             - login
             - reset
-        expire_minutes:
-          type:
-            - number
-            - 'null'
-          description: 过期时间（分钟）
-          example: 5
       required:
         - phone
-        - code
         - type
     QueryMongoDto:
       type: object
@@ -2171,8 +2160,14 @@ components:
           example: success
           description: 响应消息
         data:
-          type: 'null'
-          description: 返回数据
+          type: object
+          description: 阿里云短信认证返回的验证码信息
+          properties:
+            code:
+              type: string
+              description: 平台生成的验证码，由调用方写入缓存并负责校验
+          required:
+            - code
       required:
         - code
         - msg

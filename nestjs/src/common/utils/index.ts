@@ -19,6 +19,7 @@ export { SwaggerNullData } from "./swaggerResponse";
 export { SwaggerStringData } from "./swaggerResponse";
 export { SwaggerObjectData } from "./swaggerResponse";
 export { SwaggerGithubAuthorizeData } from "./swaggerResponse";
+export { SwaggerSmsVerifyCodeData } from "./swaggerResponse";
 export { SwaggerUploadResultData } from "./swaggerResponse";
 export { SwaggerArticleSearchHistoryData } from "./swaggerResponse";
 export { SwaggerSearchKeywordsData } from "./swaggerResponse";
