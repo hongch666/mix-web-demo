@@ -3,7 +3,7 @@ name: Deploy Config
 # 生成最小可运行目录并推送到独立的配置仓库 mix-web-demo-deploy
 #
 # 触发：
-#   push prod          业务代码、compose、网关与观测配置、生成器变更都可能在配置里体现
+#   push prod          仅下列路径变更时触发：进入镜像的服务源码、compose、网关与观测配置、生成器与部署脚本
 #   workflow_dispatch  手工重新生成（可指定 ref，排障时用）
 #
 # 产物：配置仓库根目录的 compose、网关与观测配置、部署脚本、deploy-manifest.txt
@@ -12,6 +12,53 @@ name: Deploy Config
 on:
   push:
     branches: [prod]
+    paths:
+      # 生成器入口与主体，模板和 manifest 格式内嵌在脚本中
+      - 'mix'
+      - 'scripts/tools/skeleton.sh'
+      # 直接进入配置仓库：compose、网关与观测配置、部署脚本
+      - 'docker-compose.yml'
+      - 'gateway/**'
+      - 'observability/**'
+      - 'scripts/docker/docker-compose-up.sh'
+      - 'scripts/docker/docker-compose-down.sh'
+      - 'scripts/docker/prepull-images.sh'
+      - 'scripts/gateway/gateway-cleanup.sh'
+      - 'scripts/observability/loki-control.sh'
+      - 'scripts/deploy/nacos-config.sh'
+      # env 占位文件的来源：根目录作为变量源，服务目录作为容器 env 副本
+      - '.env.example'
+      - 'spring/.env.example'
+      - 'gozero/app/.env.example'
+      - 'nestjs/.env.example'
+      - 'fastapi/.env.example'
+      - 'spring/.env.docker'
+      - 'gozero/app/.env.docker'
+      - 'nestjs/.env.docker'
+      - 'fastapi/.env.docker'
+      # 与 release.yml 的镜像构建范围一致：manifest 的 tag 与 changed_services 依赖这些路径
+      - 'spring/pom.xml'
+      - 'spring/eclipse-formatter.xml'
+      - 'spring/settings-docker.xml'
+      - 'spring/Dockerfile'
+      - 'spring/src/main/**'
+      - 'gozero/Dockerfile'
+      - 'gozero/app/**'
+      - 'nestjs/Dockerfile'
+      - 'nestjs/nest-cli.json'
+      - 'nestjs/package*.json'
+      - 'nestjs/tsconfig*.json'
+      - 'nestjs/src/**'
+      - 'fastapi/Dockerfile'
+      - 'fastapi/main.py'
+      - 'fastapi/requirements.txt'
+      - 'fastapi/app/**'
+      # 工作流自身改动需要跑一次验证
+      - '.github/workflows/deploy-config.yml'
+      # 纯测试文件不进镜像，与 release.yml 的忽略项保持一致
+      - '!**/*_test.go'
+      - '!**/*.spec.ts'
+      - '!**/*-spec.ts'
   workflow_dispatch:
     inputs:
       ref:
