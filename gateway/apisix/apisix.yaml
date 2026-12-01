@@ -69,6 +69,7 @@ routes:
         /ai_history,
         /upload,
         /email/send-code,
+        /sms/send-code,
         /task/*,
         /log-deletions/*,
         /articles/statistics/*,
@@ -138,6 +139,14 @@ routes:
     plugins: *login_limit
   - id: auth-public-email-send
     uri: /users/email/send
+    upstream_id: spring
+    plugins: *login_limit
+  - id: auth-public-sms-send
+    uri: /users/sms/send
+    upstream_id: spring
+    plugins: *login_limit
+  - id: auth-public-sms-login
+    uri: /users/sms-login
     upstream_id: spring
     plugins: *login_limit
   - id: auth-public-email-login
