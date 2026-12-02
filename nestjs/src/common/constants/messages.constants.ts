@@ -218,6 +218,12 @@ export class Messages {
   ): string =>
     `${code}\n您的验证码是 ${code}，${expireMinutes} 分钟内有效，如非本人操作请忽略`;
 
+  /** 构造带验证码的邮件主题，兼容只展示主题的手机邮箱通知 */
+  static readonly EMAIL_VERIFICATION_CODE_SUBJECT_WITH_CODE = (
+    subject: string,
+    code: string,
+  ): string => `${subject} ${code}`;
+
   // ===== 手机验证码 =====
 
   /** 构造发送手机验证码预处理失败的消息 */

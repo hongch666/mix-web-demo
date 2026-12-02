@@ -38,7 +38,9 @@ describe("MailService", () => {
     });
 
     expect(sendMail).toHaveBeenCalledTimes(1);
-    const text: string = sendMail.mock.calls[0][0].text;
+    const options = sendMail.mock.calls[0][0];
+    expect(options.subject).toBe("登录验证码 123456");
+    const text: string = options.text;
     expect(text.split("\n")[0]).toBe("123456");
     expect(text).toContain("10 分钟内有效");
   });
