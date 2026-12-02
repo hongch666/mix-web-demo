@@ -35,7 +35,7 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
      */
     @Override
     public Mono<Void> sendVerificationCode(String phone, String type) {
-        String key = RedisKeys.smsVerify(phone);
+        String key = RedisKeys.smsVerify(phone, type);
         return nestjsClient.sendSmsCode(new InternalSmsCodeSendDTO(phone, type))
             .flatMap(result -> {
                 String code = extractVerifyCode(result);
@@ -53,22 +53,11 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
      * 校验手机验证码，正确后立即删除防重放，过期或出错返回 false
      */
     @Override
-    public Mono<Boolean> verifyCode(String phone, String code) {
-        String key = RedisKeys.smsVerify(phone);
-        return redisUtil.get(key)
-            .flatMap(storedCode -> {
-                if (!storedCode.equals(code)) {
-                    logger.info(Messages.CODE_VERIFY_FAIL + maskPhone(phone));
-                    return Mono.just(false);
-                }
-                return redisUtil.delete(key)
-                    .doOnSuccess(ignored -> logger.info(Messages.CODE_VERIFY_SUCCESS + maskPhone(phone)))
-                    .thenReturn(true);
-            })
-            .switchIfEmpty(Mono.fromSupplier(() -> {
-                logger.info(Messages.CODE_EXPIRED + maskPhone(phone));
-                return false;
-            }))
+    public Mono<Boolean> verifyCode(String phone, String code, String type) {
+        String key = RedisKeys.smsVerify(phone, type);
+        return redisUtil.compareAndDelete(key, code)
+            .doOnNext(valid -> logger.info((valid ? Messages.CODE_VERIFY_SUCCESS : Messages.CODE_VERIFY_FAIL)
+                + maskPhone(phone)))
             .onErrorResume(error -> {
                 logger.error(Messages.CODE_VERIFY_EXCEPTION + error.getMessage(), error);
                 return Mono.just(false);

@@ -1,6 +1,5 @@
 package com.hcsy.spring.application.service.impl;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -54,12 +53,12 @@ class SmsVerificationServiceImplTest {
     @DisplayName("发送验证码时把平台回传的验证码写入缓存")
     void sendVerificationCodeStoresReturnedCode() {
         when(nestjsClient.sendSmsCode(eventDto())).thenReturn(codeResult());
-        when(redisUtil.set(RedisKeys.smsVerify(PHONE), CODE, Defaults.SMS_CODE_TTL_SECONDS))
+        when(redisUtil.set(RedisKeys.smsVerify(PHONE, "login"), CODE, Defaults.SMS_CODE_TTL_SECONDS))
             .thenReturn(Mono.just(true));
 
         StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login")).verifyComplete();
 
-        verify(redisUtil).set(RedisKeys.smsVerify(PHONE), CODE, Defaults.SMS_CODE_TTL_SECONDS);
+        verify(redisUtil).set(RedisKeys.smsVerify(PHONE, "login"), CODE, Defaults.SMS_CODE_TTL_SECONDS);
     }
 
     @Test
@@ -88,38 +87,25 @@ class SmsVerificationServiceImplTest {
     }
 
     @Test
-    @DisplayName("验证码匹配时消费验证码并返回成功")
-    void verifyCodeConsumesMatchedCode() {
-        when(redisUtil.get(RedisKeys.smsVerify(PHONE))).thenReturn(Mono.just(CODE));
-        when(redisUtil.delete(RedisKeys.smsVerify(PHONE))).thenReturn(Mono.just(true));
-
-        StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE))
-            .expectNext(true)
-            .verifyComplete();
-
-        verify(redisUtil).delete(RedisKeys.smsVerify(PHONE));
+    void verifyCodeConsumesOnlyOnce() {
+        when(redisUtil.compareAndDelete(RedisKeys.smsVerify(PHONE, "login"), CODE))
+            .thenReturn(Mono.just(true), Mono.just(false));
+        StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE, "login")).expectNext(true).verifyComplete();
+        StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE, "login")).expectNext(false).verifyComplete();
     }
 
     @Test
-    @DisplayName("验证码不匹配时返回失败且不消费验证码")
-    void verifyCodeRejectsMismatchedCode() {
-        when(redisUtil.get(RedisKeys.smsVerify(PHONE))).thenReturn(Mono.just(CODE));
-
-        StepVerifier.create(smsVerificationService.verifyCode(PHONE, "000000"))
-            .expectNext(false)
+    void verifyCodeRejectsInvalidCode() {
+        when(redisUtil.compareAndDelete(RedisKeys.smsVerify(PHONE, "login"), "000000")).thenReturn(Mono.just(false));
+        StepVerifier.create(smsVerificationService.verifyCode(PHONE, "000000", "login")).expectNext(false)
             .verifyComplete();
-
-        verify(redisUtil, never()).delete(any(String.class));
     }
 
     @Test
-    @DisplayName("验证码已过期时返回失败")
-    void verifyCodeRejectsExpiredCode() {
-        when(redisUtil.get(RedisKeys.smsVerify(PHONE))).thenReturn(Mono.empty());
-
-        StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE))
-            .expectNext(false)
-            .verifyComplete();
+    void verifyCodeRejectsRedisError() {
+        when(redisUtil.compareAndDelete(RedisKeys.smsVerify(PHONE, "login"), CODE))
+            .thenReturn(Mono.error(new IllegalStateException("Redis unavailable")));
+        StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE, "login")).expectNext(false).verifyComplete();
     }
 
     private InternalSmsCodeSendDTO eventDto() {
@@ -135,4 +121,16 @@ class SmsVerificationServiceImplTest {
             && businessException.getHttpStatus() == HttpCode.SERVICE_UNAVAILABLE
             && Messages.SMS_SEND_FAILED.equals(businessException.getErrorMessage());
     }
+    @Test
+    void differentSmsPurposesUseSeparateKeys() {
+        String loginKey = RedisKeys.smsVerify(PHONE, "login");
+        String resetKey = RedisKeys.smsVerify(PHONE, "reset");
+        org.assertj.core.api.Assertions.assertThat(loginKey).isNotEqualTo(resetKey)
+            .isNotEqualTo(RedisKeys.emailVerify(PHONE, "login"));
+        when(redisUtil.compareAndDelete(resetKey, CODE)).thenReturn(Mono.just(false));
+        StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE, "reset"))
+            .expectNext(false).verifyComplete();
+        verify(redisUtil, never()).compareAndDelete(loginKey, CODE);
+    }
+
 }

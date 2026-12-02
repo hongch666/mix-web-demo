@@ -15,5 +15,5 @@ public interface SmsVerificationService {
     /**
      * 校验手机验证码，正确后立即删除防重放，过期或错误返回 false
      */
-    Mono<Boolean> verifyCode(String phone, String code);
+    Mono<Boolean> verifyCode(String phone, String code, String type);
 }

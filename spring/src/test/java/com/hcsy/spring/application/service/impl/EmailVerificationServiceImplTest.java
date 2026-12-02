@@ -51,7 +51,7 @@ class EmailVerificationServiceImplTest {
     @DisplayName("发送验证码写入六位数字并将同一验证码下发给邮件服务")
     void sendVerificationCodeStoresCodeAndForwardsIt() {
         ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
-        when(redisUtil.set(eq(RedisKeys.emailVerify(EMAIL)), codeCaptor.capture(), eq(CODE_TTL_SECONDS)))
+        when(redisUtil.set(eq(RedisKeys.emailVerify(EMAIL, "register")), codeCaptor.capture(), eq(CODE_TTL_SECONDS)))
             .thenReturn(Mono.just(true));
         when(nestjsClient.sendEmailCode(any(InternalEmailCodeSendDTO.class))).thenReturn(okResult());
 
@@ -72,22 +72,22 @@ class EmailVerificationServiceImplTest {
     @Test
     @DisplayName("验证码匹配时消费验证码并返回成功")
     void verifyCodeConsumesMatchedCode() {
-        when(redisUtil.get(RedisKeys.emailVerify(EMAIL))).thenReturn(Mono.just(CODE));
-        when(redisUtil.delete(RedisKeys.emailVerify(EMAIL))).thenReturn(Mono.just(true));
+        when(redisUtil.get(RedisKeys.emailVerify(EMAIL, "register"))).thenReturn(Mono.just(CODE));
+        when(redisUtil.delete(RedisKeys.emailVerify(EMAIL, "register"))).thenReturn(Mono.just(true));
 
-        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE))
+        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE, "register"))
             .expectNext(true)
             .verifyComplete();
 
-        verify(redisUtil).delete(RedisKeys.emailVerify(EMAIL));
+        verify(redisUtil).delete(RedisKeys.emailVerify(EMAIL, "register"));
     }
 
     @Test
     @DisplayName("验证码不匹配时返回失败且不消费验证码")
     void verifyCodeRejectsMismatchedCode() {
-        when(redisUtil.get(RedisKeys.emailVerify(EMAIL))).thenReturn(Mono.just(CODE));
+        when(redisUtil.get(RedisKeys.emailVerify(EMAIL, "register"))).thenReturn(Mono.just(CODE));
 
-        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, "000000"))
+        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, "000000", "register"))
             .expectNext(false)
             .verifyComplete();
 
@@ -97,9 +97,9 @@ class EmailVerificationServiceImplTest {
     @Test
     @DisplayName("验证码已过期时返回失败")
     void verifyCodeRejectsExpiredCode() {
-        when(redisUtil.get(RedisKeys.emailVerify(EMAIL))).thenReturn(Mono.empty());
+        when(redisUtil.get(RedisKeys.emailVerify(EMAIL, "register"))).thenReturn(Mono.empty());
 
-        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE))
+        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE, "register"))
             .expectNext(false)
             .verifyComplete();
     }
@@ -107,10 +107,10 @@ class EmailVerificationServiceImplTest {
     @Test
     @DisplayName("读取验证码异常时降级为失败而不是抛错")
     void verifyCodeDegradesOnRedisFailure() {
-        when(redisUtil.get(RedisKeys.emailVerify(EMAIL)))
+        when(redisUtil.get(RedisKeys.emailVerify(EMAIL, "register")))
             .thenReturn(Mono.error(new IllegalStateException("redis down")));
 
-        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE))
+        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE, "register"))
             .expectNext(false)
             .verifyComplete();
     }
@@ -129,4 +129,17 @@ class EmailVerificationServiceImplTest {
     private Mono<Result<?>> okResult() {
         return Mono.just(Result.success());
     }
+    @Test
+    void differentEmailPurposesUseSeparateKeys() {
+        String registerKey = RedisKeys.emailVerify(EMAIL, "register");
+        String loginKey = RedisKeys.emailVerify(EMAIL, "login");
+        org.assertj.core.api.Assertions.assertThat(registerKey).isNotEqualTo(loginKey)
+            .isNotEqualTo(RedisKeys.emailVerify(EMAIL, "reset"))
+            .isNotEqualTo(RedisKeys.smsVerify(EMAIL, "register"));
+        when(redisUtil.get(loginKey)).thenReturn(Mono.empty());
+        StepVerifier.create(emailVerificationService.verifyCode(EMAIL, CODE, "login"))
+            .expectNext(false).verifyComplete();
+        verify(redisUtil, never()).delete(registerKey);
+    }
+
 }

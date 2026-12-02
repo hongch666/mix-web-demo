@@ -295,7 +295,7 @@ class UserServiceImplTest {
     @DisplayName("邮箱登录时图形验证码错误优先拒绝")
     void emailLoginRejectsInvalidCaptcha() {
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(false));
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "login")).thenReturn(Mono.just(true));
 
         StepVerifier.create(userService.emailLogin(emailLoginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
@@ -309,7 +309,7 @@ class UserServiceImplTest {
     @DisplayName("邮箱登录时邮箱验证码错误返回未授权")
     void emailLoginRejectsInvalidEmailCode() {
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "login")).thenReturn(Mono.just(false));
 
         StepVerifier.create(userService.emailLogin(emailLoginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.VERIFY_CODE))
@@ -357,7 +357,7 @@ class UserServiceImplTest {
     void smsLoginCreatesUserWhenPhoneAbsent() {
         UserLoginVO login = UserLoginVO.builder().accessToken("access-token").userId(USER_ID).build();
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
-        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "login")).thenReturn(Mono.just(true));
         when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
@@ -381,7 +381,7 @@ class UserServiceImplTest {
     @DisplayName("手机号登录时短信验证码错误返回未授权且不建号")
     void smsLoginRejectsInvalidSmsCode() {
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
-        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "login")).thenReturn(Mono.just(false));
 
         StepVerifier.create(userService.smsLogin(smsLoginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
@@ -396,7 +396,7 @@ class UserServiceImplTest {
     @DisplayName("注册时邮箱已存在返回冲突且不落库")
     void registerRejectsExistingEmail() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(user(USERNAME)));
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "register")).thenReturn(Mono.just(true));
 
         StepVerifier.create(userService.registerUser(registerDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.EMAIL_REGISTER))
@@ -409,7 +409,7 @@ class UserServiceImplTest {
     @DisplayName("注册时验证码无效返回未授权且不落库")
     void registerRejectsInvalidCode() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.empty());
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "register")).thenReturn(Mono.just(false));
 
         StepVerifier.create(userService.registerUser(registerDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.VERIFY_CODE))
@@ -422,7 +422,7 @@ class UserServiceImplTest {
     @DisplayName("注册成功时加密密码并按普通用户与本地来源落库")
     void registerEncryptsPasswordAndPersistsNormalUser() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.empty());
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "register")).thenReturn(Mono.just(true));
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         stubTransactional();
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
@@ -539,7 +539,7 @@ class UserServiceImplTest {
     @Test
     @DisplayName("重置密码目标为当前用户时保留当前令牌只踢其他设备")
     void resetPasswordKeepsCurrentSessionForSameUser() {
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(user(USERNAME)));
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         stubTransactional();
@@ -556,7 +556,7 @@ class UserServiceImplTest {
     @Test
     @DisplayName("重置密码目标非当前用户时撤销其全部会话")
     void resetPasswordForceLogsOutDifferentUser() {
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(user(USERNAME)));
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         stubTransactional();

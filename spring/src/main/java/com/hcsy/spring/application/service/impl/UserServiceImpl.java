@@ -272,7 +272,8 @@ public class UserServiceImpl implements UserService {
     @Override
     public Mono<UserLoginVO> emailLogin(EmailLoginDTO dto) {
         Mono<Boolean> captchaValid = imageCaptchaService.verifyCaptcha(dto.getCaptchaId(), dto.getCaptchaText());
-        Mono<Boolean> emailCodeValid = emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode());
+        Mono<Boolean> emailCodeValid = emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode(),
+            "login");
         return Mono.zip(captchaValid, emailCodeValid)
             .flatMap(valid -> {
                 if (!valid.getT1()) {
@@ -294,7 +295,8 @@ public class UserServiceImpl implements UserService {
     @Override
     public Mono<UserLoginVO> smsLogin(SmsLoginDTO dto) {
         Mono<Boolean> captchaValid = imageCaptchaService.verifyCaptcha(dto.getCaptchaId(), dto.getCaptchaText());
-        Mono<Boolean> smsCodeValid = smsVerificationService.verifyCode(dto.getPhone(), dto.getVerificationCode());
+        Mono<Boolean> smsCodeValid = smsVerificationService.verifyCode(dto.getPhone(), dto.getVerificationCode(),
+            "login");
         return Mono.zip(captchaValid, smsCodeValid)
             .flatMap(valid -> {
                 if (!valid.getT1()) {
@@ -364,7 +366,8 @@ public class UserServiceImpl implements UserService {
     @Override
     public Mono<User> registerUser(UserRegisterDTO dto) {
         Mono<Boolean> emailAvailable = findByEmail(dto.getEmail()).hasElement().map(exists -> !exists);
-        Mono<Boolean> codeValid = emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode());
+        Mono<Boolean> codeValid = emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode(),
+            "register");
         return Mono.zip(emailAvailable, codeValid)
             .flatMap(valid -> {
                 if (!valid.getT1()) {
@@ -515,7 +518,7 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Mono<Void> resetPassword(ResetPasswordDTO dto, Long currentUserId, String currentToken) {
-        return emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode())
+        return emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode(), "reset")
             .filter(Boolean.TRUE::equals)
             .switchIfEmpty(Mono.error(unauthorized(Messages.VERIFY_CODE)))
             .then(findByEmail(dto.getEmail()).switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER))))

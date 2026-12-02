@@ -35,7 +35,7 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
     @Override
     public Mono<Void> sendVerificationCode(String email, String type) {
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-        String key = RedisKeys.emailVerify(email);
+        String key = RedisKeys.emailVerify(email, type);
         return redisUtil.set(key, code, Defaults.EMAIL_CODE_TTL_SECONDS)
             .doOnSuccess(ignored -> logger.info(Messages.CODE_SAVE + email))
             .then(nestjsClient.sendEmailCode(
@@ -48,8 +48,8 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
      * 实现校验邮箱验证码，正确后立即删除防重放，过期或出错返回 false
      */
     @Override
-    public Mono<Boolean> verifyCode(String email, String code) {
-        String key = RedisKeys.emailVerify(email);
+    public Mono<Boolean> verifyCode(String email, String code, String type) {
+        String key = RedisKeys.emailVerify(email, type);
         return redisUtil.get(key)
             .flatMap(storedCode -> {
                 if (!storedCode.equals(code)) {
