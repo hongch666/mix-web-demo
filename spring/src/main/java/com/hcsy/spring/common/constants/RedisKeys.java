@@ -221,8 +221,8 @@ public final class RedisKeys {
     private static final String EMAIL_VERIFIED_PREFIX = EMAIL_VERIFY_PREFIX + "verified:";
 
     /** 生成邮箱验证码的 Redis key */
-    public static String emailVerify(String email) {
-        return EMAIL_VERIFY_PREFIX + email;
+    public static String emailVerify(String email, String type) {
+        return EMAIL_VERIFY_PREFIX + type + ":" + email;
     }
 
     /**
@@ -238,8 +238,8 @@ public final class RedisKeys {
     private static final String SMS_VERIFY_PREFIX = "sms:verify:";
 
     /** 生成手机验证码的 Redis key */
-    public static String smsVerify(String phone) {
-        return SMS_VERIFY_PREFIX + phone;
+    public static String smsVerify(String phone, String type) {
+        return SMS_VERIFY_PREFIX + type + ":" + phone;
     }
 
     // ===== 图形验证码 =====

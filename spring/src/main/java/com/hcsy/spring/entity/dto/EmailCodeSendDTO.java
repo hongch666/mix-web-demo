@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 发送邮箱验证码请求，携带收件邮箱及 register、login 或 reset 使用场景
+ * 发送邮箱验证码请求，携带收件邮箱及 register、login、reset 或 bind 使用场景
  */
 @Data
 @AllArgsConstructor
@@ -18,6 +18,6 @@ public class EmailCodeSendDTO {
     @Email(message = "邮箱格式不正确")
     private String email;
 
-    @Schema(description = "验证码场景，register、login 或 reset")
+    @Schema(description = "验证码场景，register、login、reset 或 bind")
     private String type;
 }

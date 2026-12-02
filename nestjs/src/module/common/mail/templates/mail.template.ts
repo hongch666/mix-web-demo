@@ -4,7 +4,7 @@ import { Messages } from "src/common/constants";
  * 构建验证码邮件 HTML 内容
  *
  * @param code 验证码
- * @param type 场景类型（register/login/reset）
+ * @param type 场景类型（register/login/reset/bind）
  * @param expireMinutes 过期分钟数
  */
 export function buildEmailContent(
@@ -22,6 +22,9 @@ export function buildEmailContent(
       break;
     case "login":
       title = Messages.EMAIL_VERIFICATION_CODE_LOGIN_SUBJECT;
+      break;
+    case "bind":
+      title = Messages.EMAIL_VERIFICATION_CODE_BIND_SUBJECT;
       break;
     case "reset":
       title = Messages.EMAIL_VERIFICATION_CODE_RESET_SUBJECT;

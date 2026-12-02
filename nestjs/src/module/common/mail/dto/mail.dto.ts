@@ -28,9 +28,9 @@ export class InternalEmailCodeSendDto {
   @ApiProperty({
     description: "验证码场景",
     example: "register",
-    enum: ["register", "login", "reset"],
+    enum: ["register", "login", "reset", "bind"],
   })
-  @IsIn(["register", "login", "reset"], {
+  @IsIn(["register", "login", "reset", "bind"], {
     message: Messages.DTO_VERIFICATION_CODE_TYPE_INVALID,
   })
   @IsNotEmpty({ message: Messages.DTO_VERIFICATION_CODE_TYPE_NOT_EMPTY })

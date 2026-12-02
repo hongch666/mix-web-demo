@@ -27,9 +27,9 @@ public class InternalEmailCodeSendDTO {
     private String code;
 
     /**
-     * 验证码场景（register/login/reset）
+     * 验证码场景（register/login/reset/bind）
      */
-    @Schema(description = "验证码场景，register、login 或 reset")
+    @Schema(description = "验证码场景，register、login、reset 或 bind")
     private String type;
 
     /**

@@ -42,6 +42,7 @@ import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
+import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.vo.UserLoginVO;
@@ -105,12 +106,15 @@ class UserServiceImplTest {
     @Test
     @DisplayName("用户详情组合登录状态与在线设备数")
     void getUserDetailCombinesStatusAndDeviceCount() {
-        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        User user = user(USERNAME);
+        user.setPhone(PHONE);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
         when(redisUtil.get(RedisKeys.userStatus(USER_ID))).thenReturn(Mono.just("1"));
         when(tokenService.getUserOnlineDeviceCount(USER_ID)).thenReturn(Mono.just(2L));
 
         StepVerifier.create(userService.getUserDetail(USER_ID))
             .assertNext(detail -> {
+                assertThat(detail.getPhone()).isEqualTo(PHONE);
                 assertThat(detail.getLoginStatus()).isEqualTo(1);
                 assertThat(detail.getOnlineDeviceCount()).isEqualTo(2L);
             })
@@ -295,7 +299,7 @@ class UserServiceImplTest {
     @DisplayName("邮箱登录时图形验证码错误优先拒绝")
     void emailLoginRejectsInvalidCaptcha() {
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(false));
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "login")).thenReturn(Mono.just(true));
 
         StepVerifier.create(userService.emailLogin(emailLoginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
@@ -309,7 +313,7 @@ class UserServiceImplTest {
     @DisplayName("邮箱登录时邮箱验证码错误返回未授权")
     void emailLoginRejectsInvalidEmailCode() {
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "login")).thenReturn(Mono.just(false));
 
         StepVerifier.create(userService.emailLogin(emailLoginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.VERIFY_CODE))
@@ -357,7 +361,7 @@ class UserServiceImplTest {
     void smsLoginCreatesUserWhenPhoneAbsent() {
         UserLoginVO login = UserLoginVO.builder().accessToken("access-token").userId(USER_ID).build();
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
-        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "login")).thenReturn(Mono.just(true));
         when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
@@ -381,7 +385,7 @@ class UserServiceImplTest {
     @DisplayName("手机号登录时短信验证码错误返回未授权且不建号")
     void smsLoginRejectsInvalidSmsCode() {
         when(imageCaptchaService.verifyCaptcha(CAPTCHA_ID, CAPTCHA_TEXT)).thenReturn(Mono.just(true));
-        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "login")).thenReturn(Mono.just(false));
 
         StepVerifier.create(userService.smsLogin(smsLoginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
@@ -396,7 +400,7 @@ class UserServiceImplTest {
     @DisplayName("注册时邮箱已存在返回冲突且不落库")
     void registerRejectsExistingEmail() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(user(USERNAME)));
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "register")).thenReturn(Mono.just(true));
 
         StepVerifier.create(userService.registerUser(registerDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.EMAIL_REGISTER))
@@ -409,7 +413,7 @@ class UserServiceImplTest {
     @DisplayName("注册时验证码无效返回未授权且不落库")
     void registerRejectsInvalidCode() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.empty());
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(false));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "register")).thenReturn(Mono.just(false));
 
         StepVerifier.create(userService.registerUser(registerDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.VERIFY_CODE))
@@ -422,7 +426,7 @@ class UserServiceImplTest {
     @DisplayName("注册成功时加密密码并按普通用户与本地来源落库")
     void registerEncryptsPasswordAndPersistsNormalUser() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.empty());
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "register")).thenReturn(Mono.just(true));
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         stubTransactional();
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
@@ -539,7 +543,7 @@ class UserServiceImplTest {
     @Test
     @DisplayName("重置密码目标为当前用户时保留当前令牌只踢其他设备")
     void resetPasswordKeepsCurrentSessionForSameUser() {
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(user(USERNAME)));
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         stubTransactional();
@@ -556,7 +560,7 @@ class UserServiceImplTest {
     @Test
     @DisplayName("重置密码目标非当前用户时撤销其全部会话")
     void resetPasswordForceLogsOutDifferentUser() {
-        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE)).thenReturn(Mono.just(true));
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(user(USERNAME)));
         when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
         stubTransactional();
@@ -568,6 +572,59 @@ class UserServiceImplTest {
 
         verify(tokenService).forceLogoutUser(USER_ID);
         verify(tokenService, never()).removeOtherSessions(anyLong(), anyString());
+    }
+
+    @Test
+    void resetPasswordRejectsUnknownEmail() {
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.resetPassword(resetPasswordDTO(), USER_ID, "current-token"))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void resetPasswordBySmsRejectsUnboundPhone() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.resetPasswordBySms(smsResetPasswordDTO(), USER_ID, "current-token"))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.PHONE_UNREGISTER))
+            .verify();
+
+        verify(smsVerificationService, never()).verifyCode(anyString(), anyString(), anyString());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void resetPasswordBySmsRejectsInvalidCode() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(user(USERNAME)));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(false));
+
+        StepVerifier.create(userService.resetPasswordBySms(smsResetPasswordDTO(), USER_ID, "current-token"))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.SMS_VERIFY_CODE))
+            .verify();
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void resetPasswordBySmsSavesEncryptedPasswordAndRevokesOtherSessions() {
+        User user = user(USERNAME);
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(user));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(user)).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(tokenService.removeOtherSessions(USER_ID, "current-token")).thenReturn(Mono.just(1));
+
+        StepVerifier.create(userService.resetPasswordBySms(smsResetPasswordDTO(), USER_ID, "current-token"))
+            .verifyComplete();
+
+        assertThat(user.getPassword()).isEqualTo(ENCODED_PASSWORD);
+        verify(tokenService).removeOtherSessions(USER_ID, "current-token");
     }
 
     @Test
@@ -637,6 +694,72 @@ class UserServiceImplTest {
         verify(tokenService).forceLogoutUser(99L);
     }
 
+    @Test
+    void sendBindingCodesDoesNotRequireTheContactsToBeRegistered() {
+        when(emailVerificationService.sendVerificationCode(EMAIL, "bind")).thenReturn(Mono.empty());
+        when(smsVerificationService.sendVerificationCode(PHONE, "bind")).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.sendVerificationCode(EMAIL, "bind"))
+            .expectNext(UserService.EmailCodeSendOutcome.SENT).verifyComplete();
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "bind"))
+            .expectNext(UserService.SmsCodeSendOutcome.SENT).verifyComplete();
+    }
+
+    @Test
+    void bindEmailReplacesExistingEmailAfterBindCode() {
+        String email = "new@example.com";
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByEmail(email)).thenReturn(Mono.empty());
+        when(emailVerificationService.verifyCode(email, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(true));
+        when(userRepository.updateEmail(USER_ID, email)).thenReturn(Mono.just(1));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.bindEmail(USER_ID, email, VERIFICATION_CODE)).verifyComplete();
+
+        verify(userRepository).updateEmail(USER_ID, email);
+    }
+
+    @Test
+    void bindPhoneRejectsContactOwnedByAnotherUser() {
+        User owner = user(USERNAME);
+        owner.setId(USER_ID + 1);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(owner));
+
+        StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.PHONE_ALREADY_BOUND))
+            .verify();
+
+        verify(smsVerificationService, never()).verifyCode(anyString(), anyString(), anyString());
+        verify(userRepository, never()).updatePhone(USER_ID, PHONE);
+    }
+
+    @Test
+    void bindPhoneRejectsCodeMissingFromBindPurpose() {
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(false));
+
+        StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.SMS_VERIFY_CODE))
+            .verify();
+
+        verify(userRepository, never()).updatePhone(USER_ID, PHONE);
+    }
+
+    @Test
+    void bindPhoneMapsConcurrentUniqueKeyConflict() {
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(true));
+        when(userRepository.updatePhone(USER_ID, PHONE))
+            .thenReturn(Mono.error(new org.springframework.dao.DuplicateKeyException("uk_user_phone")));
+
+        StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.PHONE_ALREADY_BOUND))
+            .verify();
+    }
+
     private void stubTransactional() {
         when(transactionalOperator.transactional(any(Mono.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
@@ -652,6 +775,10 @@ class UserServiceImplTest {
 
     private ResetPasswordDTO resetPasswordDTO() {
         return new ResetPasswordDTO(EMAIL, VERIFICATION_CODE, PASSWORD_DIGEST);
+    }
+
+    private SmsResetPasswordDTO smsResetPasswordDTO() {
+        return new SmsResetPasswordDTO(PHONE, VERIFICATION_CODE, PASSWORD_DIGEST);
     }
 
     private EmailLoginDTO emailLoginDTO() {

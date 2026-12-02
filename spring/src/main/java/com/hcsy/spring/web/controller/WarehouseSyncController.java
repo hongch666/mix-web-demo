@@ -30,9 +30,7 @@ public class WarehouseSyncController {
 
     private final WarehouseSyncService warehouseSyncService;
 
-    /**
-     * GET /warehouse/sync/{resource} 内部接口，按资源名与更新时间增量分页返回业务表数据，供 FastAPI 数仓任务同步
-     */
+    /** 内部接口，按资源名与更新时间增量分页返回业务表数据，供 FastAPI 数仓任务同步 */
     @GetMapping("/sync/{resource}")
     @RequireInternalToken
     @Operation(summary = "分页获取数仓源数据", description = "供 FastAPI 数仓任务通过内部接口分页同步 Spring 业务数据")

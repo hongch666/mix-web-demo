@@ -14,7 +14,7 @@ public interface EmailVerificationService {
     /**
      * 校验邮箱验证码，正确则删除防重放并返回 true
      */
-    Mono<Boolean> verifyCode(String email, String code);
+    Mono<Boolean> verifyCode(String email, String code, String type);
 
     /**
      * 将邮箱标记为已验证并保留24小时

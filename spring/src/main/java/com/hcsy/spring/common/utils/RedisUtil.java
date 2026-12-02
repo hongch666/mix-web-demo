@@ -6,7 +6,10 @@ import java.util.Map;
 
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
+
+import com.hcsy.spring.common.constants.Scripts;
 
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
@@ -18,6 +21,8 @@ import reactor.core.publisher.Mono;
 @Component
 @RequiredArgsConstructor
 public class RedisUtil {
+
+    private static final RedisScript<Long> COMPARE_DELETE_SCRIPT = RedisScript.of(Scripts.REDIS_UNLOCK, Long.class);
 
     private final ReactiveStringRedisTemplate redisTemplate;
 
@@ -57,6 +62,12 @@ public class RedisUtil {
      */
     public Mono<Boolean> delete(String key) {
         return redisTemplate.delete(key).map(count -> count > 0);
+    }
+
+    /** 原子比较并删除匹配的键 */
+    public Mono<Boolean> compareAndDelete(String key, String value) {
+        return redisTemplate.execute(COMPARE_DELETE_SCRIPT, List.of(key), List.of(value))
+            .next().map(result -> result == 1L).defaultIfEmpty(false);
     }
 
     /**

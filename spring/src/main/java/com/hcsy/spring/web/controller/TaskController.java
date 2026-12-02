@@ -24,9 +24,7 @@ import reactor.core.publisher.Mono;
 public class TaskController {
     private final TaskService taskService;
 
-    /**
-     * POST /task/clean 内部接口，手动触发清理过期Token任务并立即返回成功
-     */
+    /** 内部接口，手动触发清理过期Token任务并立即返回成功 */
     @PostMapping("/clean")
     @Operation(summary = "手动执行清理过期Token", description = "手动触发清理过期Token任务")
     @RequireInternalToken

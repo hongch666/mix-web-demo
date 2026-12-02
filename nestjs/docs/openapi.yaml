@@ -1915,6 +1915,7 @@ components:
             - register
             - login
             - reset
+            - bind
         expire_minutes:
           type:
             - number
@@ -1939,6 +1940,7 @@ components:
           enum:
             - login
             - reset
+            - bind
       required:
         - phone
         - type

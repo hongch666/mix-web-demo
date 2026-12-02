@@ -11,6 +11,7 @@ import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
+import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
@@ -183,6 +184,15 @@ public interface UserService {
      *                             当前操作者的访问令牌，用于区分「保留当前会话」
      */
     Mono<Void> resetPassword(ResetPasswordDTO resetPasswordDTO, Long currentUserId, String currentToken);
+
+    /** 校验手机号和短信验证码后重置密码 */
+    Mono<Void> resetPasswordBySms(SmsResetPasswordDTO dto, Long currentUserId, String currentToken);
+
+    /** 验证后为当前用户绑定邮箱 */
+    Mono<Void> bindEmail(Long userId, String email, String code);
+
+    /** 验证后为当前用户绑定手机号 */
+    Mono<Void> bindPhone(Long userId, String phone, String code);
 
     /**
      * 将全库用户密码批量重置为指定摘要或配置的默认密码，并使全部用户的旧会话失效

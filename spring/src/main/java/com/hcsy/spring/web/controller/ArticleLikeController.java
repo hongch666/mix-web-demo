@@ -51,9 +51,7 @@ public class ArticleLikeController {
 
     private final ArticleLikeService articleLikeService;
 
-    /**
-     * POST /likes 接口，为指定用户新增一条文章点赞记录，仅已发布文章可点赞，重复点赞时返回409冲突
-     */
+    /** 为指定用户新增一条文章点赞记录，仅已发布文章可点赞，重复点赞时返回409冲突 */
     @PostMapping
     @Operation(summary = "添加点赞", description = "为已发布文章添加点赞，未发布文章不可点赞")
     @ApiErrorCode(code = "404", description = "文章不存在")
@@ -71,9 +69,7 @@ public class ArticleLikeController {
                 : Mono.error(new BusinessException(HttpCode.CONFLICT, Messages.LIKE_FAIL)));
     }
 
-    /**
-     * DELETE /likes 接口，按文章ID与用户ID取消点赞
-     */
+    /** 按文章ID与用户ID取消点赞 */
     @DeleteMapping
     @Operation(summary = "取消点赞", description = "取消对文章的点赞")
     @ApiErrorCode(code = "409", description = "点赞记录不存在")
@@ -93,9 +89,7 @@ public class ArticleLikeController {
                 : Mono.error(new BusinessException(HttpCode.CONFLICT, Messages.UNLIKE_FAIL)));
     }
 
-    /**
-     * GET /likes/user/{user_id} 接口，分页返回指定用户的点赞列表，含点赞总数与带文章详情的点赞记录，需管理员或本人权限
-     */
+    /** 分页返回指定用户的点赞列表，含点赞总数与带文章详情的点赞记录，需管理员或本人权限 */
     @GetMapping("/user/{user_id}")
     @Operation(summary = "查询用户的所有点赞", description = "分页查询某个用户的所有点赞记录（包含文章详情）")
     @ApiLog("查询用户点赞")
@@ -110,9 +104,7 @@ public class ArticleLikeController {
             .map(result -> Result.success(new PageVO<>(result.getTotal(), result.getRecords())));
     }
 
-    /**
-     * GET /likes/check 接口，按文章ID与用户ID查询是否已点赞，返回布尔结果
-     */
+    /** 按文章ID与用户ID查询是否已点赞，返回布尔结果 */
     @GetMapping("/check")
     @Operation(summary = "检查用户是否点赞", description = "查询用户是否点赞过某篇文章")
     @ApiLog("检查点赞状态")
@@ -128,9 +120,7 @@ public class ArticleLikeController {
             .map(liked -> Result.success(new LikeCheckVO(liked)));
     }
 
-    /**
-     * GET /likes/count/{article_id} 接口，返回指定文章的总点赞数
-     */
+    /** 返回指定文章的总点赞数 */
     @GetMapping("/count/{article_id}")
     @Operation(summary = "获取文章的点赞数", description = "获取某篇文章的总点赞数")
     @ApiLog("获取点赞数")
@@ -140,9 +130,7 @@ public class ArticleLikeController {
             .map(count -> Result.success(new LikeCountVO(count)));
     }
 
-    /**
-     * GET /likes/statistics/total 内部接口，返回全站文章的总点赞数
-     */
+    /** 内部接口，返回全站文章的总点赞数 */
     @GetMapping("/statistics/total")
     @Operation(summary = "获取总点赞数（内部）", description = "获取所有文章的总点赞数，供内部服务远程调用")
     @RequireInternalToken
@@ -151,9 +139,7 @@ public class ArticleLikeController {
         return articleLikeService.getTotalLikes().map(Result::success);
     }
 
-    /**
-     * GET /likes/statistics/average 内部接口，返回每篇文章的平均点赞数
-     */
+    /** 内部接口，返回每篇文章的平均点赞数 */
     @GetMapping("/statistics/average")
     @Operation(summary = "获取平均点赞数（内部）", description = "获取每篇文章的平均点赞数，供内部服务远程调用")
     @RequireInternalToken
@@ -162,9 +148,7 @@ public class ArticleLikeController {
         return articleLikeService.getAverageLikes().map(Result::success);
     }
 
-    /**
-     * GET /likes/statistics/monthly-trend/{userId} 内部接口，返回指定用户本月的点赞趋势统计
-     */
+    /** 内部接口，返回指定用户本月的点赞趋势统计 */
     @GetMapping("/statistics/monthly-trend/{userId}")
     @Operation(summary = "获取用户月度点赞趋势（内部）", description = "获取用户本月点赞的趋势，供内部服务远程调用")
     @RequireInternalToken
@@ -173,9 +157,7 @@ public class ArticleLikeController {
         return articleLikeService.getMonthlyLikeTrend(userId).map(Result::success);
     }
 
-    /**
-     * GET /likes/neo4j-sync 内部接口，按 updatedAfter 增量返回点赞表数据供 FastAPI 同步 Neo4j
-     */
+    /** 内部接口，按 updatedAfter 增量返回点赞表数据供 FastAPI 同步 Neo4j */
     @GetMapping("/neo4j-sync")
     @Operation(summary = "获取点赞表数据用于Neo4j同步（内部）", description = "获取点赞表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken

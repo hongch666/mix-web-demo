@@ -84,6 +84,8 @@ export class MailService {
         return Messages.EMAIL_VERIFICATION_CODE_REGISTER_SUBJECT;
       case "login":
         return Messages.EMAIL_VERIFICATION_CODE_LOGIN_SUBJECT;
+      case "bind":
+        return Messages.EMAIL_VERIFICATION_CODE_BIND_SUBJECT;
       case "reset":
         return Messages.EMAIL_VERIFICATION_CODE_RESET_SUBJECT;
       default:
