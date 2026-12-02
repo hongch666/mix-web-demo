@@ -242,6 +242,7 @@ class WarehouseScripts:
             (
                 "id",
                 "title",
+                "content",
                 "user_id",
                 "sub_category_id",
                 "tags",
@@ -254,7 +255,23 @@ class WarehouseScripts:
         (
             "ods_user",
             "user",
-            ("id", "name", "role", "img", "signature", "create_at", "update_at"),
+            (
+                "id",
+                "github_id",
+                "github_login",
+                "github_url",
+                "name",
+                "email",
+                "phone",
+                "age",
+                "role",
+                "img",
+                "signature",
+                "auth_provider",
+                "last_login_at",
+                "create_at",
+                "update_at",
+            ),
         ),
         ("ods_category", "category", ("id", "name", "create_time", "update_time")),
         (
@@ -267,17 +284,45 @@ class WarehouseScripts:
         (
             "ods_comments",
             "comments",
-            ("id", "user_id", "article_id", "star", "create_time", "update_time"),
+            (
+                "id",
+                "user_id",
+                "article_id",
+                "star",
+                "content",
+                "create_time",
+                "update_time",
+            ),
         ),
         ("ods_focus", "focus", ("id", "user_id", "focus_id", "created_time")),
     )
     """远程数据源清单，每项为 ODS 表、源表与列名"""
     DATETIME_COLUMNS: Final[frozenset[str]] = frozenset(
-        {"create_at", "update_at", "create_time", "update_time", "created_time"}
+        {
+            "create_at",
+            "update_at",
+            "create_time",
+            "update_time",
+            "created_time",
+            "last_login_at",
+        }
     )
     """需要按时间解析的列名集合"""
     STRING_COLUMNS: Final[frozenset[str]] = frozenset(
-        {"tags", "role", "img", "signature", "title", "name"}
+        {
+            "tags",
+            "role",
+            "img",
+            "signature",
+            "title",
+            "name",
+            "content",
+            "github_login",
+            "github_url",
+            "email",
+            "phone",
+            "auth_provider",
+        }
     )
     """按字符串处理的列名集合"""
     INTEGER_COLUMNS: Final[frozenset[str]] = frozenset(
@@ -290,6 +335,8 @@ class WarehouseScripts:
             "sub_category_id",
             "category_id",
             "focus_id",
+            "github_id",
+            "age",
         }
     )
     """按整数处理的列名集合"""
@@ -319,13 +366,14 @@ class WarehouseScripts:
     """清空整表的模板"""
 
     REFRESH_DIM_USER: Final[str] = """
-        INSERT INTO warehouse.dim_user
+        INSERT INTO warehouse.dim_user (id, name, role, img, signature, create_at, update_at)
         SELECT id, name, role, img, signature, create_at, update_at
         FROM warehouse.ods_user FINAL
     """
-    """刷新用户维度表的 SQL"""
+    """刷新用户维度表的 SQL，ODS 全字段在此裁剪为维度所需的列"""
     REFRESH_DIM_CATEGORY: Final[str] = """
         INSERT INTO warehouse.dim_category
+            (sub_category_id, sub_category_name, parent_category_id, parent_category_name, update_time)
         SELECT sc.id, sc.name, sc.category_id, ifNull(c.name, ''), sc.update_time
         FROM warehouse.ods_sub_category AS sc FINAL
         LEFT JOIN warehouse.ods_category AS c FINAL ON sc.category_id = c.id
