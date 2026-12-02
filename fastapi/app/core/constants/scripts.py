@@ -157,7 +157,7 @@ class Scripts:
     NEO4J_MERGE_USERS_CYPHER: str = """
         UNWIND $rows AS row
         MERGE (u:User {id: row.id})
-        SET u.name = row.name, u.email = row.email, u.role = row.role,
+        SET u.name = row.name, u.email = row.email, u.phone = row.phone, u.role = row.role,
             u.img = row.img, u.signature = row.signature,
             u.createdAt = row.createdAt, u.updatedAt = row.updatedAt
     """

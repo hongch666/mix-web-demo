@@ -170,6 +170,7 @@ class KnowledgeGraphSyncService:
                 "id": int(row.get("id") or 0),
                 "name": row.get("name") or "",
                 "email": row.get("email") or "",
+                "phone": row.get("phone") or "",
                 "role": row.get("role") or "user",
                 "img": row.get("img") or "",
                 "signature": row.get("signature") or "",

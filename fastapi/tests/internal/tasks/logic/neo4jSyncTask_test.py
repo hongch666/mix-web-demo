@@ -135,7 +135,13 @@ def test_normalize_users_maps_fields_and_skips_missing_id(
 ) -> None:
     service = _build_service(monkeypatch, _build_neo4j_client())
     rows = [
-        {"id": "1", "name": "alice", "role": None, "created_at": None},
+        {
+            "id": "1",
+            "name": "alice",
+            "role": None,
+            "created_at": None,
+            "phone": "13800138000",
+        },
         {"name": "no-id"},
     ]
 
@@ -146,6 +152,7 @@ def test_normalize_users_maps_fields_and_skips_missing_id(
     assert users[0]["name"] == "alice"
     assert users[0]["role"] == "user"
     assert users[0]["email"] == ""
+    assert users[0]["phone"] == "13800138000"
     assert users[0]["signature"] == ""
 
 

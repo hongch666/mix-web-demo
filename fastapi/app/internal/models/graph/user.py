@@ -23,6 +23,7 @@ class User(AsyncStructuredNode):
     graph_id = IntegerProperty(db_property="id", unique_index=True)
     name = StringProperty()
     email = StringProperty()
+    phone = StringProperty()
     role = StringProperty()
     img = StringProperty()
     signature = StringProperty()
