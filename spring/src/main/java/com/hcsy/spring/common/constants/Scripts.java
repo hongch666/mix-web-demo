@@ -54,7 +54,8 @@ public final class Scripts {
         local oldAccess = redis.call('HGET', KEYS[1], 'accessToken')
         if oldAccess then redis.call('DEL', ARGV[8] .. oldAccess) end
         redis.call('DEL', KEYS[2])
-        redis.call('HSET', KEYS[1], 'accessToken', ARGV[4], 'refreshToken', ARGV[5])
+        redis.call('HSET', KEYS[1], 'accessToken', ARGV[4])
+        redis.call('HSET', KEYS[1], 'refreshToken', ARGV[5])
         redis.call('EXPIRE', KEYS[1], ARGV[7])
         redis.call('SET', KEYS[3], ARGV[1], 'EX', ARGV[6])
         redis.call('SET', KEYS[4], ARGV[1], 'EX', ARGV[7])
@@ -64,7 +65,9 @@ public final class Scripts {
 
     /** 原子创建会话及其索引 */
     public static final String REDIS_CREATE_SESSION = """
-        redis.call('HSET', KEYS[1], 'accessToken', ARGV[2], 'refreshToken', ARGV[3], 'username', ARGV[4])
+        redis.call('HSET', KEYS[1], 'accessToken', ARGV[2])
+        redis.call('HSET', KEYS[1], 'refreshToken', ARGV[3])
+        redis.call('HSET', KEYS[1], 'username', ARGV[4])
         redis.call('EXPIRE', KEYS[1], ARGV[6])
         redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[5])
         redis.call('SET', KEYS[3], ARGV[1], 'EX', ARGV[6])

@@ -267,6 +267,8 @@ public class Messages {
     public static final String AUTH_IDENTITY_RESOLVED = "认证身份解析成功 - 用户: {}, 会话: {}";
     /** 登录会话不存在的提示 */
     public static final String SESSION_NOT_FOUND = "登录会话不存在，请重新登录";
+    /** 会话脚本未返回结果时的异常提示 */
+    public static final String REDIS_SCRIPT_NO_RESULT = "Redis 脚本未返回结果";
     /** 用户登录创建会话的日志消息 */
     public static final String LOGIN_SESSION_CREATED = "用户 %d 登录，创建会话 %s";
     /** 用户登出移除会话的日志消息 */

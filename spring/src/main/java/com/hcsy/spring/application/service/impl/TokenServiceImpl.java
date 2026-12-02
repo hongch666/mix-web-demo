@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import com.hcsy.spring.application.service.TokenService;
@@ -12,6 +13,7 @@ import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.RedisKeys;
+import com.hcsy.spring.common.constants.Scripts;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.JwtUtil;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
@@ -34,6 +36,21 @@ public class TokenServiceImpl implements TokenService {
     private static final String BEARER_PREFIX = Defaults.BEARER_PREFIX;
     /** 允许从 query 读取 token 的路径前缀：仅浏览器无法设置自定义请求头的 WebSocket / SSE 长连接 */
     private static final List<String> QUERY_TOKEN_PATH_PREFIXES = List.of("/ws/", "/sse/");
+    /** 原子创建会话及其索引的脚本 */
+    private static final RedisScript<Long> CREATE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_CREATE_SESSION,
+        Long.class);
+    /** 原子轮换访问与刷新令牌的脚本 */
+    private static final RedisScript<Long> ROTATE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_ROTATE_SESSION,
+        Long.class);
+    /** 原子移除除当前会话外全部会话的脚本 */
+    private static final RedisScript<Long> KICK_OTHER_SESSIONS_SCRIPT = RedisScript.of(
+        Scripts.REDIS_KICK_OTHER_SESSIONS, Long.class);
+    /** 原子移除单个会话的脚本 */
+    private static final RedisScript<Long> REMOVE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_REMOVE_SESSION,
+        Long.class);
+    /** 原子移除用户全部会话的脚本 */
+    private static final RedisScript<Long> REMOVE_ALL_SESSIONS_SCRIPT = RedisScript.of(
+        Scripts.REDIS_REMOVE_ALL_SESSIONS, Long.class);
 
     private final RedisUtil redisUtil;
     private final RedisDistributedLock distributedLock;
@@ -108,7 +125,7 @@ public class TokenServiceImpl implements TokenService {
             sessionsKey, RedisKeys.userStatus(userId));
         List<String> args = List.of(userId + ":" + sessionId, accessToken, refreshToken, username,
             Long.toString(accessTtl), Long.toString(refreshTtl), sessionId);
-        return redisUtil.createSession(keys, args)
+        return executeSessionScript(CREATE_SESSION_SCRIPT, keys, args)
             .map(deviceCount -> {
                 logger.info(Messages.LOGIN_SESSION_CREATED, userId, sessionId);
                 return UserLoginVO.builder()
@@ -185,7 +202,7 @@ public class TokenServiceImpl implements TokenService {
         List<String> keys = List.of(RedisKeys.userSessions(userId), RedisKeys.userStatus(userId));
         List<String> args = List.of(RedisKeys.userSession(userId, ""), RedisKeys.userAccess(""),
             RedisKeys.userRefresh(""));
-        return redisUtil.removeAllSessions(keys, args)
+        return executeSessionScript(REMOVE_ALL_SESSIONS_SCRIPT, keys, args)
             .doOnNext(count -> logger.info(Messages.ADMIN_SESSION_CLEAN, userId, count)).then();
     }
 
@@ -199,7 +216,7 @@ public class TokenServiceImpl implements TokenService {
             RedisKeys.userAccess(currentAccessToken), RedisKeys.userStatus(userId));
         List<String> args = List.of(userId + ":" + currentSessionId, currentAccessToken, currentSessionId,
             RedisKeys.userSession(userId, ""), RedisKeys.userAccess(""), RedisKeys.userRefresh(""));
-        return redisUtil.kickOtherSessions(keys, args)
+        return executeSessionScript(KICK_OTHER_SESSIONS_SCRIPT, keys, args)
             .flatMap(count -> count < 0
                 ? Mono.error(unauthorized(Messages.USER_NOT_LOGIN))
                 : Mono.just(Math.toIntExact(count)));
@@ -266,7 +283,8 @@ public class TokenServiceImpl implements TokenService {
             RedisKeys.userSessions(userId), RedisKeys.userStatus(userId));
         List<String> args = List.of(userId + ":" + sessionId, oldRefreshToken, sessionId, newAccessToken,
             newRefreshToken, Long.toString(accessTtl), Long.toString(refreshTtl), RedisKeys.userAccess(""));
-        return redisUtil.rotateSession(keys, args)
+        return executeSessionScript(ROTATE_SESSION_SCRIPT, keys, args)
+            .map(result -> result == 1L)
             .filter(Boolean.TRUE::equals)
             .switchIfEmpty(Mono.error(unauthorized(Messages.REFRESH_TOKEN_INVALID)))
             .map(ignored -> {
@@ -319,7 +337,15 @@ public class TokenServiceImpl implements TokenService {
             RedisKeys.userStatus(userId));
         List<String> args = List.of(sessionId, RedisKeys.userAccess(""), RedisKeys.userRefresh(""),
             userId + ":" + sessionId, expiredOnly ? "expired" : "always");
-        return redisUtil.removeSession(keys, args);
+        return executeSessionScript(REMOVE_SESSION_SCRIPT, keys, args);
+    }
+
+    /**
+     * 执行会话脚本并返回首个结果，脚本未返回结果时以状态异常中断
+     */
+    private Mono<Long> executeSessionScript(RedisScript<Long> script, List<String> keys, List<String> args) {
+        return redisUtil.executeScript(script, keys, args).next()
+            .switchIfEmpty(Mono.error(new IllegalStateException(Messages.REDIS_SCRIPT_NO_RESULT)));
     }
 
     /**
