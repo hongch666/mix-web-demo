@@ -3293,7 +3293,7 @@ async function sha256Hex(password) {
 | ------ | --------------------------- | ------------ | ---------------------------- |
 | POST   | `/users/login`              | `password`   | 必填                         |
 | POST   | `/users/register`           | `password`   | 必填                         |
-| POST   | `/users/reset-password`     | `new_password` | 必填                       |
+| POST   | `/users/email/reset-password` | `new_password` | 必填                       |
 | POST   | `/users`                    | `password`   | 可选，不传用配置中的默认密码 |
 | PUT    | `/users`                    | `password`   | 可选，不传则不修改密码       |
 
