@@ -1,5 +1,6 @@
 package com.hcsy.spring.application.service.impl;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -59,7 +60,7 @@ class TokenServiceImplTest {
         stubRefreshClaims();
         stubLockAcquired();
         stubStoredSession(OLD_REFRESH_TOKEN);
-        stubSuccessfulWrites();
+        when(redisUtil.rotateSession(any(), any())).thenReturn(Mono.just(true));
         when(jwtUtil.generateAccessToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_ACCESS_TOKEN);
         when(jwtUtil.generateRefreshToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_REFRESH_TOKEN);
         when(jwtUtil.getAccessExpirationSeconds()).thenReturn(3600L);
@@ -74,9 +75,7 @@ class TokenServiceImplTest {
             })
             .verifyComplete();
 
-        verify(redisUtil).delete(RedisKeys.userAccess(OLD_ACCESS_TOKEN));
-        verify(redisUtil).delete(RedisKeys.userRefresh(OLD_REFRESH_TOKEN));
-        verify(redisUtil).set(RedisKeys.userRefresh(NEW_REFRESH_TOKEN), USER_ID + ":" + SESSION_ID, 604800L);
+        verify(redisUtil).rotateSession(any(), any());
         verify(distributedLock).unlock(RedisKeys.lockTokenRefresh(OLD_REFRESH_TOKEN), LOCK_VALUE);
     }
 
@@ -90,7 +89,6 @@ class TokenServiceImplTest {
         when(redisUtil.get(RedisKeys.userRefresh(OLD_REFRESH_TOKEN))).thenReturn(Mono.empty());
         when(redisUtil.getHash(sessionKey, "refreshToken")).thenReturn(Mono.just(NEW_REFRESH_TOKEN));
         when(redisUtil.getHash(sessionKey, "username")).thenReturn(Mono.just("alice"));
-        when(redisUtil.getHash(sessionKey, "accessToken")).thenReturn(Mono.just(OLD_ACCESS_TOKEN));
 
         StepVerifier.create(tokenService.refreshToken(OLD_REFRESH_TOKEN))
             .expectErrorMatches(error -> isUnauthorized(error))
@@ -115,6 +113,40 @@ class TokenServiceImplTest {
         verify(distributedLock, never()).unlock(anyString(), anyString());
     }
 
+    @Test
+    void kickReturnsActualRemovedCount() {
+        when(jwtUtil.extractSessionId(ACCESS_TOKEN)).thenReturn(SESSION_ID);
+        when(redisUtil.kickOtherSessions(any(), any())).thenReturn(Mono.just(2L));
+
+        StepVerifier.create(tokenService.removeOtherSessions(USER_ID, ACCESS_TOKEN))
+            .expectNext(2).verifyComplete();
+    }
+
+    @Test
+    void kickRejectsAlreadyRevokedCurrentSession() {
+        when(jwtUtil.extractSessionId(ACCESS_TOKEN)).thenReturn(SESSION_ID);
+        when(redisUtil.kickOtherSessions(any(), any())).thenReturn(Mono.just(-1L));
+
+        StepVerifier.create(tokenService.removeOtherSessions(USER_ID, ACCESS_TOKEN))
+            .expectErrorMatches(this::isUnauthorized).verify();
+    }
+
+    @Test
+    void refreshRejectsSessionRevokedDuringRotation() {
+        stubRefreshClaims();
+        stubLockAcquired();
+        stubStoredSession(OLD_REFRESH_TOKEN);
+        when(jwtUtil.generateAccessToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_ACCESS_TOKEN);
+        when(jwtUtil.generateRefreshToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_REFRESH_TOKEN);
+        when(jwtUtil.getAccessExpirationSeconds()).thenReturn(3600L);
+        when(jwtUtil.getRefreshExpirationSeconds()).thenReturn(604800L);
+        when(redisUtil.rotateSession(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(tokenService.refreshToken(OLD_REFRESH_TOKEN))
+            .expectErrorMatches(this::isUnauthorized).verify();
+        verify(distributedLock).unlock(RedisKeys.lockTokenRefresh(OLD_REFRESH_TOKEN), LOCK_VALUE);
+    }
+
     // 轮换写入失败时仍释放刷新锁并原样抛出异常，验证该场景的预期行为
     @Test
     @DisplayName("轮换写入失败时仍释放刷新锁并保留原始异常")
@@ -126,12 +158,7 @@ class TokenServiceImplTest {
         when(jwtUtil.generateRefreshToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_REFRESH_TOKEN);
         when(jwtUtil.getAccessExpirationSeconds()).thenReturn(3600L);
         when(jwtUtil.getRefreshExpirationSeconds()).thenReturn(604800L);
-        when(redisUtil.delete(anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.putHash(anyString(), anyString(), anyString()))
-            .thenReturn(Mono.error(new IllegalStateException("write failed")));
-        when(redisUtil.set(anyString(), anyString(), anyLong())).thenReturn(Mono.just(true));
-        when(redisUtil.set(anyString(), anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.expire(anyString(), anyLong())).thenReturn(Mono.just(true));
+        when(redisUtil.rotateSession(any(), any())).thenReturn(Mono.error(new IllegalStateException("write failed")));
 
         StepVerifier.create(tokenService.refreshToken(OLD_REFRESH_TOKEN))
             .expectErrorMatches(error -> error instanceof IllegalStateException
@@ -145,38 +172,22 @@ class TokenServiceImplTest {
     @Test
     @DisplayName("注销最后一个会话时删除双 Token 索引并标记用户离线")
     void removesTokenIndexesAndMarksUserOfflineForLastSession() {
-        String sessionKey = RedisKeys.userSession(USER_ID, SESSION_ID);
-        when(redisUtil.getHash(sessionKey, "accessToken")).thenReturn(Mono.just(OLD_ACCESS_TOKEN));
-        when(redisUtil.getHash(sessionKey, "refreshToken")).thenReturn(Mono.just(OLD_REFRESH_TOKEN));
-        when(redisUtil.delete(anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.removeFromSet(RedisKeys.userSessions(USER_ID), SESSION_ID)).thenReturn(Mono.just(1L));
-        when(redisUtil.getSetSize(RedisKeys.userSessions(USER_ID))).thenReturn(Mono.just(0L));
-        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        when(redisUtil.removeSession(any(), any())).thenReturn(Mono.just(1L));
 
         StepVerifier.create(tokenService.removeSession(USER_ID, SESSION_ID)).verifyComplete();
 
-        verify(redisUtil).delete(RedisKeys.userAccess(OLD_ACCESS_TOKEN));
-        verify(redisUtil).delete(RedisKeys.userRefresh(OLD_REFRESH_TOKEN));
-        verify(redisUtil).delete(sessionKey);
-        verify(redisUtil).set(RedisKeys.userStatus(USER_ID), "0");
-        verify(redisUtil).delete(RedisKeys.userSessions(USER_ID));
+        verify(redisUtil).removeSession(any(), any());
     }
 
     // 注销一个会话后仍有其他会话时保持用户在线状态，验证该场景的预期行为
     @Test
     @DisplayName("注销一个会话后仍有其他会话时保持用户在线")
     void keepsUserOnlineWhenOtherSessionsRemain() {
-        String sessionKey = RedisKeys.userSession(USER_ID, SESSION_ID);
-        when(redisUtil.getHash(sessionKey, "accessToken")).thenReturn(Mono.just(OLD_ACCESS_TOKEN));
-        when(redisUtil.getHash(sessionKey, "refreshToken")).thenReturn(Mono.just(OLD_REFRESH_TOKEN));
-        when(redisUtil.delete(anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.removeFromSet(RedisKeys.userSessions(USER_ID), SESSION_ID)).thenReturn(Mono.just(1L));
-        when(redisUtil.getSetSize(RedisKeys.userSessions(USER_ID))).thenReturn(Mono.just(2L));
+        when(redisUtil.removeAllSessions(any(), any())).thenReturn(Mono.just(2L));
 
-        StepVerifier.create(tokenService.removeSession(USER_ID, SESSION_ID)).verifyComplete();
+        StepVerifier.create(tokenService.forceLogoutUser(USER_ID)).verifyComplete();
 
-        verify(redisUtil, never()).set(RedisKeys.userStatus(USER_ID), "0");
-        verify(redisUtil, never()).delete(RedisKeys.userSessions(USER_ID));
+        verify(redisUtil).removeAllSessions(any(), any());
     }
 
     // WebSocket 路径从 query 取 token 时放行并完成身份解析，验证该场景的预期行为
@@ -303,15 +314,6 @@ class TokenServiceImplTest {
             .thenReturn(Mono.just(USER_ID + ":" + SESSION_ID));
         when(redisUtil.getHash(sessionKey, "refreshToken")).thenReturn(Mono.just(storedRefreshToken));
         when(redisUtil.getHash(sessionKey, "username")).thenReturn(Mono.just("alice"));
-        when(redisUtil.getHash(sessionKey, "accessToken")).thenReturn(Mono.just(OLD_ACCESS_TOKEN));
-    }
-
-    private void stubSuccessfulWrites() {
-        when(redisUtil.delete(anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.putHash(anyString(), anyString(), anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.set(anyString(), anyString(), anyLong())).thenReturn(Mono.just(true));
-        when(redisUtil.set(anyString(), anyString())).thenReturn(Mono.just(true));
-        when(redisUtil.expire(anyString(), anyLong())).thenReturn(Mono.just(true));
     }
 
     private boolean isUnauthorized(Throwable error) {

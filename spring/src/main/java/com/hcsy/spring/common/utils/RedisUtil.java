@@ -23,6 +23,17 @@ import reactor.core.publisher.Mono;
 public class RedisUtil {
 
     private static final RedisScript<Long> COMPARE_DELETE_SCRIPT = RedisScript.of(Scripts.REDIS_UNLOCK, Long.class);
+    private static final RedisScript<Long> KICK_SESSIONS_SCRIPT = RedisScript.of(Scripts.REDIS_KICK_OTHER_SESSIONS,
+        Long.class);
+    private static final RedisScript<Long> ROTATE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_ROTATE_SESSION,
+        Long.class);
+    private static final RedisScript<Long> CREATE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_CREATE_SESSION,
+        Long.class);
+    private static final RedisScript<Long> REMOVE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_REMOVE_SESSION,
+        Long.class);
+    private static final RedisScript<Long> REMOVE_ALL_SESSIONS_SCRIPT = RedisScript.of(
+        Scripts.REDIS_REMOVE_ALL_SESSIONS,
+        Long.class);
 
     private final ReactiveStringRedisTemplate redisTemplate;
 
@@ -68,6 +79,36 @@ public class RedisUtil {
     public Mono<Boolean> compareAndDelete(String key, String value) {
         return redisTemplate.execute(COMPARE_DELETE_SCRIPT, List.of(key), List.of(value))
             .next().map(result -> result == 1L).defaultIfEmpty(false);
+    }
+
+    /** 原子验证当前会话并删除其他会话 */
+    public Mono<Long> kickOtherSessions(List<String> keys, List<String> args) {
+        return redisTemplate.execute(KICK_SESSIONS_SCRIPT, keys, args).next()
+            .switchIfEmpty(Mono.error(new IllegalStateException("Redis 脚本未返回结果")));
+    }
+
+    /** 仅在原会话仍有效时原子轮换令牌 */
+    public Mono<Boolean> rotateSession(List<String> keys, List<String> args) {
+        return redisTemplate.execute(ROTATE_SESSION_SCRIPT, keys, args).next().map(result -> result == 1L)
+            .switchIfEmpty(Mono.error(new IllegalStateException("Redis 脚本未返回结果")));
+    }
+
+    /** 原子创建会话并返回在线设备数量 */
+    public Mono<Long> createSession(List<String> keys, List<String> args) {
+        return redisTemplate.execute(CREATE_SESSION_SCRIPT, keys, args).next()
+            .switchIfEmpty(Mono.error(new IllegalStateException("Redis 脚本未返回结果")));
+    }
+
+    /** 原子移除单个会话 */
+    public Mono<Long> removeSession(List<String> keys, List<String> args) {
+        return redisTemplate.execute(REMOVE_SESSION_SCRIPT, keys, args).next()
+            .switchIfEmpty(Mono.error(new IllegalStateException("Redis 脚本未返回结果")));
+    }
+
+    /** 原子移除用户所有会话 */
+    public Mono<Long> removeAllSessions(List<String> keys, List<String> args) {
+        return redisTemplate.execute(REMOVE_ALL_SESSIONS_SCRIPT, keys, args).next()
+            .switchIfEmpty(Mono.error(new IllegalStateException("Redis 脚本未返回结果")));
     }
 
     /**
