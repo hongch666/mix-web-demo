@@ -213,8 +213,11 @@ async def _sync_remote_source(
         await _insert_rows(model, rows)
         dirty_partitions |= _collect_dirty_partitions(table_name, items)
         total += len(rows)
-        upper_watermark = max(upper_watermark, _to_datetime(page.get("upperWatermark")))
-        if not page.get("hasMore", False):
+        # Spring 全局使用 snake_case 序列化，分页字段为 upper_watermark 与 has_more
+        upper_watermark = max(
+            upper_watermark, _to_datetime(page.get("upper_watermark"))
+        )
+        if not page.get("has_more", False):
             break
         page_number += 1
     if upper_watermark > watermark:

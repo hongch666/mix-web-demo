@@ -72,13 +72,13 @@ async def test_remote_source_advances_watermark_only_after_all_pages(
     spring_client.sync_warehouse_data.side_effect = [
         {
             "list": [{"id": 1, "title": "first"}],
-            "upperWatermark": "2026-01-02 00:00:00",
-            "hasMore": True,
+            "upper_watermark": "2026-01-02 00:00:00",
+            "has_more": True,
         },
         {
             "list": [{"id": 2, "title": "second"}],
-            "upperWatermark": "2026-01-02 00:00:00",
-            "hasMore": False,
+            "upper_watermark": "2026-01-02 00:00:00",
+            "has_more": False,
         },
     ]
     insert_rows = AsyncMock()
@@ -109,8 +109,8 @@ async def test_remote_source_reports_change_flag_for_snapshot_tables(
     spring_client = AsyncMock()
     spring_client.sync_warehouse_data.return_value = {
         "list": [{"id": 1, "name": "alice"}],
-        "upperWatermark": "2026-01-02 00:00:00",
-        "hasMore": False,
+        "upper_watermark": "2026-01-02 00:00:00",
+        "has_more": False,
     }
     monkeypatch.setattr(
         task,
@@ -135,7 +135,7 @@ async def test_remote_source_reports_no_change_when_no_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     spring_client = AsyncMock()
-    spring_client.sync_warehouse_data.return_value = {"list": [], "hasMore": False}
+    spring_client.sync_warehouse_data.return_value = {"list": [], "has_more": False}
     monkeypatch.setattr(
         task, "_read_watermark", AsyncMock(return_value=datetime(2026, 1, 1))
     )
@@ -158,8 +158,8 @@ async def test_remote_source_does_not_advance_watermark_when_page_insert_fails(
     spring_client = AsyncMock()
     spring_client.sync_warehouse_data.return_value = {
         "list": [{"id": 1, "title": "first"}],
-        "upperWatermark": "2026-01-02 00:00:00",
-        "hasMore": False,
+        "upper_watermark": "2026-01-02 00:00:00",
+        "has_more": False,
     }
     monkeypatch.setattr(
         task,
