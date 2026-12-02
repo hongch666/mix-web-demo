@@ -16,9 +16,9 @@ export class InternalSmsCodeSendDto {
   @ApiProperty({
     description: "验证码场景",
     example: "login",
-    enum: ["login", "reset"],
+    enum: ["login", "reset", "bind"],
   })
-  @IsIn(["login", "reset"], {
+  @IsIn(["login", "reset", "bind"], {
     message: Messages.DTO_SMS_VERIFICATION_CODE_TYPE_INVALID,
   })
   @IsNotEmpty({ message: Messages.DTO_VERIFICATION_CODE_TYPE_NOT_EMPTY })

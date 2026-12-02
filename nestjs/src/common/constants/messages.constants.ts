@@ -1046,6 +1046,9 @@ export class Messages {
   /** 登录验证码邮件主题 */
   static readonly EMAIL_VERIFICATION_CODE_LOGIN_SUBJECT = "登录验证码";
 
+  /** 绑定邮箱验证码邮件主题 */
+  static readonly EMAIL_VERIFICATION_CODE_BIND_SUBJECT = "绑定邮箱验证码";
+
   /** 重置密码验证码邮件主题 */
   static readonly EMAIL_VERIFICATION_CODE_RESET_SUBJECT = "重置密码验证码";
 
@@ -1081,7 +1084,7 @@ export class Messages {
 
   /** 短信验证码类型不受支持的校验提示 */
   static readonly DTO_SMS_VERIFICATION_CODE_TYPE_INVALID =
-    "不支持的类型，请使用 login 或 reset";
+    "不支持的类型，请使用 login、reset 或 bind";
 
   // ===== Redis 分布式锁消息 =====
 
@@ -1296,7 +1299,7 @@ export class Messages {
 
   /** 验证码类型取值非法的校验消息 */
   static readonly DTO_VERIFICATION_CODE_TYPE_INVALID =
-    "验证码类型只能是 register、login 或 reset";
+    "验证码类型只能是 register、login、reset 或 bind";
 
   /** 验证码类型不能为空的校验消息 */
   static readonly DTO_VERIFICATION_CODE_TYPE_NOT_EMPTY = "验证码类型不能为空";
