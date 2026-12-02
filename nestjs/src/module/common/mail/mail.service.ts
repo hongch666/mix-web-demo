@@ -52,6 +52,7 @@ export class MailService {
         from: `"MixWeb" <${from}>`,
         to: email,
         subject: this.getSubject(type),
+        text: Messages.EMAIL_VERIFICATION_CODE_TEXT(code, expireMinutes),
         html: buildEmailContent(code, type, expireMinutes),
       })
       .then((): void => {

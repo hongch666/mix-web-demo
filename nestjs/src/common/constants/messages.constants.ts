@@ -211,6 +211,13 @@ export class Messages {
     maskedEmail: string,
   ): string => `验证码邮件发送失败: ${maskedEmail}`;
 
+  /** 构造验证码邮件的纯文本正文，首行仅含验证码便于手机邮箱通知直接展示 */
+  static readonly EMAIL_VERIFICATION_CODE_TEXT = (
+    code: string,
+    expireMinutes: number,
+  ): string =>
+    `${code}\n您的验证码是 ${code}，${expireMinutes} 分钟内有效，如非本人操作请忽略`;
+
   // ===== 手机验证码 =====
 
   /** 构造发送手机验证码预处理失败的消息 */
