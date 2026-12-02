@@ -210,11 +210,19 @@ jobs:
           fi
 
           # --delete 保证源码里删掉的配置在配置仓库同步消失
+          # -I 忽略时间戳强制覆盖：deploy-manifest.txt 每行长度固定，克隆与生成常落在同一秒
+          # 只用 -a 的 size+mtime 快速检查会跳过覆盖，让后面的 diff 误判成「内容一致」而不推送
           # env 文件在 CI 里只有 .env.example 的占位值，仍显式排除，避免把凭证类文件推进公开仓库
-          rsync -a --delete --exclude '.git' --exclude '.env' --exclude '*.env.docker' \
+          rsync -a -I --delete --exclude '.git' --exclude '.env' --exclude '*.env.docker' \
             ./generated/ "$repo_dir/"
 
           cd "$repo_dir"
+          # 清单必须写入本次源码提交：同步被跳过时宁可失败，也不能让部署端等一个不存在的版本
+          synced_commit="$(grep -E '^source_commit=' deploy-manifest.txt | head -n 1 | cut -d= -f2- || true)"
+          if [ "$synced_commit" != "$COMMIT" ]; then
+            echo "::error::清单 source_commit=${synced_commit:-无} 与本次源码提交 $COMMIT 不一致，检查 rsync 是否真正覆盖"
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
