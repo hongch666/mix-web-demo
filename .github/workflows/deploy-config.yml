@@ -62,7 +62,19 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 生成配置的目标提交或分支，留空取本次触发提交
+        description: 检出用于生成配置的分支或标签，留空取本次触发提交；补推历史版本请改用 source_commit
+        required: false
+        type: string
+      source_commit:
+        description: 清单里写入的源码提交，留空取检出提交；补推历史版本时填完整 SHA
+        required: false
+        type: string
+      image_tag:
+        description: 清单里写入的镜像 tag，留空取源码提交的短 sha
+        required: false
+        type: string
+      changed_services:
+        description: 清单里写入的重建镜像服务，空格分隔；留空按检出提交与父提交的 diff 计算
         required: false
         type: string
 
@@ -91,7 +103,16 @@ jobs:
         id: plan
         run: |
           set -euo pipefail
-          commit="$(git rev-parse HEAD)"
+          # 补推历史版本时用 source_commit 指定清单里的源码提交
+          # 历史提交已不是任何 ref 的头，checkout 按 SHA 取不到（upload-pack: not our ref）
+          commit="${{ inputs.source_commit }}"
+          if [ -z "$commit" ]; then
+            commit="$(git rev-parse HEAD)"
+          elif ! git cat-file -e "${commit}^{commit}" 2>/dev/null; then
+            echo "::warning::源码提交 $commit 不在本次检出的历史里，清单仍按该值写入"
+          fi
+          tag="${{ inputs.image_tag }}"
+          [ -n "$tag" ] || tag="${commit:0:7}"
           # 路径集合与 release.yml 的构建触发保持一致，只统计真正进入镜像的文件
           files=""
           if git rev-parse --verify -q "HEAD^" >/dev/null 2>&1; then
@@ -148,11 +169,20 @@ jobs:
             esac
           done
 
+          # 补推历史版本时 diff 推断的是检出提交的变更，与清单源码提交不一致，需要用输入显式覆盖
+          override_services="${{ inputs.changed_services }}"
+          if [ -n "$override_services" ]; then
+            services="$override_services"
+          elif [ -n "${{ inputs.source_commit }}" ]; then
+            echo "::warning::未指定 changed_services，按检出提交的 diff 推断重建服务，可能与清单源码提交不一致"
+          fi
+          services="$(echo $services)"
+
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "tag=${commit:0:7}" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "config=$config" >> "$GITHUB_OUTPUT"
-          echo "::notice::源码提交 ${commit:0:7}，重建镜像=[${services:-无}]，配置变更=[${config:-无}]"
+          echo "::notice::源码提交 ${commit:0:7}（tag=$tag），重建镜像=[${services:-无}]，配置变更=[${config:-无}]"
 
       - name: 生成最小可运行目录
         env:
