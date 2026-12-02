@@ -42,6 +42,7 @@ import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
+import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.vo.UserLoginVO;
@@ -571,6 +572,59 @@ class UserServiceImplTest {
     }
 
     @Test
+    void resetPasswordRejectsUnknownEmail() {
+        when(emailVerificationService.verifyCode(EMAIL, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.resetPassword(resetPasswordDTO(), USER_ID, "current-token"))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void resetPasswordBySmsRejectsUnboundPhone() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.resetPasswordBySms(smsResetPasswordDTO(), USER_ID, "current-token"))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.PHONE_UNREGISTER))
+            .verify();
+
+        verify(smsVerificationService, never()).verifyCode(anyString(), anyString(), anyString());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void resetPasswordBySmsRejectsInvalidCode() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(user(USERNAME)));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(false));
+
+        StepVerifier.create(userService.resetPasswordBySms(smsResetPasswordDTO(), USER_ID, "current-token"))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.SMS_VERIFY_CODE))
+            .verify();
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void resetPasswordBySmsSavesEncryptedPasswordAndRevokesOtherSessions() {
+        User user = user(USERNAME);
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(user));
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "reset")).thenReturn(Mono.just(true));
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(user)).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(tokenService.removeOtherSessions(USER_ID, "current-token")).thenReturn(Mono.just(1));
+
+        StepVerifier.create(userService.resetPasswordBySms(smsResetPasswordDTO(), USER_ID, "current-token"))
+            .verifyComplete();
+
+        assertThat(user.getPassword()).isEqualTo(ENCODED_PASSWORD);
+        verify(tokenService).removeOtherSessions(USER_ID, "current-token");
+    }
+
+    @Test
     @DisplayName("管理员重置指定用户密码且目标为本人时保留当前令牌")
     void resetUserPasswordKeepsCurrentSessionForSameUser() {
         when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
@@ -652,6 +706,10 @@ class UserServiceImplTest {
 
     private ResetPasswordDTO resetPasswordDTO() {
         return new ResetPasswordDTO(EMAIL, VERIFICATION_CODE, PASSWORD_DIGEST);
+    }
+
+    private SmsResetPasswordDTO smsResetPasswordDTO() {
+        return new SmsResetPasswordDTO(PHONE, VERIFICATION_CODE, PASSWORD_DIGEST);
     }
 
     private EmailLoginDTO emailLoginDTO() {

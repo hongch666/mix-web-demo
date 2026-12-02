@@ -33,6 +33,7 @@ import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
+import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
@@ -522,12 +523,18 @@ public class UserServiceImpl implements UserService {
             .filter(Boolean.TRUE::equals)
             .switchIfEmpty(Mono.error(unauthorized(Messages.VERIFY_CODE)))
             .then(findByEmail(dto.getEmail()).switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER))))
-            .flatMap(user -> encryptRequestPassword(dto.getNewPassword()).flatMap(password -> {
-                user.setPassword(password);
-                return transactionalOperator.transactional(userRepository.save(user));
-            }))
-            .flatMap(user -> invalidateSessionsAfterPasswordReset(user.getId(), currentUserId, currentToken))
-            .then();
+            .flatMap(user -> saveResetPassword(user, dto.getNewPassword(), currentUserId, currentToken));
+    }
+
+    /** 确认手机号已绑定后消费重置用途的验证码，再更新密码和会话 */
+    @Override
+    public Mono<Void> resetPasswordBySms(SmsResetPasswordDTO dto, Long currentUserId, String currentToken) {
+        return findByPhone(dto.getPhone())
+            .switchIfEmpty(Mono.error(notFound(Messages.PHONE_UNREGISTER)))
+            .flatMap(user -> smsVerificationService.verifyCode(dto.getPhone(), dto.getVerificationCode(), "reset")
+                .filter(Boolean.TRUE::equals)
+                .switchIfEmpty(Mono.error(unauthorized(Messages.SMS_VERIFY_CODE)))
+                .flatMap(valid -> saveResetPassword(user, dto.getNewPassword(), currentUserId, currentToken)));
     }
 
     /**
@@ -741,9 +748,17 @@ public class UserServiceImpl implements UserService {
             .collectMap(User::getId, user -> user.getName() == null ? "" : user.getName());
     }
 
-    /**
-     * 密码重置后使目标用户的旧会话失效：目标用户为当前操作者时保留其当前令牌只踢其他设备，否则撤销全部会话
-     */
+    /** 加密并保存新密码，随后撤销旧会话 */
+    private Mono<Void> saveResetPassword(User user, String digest, Long currentUserId, String currentToken) {
+        return encryptRequestPassword(digest)
+            .flatMap(password -> {
+                user.setPassword(password);
+                return transactionalOperator.transactional(userRepository.save(user));
+            })
+            .flatMap(saved -> invalidateSessionsAfterPasswordReset(saved.getId(), currentUserId, currentToken));
+    }
+
+    /** 当前用户重置时保留当前会话，否则撤销目标用户的全部会话 */
     private Mono<Void> invalidateSessionsAfterPasswordReset(Long targetUserId, Long currentUserId,
         String currentToken) {
         if (targetUserId.equals(currentUserId) && currentToken != null) {

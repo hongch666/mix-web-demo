@@ -44,6 +44,7 @@ import com.hcsy.spring.entity.dto.RefreshTokenDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsCodeSendDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
+import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserQueryDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
@@ -423,6 +424,19 @@ public class UserController {
     public Mono<Result<Void>> resetPassword(@Valid @RequestBody ResetPasswordDTO resetPasswordDTO) {
         return Mono.deferContextual(ctx -> userService
             .resetPassword(resetPasswordDTO, UserContext.getUserId(ctx), UserContext.getToken(ctx))
+            .thenReturn(Result.<Void>success()));
+    }
+
+    /** 通过已绑定的手机号与短信验证码重置密码 */
+    @PostMapping("/sms/reset-password")
+    @Operation(summary = "通过短信验证码重置密码",
+        description = "使用已绑定的手机号和 reset 用途的短信验证码重置密码")
+    @ApiErrorCode(code = "401", description = "短信验证码无效或已过期")
+    @ApiErrorCode(code = "404", description = "手机号未绑定")
+    @ApiLog(value = "手机号验证码重置密码", excludeFields = { "phone", "newPassword", "verificationCode" })
+    public Mono<Result<Void>> resetPasswordBySms(@Valid @RequestBody SmsResetPasswordDTO dto) {
+        return Mono.deferContextual(ctx -> userService
+            .resetPasswordBySms(dto, UserContext.getUserId(ctx), UserContext.getToken(ctx))
             .thenReturn(Result.<Void>success()));
     }
 
