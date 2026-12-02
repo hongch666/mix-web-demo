@@ -27,6 +27,9 @@ public final class WarehouseResources {
 
     // ===== 资源规格 =====
 
+    /** 时间字段为空时使用的兜底值，ODS 表时间列非空，缺失时落 1970-01-01 */
+    private static final LocalDateTime EPOCH_DATETIME = LocalDateTime.of(1970, 1, 1, 0, 0);
+
     /**
      * 数仓同步资源规格，包含实体类型、水位线属性与行映射逻辑
      */
@@ -51,7 +54,8 @@ public final class WarehouseResources {
             value -> ((Article) value).getUpdateAt(), value -> {
                 Article article = (Article) value;
                 return mapOf(
-                    "id", article.getId(), "title", article.getTitle(), "user_id", article.getUserId(),
+                    "id", article.getId(), "title", article.getTitle(), "content",
+                    defaultValue(article.getContent(), ""), "user_id", article.getUserId(),
                     "sub_category_id", article.getSubCategoryId(), "tags", article.getTags(),
                     "status", defaultValue(article.getStatus(), 1), "views", defaultValue(article.getViews(), 0),
                     "create_at", article.getCreateAt(), "update_at", article.getUpdateAt());
@@ -62,6 +66,12 @@ public final class WarehouseResources {
                 return mapOf(
                     "id", user.getId(), "name", user.getName(), "role", defaultValue(user.getRole(), "user"),
                     "img", defaultValue(user.getImg(), ""), "signature", defaultValue(user.getSignature(), ""),
+                    "github_id", defaultValue(user.getGithubId(), 0L),
+                    "github_login", defaultValue(user.getGithubLogin(), ""),
+                    "github_url", defaultValue(user.getGithubUrl(), ""), "email", defaultValue(user.getEmail(), ""),
+                    "phone", defaultValue(user.getPhone(), ""), "age", defaultValue(user.getAge(), 0),
+                    "auth_provider", defaultValue(user.getAuthProvider(), "local"),
+                    "last_login_at", defaultValue(user.getLastLoginAt(), EPOCH_DATETIME),
                     "create_at", user.getCreateAt(), "update_at", user.getUpdateAt());
             }));
         resources.put("category", new ResourceSpec(Category.class, "updateTime",
@@ -93,7 +103,8 @@ public final class WarehouseResources {
             value -> ((Comments) value).getUpdateTime(), value -> {
                 Comments comment = (Comments) value;
                 return mapOf("id", comment.getId(), "user_id", comment.getUserId(),
-                    "article_id", comment.getArticleId(), "star", defaultValue(comment.getStar(), 0D),
+                    "article_id", comment.getArticleId(), "content", defaultValue(comment.getContent(), ""),
+                    "star", defaultValue(comment.getStar(), 0D),
                     "create_time", comment.getCreateTime(), "update_time", comment.getUpdateTime());
             }));
         resources.put("focus", new ResourceSpec(Focus.class, "createdTime",
