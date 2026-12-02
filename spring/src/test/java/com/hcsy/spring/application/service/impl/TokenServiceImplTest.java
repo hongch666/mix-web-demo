@@ -22,6 +22,7 @@ import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.RedisUtil;
 import com.hcsy.spring.common.utils.SimpleLogger;
 
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -59,7 +60,7 @@ class TokenServiceImplTest {
         stubRefreshClaims();
         stubLockAcquired();
         stubStoredSession(OLD_REFRESH_TOKEN);
-        when(redisUtil.rotateSession(any(), any())).thenReturn(Mono.just(true));
+        when(redisUtil.<Long>executeScript(any(), any(), any())).thenReturn(Flux.just(1L));
         when(jwtUtil.generateAccessToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_ACCESS_TOKEN);
         when(jwtUtil.generateRefreshToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_REFRESH_TOKEN);
         when(jwtUtil.getAccessExpirationSeconds()).thenReturn(3600L);
@@ -74,7 +75,7 @@ class TokenServiceImplTest {
             })
             .verifyComplete();
 
-        verify(redisUtil).rotateSession(any(), any());
+        verify(redisUtil).executeScript(any(), any(), any());
         verify(distributedLock).unlock(RedisKeys.lockTokenRefresh(OLD_REFRESH_TOKEN), LOCK_VALUE);
     }
 
@@ -115,7 +116,7 @@ class TokenServiceImplTest {
     @Test
     void kickReturnsActualRemovedCount() {
         when(jwtUtil.extractSessionId(ACCESS_TOKEN)).thenReturn(SESSION_ID);
-        when(redisUtil.kickOtherSessions(any(), any())).thenReturn(Mono.just(2L));
+        when(redisUtil.<Long>executeScript(any(), any(), any())).thenReturn(Flux.just(2L));
 
         StepVerifier.create(tokenService.removeOtherSessions(USER_ID, ACCESS_TOKEN))
             .expectNext(2).verifyComplete();
@@ -124,7 +125,7 @@ class TokenServiceImplTest {
     @Test
     void kickRejectsAlreadyRevokedCurrentSession() {
         when(jwtUtil.extractSessionId(ACCESS_TOKEN)).thenReturn(SESSION_ID);
-        when(redisUtil.kickOtherSessions(any(), any())).thenReturn(Mono.just(-1L));
+        when(redisUtil.<Long>executeScript(any(), any(), any())).thenReturn(Flux.just(-1L));
 
         StepVerifier.create(tokenService.removeOtherSessions(USER_ID, ACCESS_TOKEN))
             .expectErrorMatches(this::isUnauthorized).verify();
@@ -139,7 +140,7 @@ class TokenServiceImplTest {
         when(jwtUtil.generateRefreshToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_REFRESH_TOKEN);
         when(jwtUtil.getAccessExpirationSeconds()).thenReturn(3600L);
         when(jwtUtil.getRefreshExpirationSeconds()).thenReturn(604800L);
-        when(redisUtil.rotateSession(any(), any())).thenReturn(Mono.just(false));
+        when(redisUtil.<Long>executeScript(any(), any(), any())).thenReturn(Flux.just(0L));
 
         StepVerifier.create(tokenService.refreshToken(OLD_REFRESH_TOKEN))
             .expectErrorMatches(this::isUnauthorized).verify();
@@ -157,7 +158,8 @@ class TokenServiceImplTest {
         when(jwtUtil.generateRefreshToken(USER_ID, "alice", SESSION_ID)).thenReturn(NEW_REFRESH_TOKEN);
         when(jwtUtil.getAccessExpirationSeconds()).thenReturn(3600L);
         when(jwtUtil.getRefreshExpirationSeconds()).thenReturn(604800L);
-        when(redisUtil.rotateSession(any(), any())).thenReturn(Mono.error(new IllegalStateException("write failed")));
+        when(redisUtil.<Long>executeScript(any(), any(), any()))
+            .thenReturn(Flux.error(new IllegalStateException("write failed")));
 
         StepVerifier.create(tokenService.refreshToken(OLD_REFRESH_TOKEN))
             .expectErrorMatches(error -> error instanceof IllegalStateException
@@ -171,22 +173,22 @@ class TokenServiceImplTest {
     @Test
     @DisplayName("注销最后一个会话时删除双 Token 索引并标记用户离线")
     void removesTokenIndexesAndMarksUserOfflineForLastSession() {
-        when(redisUtil.removeSession(any(), any())).thenReturn(Mono.just(1L));
+        when(redisUtil.<Long>executeScript(any(), any(), any())).thenReturn(Flux.just(1L));
 
         StepVerifier.create(tokenService.removeSession(USER_ID, SESSION_ID)).verifyComplete();
 
-        verify(redisUtil).removeSession(any(), any());
+        verify(redisUtil).executeScript(any(), any(), any());
     }
 
     // 注销一个会话后仍有其他会话时保持用户在线状态，验证该场景的预期行为
     @Test
     @DisplayName("注销一个会话后仍有其他会话时保持用户在线")
     void keepsUserOnlineWhenOtherSessionsRemain() {
-        when(redisUtil.removeAllSessions(any(), any())).thenReturn(Mono.just(2L));
+        when(redisUtil.<Long>executeScript(any(), any(), any())).thenReturn(Flux.just(2L));
 
         StepVerifier.create(tokenService.forceLogoutUser(USER_ID)).verifyComplete();
 
-        verify(redisUtil).removeAllSessions(any(), any());
+        verify(redisUtil).executeScript(any(), any(), any());
     }
 
     // WebSocket 路径从 query 取 token 时放行并完成身份解析，验证该场景的预期行为
