@@ -171,7 +171,7 @@ public interface UserService {
     /**
      * 更新用户资料，保留GitHub信息与注册时间等受保护字段，填写密码时重新加密
      */
-    Mono<Void> updateUserInfo(UserUpdateDTO userDto);
+    Mono<Void> updateUserInfo(UserUpdateDTO userDto, Long currentUserId);
 
     /**
      * 校验邮箱验证码后将指定邮箱用户的密码重置为新密码，并使其旧会话失效

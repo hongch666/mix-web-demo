@@ -1,6 +1,9 @@
 package com.hcsy.spring.entity.dto;
 
+import com.hcsy.spring.common.constants.Defaults;
+
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -28,7 +31,16 @@ public class UserUpdateDTO {
     @Pattern(regexp = "admin|user", message = "角色只能是admin或user")
     private String role;
 
-    @Schema(description = "登录密码，前端SHA256摘要，留空表示保留原密码")
+    @Schema(description = "邮箱，仅管理员可修改，省略时保留原值")
+    @Email(message = "邮箱格式不正确")
+    @Size(min = 1, max = 255, message = "邮箱长度必须为1到255个字符")
+    private String email;
+
+    @Schema(description = "手机号，仅管理员可修改，省略时保留原值")
+    @Pattern(regexp = Defaults.PHONE_PATTERN, message = "手机号格式不正确")
+    private String phone;
+
+    @Schema(description = "登录密码，仅管理员可修改，前端SHA256摘要，留空表示保留原密码")
     @Pattern(regexp = "^$|^[a-fA-F0-9]{64}$", message = "密码必须为64位SHA256摘要")
     private String password;
 

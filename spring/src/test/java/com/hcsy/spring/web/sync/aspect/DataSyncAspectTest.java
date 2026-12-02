@@ -136,7 +136,21 @@ class DataSyncAspectTest {
         assertTrue(captor.getValue().getIds().contains(42L));
     }
 
+    @Test
+    void usesAuthenticatedUserAsTargetForBindingEndpoints() throws Throwable {
+        StepVerifier.create(invoke(Mono.just(Result.success()), null, true))
+            .expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<ChangeEvent> captor = ArgumentCaptor.forClass(ChangeEvent.class);
+        verify(asyncSyncService).syncNeo4jAsync(anyString(), anyString(), captor.capture());
+        assertEquals(java.util.List.of(7L), captor.getValue().getIds());
+    }
+
     private Mono<?> invoke(Mono<Result<?>> upstream, Long id) throws Throwable {
+        return invoke(upstream, id, false);
+    }
+
+    private Mono<?> invoke(Mono<Result<?>> upstream, Long id, boolean currentUserAsTarget) throws Throwable {
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
         MethodSignature signature = mock(MethodSignature.class);
         DataSync dataSync = mock(DataSync.class);
@@ -149,6 +163,7 @@ class DataSyncAspectTest {
         lenient().when(dataSync.description()).thenReturn("测试描述");
         lenient().when(dataSync.resource()).thenReturn(SyncResource.COMMENTS);
         lenient().when(dataSync.changeType()).thenReturn(SyncChangeType.DELETE);
+        lenient().when(dataSync.currentUserAsTarget()).thenReturn(currentUserAsTarget);
 
         Mono<?> result = (Mono<?>) aspect.handleDataSync(joinPoint, dataSync);
         return result.contextWrite(Context.of(

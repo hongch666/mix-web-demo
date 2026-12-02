@@ -116,11 +116,12 @@ public class UserController {
 
     /** 管理员创建新用户并返回新用户ID，未传密码时使用配置中的默认密码 */
     @PostMapping
-    @Operation(summary = "新增用户", description = "创建新用户，如果不传密码则使用配置中的默认密码")
+    @Operation(summary = "新增用户", description = "管理员填写邮箱并可选填写手机号，不传密码时使用配置中的默认密码")
+    @ApiErrorCode(code = "409", description = "用户名、邮箱或手机号已被占用")
     @RequirePermission(roles = { "admin" }, businessType = BusinessType.USER, paramSource = ParamSource.BODY,
         paramName = "id")
     @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.INSERT, description = "新增用户后同步图谱与数仓")
-    @ApiLog(value = "新增用户", excludeFields = { "password" })
+    @ApiLog(value = "新增用户", excludeFields = { "password", "email", "phone" })
     public Mono<Result<Long>> addUser(@Valid @RequestBody UserCreateDTO userDto) {
         return userService.createUser(userDto).map(user -> Result.success(user.getId()));
     }
@@ -165,13 +166,16 @@ public class UserController {
 
     /** 根据更新DTO修改用户信息，需管理员或本人权限 */
     @PutMapping
-    @Operation(summary = "修改用户", description = "通过请求体修改用户信息")
+    @Operation(summary = "修改用户", description = "管理员可选填密码、邮箱和手机号，普通用户通过验证码接口修改这些字段")
+    @ApiErrorCode(code = "403", description = "只有管理员可以直接修改角色、密码、邮箱或手机号")
+    @ApiErrorCode(code = "409", description = "用户名、邮箱或手机号已被占用")
     @RequirePermission(roles = {
         "admin" }, allowSelf = true, businessType = BusinessType.USER, paramSource = ParamSource.BODY, paramName = "id")
     @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.UPDATE, description = "修改用户后同步图谱与数仓")
-    @ApiLog(value = "修改用户", excludeFields = { "password" })
+    @ApiLog(value = "修改用户", excludeFields = { "password", "email", "phone" })
     public Mono<Result<Void>> updateUser(@Valid @RequestBody UserUpdateDTO userDto) {
-        return userService.updateUserInfo(userDto).thenReturn(Result.<Void>success());
+        return Mono.deferContextual(ctx -> userService.updateUserInfo(userDto, UserContext.getUserId(ctx)))
+            .thenReturn(Result.<Void>success());
     }
 
     /** 按用户ID修改存储在Redis中的用户状态 */
@@ -349,7 +353,8 @@ public class UserController {
     @Operation(summary = "绑定邮箱", description = "使用 bind 用途的邮箱验证码绑定或更换当前用户的邮箱")
     @ApiErrorCode(code = "401", description = "未登录或验证码无效")
     @ApiErrorCode(code = "409", description = "邮箱已被其他用户绑定")
-    @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.UPDATE, description = "绑定邮箱后同步用户资料")
+    @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.UPDATE, currentUserAsTarget = true,
+        description = "绑定邮箱后同步用户资料")
     @ApiLog(value = "绑定邮箱", excludeFields = { "email", "verificationCode" })
     public Mono<Result<Void>> bindEmail(@Valid @RequestBody BindEmailDTO dto) {
         return Mono.deferContextual(ctx -> userService.bindEmail(UserContext.getUserId(ctx), dto.getEmail(),
@@ -404,6 +409,8 @@ public class UserController {
     @Operation(summary = "绑定手机号", description = "使用 bind 用途的短信验证码绑定或更换当前用户的手机号")
     @ApiErrorCode(code = "401", description = "未登录或验证码无效")
     @ApiErrorCode(code = "409", description = "手机号已被其他用户绑定")
+    @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.UPDATE, currentUserAsTarget = true,
+        description = "绑定手机号后同步用户资料")
     @ApiLog(value = "绑定手机号", excludeFields = { "phone", "verificationCode" })
     public Mono<Result<Void>> bindPhone(@Valid @RequestBody BindPhoneDTO dto) {
         return Mono.deferContextual(ctx -> userService.bindPhone(UserContext.getUserId(ctx), dto.getPhone(),

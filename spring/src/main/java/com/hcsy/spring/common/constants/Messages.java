@@ -81,6 +81,10 @@ public class Messages {
     public static final String SMS_VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 login、reset 或 bind";
     /** 手机号已被其他用户绑定 */
     public static final String PHONE_ALREADY_BOUND = "手机号已被其他用户绑定";
+    /** 受保护用户字段只能由管理员修改 */
+    public static final String USER_ADMIN_FIELDS_FORBIDDEN = "只有管理员可以直接修改用户角色、密码、邮箱或手机号";
+    /** 用户资料更新触发唯一键冲突 */
+    public static final String USER_PROFILE_CONFLICT = "用户名、邮箱或手机号已被占用";
     /** 短信验证码无效或已过期的提示 */
     public static final String SMS_VERIFY_CODE = "短信验证码无效或已过期";
     /** 短信通道投递失败的提示 */

@@ -42,16 +42,17 @@ public interface UserRepository extends ReactiveCrudRepository<User, Long> {
     @Query("UPDATE user SET phone = :phone WHERE id = :id")
     Mono<Integer> updatePhone(@Param("id") Long id, @Param("phone") String phone);
 
-    /** 更新普通资料，保留账号联系方式和认证信息 */
+    /** 更新资料，未传入的联系方式、角色与密码保留原值 */
     @Modifying
     @Query("""
         UPDATE user SET name = :name, age = :age, role = COALESCE(:role, role), img = :img,
+            email = COALESCE(:email, email), phone = COALESCE(:phone, phone),
             signature = :signature, password = COALESCE(NULLIF(:password, ''), password),
             update_at = CURRENT_TIMESTAMP WHERE id = :id
         """)
     Mono<Integer> updateProfile(@Param("id") Long id, @Param("name") String name, @Param("age") Integer age,
         @Param("role") String role, @Param("img") String img, @Param("signature") String signature,
-        @Param("password") String password);
+        @Param("password") String password, @Param("email") String email, @Param("phone") String phone);
 
     /**
      * 按 GitHub 账号 ID 查找用户，用于 GitHub 登录时匹配已有账号

@@ -487,24 +487,28 @@ public class UserServiceImpl implements UserService {
             .flatMap(password -> {
                 user.setPassword(password);
                 return saveUserAndStatus(user);
-            });
+            })
+            .onErrorMap(DuplicateKeyException.class, error -> conflict(Messages.USER_PROFILE_CONFLICT));
     }
 
     /**
      * 更新用户资料并保留GitHub信息与注册时间等受保护字段，填写新密码时重新加密，成功后失效相关缓存
      */
     @Override
-    public Mono<Void> updateUserInfo(UserUpdateDTO dto) {
+    public Mono<Void> updateUserInfo(UserUpdateDTO dto, Long currentUserId) {
         Long id = dto.getId().longValue();
         return userRepository.findById(id)
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)))
-            .flatMap(user -> {
+            .flatMap(user -> authorizeProfileUpdate(dto, user, currentUserId))
+            .flatMap(admin -> {
                 Mono<String> password = hasText(dto.getPassword())
                     ? encryptRequestPassword(dto.getPassword())
                     : Mono.just("");
                 return password.flatMap(encoded -> userRepository.updateProfile(id, dto.getName(),
-                    dto.getAge(), dto.getRole(), dto.getImg(), dto.getSignature(), encoded));
+                    dto.getAge(), admin ? dto.getRole() : null, dto.getImg(), dto.getSignature(), encoded,
+                    dto.getEmail(), dto.getPhone()));
             })
+            .onErrorMap(DuplicateKeyException.class, error -> conflict(Messages.USER_PROFILE_CONFLICT))
             .then(Mono.when(evictAllUsersCache(), evictUserNamesCache(),
                 evictUserRoleCache(id)));
     }
@@ -771,6 +775,18 @@ public class UserServiceImpl implements UserService {
             .flatMap(saved -> invalidateSessionsAfterPasswordReset(saved.getId(), currentUserId, currentToken));
     }
 
+    /** 校验资料更新权限，并标记本次是否允许写入管理员专属字段 */
+    private Mono<Boolean> authorizeProfileUpdate(UserUpdateDTO dto, User target, Long currentUserId) {
+        boolean changesProtectedField = hasText(dto.getPassword()) || dto.getEmail() != null || dto.getPhone() != null
+            || (dto.getRole() != null && !dto.getRole().equals(target.getRole()));
+        if (target.getId().equals(currentUserId) && !changesProtectedField) {
+            return Mono.just(false);
+        }
+        return isAdminUser(currentUserId)
+            .filter(Boolean.TRUE::equals)
+            .switchIfEmpty(Mono.error(new BusinessException(HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN)));
+    }
+
     /** 确认绑定请求对应当前有效用户 */
     private Mono<User> requireBindingUser(Long userId) {
         if (userId == null) {
@@ -946,6 +962,7 @@ public class UserServiceImpl implements UserService {
             user.getId(),
             user.getName(),
             user.getEmail(),
+            user.getPhone(),
             user.getRole(),
             user.getImg(),
             user.getSignature(),
