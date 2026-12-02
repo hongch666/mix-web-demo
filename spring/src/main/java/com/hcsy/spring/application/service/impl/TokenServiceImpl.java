@@ -104,22 +104,11 @@ public class TokenServiceImpl implements TokenService {
         String sessionKey = RedisKeys.userSession(userId, sessionId);
         String sessionsKey = RedisKeys.userSessions(userId);
 
-        Mono<Void> sessionWrite = Mono.when(
-            redisUtil.putHash(sessionKey, RedisKeys.SESSION_HASH_ACCESS_TOKEN, accessToken),
-            redisUtil.putHash(sessionKey, RedisKeys.SESSION_HASH_REFRESH_TOKEN, refreshToken),
-            redisUtil.putHash(sessionKey, RedisKeys.SESSION_HASH_USERNAME, username))
-            .then(redisUtil.expire(sessionKey, refreshTtl))
-            .then();
-        Mono<Void> reverseIndexes = Mono.when(
-            redisUtil.set(RedisKeys.userAccess(accessToken), userId + ":" + sessionId, accessTtl),
-            redisUtil.set(RedisKeys.userRefresh(refreshToken), userId + ":" + sessionId, refreshTtl));
-        Mono<Void> sessionSet = redisUtil.addToSet(sessionsKey, sessionId)
-            .then(redisUtil.expire(sessionsKey, refreshTtl))
-            .then();
-
-        return Mono.when(sessionWrite, reverseIndexes, sessionSet,
-            redisUtil.set(RedisKeys.userStatus(userId), "1"))
-            .then(redisUtil.getSetSize(sessionsKey))
+        List<String> keys = List.of(sessionKey, RedisKeys.userAccess(accessToken), RedisKeys.userRefresh(refreshToken),
+            sessionsKey, RedisKeys.userStatus(userId));
+        List<String> args = List.of(userId + ":" + sessionId, accessToken, refreshToken, username,
+            Long.toString(accessTtl), Long.toString(refreshTtl), sessionId);
+        return redisUtil.createSession(keys, args)
             .map(deviceCount -> {
                 logger.info(Messages.LOGIN_SESSION_CREATED, userId, sessionId);
                 return UserLoginVO.builder()
@@ -177,33 +166,7 @@ public class TokenServiceImpl implements TokenService {
      */
     @Override
     public Mono<Void> removeSession(Long userId, String sessionId) {
-        String sessionKey = RedisKeys.userSession(userId, sessionId);
-        Mono<String> accessToken = redisUtil.getHash(sessionKey, RedisKeys.SESSION_HASH_ACCESS_TOKEN)
-            .defaultIfEmpty("");
-        Mono<String> refreshToken = redisUtil.getHash(sessionKey, RedisKeys.SESSION_HASH_REFRESH_TOKEN)
-            .defaultIfEmpty("");
-
-        return Mono.zip(accessToken, refreshToken).flatMap(tokens -> {
-            Mono<Void> deleteIndexes = Mono.when(
-                tokens.getT1().isEmpty() ? Mono.empty() : redisUtil.delete(RedisKeys.userAccess(tokens.getT1())),
-                tokens.getT2().isEmpty() ? Mono.empty() : redisUtil.delete(RedisKeys.userRefresh(tokens.getT2())));
-            return Mono.when(
-                deleteIndexes,
-                redisUtil.delete(sessionKey),
-                redisUtil.removeFromSet(RedisKeys.userSessions(userId), sessionId))
-                .then(redisUtil.getSetSize(RedisKeys.userSessions(userId)))
-                .flatMap(remaining -> {
-                    logger.info(Messages.LOGIN_SESSION_REMOVED, userId, sessionId);
-                    if (remaining == 0) {
-                        logger.info(Messages.REMOVE_SESSION_LOGOUT, userId);
-                        return Mono.when(
-                            redisUtil.set(RedisKeys.userStatus(userId), "0"),
-                            redisUtil.delete(RedisKeys.userSessions(userId))).then();
-                    }
-                    logger.info(Messages.REMOVE_SESSION, userId, remaining);
-                    return Mono.empty();
-                });
-        });
+        return removeSessionAtomically(userId, sessionId, false).then();
     }
 
     /**
@@ -219,12 +182,11 @@ public class TokenServiceImpl implements TokenService {
      */
     @Override
     public Mono<Void> forceLogoutUser(Long userId) {
-        return redisUtil.getSet(RedisKeys.userSessions(userId))
-            .flatMapMany(Flux::fromIterable)
-            .flatMap(sessionId -> removeSession(userId, sessionId), 8)
-            .then(redisUtil.set(RedisKeys.userStatus(userId), "0"))
-            .doOnSuccess(ignored -> logger.info(Messages.ADMIN_SESSION_CLEAN, userId, 0))
-            .then();
+        List<String> keys = List.of(RedisKeys.userSessions(userId), RedisKeys.userStatus(userId));
+        List<String> args = List.of(RedisKeys.userSession(userId, ""), RedisKeys.userAccess(""),
+            RedisKeys.userRefresh(""));
+        return redisUtil.removeAllSessions(keys, args)
+            .doOnNext(count -> logger.info(Messages.ADMIN_SESSION_CLEAN, userId, count)).then();
     }
 
     /**
@@ -233,18 +195,14 @@ public class TokenServiceImpl implements TokenService {
     @Override
     public Mono<Integer> removeOtherSessions(Long userId, String currentAccessToken) {
         String currentSessionId = jwtUtil.extractSessionId(currentAccessToken);
-        return redisUtil.getSet(RedisKeys.userSessions(userId))
-            .flatMapMany(Flux::fromIterable)
-            .filter(sessionId -> !sessionId.equals(currentSessionId))
-            .flatMap(sessionId -> removeSession(userId, sessionId).thenReturn(1), 8)
-            .reduce(0, Integer::sum)
-            .flatMap(removed -> redisUtil.getSetSize(RedisKeys.userSessions(userId))
-                .flatMap(remaining -> remaining > 0
-                    ? Mono.when(
-                        redisUtil.set(RedisKeys.userStatus(userId), "1"),
-                        redisUtil.expire(RedisKeys.userSessions(userId), jwtUtil.getRefreshExpirationSeconds()))
-                        .thenReturn(removed)
-                    : Mono.just(removed)));
+        List<String> keys = List.of(RedisKeys.userSessions(userId), RedisKeys.userSession(userId, currentSessionId),
+            RedisKeys.userAccess(currentAccessToken), RedisKeys.userStatus(userId));
+        List<String> args = List.of(userId + ":" + currentSessionId, currentAccessToken, currentSessionId,
+            RedisKeys.userSession(userId, ""), RedisKeys.userAccess(""), RedisKeys.userRefresh(""));
+        return redisUtil.kickOtherSessions(keys, args)
+            .flatMap(count -> count < 0
+                ? Mono.error(unauthorized(Messages.USER_NOT_LOGIN))
+                : Mono.just(Math.toIntExact(count)));
     }
 
     /**
@@ -269,10 +227,7 @@ public class TokenServiceImpl implements TokenService {
         Mono<String> storedRefreshToken = redisUtil.getHash(sessionKey, RedisKeys.SESSION_HASH_REFRESH_TOKEN)
             .defaultIfEmpty("");
         Mono<String> username = redisUtil.getHash(sessionKey, RedisKeys.SESSION_HASH_USERNAME).defaultIfEmpty("");
-        Mono<String> oldAccessToken = redisUtil.getHash(sessionKey, RedisKeys.SESSION_HASH_ACCESS_TOKEN)
-            .defaultIfEmpty("");
-
-        return Mono.zip(reverseValue, storedRefreshToken, username, oldAccessToken)
+        return Mono.zip(reverseValue, storedRefreshToken, username)
             .flatMap(values -> {
                 if (!expectedValue.equals(values.getT1()) || !refreshToken.equals(values.getT2())) {
                     return Mono.error(unauthorized(Messages.REFRESH_TOKEN_INVALID));
@@ -280,7 +235,7 @@ public class TokenServiceImpl implements TokenService {
                 if (values.getT3().isEmpty()) {
                     return Mono.error(unauthorized(Messages.SESSION_NOT_FOUND));
                 }
-                return rotateTokens(userId, sessionId, values.getT3(), refreshToken, values.getT4());
+                return rotateTokens(userId, sessionId, values.getT3(), refreshToken);
             });
     }
 
@@ -299,40 +254,34 @@ public class TokenServiceImpl implements TokenService {
      * 轮换令牌对，生成新的访问与刷新令牌并更新会话哈希与反向索引，删除旧令牌索引后返回刷新结果
      */
     private Mono<TokenRefreshVO> rotateTokens(
-        Long userId, String sessionId, String username, String oldRefreshToken, String oldAccessToken) {
+        Long userId, String sessionId, String username, String oldRefreshToken) {
         String newAccessToken = jwtUtil.generateAccessToken(userId, username, sessionId);
         String newRefreshToken = jwtUtil.generateRefreshToken(userId, username, sessionId);
         long accessTtl = jwtUtil.getAccessExpirationSeconds();
         long refreshTtl = jwtUtil.getRefreshExpirationSeconds();
         String sessionKey = RedisKeys.userSession(userId, sessionId);
 
-        Mono<Void> deleteOldIndexes = Mono.when(
-            oldAccessToken.isEmpty() ? Mono.empty() : redisUtil.delete(RedisKeys.userAccess(oldAccessToken)),
-            redisUtil.delete(RedisKeys.userRefresh(oldRefreshToken)));
-        Mono<Void> updateSession = Mono.when(
-            redisUtil.putHash(sessionKey, RedisKeys.SESSION_HASH_ACCESS_TOKEN, newAccessToken),
-            redisUtil.putHash(sessionKey, RedisKeys.SESSION_HASH_REFRESH_TOKEN, newRefreshToken))
-            .then(redisUtil.expire(sessionKey, refreshTtl))
-            .then();
-        Mono<Void> writeIndexes = Mono.when(
-            redisUtil.set(RedisKeys.userAccess(newAccessToken), userId + ":" + sessionId, accessTtl),
-            redisUtil.set(RedisKeys.userRefresh(newRefreshToken), userId + ":" + sessionId, refreshTtl),
-            redisUtil.expire(RedisKeys.userSessions(userId), refreshTtl),
-            redisUtil.set(RedisKeys.userStatus(userId), "1"));
-
-        return deleteOldIndexes.then(Mono.when(updateSession, writeIndexes)).then(Mono.fromSupplier(() -> {
-            logger.info(Messages.REFRESH_TOKEN_SUCCESS);
-            return TokenRefreshVO.builder()
-                .accessToken(newAccessToken)
-                .refreshToken(newRefreshToken)
-                .tokenType(Defaults.TOKEN_TYPE_BEARER)
-                .expiresIn(accessTtl)
-                .refreshExpiresIn(refreshTtl)
-                .userId(userId)
-                .username(username)
-                .sessionId(sessionId)
-                .build();
-        }));
+        List<String> keys = List.of(sessionKey, RedisKeys.userRefresh(oldRefreshToken),
+            RedisKeys.userAccess(newAccessToken), RedisKeys.userRefresh(newRefreshToken),
+            RedisKeys.userSessions(userId), RedisKeys.userStatus(userId));
+        List<String> args = List.of(userId + ":" + sessionId, oldRefreshToken, sessionId, newAccessToken,
+            newRefreshToken, Long.toString(accessTtl), Long.toString(refreshTtl), RedisKeys.userAccess(""));
+        return redisUtil.rotateSession(keys, args)
+            .filter(Boolean.TRUE::equals)
+            .switchIfEmpty(Mono.error(unauthorized(Messages.REFRESH_TOKEN_INVALID)))
+            .map(ignored -> {
+                logger.info(Messages.REFRESH_TOKEN_SUCCESS);
+                return TokenRefreshVO.builder()
+                    .accessToken(newAccessToken)
+                    .refreshToken(newRefreshToken)
+                    .tokenType(Defaults.TOKEN_TYPE_BEARER)
+                    .expiresIn(accessTtl)
+                    .refreshExpiresIn(refreshTtl)
+                    .userId(userId)
+                    .username(username)
+                    .sessionId(sessionId)
+                    .build();
+            });
     }
 
     /**
@@ -349,9 +298,7 @@ public class TokenServiceImpl implements TokenService {
 
         return redisUtil.getSet(key)
             .flatMapMany(Flux::fromIterable)
-            .flatMap(sessionId -> isSessionValid(userId, sessionId)
-                .filter(Boolean.FALSE::equals)
-                .flatMap(ignored -> removeSession(userId, sessionId).thenReturn(1)), 8)
+            .flatMap(sessionId -> removeSessionAtomically(userId, sessionId, true).map(Math::toIntExact), 8)
             .reduce(0, Integer::sum)
             .doOnNext(cleaned -> {
                 if (cleaned > 0) {
@@ -367,12 +314,12 @@ public class TokenServiceImpl implements TokenService {
     /**
      * 通过会话内刷新令牌的反向索引判断该会话是否仍然有效
      */
-    private Mono<Boolean> isSessionValid(Long userId, String sessionId) {
-        String sessionKey = RedisKeys.userSession(userId, sessionId);
-        return redisUtil.getHash(sessionKey, RedisKeys.SESSION_HASH_REFRESH_TOKEN)
-            .flatMap(refreshToken -> redisUtil.get(RedisKeys.userRefresh(refreshToken))
-                .map(value -> value.equals(userId + ":" + sessionId)))
-            .defaultIfEmpty(false);
+    private Mono<Long> removeSessionAtomically(Long userId, String sessionId, boolean expiredOnly) {
+        List<String> keys = List.of(RedisKeys.userSession(userId, sessionId), RedisKeys.userSessions(userId),
+            RedisKeys.userStatus(userId));
+        List<String> args = List.of(sessionId, RedisKeys.userAccess(""), RedisKeys.userRefresh(""),
+            userId + ":" + sessionId, expiredOnly ? "expired" : "always");
+        return redisUtil.removeSession(keys, args);
     }
 
     /**

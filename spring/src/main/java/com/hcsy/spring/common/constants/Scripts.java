@@ -19,6 +19,94 @@ public final class Scripts {
     public static final String REDIS_UNLOCK = "if redis.call('get', KEYS[1]) == ARGV[1] "
         + "then return redis.call('del', KEYS[1]) else return 0 end";
 
+    /** 原子验证当前会话并移除其他会话及令牌索引 */
+    public static final String REDIS_KICK_OTHER_SESSIONS = """
+        if redis.call('GET', KEYS[3]) ~= ARGV[1] or
+           redis.call('HGET', KEYS[2], 'accessToken') ~= ARGV[2] or
+           redis.call('GET', KEYS[4]) == '0' or
+           redis.call('SISMEMBER', KEYS[1], ARGV[3]) == 0 then
+            return -1
+        end
+        local removed = 0
+        local sessions = redis.call('SMEMBERS', KEYS[1])
+        for _, session in ipairs(sessions) do
+            if session ~= ARGV[3] then
+                local key = ARGV[4] .. session
+                local access = redis.call('HGET', key, 'accessToken')
+                local refresh = redis.call('HGET', key, 'refreshToken')
+                if access then redis.call('DEL', ARGV[5] .. access) end
+                if refresh then redis.call('DEL', ARGV[6] .. refresh) end
+                redis.call('DEL', key)
+                removed = removed + redis.call('SREM', KEYS[1], session)
+            end
+        end
+        return removed
+        """;
+
+    /** 仅在刷新令牌与会话仍有效时原子轮换令牌 */
+    public static final String REDIS_ROTATE_SESSION = """
+        if redis.call('GET', KEYS[2]) ~= ARGV[1] or
+           redis.call('HGET', KEYS[1], 'refreshToken') ~= ARGV[2] or
+           redis.call('SISMEMBER', KEYS[5], ARGV[3]) == 0 or
+           redis.call('GET', KEYS[6]) == '0' then
+            return 0
+        end
+        local oldAccess = redis.call('HGET', KEYS[1], 'accessToken')
+        if oldAccess then redis.call('DEL', ARGV[8] .. oldAccess) end
+        redis.call('DEL', KEYS[2])
+        redis.call('HSET', KEYS[1], 'accessToken', ARGV[4], 'refreshToken', ARGV[5])
+        redis.call('EXPIRE', KEYS[1], ARGV[7])
+        redis.call('SET', KEYS[3], ARGV[1], 'EX', ARGV[6])
+        redis.call('SET', KEYS[4], ARGV[1], 'EX', ARGV[7])
+        redis.call('EXPIRE', KEYS[5], ARGV[7])
+        return 1
+        """;
+
+    /** 原子创建会话及其索引 */
+    public static final String REDIS_CREATE_SESSION = """
+        redis.call('HSET', KEYS[1], 'accessToken', ARGV[2], 'refreshToken', ARGV[3], 'username', ARGV[4])
+        redis.call('EXPIRE', KEYS[1], ARGV[6])
+        redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[5])
+        redis.call('SET', KEYS[3], ARGV[1], 'EX', ARGV[6])
+        redis.call('SADD', KEYS[4], ARGV[7])
+        redis.call('EXPIRE', KEYS[4], ARGV[6])
+        redis.call('SET', KEYS[5], '1')
+        return redis.call('SCARD', KEYS[4])
+        """;
+
+    /** 原子删除会话与索引，可要求其仍然过期 */
+    public static final String REDIS_REMOVE_SESSION = """
+        local refresh = redis.call('HGET', KEYS[1], 'refreshToken')
+        if ARGV[5] == 'expired' and refresh and redis.call('GET', ARGV[3] .. refresh) == ARGV[4] then
+            return 0
+        end
+        local access = redis.call('HGET', KEYS[1], 'accessToken')
+        if access then redis.call('DEL', ARGV[2] .. access) end
+        if refresh then redis.call('DEL', ARGV[3] .. refresh) end
+        redis.call('DEL', KEYS[1])
+        local removed = redis.call('SREM', KEYS[2], ARGV[1])
+        if removed > 0 and redis.call('SCARD', KEYS[2]) == 0 then
+            redis.call('SET', KEYS[3], '0')
+        end
+        return removed
+        """;
+
+    /** 原子撤销某个用户的全部会话 */
+    public static final String REDIS_REMOVE_ALL_SESSIONS = """
+        local sessions = redis.call('SMEMBERS', KEYS[1])
+        for _, session in ipairs(sessions) do
+            local key = ARGV[1] .. session
+            local access = redis.call('HGET', key, 'accessToken')
+            local refresh = redis.call('HGET', key, 'refreshToken')
+            if access then redis.call('DEL', ARGV[2] .. access) end
+            if refresh then redis.call('DEL', ARGV[3] .. refresh) end
+            redis.call('DEL', key)
+        end
+        redis.call('DEL', KEYS[1])
+        redis.call('SET', KEYS[2], '0')
+        return #sessions
+        """;
+
     // ===== 用户初始化 SQL =====
 
     /** 插入 AI 用户的幂等 SQL */
