@@ -874,7 +874,7 @@ paths:
       tags:
       - "用户模块"
       summary: "发送手机号验证码"
-      description: "向指定手机号发送验证码，支持 login 与 reset 两种场景，login 场景下手机号不存在也可发送"
+      description: "支持 login、reset 和 bind 用途，其中 reset 要求手机号已绑定"
       operationId: "sendSmsVerificationCode"
       requestBody:
         content:
@@ -896,7 +896,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "400":
-          description: "不支持的类型，请使用 login 或 reset"
+          description: "不支持的类型，请使用 login、reset 或 bind"
           content:
             application/json:
               schema:
@@ -969,6 +969,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /users/sms/bind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "绑定手机号"
+      description: "使用 bind 用途的短信验证码绑定或更换当前用户的手机号"
+      operationId: "bindPhone"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BindPhoneDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "401":
+          description: "未登录或验证码无效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "手机号已被其他用户绑定"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /users/sms-login:
     post:
       tags:
@@ -989,44 +1033,6 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResultUserLoginVO"
-        "400":
-          description: "请求参数校验失败"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "用户未登录或登录已失效"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: "服务器内部错误"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /users/reset-password:
-    post:
-      tags:
-      - "用户模块"
-      summary: "通过邮箱验证码重置密码"
-      description: "用户通过邮箱验证码验证身份后重置密码"
-      operationId: "resetPassword"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResetPasswordDTO"
-        required: true
-      responses:
-        "200":
-          description: "OK"
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ResultVoid"
         "400":
           description: "请求参数校验失败"
           content:
@@ -1367,7 +1373,7 @@ paths:
       tags:
       - "用户模块"
       summary: "发送邮箱验证码"
-      description: "向指定邮箱发送验证码，支持注册(register)和登录(login)两种场景"
+      description: "支持 register、login、reset 和 bind 用途"
       operationId: "sendVerificationCode"
       parameters:
       - name: "email"
@@ -1399,7 +1405,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "400":
-          description: "不支持的类型，请使用 register、login 或 reset"
+          description: "不支持的类型，请使用 register、login、reset 或 bind"
           content:
             application/json:
               schema:
@@ -1418,6 +1424,88 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/email/reset-password:
+    post:
+      tags:
+      - "用户模块"
+      summary: "通过邮箱验证码重置密码"
+      description: "用户通过邮箱验证码验证身份后重置密码"
+      operationId: "resetPassword"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/email/bind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "绑定邮箱"
+      description: "使用 bind 用途的邮箱验证码绑定或更换当前用户的邮箱"
+      operationId: "bindEmail"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BindEmailDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "401":
+          description: "未登录或验证码无效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "邮箱已被其他用户绑定"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
           content:
             application/json:
               schema:
@@ -5728,11 +5816,22 @@ components:
     UserUpdateDTO:
       description: "更新用户请求"
       properties:
+        id:
+          type: "integer"
+          format: "int32"
+          description: "用户ID"
+          minimum: 0
+        role:
+          type:
+          - "string"
+          - "null"
+          description: "角色，admin 或 user"
+          pattern: "admin|user"
         password:
           type:
           - "string"
           - "null"
-          description: "登录密码，前端SHA256摘要（64位十六进制），留空表示使用默认密码"
+          description: "登录密码，前端SHA256摘要，留空表示保留原密码"
           pattern: "^$|^[a-fA-F0-9]{64}$"
         name:
           type: "string"
@@ -5743,9 +5842,6 @@ components:
           description: "年龄"
           maximum: 150
           minimum: 0
-        email:
-          type: "string"
-          description: "邮箱"
         img:
           type:
           - "string"
@@ -5760,20 +5856,8 @@ components:
           description: "个性签名"
           maxLength: 255
           minLength: 0
-        id:
-          type: "integer"
-          format: "int32"
-          description: "用户ID"
-          minimum: 0
-        role:
-          type:
-          - "string"
-          - "null"
-          description: "角色，admin 或 user"
-          pattern: "admin|user"
       required:
       - "age"
-      - "email"
       - "id"
       - "name"
     ResultVoid:
@@ -6070,8 +6154,8 @@ components:
           pattern: "^1[3-9]\\d{9}$"
         type:
           type: "string"
-          description: "验证码场景，login 或 reset"
-          pattern: "^(login|reset)$"
+          description: "验证码场景，login、reset 或 bind"
+          pattern: "^(login|reset|bind)$"
       required:
       - "phone"
       - "type"
@@ -6092,6 +6176,20 @@ components:
           pattern: "^[a-fA-F0-9]{64}$"
       required:
       - "new_password"
+      - "phone"
+      - "verification_code"
+    BindPhoneDTO:
+      description: "绑定手机号请求"
+      properties:
+        phone:
+          type: "string"
+          description: "待绑定的手机号"
+          pattern: "^1[3-9]\\d{9}$"
+        verification_code:
+          type: "string"
+          description: "绑定用途的验证码"
+          pattern: "^[0-9]{6}$"
+      required:
       - "phone"
       - "verification_code"
     SmsLoginDTO:
@@ -6187,25 +6285,6 @@ components:
           - "null"
           format: "int64"
           description: "在线设备数"
-    ResetPasswordDTO:
-      description: "重置密码请求"
-      properties:
-        email:
-          type: "string"
-          description: "邮箱"
-        verification_code:
-          type: "string"
-          description: "邮箱验证码"
-          maxLength: 6
-          minLength: 4
-        new_password:
-          type: "string"
-          description: "新密码，前端SHA256摘要（64位十六进制）"
-          pattern: "^[a-fA-F0-9]{64}$"
-      required:
-      - "email"
-      - "new_password"
-      - "verification_code"
     UserRegisterDTO:
       description: "用户注册请求"
       properties:
@@ -6456,6 +6535,11 @@ components:
           - "string"
           - "null"
           description: "邮箱"
+        phone:
+          type:
+          - "string"
+          - "null"
+          description: "手机号"
         role:
           type:
           - "string"
@@ -6506,7 +6590,39 @@ components:
           type:
           - "string"
           - "null"
-          description: "验证码场景，register、login 或 reset"
+          description: "验证码场景，register、login、reset 或 bind"
+    ResetPasswordDTO:
+      description: "重置密码请求"
+      properties:
+        email:
+          type: "string"
+          description: "邮箱"
+        verification_code:
+          type: "string"
+          description: "邮箱验证码"
+          maxLength: 6
+          minLength: 4
+        new_password:
+          type: "string"
+          description: "新密码，前端SHA256摘要（64位十六进制）"
+          pattern: "^[a-fA-F0-9]{64}$"
+      required:
+      - "email"
+      - "new_password"
+      - "verification_code"
+    BindEmailDTO:
+      description: "绑定邮箱请求"
+      properties:
+        email:
+          type: "string"
+          description: "待绑定的邮箱"
+        verification_code:
+          type: "string"
+          description: "绑定用途的验证码"
+          pattern: "^[0-9]{6}$"
+      required:
+      - "email"
+      - "verification_code"
     EmailLoginDTO:
       description: "邮箱验证码登录请求"
       properties:

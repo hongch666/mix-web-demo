@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
@@ -126,6 +127,9 @@ public class UserServiceImpl implements UserService {
         if (email == null || !email.matches("^[A-Za-z0-9+_.-]+@(.+)$")) {
             return Mono.just(EmailCodeSendOutcome.INVALID_EMAIL);
         }
+        if ("bind".equals(type)) {
+            return emailVerificationService.sendVerificationCode(email, type).thenReturn(EmailCodeSendOutcome.SENT);
+        }
         if (!"register".equals(type) && !"login".equals(type) && !"reset".equals(type)) {
             return Mono.just(EmailCodeSendOutcome.INVALID_TYPE);
         }
@@ -149,10 +153,10 @@ public class UserServiceImpl implements UserService {
         if (phone == null || !phone.matches(Defaults.PHONE_PATTERN)) {
             return Mono.just(SmsCodeSendOutcome.INVALID_PHONE);
         }
-        if (!"login".equals(type) && !"reset".equals(type)) {
+        if (!"login".equals(type) && !"reset".equals(type) && !"bind".equals(type)) {
             return Mono.just(SmsCodeSendOutcome.INVALID_TYPE);
         }
-        if ("login".equals(type)) {
+        if ("login".equals(type) || "bind".equals(type)) {
             return smsVerificationService.sendVerificationCode(phone, type)
                 .thenReturn(SmsCodeSendOutcome.SENT);
         }
@@ -491,27 +495,39 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Mono<Void> updateUserInfo(UserUpdateDTO dto) {
-        return userRepository.findById(dto.getId().longValue())
+        Long id = dto.getId().longValue();
+        return userRepository.findById(id)
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)))
-            .flatMap(existing -> {
-                User user = BeanUtil.copyProperties(dto, User.class);
-                user.setGithubId(existing.getGithubId());
-                user.setGithubLogin(existing.getGithubLogin());
-                user.setGithubUrl(existing.getGithubUrl());
-                user.setAuthProvider(existing.getAuthProvider());
-                user.setLastLoginAt(existing.getLastLoginAt());
-                user.setCreateAt(existing.getCreateAt());
-                user.setUpdateAt(LocalDateTime.now());
+            .flatMap(user -> {
                 Mono<String> password = hasText(dto.getPassword())
                     ? encryptRequestPassword(dto.getPassword())
-                    : Mono.just(existing.getPassword());
-                return password.flatMap(encoded -> {
-                    user.setPassword(encoded);
-                    return transactionalOperator.transactional(userRepository.save(user));
-                });
+                    : Mono.just("");
+                return password.flatMap(encoded -> userRepository.updateProfile(id, dto.getName(),
+                    dto.getAge(), dto.getRole(), dto.getImg(), dto.getSignature(), encoded));
             })
             .then(Mono.when(evictAllUsersCache(), evictUserNamesCache(),
-                evictUserRoleCache(dto.getId().longValue())));
+                evictUserRoleCache(id)));
+    }
+
+    @Override
+    public Mono<Void> bindEmail(Long userId, String email, String code) {
+        return requireBindingUser(userId)
+            .then(Mono.defer(() -> ensureContactAvailable(findByEmail(email), userId, Messages.EMAIL_REGISTER)))
+            .then(Mono.defer(() -> emailVerificationService.verifyCode(email, code, "bind")))
+            .filter(Boolean.TRUE::equals)
+            .switchIfEmpty(Mono.error(unauthorized(Messages.VERIFY_CODE)))
+            .flatMap(valid -> saveBoundContact(userRepository.updateEmail(userId, email), Messages.EMAIL_REGISTER));
+    }
+
+    @Override
+    public Mono<Void> bindPhone(Long userId, String phone, String code) {
+        return requireBindingUser(userId)
+            .then(Mono.defer(() -> ensureContactAvailable(findByPhone(phone), userId, Messages.PHONE_ALREADY_BOUND)))
+            .then(Mono.defer(() -> smsVerificationService.verifyCode(phone, code, "bind")))
+            .filter(Boolean.TRUE::equals)
+            .switchIfEmpty(Mono.error(unauthorized(Messages.SMS_VERIFY_CODE)))
+            .flatMap(
+                valid -> saveBoundContact(userRepository.updatePhone(userId, phone), Messages.PHONE_ALREADY_BOUND));
     }
 
     /**
@@ -582,9 +598,6 @@ public class UserServiceImpl implements UserService {
                 existingUser.setGithubLogin(dto.getGithubLogin());
                 existingUser.setGithubUrl(dto.getGithubUrl());
                 existingUser.setImg(dto.getAvatarUrl());
-                if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
-                    existingUser.setEmail(dto.getEmail());
-                }
                 existingUser.setAuthProvider("github");
                 existingUser.setLastLoginAt(LocalDateTime.now());
                 return transactionalOperator.transactional(userRepository.save(existingUser));
@@ -756,6 +769,28 @@ public class UserServiceImpl implements UserService {
                 return transactionalOperator.transactional(userRepository.save(user));
             })
             .flatMap(saved -> invalidateSessionsAfterPasswordReset(saved.getId(), currentUserId, currentToken));
+    }
+
+    /** 确认绑定请求对应当前有效用户 */
+    private Mono<User> requireBindingUser(Long userId) {
+        if (userId == null) {
+            return Mono.error(unauthorized(Messages.USER_NOT_LOGIN));
+        }
+        return userRepository.findById(userId)
+            .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)));
+    }
+
+    /** 允许再次绑定自己的联系方式，拒绝其他用户已占用的联系方式 */
+    private Mono<Void> ensureContactAvailable(Mono<User> owner, Long userId, String conflictMessage) {
+        return owner.filter(user -> !userId.equals(user.getId()))
+            .flatMap(user -> Mono.<Void>error(conflict(conflictMessage)))
+            .then();
+    }
+
+    /** 唯一索引处理并发绑定冲突，写入成功后失效用户列表缓存 */
+    private Mono<Void> saveBoundContact(Mono<Integer> update, String conflictMessage) {
+        return update.onErrorMap(DuplicateKeyException.class, error -> conflict(conflictMessage))
+            .then(Mono.defer(this::evictAllUsersCache));
     }
 
     /** 当前用户重置时保留当前会话，否则撤销目标用户的全部会话 */

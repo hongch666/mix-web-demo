@@ -50,20 +50,8 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
     @Override
     public Mono<Boolean> verifyCode(String email, String code, String type) {
         String key = RedisKeys.emailVerify(email, type);
-        return redisUtil.get(key)
-            .flatMap(storedCode -> {
-                if (!storedCode.equals(code)) {
-                    logger.info(Messages.CODE_VERIFY_FAIL + email);
-                    return Mono.just(false);
-                }
-                return redisUtil.delete(key)
-                    .doOnSuccess(ignored -> logger.info(Messages.CODE_VERIFY_SUCCESS + email))
-                    .thenReturn(true);
-            })
-            .switchIfEmpty(Mono.fromSupplier(() -> {
-                logger.info(Messages.CODE_EXPIRED + email);
-                return false;
-            }))
+        return redisUtil.compareAndDelete(key, code)
+            .doOnNext(valid -> logger.info((valid ? Messages.CODE_VERIFY_SUCCESS : Messages.CODE_VERIFY_FAIL) + email))
             .onErrorResume(error -> {
                 logger.error(Messages.CODE_VERIFY_EXCEPTION + error.getMessage(), error);
                 return Mono.just(false);

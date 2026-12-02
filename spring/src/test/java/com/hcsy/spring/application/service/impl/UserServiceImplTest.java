@@ -106,12 +106,15 @@ class UserServiceImplTest {
     @Test
     @DisplayName("用户详情组合登录状态与在线设备数")
     void getUserDetailCombinesStatusAndDeviceCount() {
-        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        User user = user(USERNAME);
+        user.setPhone(PHONE);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
         when(redisUtil.get(RedisKeys.userStatus(USER_ID))).thenReturn(Mono.just("1"));
         when(tokenService.getUserOnlineDeviceCount(USER_ID)).thenReturn(Mono.just(2L));
 
         StepVerifier.create(userService.getUserDetail(USER_ID))
             .assertNext(detail -> {
+                assertThat(detail.getPhone()).isEqualTo(PHONE);
                 assertThat(detail.getLoginStatus()).isEqualTo(1);
                 assertThat(detail.getOnlineDeviceCount()).isEqualTo(2L);
             })
@@ -689,6 +692,72 @@ class UserServiceImplTest {
 
         verify(tokenService).removeOtherSessions(USER_ID, "current-token");
         verify(tokenService).forceLogoutUser(99L);
+    }
+
+    @Test
+    void sendBindingCodesDoesNotRequireTheContactsToBeRegistered() {
+        when(emailVerificationService.sendVerificationCode(EMAIL, "bind")).thenReturn(Mono.empty());
+        when(smsVerificationService.sendVerificationCode(PHONE, "bind")).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.sendVerificationCode(EMAIL, "bind"))
+            .expectNext(UserService.EmailCodeSendOutcome.SENT).verifyComplete();
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "bind"))
+            .expectNext(UserService.SmsCodeSendOutcome.SENT).verifyComplete();
+    }
+
+    @Test
+    void bindEmailReplacesExistingEmailAfterBindCode() {
+        String email = "new@example.com";
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByEmail(email)).thenReturn(Mono.empty());
+        when(emailVerificationService.verifyCode(email, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(true));
+        when(userRepository.updateEmail(USER_ID, email)).thenReturn(Mono.just(1));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.bindEmail(USER_ID, email, VERIFICATION_CODE)).verifyComplete();
+
+        verify(userRepository).updateEmail(USER_ID, email);
+    }
+
+    @Test
+    void bindPhoneRejectsContactOwnedByAnotherUser() {
+        User owner = user(USERNAME);
+        owner.setId(USER_ID + 1);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(owner));
+
+        StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.PHONE_ALREADY_BOUND))
+            .verify();
+
+        verify(smsVerificationService, never()).verifyCode(anyString(), anyString(), anyString());
+        verify(userRepository, never()).updatePhone(USER_ID, PHONE);
+    }
+
+    @Test
+    void bindPhoneRejectsCodeMissingFromBindPurpose() {
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(false));
+
+        StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.SMS_VERIFY_CODE))
+            .verify();
+
+        verify(userRepository, never()).updatePhone(USER_ID, PHONE);
+    }
+
+    @Test
+    void bindPhoneMapsConcurrentUniqueKeyConflict() {
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
+        when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(true));
+        when(userRepository.updatePhone(USER_ID, PHONE))
+            .thenReturn(Mono.error(new org.springframework.dao.DuplicateKeyException("uk_user_phone")));
+
+        StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.PHONE_ALREADY_BOUND))
+            .verify();
     }
 
     private void stubTransactional() {

@@ -68,7 +68,7 @@ public class Messages {
     /** 邮箱未注册的提示 */
     public static final String EMAIL_UNREGISTER = "邮箱未注册，请先注册";
     /** 验证码类型不受支持的提示 */
-    public static final String VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 register、login 或 reset";
+    public static final String VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 register、login、reset 或 bind";
     /** 邮箱格式不正确的提示 */
     public static final String EMAIL = "邮箱格式不正确";
     /** 手机号格式不正确的提示 */
@@ -78,7 +78,9 @@ public class Messages {
     /** 手机号未绑定的提示 */
     public static final String PHONE_UNREGISTER = "手机号未绑定，请先绑定";
     /** 短信验证码类型不受支持的提示 */
-    public static final String SMS_VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 login 或 reset";
+    public static final String SMS_VERIFY_CODE_UNSUPPORT = "不支持的类型，请使用 login、reset 或 bind";
+    /** 手机号已被其他用户绑定 */
+    public static final String PHONE_ALREADY_BOUND = "手机号已被其他用户绑定";
     /** 短信验证码无效或已过期的提示 */
     public static final String SMS_VERIFY_CODE = "短信验证码无效或已过期";
     /** 短信通道投递失败的提示 */

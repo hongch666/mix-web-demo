@@ -11,7 +11,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 发送手机验证码请求，携带接收手机号及 login 或 reset 使用场景
+ * 发送手机验证码请求，携带接收手机号及 login、reset 或 bind 使用场景
  */
 @Data
 @AllArgsConstructor
@@ -23,8 +23,8 @@ public class SmsCodeSendDTO {
     @Pattern(regexp = Defaults.PHONE_PATTERN, message = Messages.PHONE)
     private String phone;
 
-    @Schema(description = "验证码场景，login 或 reset")
+    @Schema(description = "验证码场景，login、reset 或 bind")
     @NotBlank(message = Messages.VERIFY_CODE_TYPE_NOT_EMPTY)
-    @Pattern(regexp = "^(login|reset)$", message = Messages.SMS_VERIFY_CODE_UNSUPPORT)
+    @Pattern(regexp = "^(login|reset|bind)$", message = Messages.SMS_VERIFY_CODE_UNSUPPORT)
     private String type;
 }

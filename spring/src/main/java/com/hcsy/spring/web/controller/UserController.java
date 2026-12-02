@@ -34,6 +34,8 @@ import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.entity.dto.AdminResetPasswordDTO;
 import com.hcsy.spring.entity.dto.BatchIdsDTO;
+import com.hcsy.spring.entity.dto.BindEmailDTO;
+import com.hcsy.spring.entity.dto.BindPhoneDTO;
 import com.hcsy.spring.entity.dto.EmailCodeSendDTO;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
@@ -244,16 +246,6 @@ public class UserController {
     }
 
     /**
-     * POST /users/email-login 接口，通过邮箱与验证码登录，成功后返回JWT令牌并将会话写入Redis
-     */
-    @PostMapping("/email-login")
-    @Operation(summary = "邮箱验证码登录", description = "通过邮箱和验证码进行登录，成功后返回JWT令牌，Token保存到Redis")
-    @ApiLog(value = "邮箱验证码登录", excludeFields = { "verificationCode" })
-    public Mono<Result<UserLoginVO>> emailLogin(@Valid @RequestBody EmailLoginDTO emailLoginDTO) {
-        return userService.emailLogin(emailLoginDTO).map(Result::success);
-    }
-
-    /**
      * POST /users/github/token-ticket 内部接口，GitHub回调成功后生成本站一次性登录票据
      */
     @PostMapping("/github/token-ticket")
@@ -348,12 +340,12 @@ public class UserController {
     }
 
     /**
-     * POST /users/email/send 接口，向指定邮箱发送验证码，支持注册与登录两种场景并按邮箱状态返回不同错误码
+     * 向指定邮箱发送验证码
      */
     @PostMapping("/email/send")
-    @Operation(summary = "发送邮箱验证码", description = "向指定邮箱发送验证码，支持注册(register)和登录(login)两种场景")
+    @Operation(summary = "发送邮箱验证码", description = "支持 register、login、reset 和 bind 用途")
     @ApiErrorCode(code = "422", description = "邮箱格式不正确")
-    @ApiErrorCode(code = "400", description = "不支持的类型，请使用 register、login 或 reset")
+    @ApiErrorCode(code = "400", description = "不支持的类型，请使用 register、login、reset 或 bind")
     @ApiErrorCode(code = "409", description = "邮箱已被注册")
     @ApiErrorCode(code = "404", description = "邮箱未注册")
     @ApiLog("发送邮箱验证码")
@@ -381,13 +373,47 @@ public class UserController {
     }
 
     /**
-     * POST /users/sms/send 接口，向指定手机号发送验证码，login 场景未注册手机号也可发送
+     * POST /users/email-login 接口，通过邮箱与验证码登录，成功后返回JWT令牌并将会话写入Redis
+     */
+    @PostMapping("/email-login")
+    @Operation(summary = "邮箱验证码登录", description = "通过邮箱和验证码进行登录，成功后返回JWT令牌，Token保存到Redis")
+    @ApiLog(value = "邮箱验证码登录", excludeFields = { "verificationCode" })
+    public Mono<Result<UserLoginVO>> emailLogin(@Valid @RequestBody EmailLoginDTO emailLoginDTO) {
+        return userService.emailLogin(emailLoginDTO).map(Result::success);
+    }
+
+    /** 为当前登录用户绑定邮箱 */
+    @PostMapping("/email/bind")
+    @Operation(summary = "绑定邮箱", description = "使用 bind 用途的邮箱验证码绑定或更换当前用户的邮箱")
+    @ApiErrorCode(code = "401", description = "未登录或验证码无效")
+    @ApiErrorCode(code = "409", description = "邮箱已被其他用户绑定")
+    @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.UPDATE, description = "绑定邮箱后同步用户资料")
+    @ApiLog(value = "绑定邮箱", excludeFields = { "email", "verificationCode" })
+    public Mono<Result<Void>> bindEmail(@Valid @RequestBody BindEmailDTO dto) {
+        return Mono.deferContextual(ctx -> userService.bindEmail(UserContext.getUserId(ctx), dto.getEmail(),
+            dto.getVerificationCode())).thenReturn(Result.<Void>success());
+    }
+
+    /**
+     * POST /users/email/reset-password 接口，用户通过邮箱验证码验证身份后重置密码，并使其其他设备会话失效
+     */
+    @PostMapping("/email/reset-password")
+    @Operation(summary = "通过邮箱验证码重置密码", description = "用户通过邮箱验证码验证身份后重置密码")
+    @ApiLog(value = "重置密码", excludeFields = { "newPassword", "verificationCode" })
+    public Mono<Result<Void>> resetPassword(@Valid @RequestBody ResetPasswordDTO resetPasswordDTO) {
+        return Mono.deferContextual(ctx -> userService
+            .resetPassword(resetPasswordDTO, UserContext.getUserId(ctx), UserContext.getToken(ctx))
+            .thenReturn(Result.<Void>success()));
+    }
+
+    /**
+     * 向指定手机号发送验证码
      */
     @PostMapping("/sms/send")
     @Operation(summary = "发送手机号验证码",
-        description = "向指定手机号发送验证码，支持 login 与 reset 两种场景，login 场景下手机号不存在也可发送")
+        description = "支持 login、reset 和 bind 用途，其中 reset 要求手机号已绑定")
     @ApiErrorCode(code = "422", description = "手机号格式不正确")
-    @ApiErrorCode(code = "400", description = "不支持的类型，请使用 login 或 reset")
+    @ApiErrorCode(code = "400", description = "不支持的类型，请使用 login、reset 或 bind")
     @ApiErrorCode(code = "404", description = "手机号未绑定")
     @ApiErrorCode(code = "503", description = "短信服务暂时不可用")
     @ApiLog(value = "发送手机号验证码", excludeFields = { "phone" })
@@ -415,16 +441,15 @@ public class UserController {
         return userService.smsLogin(smsLoginDTO).map(Result::success);
     }
 
-    /**
-     * POST /users/reset-password 接口，用户通过邮箱验证码验证身份后重置密码，并使其其他设备会话失效
-     */
-    @PostMapping("/reset-password")
-    @Operation(summary = "通过邮箱验证码重置密码", description = "用户通过邮箱验证码验证身份后重置密码")
-    @ApiLog(value = "重置密码", excludeFields = { "newPassword", "verificationCode" })
-    public Mono<Result<Void>> resetPassword(@Valid @RequestBody ResetPasswordDTO resetPasswordDTO) {
-        return Mono.deferContextual(ctx -> userService
-            .resetPassword(resetPasswordDTO, UserContext.getUserId(ctx), UserContext.getToken(ctx))
-            .thenReturn(Result.<Void>success()));
+    /** 为当前登录用户绑定手机号 */
+    @PostMapping("/sms/bind")
+    @Operation(summary = "绑定手机号", description = "使用 bind 用途的短信验证码绑定或更换当前用户的手机号")
+    @ApiErrorCode(code = "401", description = "未登录或验证码无效")
+    @ApiErrorCode(code = "409", description = "手机号已被其他用户绑定")
+    @ApiLog(value = "绑定手机号", excludeFields = { "phone", "verificationCode" })
+    public Mono<Result<Void>> bindPhone(@Valid @RequestBody BindPhoneDTO dto) {
+        return Mono.deferContextual(ctx -> userService.bindPhone(UserContext.getUserId(ctx), dto.getPhone(),
+            dto.getVerificationCode())).thenReturn(Result.<Void>success());
     }
 
     /** 通过已绑定的手机号与短信验证码重置密码 */

@@ -18,7 +18,7 @@ public class InternalSmsCodeSendDTO {
     @Schema(description = "接收手机号")
     private String phone;
 
-    /** 验证码场景（login/reset） */
-    @Schema(description = "验证码场景，login 或 reset")
+    /** 验证码场景（login/reset/bind） */
+    @Schema(description = "验证码场景，login、reset 或 bind")
     private String type;
 }
