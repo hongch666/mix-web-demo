@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -89,7 +91,15 @@ public class SimpleLogger {
      * ERROR 级格式化日志变体
      */
     public void error(String format, Object... args) {
-        error(String.format(format, args));
+        String message = String.format(format, args);
+        if (args.length > 0 && args[args.length - 1] instanceof Throwable throwable) {
+            log.error(message, throwable);
+            StringWriter stackTrace = new StringWriter();
+            throwable.printStackTrace(new PrintWriter(stackTrace));
+            writeLog(message + System.lineSeparator() + stackTrace, "ERROR");
+            return;
+        }
+        error(message);
     }
 
     /**

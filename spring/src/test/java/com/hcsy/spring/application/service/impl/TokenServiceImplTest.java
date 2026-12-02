@@ -30,7 +30,6 @@ class TokenServiceImplTest {
 
     private static final Long USER_ID = 7L;
     private static final String SESSION_ID = "session-1";
-    private static final String OLD_ACCESS_TOKEN = "old-access-token";
     private static final String OLD_REFRESH_TOKEN = "old-refresh-token";
     private static final String NEW_ACCESS_TOKEN = "new-access-token";
     private static final String NEW_REFRESH_TOKEN = "new-refresh-token";
