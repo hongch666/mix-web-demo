@@ -1,5 +1,6 @@
 package com.hcsy.spring.web.sync.aspect;
 
+import java.util.List;
 import java.util.Set;
 
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -48,6 +49,9 @@ public class DataSyncAspect extends AbstractSyncAspect<DataSync> {
         Object primaryParam = paramValues != null && paramValues.length > 0 ? paramValues[0] : null;
 
         ChangeEvent event = SyncEventCollector.collect(resource, dataSync.changeType(), primaryParam, result);
+        if (dataSync.currentUserAsTarget() && userId != null) {
+            event.setIds(List.of(userId));
+        }
         event.setTriggerUserId(userId);
         event.setTriggerUsername(username);
 

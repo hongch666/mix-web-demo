@@ -43,7 +43,9 @@ import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
+import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
+import com.hcsy.spring.entity.dto.UserUpdateDTO;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.vo.UserLoginVO;
 import com.hcsy.spring.infra.repository.UserRepository;
@@ -758,6 +760,81 @@ class UserServiceImplTest {
         StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.PHONE_ALREADY_BOUND))
             .verify();
+    }
+
+    @Test
+    void adminCanUpdateEmailWithoutChangingPhone() {
+        UserUpdateDTO dto = profileUpdate();
+        dto.setEmail("new@example.com");
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findById(99L)).thenReturn(Mono.just(userWithRole("admin")));
+        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", dto.getEmail(), null))
+            .thenReturn(Mono.just(1));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateUserInfo(dto, 99L)).verifyComplete();
+
+        verify(userRepository).updateProfile(USER_ID, USERNAME, 20, null, null, null, "", dto.getEmail(), null);
+    }
+
+    @Test
+    void selfUpdateCannotSetPhonePasswordOrGrantAdminRole() {
+        UserUpdateDTO dto = profileUpdate();
+        dto.setPhone(PHONE);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(userWithRole("user")));
+
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
+            .verify();
+
+        dto.setPhone(null);
+        dto.setPassword(PASSWORD_DIGEST);
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
+            .verify();
+
+        dto.setPassword(null);
+        dto.setRole("admin");
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
+            .verify();
+    }
+
+    @Test
+    void createUserPersistsEmailAndOptionalPhone() {
+        UserCreateDTO dto = new UserCreateDTO();
+        dto.setName(USERNAME);
+        dto.setEmail(EMAIL);
+        dto.setPhone(PHONE);
+        dto.setPassword(PASSWORD_DIGEST);
+        when(passwordEncryptor.encryptPassword(PASSWORD_DIGEST)).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.createUser(dto))
+            .assertNext(saved -> {
+                assertThat(saved.getEmail()).isEqualTo(EMAIL);
+                assertThat(saved.getPhone()).isEqualTo(PHONE);
+                assertThat(saved.getPassword()).isEqualTo(ENCODED_PASSWORD);
+            })
+            .verifyComplete();
+    }
+
+    private UserUpdateDTO profileUpdate() {
+        UserUpdateDTO dto = new UserUpdateDTO();
+        dto.setId(USER_ID.intValue());
+        dto.setName(USERNAME);
+        dto.setAge(20);
+        return dto;
     }
 
     private void stubTransactional() {

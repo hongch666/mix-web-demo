@@ -32,4 +32,7 @@ public @interface DataSync {
      * 数据变更类型，精确同步时下发给下游
      */
     SyncChangeType changeType() default SyncChangeType.UPDATE;
+
+    /** 以当前登录用户 ID 作为变更目标，用于只修改本人资料的接口 */
+    boolean currentUserAsTarget() default false;
 }

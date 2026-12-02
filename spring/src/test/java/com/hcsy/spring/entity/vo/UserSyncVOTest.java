@@ -23,12 +23,13 @@ class UserSyncVOTest {
     @DisplayName("按下划线字段序列化")
     void userSyncVoUsesSnakeCaseFields() throws Exception {
         UserSyncVO user = new UserSyncVO(
-            1L, "tester", "t@example.com", "user", "img", "sig",
+            1L, "tester", "t@example.com", "13800138000", "user", "img", "sig",
             LocalDateTime.now(), LocalDateTime.now());
 
         String userJson = objectMapper.writeValueAsString(user);
 
         assertTrue(userJson.contains("\"created_at\""));
         assertTrue(userJson.contains("\"updated_at\""));
+        assertTrue(userJson.contains("\"phone\":\"13800138000\""));
     }
 }

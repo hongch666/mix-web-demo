@@ -96,7 +96,7 @@ paths:
       tags:
       - "用户模块"
       summary: "修改用户"
-      description: "通过请求体修改用户信息"
+      description: "管理员可选填密码、邮箱和手机号，普通用户通过验证码接口修改这些字段"
       operationId: "updateUser"
       requestBody:
         content:
@@ -112,7 +112,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResultVoid"
         "403":
-          description: "无权限访问该资源"
+          description: "只有管理员可以直接修改角色、密码、邮箱或手机号"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "用户名、邮箱或手机号已被占用"
           content:
             application/json:
               schema:
@@ -139,7 +145,7 @@ paths:
       tags:
       - "用户模块"
       summary: "新增用户"
-      description: "创建新用户，如果不传密码则使用配置中的默认密码"
+      description: "管理员填写邮箱并可选填写手机号，不传密码时使用配置中的默认密码"
       operationId: "addUser"
       requestBody:
         content:
@@ -154,6 +160,12 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResultLong"
+        "409":
+          description: "用户名、邮箱或手机号已被占用"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: "无权限访问该资源"
           content:
@@ -5827,11 +5839,24 @@ components:
           - "null"
           description: "角色，admin 或 user"
           pattern: "admin|user"
+        email:
+          type:
+          - "string"
+          - "null"
+          description: "邮箱，仅管理员可修改，省略时保留原值"
+          maxLength: 255
+          minLength: 1
+        phone:
+          type:
+          - "string"
+          - "null"
+          description: "手机号，仅管理员可修改，省略时保留原值"
+          pattern: "^1[3-9]\\d{9}$"
         password:
           type:
           - "string"
           - "null"
-          description: "登录密码，前端SHA256摘要，留空表示保留原密码"
+          description: "登录密码，仅管理员可修改，前端SHA256摘要，留空表示保留原密码"
           pattern: "^$|^[a-fA-F0-9]{64}$"
         name:
           type: "string"
@@ -6038,6 +6063,14 @@ components:
         email:
           type: "string"
           description: "邮箱"
+          maxLength: 255
+          minLength: 0
+        phone:
+          type:
+          - "string"
+          - "null"
+          description: "手机号，可选"
+          pattern: "^1[3-9]\\d{9}$"
         img:
           type:
           - "string"
@@ -7451,6 +7484,11 @@ components:
           - "string"
           - "null"
           description: "邮箱"
+        phone:
+          type:
+          - "string"
+          - "null"
+          description: "手机号"
         role:
           type:
           - "string"

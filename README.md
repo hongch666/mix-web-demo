@@ -3295,7 +3295,7 @@ async function sha256Hex(password) {
 | POST   | `/users/register`           | `password`   | 必填                         |
 | POST   | `/users/email/reset-password` | `new_password` | 必填                       |
 | POST   | `/users`                    | `password`   | 可选，不传用配置中的默认密码 |
-| PUT    | `/users`                    | `password`   | 可选，不传则不修改密码       |
+| PUT    | `/users`                    | `password`   | 仅管理员可选填写，不传则保留原密码 |
 
 管理员重置接口 `POST /users/admin/reset-password/{user_id}` 与 `POST /users/admin/reset-all-passwords` 的请求体支持可选 `password` 摘要：传了就重置为该摘要对应的密码，不传或空请求体则用 `USER_DEFAULT_PASSWORD` 配置的默认密码。
 
