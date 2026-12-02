@@ -51,9 +51,7 @@ public class FocusController {
 
     private final FocusService focusService;
 
-    /**
-     * POST /focus 接口，为指定用户新增一条关注记录，重复关注时返回409冲突
-     */
+    /** 为指定用户新增一条关注记录，重复关注时返回409冲突 */
     @PostMapping
     @Operation(summary = "新增关注", description = "用户关注另一个用户")
     @ApiErrorCode(code = "409", description = "已经关注过该用户")
@@ -69,9 +67,7 @@ public class FocusController {
                 : Mono.error(new BusinessException(HttpCode.CONFLICT, Messages.FOCUS_FAIL)));
     }
 
-    /**
-     * DELETE /focus 接口，按用户ID与被关注用户ID取消关注
-     */
+    /** 按用户ID与被关注用户ID取消关注 */
     @DeleteMapping
     @Operation(summary = "取消关注", description = "用户取消关注另一个用户")
     @ApiErrorCode(code = "409", description = "关注记录不存在")
@@ -90,9 +86,7 @@ public class FocusController {
                 : Mono.error(new BusinessException(HttpCode.CONFLICT, Messages.UNFOCUS_FAIL)));
     }
 
-    /**
-     * GET /focus/check 接口，查询指定用户是否已关注某个用户，返回布尔结果
-     */
+    /** 查询指定用户是否已关注某个用户，返回布尔结果 */
     @GetMapping("/check")
     @Operation(summary = "检查关注状态", description = "查询用户是否关注了某个用户")
     @ApiLog("检查关注状态")
@@ -107,9 +101,7 @@ public class FocusController {
             .map(focused -> Result.success(new FocusCheckVO(focused)));
     }
 
-    /**
-     * GET /focus/authors/{user_id} 接口，分页返回指定用户关注的所有作者信息
-     */
+    /** 分页返回指定用户关注的所有作者信息 */
     @GetMapping("/authors/{user_id}")
     @Operation(summary = "查询用户的所有关注作者", description = "分页查询某个用户关注的所有作者信息")
     @ApiLog("查询用户关注")
@@ -121,9 +113,7 @@ public class FocusController {
             .map(result -> Result.success(new PageVO<>(result.getTotal(), result.getRecords())));
     }
 
-    /**
-     * GET /focus/followers/{user_id} 接口，分页返回指定用户的所有粉丝信息
-     */
+    /** 分页返回指定用户的所有粉丝信息 */
     @GetMapping("/followers/{user_id}")
     @Operation(summary = "查询用户的所有粉丝", description = "分页查询某个用户的所有粉丝信息")
     @ApiLog("查询用户粉丝")
@@ -135,9 +125,7 @@ public class FocusController {
             .map(result -> Result.success(new PageVO<>(result.getTotal(), result.getRecords())));
     }
 
-    /**
-     * GET /focus/count/focus/{user_id} 接口，返回指定用户的关注人数
-     */
+    /** 返回指定用户的关注人数 */
     @GetMapping("/count/focus/{user_id}")
     @Operation(summary = "获取用户的关注数", description = "查询用户关注的人数")
     @ApiLog("查询关注数")
@@ -147,9 +135,7 @@ public class FocusController {
             .map(count -> Result.success(new CountVO(count)));
     }
 
-    /**
-     * GET /focus/count/follower/{user_id} 接口，返回指定用户的粉丝数量
-     */
+    /** 返回指定用户的粉丝数量 */
     @GetMapping("/count/follower/{user_id}")
     @Operation(summary = "获取用户的粉丝数", description = "查询用户的粉丝数量")
     @ApiLog("查询粉丝数")
@@ -159,9 +145,7 @@ public class FocusController {
             .map(count -> Result.success(new CountVO(count)));
     }
 
-    /**
-     * GET /focus/statistics/followers-in-period/{userId} 内部接口，返回指定用户在起止时间段内新增的粉丝数
-     */
+    /** 内部接口，返回指定用户在起止时间段内新增的粉丝数 */
     @GetMapping("/statistics/followers-in-period/{userId}")
     @Operation(summary = "获取时间段内粉丝数（内部）", description = "获取指定时间段内的新增粉丝数，供内部服务远程调用")
     @RequireInternalToken
@@ -175,9 +159,7 @@ public class FocusController {
         return focusService.getFollowersInPeriod(userId, startDate, endDate).map(Result::success);
     }
 
-    /**
-     * GET /focus/statistics/daily-follows/{userId} 内部接口，返回指定用户在时间段内每天的关注数分布
-     */
+    /** 内部接口，返回指定用户在时间段内每天的关注数分布 */
     @GetMapping("/statistics/daily-follows/{userId}")
     @Operation(summary = "获取每日关注数（内部）", description = "获取指定时间段内每天的关注数，供内部服务远程调用")
     @RequireInternalToken
@@ -191,9 +173,7 @@ public class FocusController {
         return focusService.getDailyFollows(userId, startDate, endDate).map(Result::success);
     }
 
-    /**
-     * GET /focus/statistics/total-follows/{userId} 内部接口，返回指定用户的总关注数
-     */
+    /** 内部接口，返回指定用户的总关注数 */
     @GetMapping("/statistics/total-follows/{userId}")
     @Operation(summary = "获取总关注数（内部）", description = "获取用户的总关注数，供内部服务远程调用")
     @RequireInternalToken
@@ -202,9 +182,7 @@ public class FocusController {
         return focusService.getTotalFollows(userId).map(Result::success);
     }
 
-    /**
-     * GET /focus/neo4j-sync 内部接口，按 updatedAfter 增量返回关注关系表数据供 FastAPI 同步 Neo4j
-     */
+    /** 内部接口，按 updatedAfter 增量返回关注关系表数据供 FastAPI 同步 Neo4j */
     @GetMapping("/neo4j-sync")
     @Operation(summary = "获取关注表数据用于Neo4j同步（内部）", description = "获取关注表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken

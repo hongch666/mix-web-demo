@@ -22,9 +22,7 @@ import reactor.core.publisher.Mono;
 @Tag(name = "测试模块", description = "服务测试相关API，用于验证各个微服务是否正常运行")
 public class TestController {
 
-    /**
-     * GET /test/spring 接口，返回固定的欢迎信息，用于验证Spring服务是否正常运行
-     */
+    /** 返回固定的欢迎信息，用于验证Spring服务是否正常运行 */
     @GetMapping("/spring")
     @Operation(summary = "测试Spring服务", description = "输出欢迎信息")
     @ApiLog(value = "测试Spring服务", skipMq = true)
