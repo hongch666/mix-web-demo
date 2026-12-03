@@ -164,7 +164,7 @@
     - [6.相关代码](#6相关代码)
   - [登录相关](#登录相关)
     - [密码摘要处理](#密码摘要处理)
-    - [GitHub OAuth 登录流程](#github-oauth-登录流程)
+    - [OAuth2 登录流程](#oauth2-登录流程)
     - [前置条件](#前置条件)
   - [词云图说明](#词云图说明)
   - [下载说明](#下载说明)
@@ -477,6 +477,7 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
   ```mermaid
   erDiagram
       USER }o--o{ FOCUS : "关注"
+      USER ||--o{ AUTHORIZATION : "绑定"
       USER ||--o{ APILOGS : "记录"
       USER ||--o{ USER_TABLE_SETTING : "列设置"
       USER ||--o{ OSS_OBJECT : "上传"
@@ -503,9 +504,6 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 
       USER {
           bigint id PK
-          bigint github_id
-          varchar github_login
-          varchar github_url
           varchar name
           varchar password
           int age
@@ -517,6 +515,15 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           datetime last_login_at
           datetime create_at
           datetime update_at
+      }
+      AUTHORIZATION {
+          bigint id PK
+          bigint user_id
+          varchar provider
+          varchar provider_user_id
+          datetime bound_at
+          datetime update_at
+          boolean deleted
       }
       FOCUS {
           bigint id PK
@@ -3303,42 +3310,37 @@ async function sha256Hex(password) {
 
 历史账号此前按 `BCrypt(明文)` 存储，改造后不能再用摘要登录，需要先通过管理员重置接口重置密码。
 
-#### GitHub OAuth 登录流程
+#### OAuth2 登录流程
 
 ```mermaid
 sequenceDiagram
     participant 前端 as 前端
     participant NestJS as NestJS
-    participant GitHub as GitHub
+    participant Provider as GitHub 或 Google
     participant Spring as Spring
     participant Redis as Redis
 
-    前端->>NestJS: GET /github/authorize?redirect=/profile
-    NestJS-->>前端: 302 跳转 GitHub 授权页
-    前端->>GitHub: 用户授权
-    GitHub-->>NestJS: GET /github/callback（回调）
-    NestJS->>NestJS: 获取 GitHub 用户信息，创建或关联本地用户
-    NestJS->>Spring: POST /users/github/token-ticket（通过 Nacos）
-    Spring->>Redis: 存储 ticket（TTL 60 秒）
-    Redis-->>Spring: 确认
-    Spring-->>NestJS: 返回 ticket
-    NestJS-->>前端: 302 /oauth/github/success?ticket=xxx
-    前端->>Spring: POST /users/github/token
-    Spring->>Spring: 验证 ticket
-    Spring-->>前端: 返回 JWT（access + refresh token）
-    前端->>前端: 保存 token，登录完成
+    前端->>NestJS: GET /{provider}/authorize?redirect=/profile
+    NestJS-->>前端: 返回 authorize_url
+    前端->>Provider: 跳转并授权
+    Provider-->>NestJS: GET /{provider}/callback
+    NestJS->>Spring: 创建或读取本地账号
+    NestJS->>Spring: POST /users/{provider}/token-ticket
+    Spring->>Redis: 缓存票据（60 秒）
+    Spring-->>NestJS: 返回票据
+    NestJS-->>前端: HTTP 302 回跳，携带 ticket
+    前端->>Spring: POST /users/{provider}/token
+    Spring-->>前端: 返回访问和刷新令牌
 ```
 
-网关负责路由：
-
-- `/github/**` -> NestJS（GitHub OAuth 流程）
-- `/users/github/token` -> Spring（token 换取）
+GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号安全页通过带认证的 `GET /{provider}/authorize?intent=bind` 发起绑定。绑定完成后回到配置的账号安全页，通过 `GET /users/me/authorizations` 查询结果。解绑使用 `POST /users/{provider}/unbind`。
 
 #### 前置条件
 
-1. 需要通过[Github官方OAuth Apps](https://github.com/settings/developers)注册对应OAuth Apps
-2. 配置回调地址和前端地址为当前项目的地址(可使用localhost作为开发环境的地址)
-3. 获取Client ID和Client secrets并配置到环境变量
+1. 在 GitHub 注册 OAuth App，登记网关的 `/github/callback` 地址。
+2. 在 Google Auth Platform 创建 Web 应用客户端，登记网关的 `/google/callback` 地址，并按项目的受众配置测试账号。
+3. 将两个平台的 Client ID、Client Secret 和回跳地址注入 NestJS。环境变量名见 [NestJS 配置模板](nestjs/.env.example)。本地开发使用 `nestjs/.env`，仓库内 Compose 部署使用 `nestjs/.env.docker`。
+4. 存量环境在维护窗口按 [OAuth2 存量迁移说明](docs/oauth2-migration.md) 回填 GitHub 绑定，并重建用户 ODS。
 
 ### 词云图说明
 
