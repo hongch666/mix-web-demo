@@ -1,4 +1,5 @@
 from .clickhouse import create_warehouse_indexes_async, create_warehouse_tables_async
+from .legacyOAuthMigration import migrate_legacy_ods_user
 from .mysql import create_mysql_indexes_async, create_tables_async
 from .postgresql import ensure_pgvector_indexes_async
 
@@ -10,5 +11,6 @@ async def init_databases_async() -> None:
     await create_tables_async()
     await create_mysql_indexes_async()
     await create_warehouse_tables_async()
+    await migrate_legacy_ods_user()
     await create_warehouse_indexes_async()
     await ensure_pgvector_indexes_async()

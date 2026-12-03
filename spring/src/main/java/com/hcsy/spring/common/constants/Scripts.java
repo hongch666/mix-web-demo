@@ -142,6 +142,54 @@ public final class Scripts {
         ) COMMENT='用户表'
         """;
 
+    /** 在当前业务库序列化旧 OAuth 表迁移 */
+    public static final String LOCK_LEGACY_OAUTH_MIGRATION = "SELECT GET_LOCK(SHA2(CONCAT('oauth2-user:', DATABASE()), 256), 60)";
+
+    /** 释放当前连接持有的 OAuth 迁移锁 */
+    public static final String UNLOCK_LEGACY_OAUTH_MIGRATION = "SELECT RELEASE_LOCK(SHA2(CONCAT('oauth2-user:', DATABASE()), 256))";
+
+    /** 检查用户表是否存在 GitHub 旧列 */
+    public static final String COUNT_LEGACY_GITHUB_COLUMNS = """
+        SELECT COUNT(*) FROM information_schema.columns
+        WHERE table_schema = DATABASE() AND table_name = 'user'
+          AND column_name IN ('github_id', 'github_login', 'github_url')
+        """;
+
+    /** 回填尚未迁移的 GitHub 账号，唯一键冲突时停止迁移 */
+    public static final String BACKFILL_LEGACY_GITHUB_AUTHORIZATIONS = """
+        INSERT INTO `authorization`
+            (user_id, provider, provider_user_id, provider_login, provider_name,
+             provider_url, avatar_url, email, create_at, bound_at, update_at)
+        SELECT u.id, 'github', CAST(u.github_id AS CHAR), u.github_login, u.name,
+               u.github_url, u.img, u.email, u.create_at, u.create_at, u.update_at
+        FROM `user` u
+        WHERE u.github_id IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM `authorization` a
+              WHERE a.provider = 'github'
+                AND a.active_provider_user_id = CAST(u.github_id AS CHAR)
+                AND a.user_id = u.id
+          )
+        """;
+
+    /** 检查历史 GitHub ID 是否仍对应原来的本站用户 */
+    public static final String COUNT_UNMAPPED_GITHUB_AUTHORIZATIONS = """
+        SELECT COUNT(*) FROM `user` u
+        LEFT JOIN `authorization` a ON a.provider = 'github'
+            AND a.active_provider_user_id = CAST(u.github_id AS CHAR) AND a.user_id = u.id
+        WHERE u.github_id IS NOT NULL AND a.id IS NULL
+        """;
+
+    /** 在身份归属核验成功后移除旧字段及其索引 */
+    public static final String DROP_LEGACY_GITHUB_COLUMNS = """
+        ALTER TABLE `user`
+            DROP COLUMN github_id,
+            DROP COLUMN github_login,
+            DROP COLUMN github_url,
+            MODIFY auth_provider VARCHAR(50) NOT NULL DEFAULT 'local'
+                COMMENT '注册来源：local/github/google/phone'
+        """;
+
     /** 创建第三方授权表 */
     public static final String CREATE_AUTHORIZATION_TABLE = """
         CREATE TABLE IF NOT EXISTS `authorization` (

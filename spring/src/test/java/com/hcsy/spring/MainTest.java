@@ -9,6 +9,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.redis.listener.ReactiveRedisMessageListenerContainer;
 
+import com.hcsy.spring.bootstrap.LegacyOAuthMigration;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.infra.client.ServiceWebClient;
 
@@ -42,6 +43,9 @@ class MainTest {
      */
     @MockBean
     private ReactiveRedisMessageListenerContainer reactiveRedisMessageListenerContainer;
+
+    @MockBean
+    private LegacyOAuthMigration legacyOAuthMigration;
 
     @Test
     void contextLoads(@Autowired ApplicationContext context) {
