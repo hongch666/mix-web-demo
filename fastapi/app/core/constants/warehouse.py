@@ -257,9 +257,6 @@ class WarehouseScripts:
             "user",
             (
                 "id",
-                "github_id",
-                "github_login",
-                "github_url",
                 "name",
                 "email",
                 "phone",
@@ -317,8 +314,6 @@ class WarehouseScripts:
             "title",
             "name",
             "content",
-            "github_login",
-            "github_url",
             "email",
             "phone",
             "auth_provider",
@@ -335,7 +330,6 @@ class WarehouseScripts:
             "sub_category_id",
             "category_id",
             "focus_id",
-            "github_id",
             "age",
         }
     )

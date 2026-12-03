@@ -9,9 +9,6 @@ class OdsUser(WarehouseModel):
 
     __tablename__ = "ods_user"
     id = Column(types.Int64, primary_key=True)
-    github_id = Column(types.Int64)
-    github_login = Column(types.String)
-    github_url = Column(types.String)
     name = Column(types.String)
     email = Column(types.String)
     phone = Column(types.String)
