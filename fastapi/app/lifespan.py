@@ -39,7 +39,12 @@ from app.internal.cache import (
 from app.internal.clients import get_nestjs_client, get_spring_client
 from app.internal.models import AiHistory, AiUserSummary, McpServerConfig
 from app.internal.services import AnalyzeService
-from app.internal.tasks import resolve_task_enabled, start_scheduler
+from app.internal.tasks import (
+    resolve_task_enabled,
+    start_scheduler,
+    sync_mysql_to_neo4j_async,
+    sync_warehouse_async,
+)
 
 # 加载服务器配置
 server_config: dict[str, Any] = load_config("server")
@@ -55,6 +60,19 @@ SQLALCHEMY_MODELS: tuple[
     AiUserSummary,
     McpServerConfig,
 )
+
+
+async def _sync_oauth_migration_data_on_startup() -> None:
+    """复用现有任务入口，重建用户 ODS 并全量同步 Neo4j"""
+    warehouse, neo4j = await asyncio.gather(
+        sync_warehouse_async(spring_client=get_spring_client(), resources=["user"]),
+        sync_mysql_to_neo4j_async(force_full=True),
+        return_exceptions=True,
+    )
+    if isinstance(warehouse, Exception):
+        Logger.error(Messages.WAREHOUSE_REFRESH_FAILED(warehouse))
+    if isinstance(neo4j, Exception):
+        Logger.error(Messages.NEO4J_MYSQL_SYNC_FAILED(neo4j))
 
 
 @asynccontextmanager
@@ -125,6 +143,9 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     set_shared_http_client(shared_http_client)
     Logger.info(Messages.HTTP_CLIENT_POOL_INITIALIZED)
 
+    # 迁移版启动时直接运行一次，独立于常规定时任务开关
+    oauth_migration_sync = asyncio.create_task(_sync_oauth_migration_data_on_startup())
+
     # 应用启动日志
     Logger.info(Messages.STARTUP_MESSAGE)
     Logger.info(Messages.STARTUP_SERVER_MODE(SERVER_MODE))
@@ -132,7 +153,11 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     Logger.info(Messages.STARTUP_SWAGGER_ADDRESS(IP, PORT))
     Logger.info(Messages.STARTUP_REDOC_ADDRESS(IP, PORT))
 
-    yield
+    try:
+        yield
+    finally:
+        oauth_migration_sync.cancel()
+        await asyncio.gather(oauth_migration_sync, return_exceptions=True)
 
     # 定时任务调度器关闭
     if scheduler:
