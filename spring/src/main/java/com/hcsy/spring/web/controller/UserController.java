@@ -42,6 +42,8 @@ import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
 import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
 import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
+import com.hcsy.spring.entity.dto.OAuthBindDTO;
+import com.hcsy.spring.entity.dto.OAuthIdentityDTO;
 import com.hcsy.spring.entity.dto.RefreshTokenDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsCodeSendDTO;
@@ -51,6 +53,7 @@ import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserQueryDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
+import com.hcsy.spring.entity.vo.AuthorizationListVO;
 import com.hcsy.spring.entity.vo.GithubTokenTicketVO;
 import com.hcsy.spring.entity.vo.ImageCaptchaVO;
 import com.hcsy.spring.entity.vo.KickOtherDevicesVO;
@@ -499,6 +502,80 @@ public class UserController {
                 UserVO vo = BeanUtil.copyProperties(user, UserVO.class);
                 return Result.success(vo);
             });
+    }
+
+    /** 在已认证的 OAuth 回调后绑定 GitHub 账号 */
+    @PostMapping("/github/bind")
+    @Operation(summary = "绑定 GitHub 账号（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "绑定 GitHub 账号", skipMq = true)
+    public Mono<Result<Void>> bindGithubAccount(@Valid @RequestBody OAuthBindDTO dto) {
+        return userService.bindOAuthAccount(dto.userId(), "github", dto.identity()).thenReturn(Result.success());
+    }
+
+    /** 解绑当前用户的 GitHub 账号 */
+    @PostMapping("/github/unbind")
+    @Operation(summary = "解绑 GitHub 账号")
+    @ApiLog("解绑 GitHub 账号")
+    public Mono<Result<Void>> unbindGithubAccount() {
+        return Mono.deferContextual(ctx -> userService.unbindOAuthAccount(UserContext.getUserId(ctx), "github"))
+            .thenReturn(Result.success());
+    }
+
+    /** 在已认证的 OAuth 回调后绑定 Google 账号 */
+    @PostMapping("/google/bind")
+    @Operation(summary = "绑定 Google 账号（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "绑定 Google 账号", skipMq = true)
+    public Mono<Result<Void>> bindGoogleAccount(@Valid @RequestBody OAuthBindDTO dto) {
+        return userService.bindOAuthAccount(dto.userId(), "google", dto.identity()).thenReturn(Result.success());
+    }
+
+    /** 解绑当前用户的 Google 账号 */
+    @PostMapping("/google/unbind")
+    @Operation(summary = "解绑 Google 账号")
+    @ApiLog("解绑 Google 账号")
+    public Mono<Result<Void>> unbindGoogleAccount() {
+        return Mono.deferContextual(ctx -> userService.unbindOAuthAccount(UserContext.getUserId(ctx), "google"))
+            .thenReturn(Result.success());
+    }
+
+    /** 创建或更新 Google 登录对应的本站用户 */
+    @PostMapping("/google-user")
+    @Operation(summary = "创建或更新 Google 用户（内部）")
+    @RequireInternalToken
+    @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.INSERT, description = "同步 Google 登录用户")
+    @ApiLog(value = "内部创建或更新 Google 用户", skipMq = true)
+    public Mono<Result<UserVO>> findOrCreateGoogleUser(@Valid @RequestBody OAuthIdentityDTO dto) {
+        return userService.findOrCreateOAuthUser("google", dto)
+            .map(user -> Result.success(BeanUtil.copyProperties(user, UserVO.class)));
+    }
+
+    /** 为 Google 登录签发短期票据 */
+    @PostMapping("/google/token-ticket")
+    @Operation(summary = "生成 Google 登录票据（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "生成 Google 登录票据", skipMq = true)
+    public Mono<Result<GithubTokenTicketVO>> createGoogleTokenTicket(
+        @Valid @RequestBody GithubTokenTicketCreateDTO dto) {
+        return userService.createOAuthTokenTicket("google", dto).map(Result::success);
+    }
+
+    /** 兑换 Google 登录票据 */
+    @PostMapping("/google/token")
+    @Operation(summary = "获取 Google 登录 Token")
+    @ApiLog(value = "获取 Google 登录 Token", excludeFields = { "ticket" })
+    public Mono<Result<UserLoginVO>> exchangeGoogleToken(@Valid @RequestBody GithubTokenExchangeDTO dto) {
+        return userService.exchangeOAuthTokenTicket("google", dto).map(Result::success);
+    }
+
+    /** 查询当前账号的第三方绑定 */
+    @GetMapping("/me/authorizations")
+    @Operation(summary = "查询当前账号的第三方绑定")
+    @ApiLog("查询当前账号的第三方绑定")
+    public Mono<Result<AuthorizationListVO>> listAuthorizations() {
+        return Mono.deferContextual(ctx -> userService.listAuthorizations(UserContext.getUserId(ctx)))
+            .map(Result::success);
     }
 
     /** 内部接口，判断指定用户是否为管理员并返回布尔结果 */

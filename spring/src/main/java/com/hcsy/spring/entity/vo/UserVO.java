@@ -1,6 +1,7 @@
 package com.hcsy.spring.entity.vo;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,7 +10,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 用户信息响应，包含账号资料、GitHub 绑定信息、认证来源、登录状态与在线设备数
+ * 用户信息响应，包含账号资料、认证来源、登录状态与在线设备数
  */
 @Data
 @AllArgsConstructor
@@ -19,14 +20,8 @@ public class UserVO {
     @Schema(description = "用户ID")
     private Long id;
 
-    @Schema(description = "GitHub 用户ID")
-    private Long githubId;
-
-    @Schema(description = "GitHub 登录名")
-    private String githubLogin;
-
-    @Schema(description = "GitHub 主页地址")
-    private String githubUrl;
+    @Schema(description = "第三方绑定列表")
+    private List<AuthorizationVO> authorizations;
 
     @Schema(description = "密码")
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)

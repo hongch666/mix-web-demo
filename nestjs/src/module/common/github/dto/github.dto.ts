@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
-import { IsOptional, IsString } from "class-validator";
+import { IsIn, IsOptional, IsString } from "class-validator";
 import { ExposeName } from "src/common/utils";
 
 /**
@@ -13,6 +13,11 @@ export class GithubAuthorizeQueryDto {
   @IsOptional()
   @IsString()
   redirect?: string;
+
+  @ApiPropertyOptional({ description: "授权用途", enum: ["login", "bind"] })
+  @IsOptional()
+  @IsIn(["login", "bind"])
+  intent?: "login" | "bind";
 }
 
 /**

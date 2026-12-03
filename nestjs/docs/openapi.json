@@ -15,6 +15,19 @@
               "example": "/profile",
               "type": "string"
             }
+          },
+          {
+            "name": "intent",
+            "required": false,
+            "in": "query",
+            "description": "授权用途",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "login",
+                "bind"
+              ]
+            }
           }
         ],
         "responses": {
@@ -167,6 +180,188 @@
         "summary": "GitHub 回调处理",
         "tags": [
           "GitHub 登录模块"
+        ]
+      }
+    },
+    "/google/authorize": {
+      "get": {
+        "description": "返回 Google OAuth 授权地址，前端拿到后直接跳转",
+        "operationId": "GoogleController_authorize",
+        "parameters": [
+          {
+            "name": "redirect",
+            "required": false,
+            "in": "query",
+            "description": "登录成功后回跳路径",
+            "schema": {
+              "example": "/profile",
+              "type": "string"
+            }
+          },
+          {
+            "name": "intent",
+            "required": false,
+            "in": "query",
+            "description": "授权用途",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "login",
+                "bind"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsGoogleAuthorizeGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Redis 客户端未就绪，无法生成 OAuth state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "获取 Google 授权地址",
+        "tags": [
+          "Google 登录模块"
+        ]
+      }
+    },
+    "/google/callback": {
+      "get": {
+        "description": "处理 Google OAuth 回调，成功后重定向到前端成功页",
+        "operationId": "GoogleController_callback",
+        "parameters": [
+          {
+            "name": "code",
+            "required": false,
+            "in": "query",
+            "description": "GitHub 授权码",
+            "schema": {
+              "example": "abc123",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "description": "GitHub 授权状态",
+            "schema": {
+              "example": "state123",
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "required": false,
+            "in": "query",
+            "description": "GitHub 错误码",
+            "schema": {
+              "example": "access_denied",
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "required": false,
+            "in": "query",
+            "description": "GitHub 错误描述",
+            "schema": {
+              "example": "The user denied the request",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "重定向到前端回调地址",
+            "headers": {
+              "Location": {
+                "description": "重定向地址",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Google 回调处理",
+        "tags": [
+          "Google 登录模块"
         ]
       }
     },
@@ -3296,6 +3491,42 @@
         ]
       },
       "NestjsGithubAuthorizeGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "GitHub OAuth 授权信息",
+            "properties": {
+              "authorize_url": {
+                "type": "string",
+                "description": "GitHub OAuth 授权地址"
+              },
+              "state": {
+                "type": "string",
+                "description": "OAuth 防跨站请求伪造状态值"
+              }
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsGoogleAuthorizeGetResponse": {
         "type": "object",
         "description": "统一接口响应体",
         "properties": {

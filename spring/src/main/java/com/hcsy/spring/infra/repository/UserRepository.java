@@ -54,10 +54,9 @@ public interface UserRepository extends ReactiveCrudRepository<User, Long> {
         @Param("role") String role, @Param("img") String img, @Param("signature") String signature,
         @Param("password") String password, @Param("email") String email, @Param("phone") String phone);
 
-    /**
-     * 按 GitHub 账号 ID 查找用户，用于 GitHub 登录时匹配已有账号
-     */
-    Mono<User> findByGithubId(Long githubId);
+    /** 锁定用户记录，串行处理第三方绑定变更 */
+    @Query("SELECT * FROM user WHERE id = :id FOR UPDATE")
+    Mono<User> findByIdForUpdate(Long id);
 
     /**
      * 按用户名模糊查询用户列表

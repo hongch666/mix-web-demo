@@ -64,7 +64,49 @@ export class SpringClientService {
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
       path: "/users/github-user",
+      acceptedBusinessStatuses: [409],
       body: dto,
+    });
+  }
+
+  /** 创建或更新 Google 用户 */
+  async findOrCreateGoogleUser(
+    identity: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: "/users/google-user",
+      body: identity,
+      acceptedBusinessStatuses: [409],
+    });
+  }
+
+  /** 将 OAuth 回调确认的第三方身份绑定到当前用户 */
+  async bindOAuthAccount(
+    provider: "github" | "google",
+    userId: number,
+    identity: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: provider === "github" ? "/users/github/bind" : "/users/google/bind",
+      body: { user_id: userId, identity },
+      acceptedBusinessStatuses: [409],
+    });
+  }
+
+  /** 申请 Google 登录票据 */
+  async createGoogleTokenTicket(
+    userId: number,
+    username: string,
+  ): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: "/users/google/token-ticket",
+      body: { user_id: userId, username },
     });
   }
 

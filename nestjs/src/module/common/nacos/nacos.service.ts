@@ -30,6 +30,7 @@ interface CallOptions {
   serviceName: string;
   method: Method; // 'GET' | 'POST' | 'PUT' | 'DELETE'
   path: string;
+  acceptedBusinessStatuses?: readonly number[];
   pathParams?: Record<string, string>;
   queryParams?: Record<string, string>;
   body?: Record<string, unknown>;
@@ -413,6 +414,11 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
           data: opts.body,
           headers,
           timeout: this.remoteCallConfig.timeout,
+          validateStatus: opts.acceptedBusinessStatuses
+            ? (status: number) =>
+                (status >= 200 && status < 300) ||
+                opts.acceptedBusinessStatuses!.includes(status)
+            : undefined,
           /*
            * 内网服务间调用必须直连，禁止走环境变量注入的 HTTP(S)_PROXY
            * Docker CLI 会把宿主代理写入容器，而 axios 依赖的 proxy-from-env 做 no_proxy
@@ -427,7 +433,10 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
 
         // 校验业务响应码
         const responseData: Record<string, unknown> = res.data;
-        if (responseData.code !== HttpCode.OK) {
+        if (
+          responseData.code !== HttpCode.OK &&
+          !opts.acceptedBusinessStatuses?.includes(Number(responseData.code))
+        ) {
           const errorMsg: string =
             (responseData.msg as string) || Messages.UNKNOWN_ERROR;
           this.logger.error(

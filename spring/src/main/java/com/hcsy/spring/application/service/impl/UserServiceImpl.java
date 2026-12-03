@@ -26,25 +26,31 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.CacheUtil;
 import com.hcsy.spring.common.utils.PasswordEncryptor;
 import com.hcsy.spring.common.utils.RedisUtil;
+import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.UserPasswordProperties;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
 import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
 import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
+import com.hcsy.spring.entity.dto.OAuthIdentityDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
+import com.hcsy.spring.entity.po.Authorization;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.vo.AuthorizationListVO;
+import com.hcsy.spring.entity.vo.AuthorizationVO;
 import com.hcsy.spring.entity.vo.GithubTokenTicketVO;
 import com.hcsy.spring.entity.vo.KickOtherDevicesVO;
 import com.hcsy.spring.entity.vo.UserListVO;
 import com.hcsy.spring.entity.vo.UserLoginVO;
 import com.hcsy.spring.entity.vo.UserSyncVO;
 import com.hcsy.spring.entity.vo.UserVO;
+import com.hcsy.spring.infra.repository.AuthorizationRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 import com.hcsy.spring.observability.MetricsRecorder;
 
@@ -79,20 +85,26 @@ public class UserServiceImpl implements UserService {
     private final TransactionalOperator transactionalOperator;
     private final CacheUtil cacheUtil;
     private final MetricsRecorder metricsRecorder;
+    private final AuthorizationRepository authorizationRepository;
 
     /**
      * 根据ID查询用户并组装登录状态与在线设备数返回用户详情
      */
     @Override
     public Mono<UserVO> getUserDetail(Long id) {
-        return getById(id).flatMap(user -> Mono.zip(
-            getUserLoginStatus(id), tokenService.getUserOnlineDeviceCount(id))
-            .map(status -> {
-                UserVO vo = BeanUtil.copyProperties(user, UserVO.class);
-                vo.setLoginStatus(status.getT1());
-                vo.setOnlineDeviceCount(status.getT2());
-                return vo;
-            }));
+        return Mono.deferContextual(ctx -> getById(id).flatMap(user -> {
+            Mono<List<AuthorizationVO>> bindings = id.equals(UserContext.getUserId(ctx))
+                ? authorizationRepository.findByUserIdOrderByProvider(id).map(this::toAuthorizationVO).collectList()
+                : Mono.just(List.of());
+            return Mono.zip(getUserLoginStatus(id), tokenService.getUserOnlineDeviceCount(id), bindings)
+                .map(status -> {
+                    UserVO vo = BeanUtil.copyProperties(user, UserVO.class);
+                    vo.setLoginStatus(status.getT1());
+                    vo.setOnlineDeviceCount(status.getT2());
+                    vo.setAuthorizations(status.getT3());
+                    return vo;
+                });
+        }));
     }
 
     /**
@@ -191,9 +203,10 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Mono<Void> deleteUserAndStatusById(Long id) {
-        Mono<Void> databaseOperation = userRepository.findById(id)
+        Mono<Void> databaseOperation = userRepository.findByIdForUpdate(id)
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)))
-            .flatMap(userRepository::delete);
+            .flatMap(user -> authorizationRepository.markDeletedByUserIds(List.of(id))
+                .then(userRepository.delete(user)));
         return transactionalOperator.transactional(databaseOperation)
             .then(Mono.when(evictAllUsersCache(), evictUserNamesCache(),
                 redisUtil.delete(RedisKeys.userStatus(id)), evictUserRoleCache(id)));
@@ -212,6 +225,9 @@ public class UserServiceImpl implements UserService {
             .count()
             .filter(count -> count == distinctIds.size())
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USERS)))
+            .thenMany(Flux.fromIterable(distinctIds.stream().sorted().toList())
+                .concatMap(userRepository::findByIdForUpdate))
+            .then(Mono.defer(() -> authorizationRepository.markDeletedByUserIds(distinctIds)))
             .then(userRepository.deleteAllById(distinctIds));
         Mono<Void> clearStatuses = Flux.fromIterable(distinctIds)
             .flatMap(id -> redisUtil.delete(RedisKeys.userStatus(id)), 8)
@@ -321,13 +337,19 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Mono<GithubTokenTicketVO> createGithubTokenTicket(GithubTokenTicketCreateDTO dto) {
+        return createOAuthTokenTicket("github", dto);
+    }
+
+    /** 为已完成 OAuth 回调的用户签发当前平台的票据 */
+    @Override
+    public Mono<GithubTokenTicketVO> createOAuthTokenTicket(String provider, GithubTokenTicketCreateDTO dto) {
         return userRepository.findById(dto.getUserId().longValue())
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)))
             .flatMap(user -> tokenService.createLoginSession(user.getId(), user.getName()))
             .flatMap(login -> {
                 String ticket = UUID.randomUUID().toString().replace("-", "");
                 return Mono.fromCallable(() -> objectMapper.writeValueAsString(login))
-                    .flatMap(json -> redisUtil.set(RedisKeys.githubTokenTicket(ticket), json,
+                    .flatMap(json -> redisUtil.set(RedisKeys.oauthTokenTicket(provider, ticket), json,
                         Defaults.GITHUB_TOKEN_TICKET_TTL_SECONDS))
                     .onErrorResume(error -> tokenService.removeSessionByAccessToken(login.getAccessToken())
                         .then(Mono.error(BusinessException.builder()
@@ -347,12 +369,18 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Mono<UserLoginVO> exchangeGithubTokenTicket(GithubTokenExchangeDTO dto) {
+        return exchangeOAuthTokenTicket("github", dto);
+    }
+
+    /** 兑换指定平台的短期票据 */
+    @Override
+    public Mono<UserLoginVO> exchangeOAuthTokenTicket(String provider, GithubTokenExchangeDTO dto) {
         String ticket = dto.getTicket() == null ? "" : dto.getTicket().trim();
         if (ticket.isEmpty()) {
             return Mono.error(BusinessException.builder().httpStatus(HttpCode.BAD_REQUEST)
                 .errorMessage(Messages.GITHUB_TOKEN_TICKET_EMPTY).build());
         }
-        String key = RedisKeys.githubTokenTicket(ticket);
+        String key = RedisKeys.oauthTokenTicket(provider, ticket);
         return redisUtil.get(key)
             .switchIfEmpty(Mono.error(unauthorized(Messages.GITHUB_TOKEN_TICKET_EXPIRED)))
             .flatMap(json -> redisUtil.delete(key)
@@ -591,42 +619,74 @@ public class UserServiceImpl implements UserService {
             .then();
     }
 
-    /**
-     * 按GitHub ID查找用户并更新其GitHub资料与登录时间，不存在时以默认密码创建GitHub登录用户
-     */
+    /** 将既有 GitHub 内部请求转换为通用身份资料 */
     @Override
     public Mono<User> findOrCreateGithubUser(GithubUserInternalDTO dto) {
-        String githubId = dto.getGithubId();
-        return userRepository.findByGithubId(Long.valueOf(githubId))
-            .flatMap(existingUser -> {
-                existingUser.setGithubLogin(dto.getGithubLogin());
-                existingUser.setGithubUrl(dto.getGithubUrl());
-                existingUser.setImg(dto.getAvatarUrl());
-                existingUser.setAuthProvider("github");
-                existingUser.setLastLoginAt(LocalDateTime.now());
-                return transactionalOperator.transactional(userRepository.save(existingUser));
-            })
-            .switchIfEmpty(Mono.defer(() -> {
-                User newUser = new User();
-                newUser.setGithubId(Long.valueOf(githubId));
-                newUser.setGithubLogin(dto.getGithubLogin());
-                newUser.setGithubUrl(dto.getGithubUrl());
-                newUser.setName(dto.getGithubName() != null && !dto.getGithubName().isBlank()
-                    ? dto.getGithubName()
-                    : dto.getGithubLogin());
-                newUser.setEmail(dto.getEmail());
-                newUser.setImg(dto.getAvatarUrl());
-                newUser.setAge(18);
-                newUser.setRole("user");
-                newUser.setAuthProvider("github");
-                newUser.setLastLoginAt(LocalDateTime.now());
-                return encryptServerPassword(userPasswordProperties.defaultPassword())
-                    .flatMap(password -> {
-                        newUser.setPassword(password);
-                        return saveUserAndStatus(newUser);
-                    })
-                    .flatMap(saved -> evictAllUsersCache().thenReturn(saved));
-            }));
+        return findOrCreateOAuthUser("github", new OAuthIdentityDTO(
+            dto.getGithubId(), dto.getGithubLogin(), dto.getGithubName(), dto.getGithubUrl(),
+            dto.getAvatarUrl(), dto.getEmail(), null));
+    }
+
+    /** 优先登录已绑定的用户，首次登录时事务内创建用户及绑定 */
+    @Override
+    public Mono<User> findOrCreateOAuthUser(String provider, OAuthIdentityDTO identity) {
+        return committedOAuthUser(findOAuthUser(provider, identity))
+            .switchIfEmpty(Mono.defer(() -> createOAuthUser(provider, identity, 0)));
+    }
+
+    /** 绑定指定第三方账号，同一用户的绑定与解绑使用相同的行锁 */
+    @Override
+    public Mono<Void> bindOAuthAccount(Long userId, String provider, OAuthIdentityDTO identity) {
+        Mono<Authorization> binding = lockOAuthUser(userId)
+            .flatMap(
+                user -> authorizationRepository.findByProviderAndProviderUserId(provider, identity.providerUserId())
+                    .flatMap(existing -> existing.getUserId().equals(userId)
+                        ? saveAuthorization(existing, identity)
+                        : Mono.error(oauthConflict(Messages.OAUTH_BIND_CONFLICT)))
+                    .switchIfEmpty(Mono.defer(() -> authorizationRepository.findByUserIdOrderByProvider(userId)
+                        .filter(item -> provider.equals(item.getProvider())).next()
+                        .defaultIfEmpty(newAuthorization(userId, provider))
+                        .flatMap(previous -> saveAuthorization(previous, identity)))));
+        return transactionalOperator.transactional(binding)
+            .onErrorResume(DuplicateKeyException.class,
+                error -> authorizationRepository.findByProviderAndProviderUserId(provider, identity.providerUserId())
+                    .filter(existing -> existing.getUserId().equals(userId))
+                    .switchIfEmpty(Mono.error(oauthConflict(Messages.OAUTH_BIND_CONFLICT))))
+            .then();
+    }
+
+    /** 删除绑定前在同一事务内重新核对账号剩余登录方式 */
+    @Override
+    public Mono<Void> unbindOAuthAccount(Long userId, String provider) {
+        return transactionalOperator.transactional(lockOAuthUser(userId)
+            .flatMap(user -> authorizationRepository.findByUserIdOrderByProvider(userId).collectList()
+                .flatMap(bindings -> {
+                    Authorization target = bindings.stream().filter(item -> provider.equals(item.getProvider()))
+                        .findFirst().orElse(null);
+                    if (target == null) {
+                        return Mono.empty();
+                    }
+                    if (!canUnbind(user, bindings, provider)) {
+                        return Mono.error(oauthConflict(Messages.OAUTH_UNBIND_LAST_CREDENTIAL));
+                    }
+                    target.setDeleted(true);
+                    target.setUpdateAt(LocalDateTime.now());
+                    return authorizationRepository.save(target).then();
+                })));
+    }
+
+    /** 返回当前用户的绑定及按相同业务规则计算的解绑权限 */
+    @Override
+    public Mono<AuthorizationListVO> listAuthorizations(Long userId) {
+        if (userId == null || userId <= 0) {
+            return Mono.error(unauthorized(Messages.GET_USER_TOKEN_ID));
+        }
+        return userRepository.findById(userId)
+            .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)))
+            .flatMap(user -> authorizationRepository.findByUserIdOrderByProvider(userId).collectList()
+                .map(bindings -> new AuthorizationListVO(bindings.stream().map(this::toAuthorizationVO).toList(),
+                    new AuthorizationListVO.CanUnbind(
+                        canUnbind(user, bindings, "github"), canUnbind(user, bindings, "google")))));
     }
 
     /**
@@ -675,6 +735,7 @@ public class UserServiceImpl implements UserService {
             .collectList()
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
+
     /**
      * 为用户填充登录状态并按在线优先排序，内存分页后逐个补齐在线设备数组装分页列表VO
      */
@@ -848,6 +909,115 @@ public class UserServiceImpl implements UserService {
         return cacheUtil.evict(RedisKeys.userRole(userId), PermissionCheckerImpl.USER_ROLE_CACHE);
     }
 
+    /** 等待用户及绑定事务完整提交再向调用方交付结果 */
+    private Mono<User> committedOAuthUser(Mono<User> operation) {
+        return transactionalOperator.transactional(operation.flux()).singleOrEmpty();
+    }
+
+    /** 依据绑定查找账号，刷新第三方资料和最后登录时间 */
+    private Mono<User> findOAuthUser(String provider, OAuthIdentityDTO identity) {
+        return authorizationRepository.findByProviderAndProviderUserId(provider, identity.providerUserId())
+            .flatMap(binding -> lockOAuthUser(binding.getUserId())
+                .flatMap(user -> authorizationRepository.findActiveByIdForUpdate(binding.getId())
+                    .filter(current -> identity.providerUserId().equals(current.getProviderUserId()))
+                    .flatMap(current -> saveAuthorization(current, identity))
+                    .flatMap(ignored -> {
+                        user.setLastLoginAt(LocalDateTime.now());
+                        return userRepository.save(user);
+                    })));
+    }
+
+    /** 创建 OAuth 首次登录的账号，在提交后初始化在线状态和缓存 */
+    private Mono<User> createOAuthUser(String provider, OAuthIdentityDTO identity, int attempt) {
+        User user = new User();
+        String base = hasText(identity.providerName())
+            ? identity.providerName()
+            : hasText(identity.providerLogin()) ? identity.providerLogin() : provider;
+        String suffix = attempt == 0 ? "" : "-" + UUID.randomUUID().toString().substring(0, 8);
+        int length = Math.min(base.codePointCount(0, base.length()), 255 - suffix.length());
+        user.setName(base.substring(0, base.offsetByCodePoints(0, length)) + suffix);
+        user.setEmail(hasText(identity.email()) ? identity.email() : null);
+        String avatar = identity.avatarUrl();
+        user.setImg(avatar != null && avatar.length() <= 255 ? avatar : null);
+        user.setAge(18);
+        user.setRole("user");
+        user.setAuthProvider(provider);
+        user.setLastLoginAt(LocalDateTime.now());
+        return encryptServerPassword(userPasswordProperties.defaultPassword())
+            .flatMap(password -> {
+                user.setPassword(password);
+                return committedOAuthUser(userRepository.save(user)
+                    .flatMap(saved -> saveAuthorization(newAuthorization(saved.getId(), provider), identity)
+                        .thenReturn(saved)));
+            })
+            .flatMap(saved -> Mono.when(redisUtil.set(RedisKeys.userStatus(saved.getId()), "0"),
+                evictAllUsersCache(), evictUserNamesCache()).thenReturn(saved))
+            .onErrorResume(DuplicateKeyException.class, error -> committedOAuthUser(findOAuthUser(provider, identity))
+                .switchIfEmpty(Mono.defer(() -> {
+                    String detail = error.getMostSpecificCause().getMessage();
+                    if (detail != null && detail.contains("uk_user_email")) {
+                        return Mono.error(oauthConflict(Messages.OAUTH_EMAIL_CONFLICT));
+                    }
+                    if (attempt < 4 && detail != null && detail.contains("uk_user_name")) {
+                        return createOAuthUser(provider, identity, attempt + 1);
+                    }
+                    return Mono.error(error);
+                })));
+    }
+
+    /** 锁定当前账号并在身份缺失时拒绝操作 */
+    private Mono<User> lockOAuthUser(Long userId) {
+        if (userId == null || userId <= 0) {
+            return Mono.error(unauthorized(Messages.GET_USER_TOKEN_ID));
+        }
+        return userRepository.findByIdForUpdate(userId)
+            .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)));
+    }
+
+    /** 初始化一条尚未保存的授权 */
+    private Authorization newAuthorization(Long userId, String provider) {
+        Authorization binding = new Authorization();
+        binding.setUserId(userId);
+        binding.setProvider(provider);
+        binding.setCreateAt(LocalDateTime.now());
+        return binding;
+    }
+
+    /** 写入第三方资料，身份变化时刷新绑定时间 */
+    private Mono<Authorization> saveAuthorization(Authorization binding, OAuthIdentityDTO identity) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!identity.providerUserId().equals(binding.getProviderUserId())) {
+            binding.setBoundAt(now);
+        }
+        binding.setProviderUserId(identity.providerUserId());
+        binding.setProviderLogin(identity.providerLogin());
+        binding.setProviderName(identity.providerName());
+        binding.setProviderUrl(identity.providerUrl());
+        binding.setAvatarUrl(identity.avatarUrl());
+        binding.setEmail(identity.email());
+        binding.setProviderData(identity.providerData());
+        binding.setUpdateAt(now);
+        return authorizationRepository.save(binding);
+    }
+
+    /** 判断用户是否拥有目标绑定及其他可用的登录方式 */
+    private boolean canUnbind(User user, List<Authorization> bindings, String provider) {
+        return bindings.stream().anyMatch(item -> provider.equals(item.getProvider()))
+            && ((hasText(user.getPassword()) && !Defaults.HIDE_PASSWORD.equals(user.getPassword()))
+                || hasText(user.getEmail()) || hasText(user.getPhone()) || bindings.size() > 1);
+    }
+
+    /** 构造只向账号所有者展示的绑定资料 */
+    private AuthorizationVO toAuthorizationVO(Authorization binding) {
+        return new AuthorizationVO(binding.getProvider(), binding.getProviderLogin(),
+            binding.getProviderUrl(), binding.getBoundAt());
+    }
+
+    /** 将 OAuth 业务冲突映射为 HTTP 409 */
+    private BusinessException oauthConflict(String message) {
+        return new BusinessException(HttpCode.CONFLICT, message);
+    }
+
     /**
      * 校验登录图形验证码，校验失败时抛出未授权业务异常
      */
@@ -859,12 +1029,9 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 校验登录密码摘要匹配，GitHub账号禁止密码登录，校验失败时抛出未授权业务异常
+     * 根据账号保存的摘要校验登录密码，校验失败时抛出未授权业务异常
      */
     private Mono<Void> validatePassword(String digest, User user) {
-        if ("github".equalsIgnoreCase(user.getAuthProvider()) && Defaults.HIDE_PASSWORD.equals(user.getPassword())) {
-            return Mono.error(unauthorized(Messages.GITHUB_ACCOUNT_PASSWORD_LOGIN_BLOCKED));
-        }
         return Mono.fromCallable(() -> passwordEncryptor.matchPassword(
             passwordEncryptor.requireSha256Digest(digest), user.getPassword()))
             .subscribeOn(Schedulers.boundedElastic())

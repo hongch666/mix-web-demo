@@ -54,6 +54,7 @@ describe("SpringClientService", () => {
           serviceName: "spring",
           method: "POST",
           path: "/users/github-user",
+          acceptedBusinessStatuses: [409],
           body: { login: "alice" },
         },
       },

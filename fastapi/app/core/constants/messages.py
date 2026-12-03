@@ -2292,6 +2292,14 @@ class Messages:
     )
     """ADS 无数据时回退远程服务取数的日志消息"""
 
+    WAREHOUSE_OAUTH_MIGRATION_LOCK_FAILED: str = (
+        "旧版用户 ODS 仍待迁移，无法获取数仓同步锁"
+    )
+    """用户 ODS 迁移锁不可用"""
+    WAREHOUSE_OAUTH_MIGRATION_COMPLETE: str = (
+        "用户 ODS 旧列已移除，定时任务将从初始水位重建"
+    )
+    """用户 ODS 迁移完成"""
     WAREHOUSE_LOCK_NOT_ACQUIRED: str = (
         "ClickHouse 数仓任务未获取到分布式锁，跳过本次执行"
     )

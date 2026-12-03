@@ -123,9 +123,6 @@ public final class Scripts {
     public static final String CREATE_USER_TABLE = """
         CREATE TABLE IF NOT EXISTS user (
             id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '用户ID',
-            github_id BIGINT COMMENT 'GitHub用户ID',
-            github_login VARCHAR(255) COMMENT 'GitHub登录名',
-            github_url VARCHAR(255) COMMENT 'GitHub主页地址',
             name VARCHAR(255) NOT NULL COMMENT '用户名',
             password VARCHAR(255) COMMENT '密码',
             email VARCHAR(255) COMMENT '邮箱',
@@ -134,16 +131,89 @@ public final class Scripts {
             role VARCHAR(255) NOT NULL COMMENT '用户权限',
             img VARCHAR(255) COMMENT '用户头像',
             signature VARCHAR(255) COMMENT '个性签名',
-            auth_provider VARCHAR(50) NOT NULL DEFAULT 'local' COMMENT '注册来源：local/github',
+            auth_provider VARCHAR(50) NOT NULL DEFAULT 'local' COMMENT '注册来源：local/github/google/phone',
             last_login_at DATETIME COMMENT '最近登录时间',
             create_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
             update_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
             UNIQUE KEY uk_user_name (name),
             UNIQUE KEY uk_user_email (email),
             UNIQUE KEY uk_user_phone (phone),
-            UNIQUE KEY uk_user_github_id (github_id),
             INDEX idx_update_at (update_at)
         ) COMMENT='用户表'
+        """;
+
+    /** 在当前业务库序列化旧 OAuth 表迁移 */
+    public static final String LOCK_LEGACY_OAUTH_MIGRATION = "SELECT GET_LOCK(SHA2(CONCAT('oauth2-user:', DATABASE()), 256), 60)";
+
+    /** 释放当前连接持有的 OAuth 迁移锁 */
+    public static final String UNLOCK_LEGACY_OAUTH_MIGRATION = "SELECT RELEASE_LOCK(SHA2(CONCAT('oauth2-user:', DATABASE()), 256))";
+
+    /** 检查用户表是否存在 GitHub 旧列 */
+    public static final String COUNT_LEGACY_GITHUB_COLUMNS = """
+        SELECT COUNT(*) FROM information_schema.columns
+        WHERE table_schema = DATABASE() AND table_name = 'user'
+          AND column_name IN ('github_id', 'github_login', 'github_url')
+        """;
+
+    /** 回填尚未迁移的 GitHub 账号，唯一键冲突时停止迁移 */
+    public static final String BACKFILL_LEGACY_GITHUB_AUTHORIZATIONS = """
+        INSERT INTO `authorization`
+            (user_id, provider, provider_user_id, provider_login, provider_name,
+             provider_url, avatar_url, email, create_at, bound_at, update_at)
+        SELECT u.id, 'github', CAST(u.github_id AS CHAR), u.github_login, u.name,
+               u.github_url, u.img, u.email, u.create_at, u.create_at, u.update_at
+        FROM `user` u
+        WHERE u.github_id IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM `authorization` a
+              WHERE a.provider = 'github'
+                AND a.active_provider_user_id = CAST(u.github_id AS CHAR)
+                AND a.user_id = u.id
+          )
+        """;
+
+    /** 检查历史 GitHub ID 是否仍对应原来的本站用户 */
+    public static final String COUNT_UNMAPPED_GITHUB_AUTHORIZATIONS = """
+        SELECT COUNT(*) FROM `user` u
+        LEFT JOIN `authorization` a ON a.provider = 'github'
+            AND a.active_provider_user_id = CAST(u.github_id AS CHAR) AND a.user_id = u.id
+        WHERE u.github_id IS NOT NULL AND a.id IS NULL
+        """;
+
+    /** 在身份归属核验成功后移除旧字段及其索引 */
+    public static final String DROP_LEGACY_GITHUB_COLUMNS = """
+        ALTER TABLE `user`
+            DROP COLUMN github_id,
+            DROP COLUMN github_login,
+            DROP COLUMN github_url,
+            MODIFY auth_provider VARCHAR(50) NOT NULL DEFAULT 'local'
+                COMMENT '注册来源：local/github/google/phone'
+        """;
+
+    /** 创建第三方授权表 */
+    public static final String CREATE_AUTHORIZATION_TABLE = """
+        CREATE TABLE IF NOT EXISTS `authorization` (
+            id BIGINT NOT NULL AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            provider VARCHAR(32) NOT NULL,
+            provider_user_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL,
+            provider_login VARCHAR(255),
+            provider_name VARCHAR(255),
+            provider_url VARCHAR(512),
+            avatar_url VARCHAR(512),
+            email VARCHAR(255),
+            provider_data JSON,
+            create_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            bound_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            update_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+            deleted TINYINT(1) NOT NULL DEFAULT 0,
+            active_provider_user_id VARCHAR(255) COLLATE utf8mb4_0900_bin
+                GENERATED ALWAYS AS (IF(deleted = 0, provider_user_id, NULL)) STORED,
+            active_user_id BIGINT GENERATED ALWAYS AS (IF(deleted = 0, user_id, NULL)) STORED,
+            PRIMARY KEY (id),
+            UNIQUE KEY uk_provider_user (provider, active_provider_user_id),
+            UNIQUE KEY uk_user_provider (active_user_id, provider)
+        ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
         """;
 
     /** 文章表建表 SQL */

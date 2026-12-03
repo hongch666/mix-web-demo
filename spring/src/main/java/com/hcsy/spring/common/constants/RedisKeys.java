@@ -40,6 +40,11 @@ public final class RedisKeys {
         return GITHUB_TOKEN_TICKET_PREFIX + ticket;
     }
 
+    /** 生成指定 OAuth 平台的登录票据键，兼容现有 GitHub 票据 */
+    public static String oauthTokenTicket(String provider, String ticket) {
+        return "github".equals(provider) ? githubTokenTicket(ticket) : "oauth:google:token:" + ticket;
+    }
+
     // ===== 全量用户列表缓存 =====
 
     /** 全量用户列表缓存的 Redis key */

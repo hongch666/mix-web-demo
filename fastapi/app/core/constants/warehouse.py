@@ -60,6 +60,27 @@ class WarehouseScripts:
     )
     """墓碑缺少原日志时间时的删除语句片段，退化为不限定分区"""
 
+    COUNT_LEGACY_OAUTH_ODS_USER_COLUMNS: Final[str] = """
+        SELECT count() FROM system.columns
+        WHERE database = 'warehouse' AND table = 'ods_user'
+          AND name IN ('github_id', 'github_login', 'github_url')
+    """
+    """检查旧版用户 ODS 的 GitHub 字段"""
+    TRUNCATE_LEGACY_OAUTH_ODS_USER: Final[str] = "TRUNCATE TABLE warehouse.ods_user"
+    """清空可由定时任务重建的用户 ODS"""
+    RESET_LEGACY_OAUTH_ODS_USER_WATERMARK: Final[str] = """
+        ALTER TABLE warehouse.sync_watermark DELETE
+        WHERE table_name = 'ods_user' SETTINGS mutations_sync = 1
+    """
+    """等待用户 ODS 水位删除完成"""
+    DROP_LEGACY_OAUTH_ODS_USER_COLUMNS: Final[str] = """
+        ALTER TABLE warehouse.ods_user
+            DROP COLUMN IF EXISTS github_id,
+            DROP COLUMN IF EXISTS github_login,
+            DROP COLUMN IF EXISTS github_url
+    """
+    """移除旧字段并标记 ODS 迁移完成"""
+
     WATERMARK_DELETE_BY_TABLE: Final[str] = (
         "ALTER TABLE warehouse.sync_watermark DELETE WHERE table_name = %(table_name)s"
     )
@@ -257,9 +278,6 @@ class WarehouseScripts:
             "user",
             (
                 "id",
-                "github_id",
-                "github_login",
-                "github_url",
                 "name",
                 "email",
                 "phone",
@@ -317,8 +335,6 @@ class WarehouseScripts:
             "title",
             "name",
             "content",
-            "github_login",
-            "github_url",
             "email",
             "phone",
             "auth_provider",
@@ -335,7 +351,6 @@ class WarehouseScripts:
             "sub_category_id",
             "category_id",
             "focus_id",
-            "github_id",
             "age",
         }
     )

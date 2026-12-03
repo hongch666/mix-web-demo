@@ -82,6 +82,10 @@ routes:
         /users/batch,
         /users/by-name,
         /users/github-user,
+        /users/google-user,
+        /users/google/token-ticket,
+        /users/github/bind,
+        /users/google/bind,
         /users/neo4j-sync,
         /users/is-admin/*,
         /articles/batch,
@@ -160,13 +164,33 @@ routes:
   - id: auth-public-github-authorize
     uri: /github/authorize
     upstream_id: nestjs
-    plugins: *login_limit
+    plugins:
+      <<: *login_limit
+      proxy-rewrite:
+        headers:
+          remove: [X-User-Id, X-Username, X-Session-Id]
   - id: auth-public-github-callback
     uri: /github/callback
     upstream_id: nestjs
     plugins: *login_limit
   - id: auth-public-github-token
     uri: /users/github/token
+    upstream_id: spring
+    plugins: *login_limit
+  - id: auth-public-google-authorize
+    uri: /google/authorize
+    upstream_id: nestjs
+    plugins:
+      <<: *login_limit
+      proxy-rewrite:
+        headers:
+          remove: [X-User-Id, X-Username, X-Session-Id]
+  - id: auth-public-google-callback
+    uri: /google/callback
+    upstream_id: nestjs
+    plugins: *login_limit
+  - id: auth-public-google-token
+    uri: /users/google/token
     upstream_id: spring
     plugins: *login_limit
   # 注册阶段匿名图片上传专用路由，不挂认证；限流比登录接口更严格
@@ -274,6 +298,14 @@ routes:
     uris: [/test/gozero, /search, /search/*, /user-chat, /user-chat/*]
     upstream_id: gozero
     plugins: *auth
+  - id: oauth-bind-authorize
+    uris: [/github/authorize, /google/authorize]
+    methods: [GET]
+    priority: 20
+    vars: [["arg_intent", "==", "bind"]]
+    upstream_id: nestjs
+    plugins:
+      <<: [*auth, *login_limit]
   - id: nestjs
     uris:
       [

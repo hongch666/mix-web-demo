@@ -66,9 +66,7 @@ public final class WarehouseResources {
                 return mapOf(
                     "id", user.getId(), "name", user.getName(), "role", defaultValue(user.getRole(), "user"),
                     "img", defaultValue(user.getImg(), ""), "signature", defaultValue(user.getSignature(), ""),
-                    "github_id", defaultValue(user.getGithubId(), 0L),
-                    "github_login", defaultValue(user.getGithubLogin(), ""),
-                    "github_url", defaultValue(user.getGithubUrl(), ""), "email", defaultValue(user.getEmail(), ""),
+                    "email", defaultValue(user.getEmail(), ""),
                     "phone", defaultValue(user.getPhone(), ""), "age", defaultValue(user.getAge(), 0),
                     "auth_provider", defaultValue(user.getAuthProvider(), "local"),
                     "last_login_at", defaultValue(user.getLastLoginAt(), EPOCH_DATETIME),

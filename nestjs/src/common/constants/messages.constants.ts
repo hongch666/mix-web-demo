@@ -878,6 +878,15 @@ export class Messages {
   /** 用户信息缺失时的兜底名称 */
   static readonly UNKNOWN_USER = "未知用户";
 
+  /** 绑定发起缺少认证态 */
+  static readonly OAUTH_BIND_LOGIN_REQUIRED = "请登录后绑定第三方账号";
+  /** 绑定回跳配置有误 */
+  static readonly OAUTH_BIND_URL_INVALID = "绑定回跳地址配置无效";
+  /** Google 配置缺少必要字段 */
+  static readonly GOOGLE_OAUTH_CONFIG_INCOMPLETE = "Google OAuth 配置不完整";
+  /** Google 授权失败 */
+  static readonly GOOGLE_OAUTH_FAILED = "Google OAuth 授权失败";
+
   /** 未知异常的兜底文案 */
   static readonly UNKNOWN_ERROR = "未知错误";
 

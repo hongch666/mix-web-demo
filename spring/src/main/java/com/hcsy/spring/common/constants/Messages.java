@@ -103,7 +103,20 @@ public class Messages {
     // ===== GitHub 登录 =====
 
     /** GitHub 注册账号禁止密码登录的提示 */
-    public static final String GITHUB_ACCOUNT_PASSWORD_LOGIN_BLOCKED = "该账号通过 GitHub 登录创建，请使用 GitHub 登录或先设置密码";
+    public static final String OAUTH_BIND_CONFLICT = "该第三方账号已被其他用户绑定";
+    /** 迁移锁已被其他实例占用 */
+    public static final String OAUTH_MIGRATION_LOCK_FAILED = "无法获取 OAuth 用户表迁移锁";
+    /** 检测到非预期的半迁移表结构 */
+    public static final String OAUTH_MIGRATION_PARTIAL_SCHEMA = "用户表的 GitHub 旧列不完整，请检查表结构";
+    /** 历史 GitHub 账号归属验证失败 */
+    public static final String OAUTH_MIGRATION_MAPPING_CONFLICT = "有 GitHub 账号未映射到原用户，已保留旧列";
+    /** 旧用户表迁移完成 */
+    public static final String OAUTH_MIGRATION_COMPLETE = "已回填 GitHub 绑定并移除用户表旧列";
+
+    /** 解绑后没有可用的登录方式 */
+    public static final String OAUTH_UNBIND_LAST_CREDENTIAL = "请先设置密码或绑定邮箱手机号后再解绑";
+    /** 第三方邮箱已属于已有本站账号 */
+    public static final String OAUTH_EMAIL_CONFLICT = "该邮箱已注册，请先登录已有账号后再绑定第三方账号";
     /** 缓存 GitHub 登录票据失败的日志消息 */
     public static final String GITHUB_LOGIN_TICKET_CACHE_FAILED = "缓存 GitHub 登录票据失败";
     /** GitHub 登录票据为空的提示 */

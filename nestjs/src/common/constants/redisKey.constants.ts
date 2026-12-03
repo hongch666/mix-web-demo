@@ -28,7 +28,16 @@ export class RedisKeys {
 
   // ===== OAuth 状态 Key =====
 
-  /** GitHub 授权 state 的缓存 key 模板 */
+  /** 根据第三方平台生成授权状态键 */
+  static readonly OAUTH_STATE = (
+    provider: "github" | "google",
+    state: string,
+  ): string =>
+    provider === "github"
+      ? RedisKeys.OAUTH_GITHUB_STATE(state)
+      : "oauth:google:state:" + state;
+
+  /** GitHub 授权状态键，兼容已有登录流程 */
   static readonly OAUTH_GITHUB_STATE = (state: string): string =>
     `oauth:github:state:${state}`;
 
