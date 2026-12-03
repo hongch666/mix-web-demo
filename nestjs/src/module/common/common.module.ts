@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { CacheModule } from "src/module/common/cache";
 import { ClientModule } from "src/module/common/client";
+import { GoogleModule } from "src/module/common/google";
 import { GithubModule } from "src/module/common/github";
 import { LoggerModule } from "src/module/common/logger";
 import { MailModule } from "src/module/common/mail";
@@ -21,6 +22,7 @@ import { TelemetryModule } from "src/module/common/telemetry";
     NacosModule,
     ClientModule,
     GithubModule,
+    GoogleModule,
     MailModule,
     SmsModule,
   ],

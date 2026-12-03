@@ -13,4 +13,5 @@ export interface GithubOAuthConfig {
   apiVersion: string;
   frontendSuccessUrl: string;
   frontendFailureUrl: string;
+  frontendBindUrl: string;
 }
