@@ -67,8 +67,8 @@ export class OssObjectService {
         oss_url: record.ossUrl,
         prefix_type: record.prefixType,
         source: record.source,
-        uploader_user_id: record.uploaderUserId ?? null,
-        file_size: record.fileSize ?? null,
+        uploader_user_id: this.toBigIntString(record.uploaderUserId),
+        file_size: this.toBigIntString(record.fileSize),
       })
       .orIgnore()
       .execute();
@@ -94,8 +94,8 @@ export class OssObjectService {
           oss_url: record.ossUrl,
           prefix_type: record.prefixType,
           source: record.source,
-          uploader_user_id: record.uploaderUserId ?? null,
-          file_size: record.fileSize ?? null,
+          uploader_user_id: this.toBigIntString(record.uploaderUserId),
+          file_size: this.toBigIntString(record.fileSize),
           last_verified_at: now,
         })),
       )
@@ -326,6 +326,13 @@ export class OssObjectService {
       }
     }
     return { deleted, failed };
+  }
+
+  /**
+   * BIGINT 列在 TypeORM 中以字符串读写，写入前把可空数字统一转换为字符串
+   */
+  private toBigIntString(value?: number | null): string | null {
+    return value === null || value === undefined ? null : String(value);
   }
 
   /**
