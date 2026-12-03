@@ -154,13 +154,6 @@ class Scripts:
 
     # ===== Neo4j MERGE Cypher（节点） =====
 
-    NEO4J_DELETE_LEGACY_OAUTH_AUTHORIZATIONS: str = """
-        MATCH (binding:OAuthAuthorization)
-        WITH binding LIMIT $limit
-        DETACH DELETE binding
-    """
-    """清理早期版本写入的 OAuth 授权节点及其关系"""
-
     NEO4J_MERGE_USERS_CYPHER: str = """
         UNWIND $rows AS row
         MERGE (u:User {id: row.id})

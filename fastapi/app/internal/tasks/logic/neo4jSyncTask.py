@@ -397,17 +397,6 @@ class KnowledgeGraphSyncService:
         self.logger.info(Messages.NEO4J_SYNC_CLEANUP(label, total_deleted))
         return total_deleted
 
-    async def _delete_legacy_oauth_authorizations(self) -> None:
-        """在全量同步时分批清理已退出图谱的 OAuth 授权节点"""
-        while True:
-            summary = await self.client.run_write_query(
-                Scripts.NEO4J_DELETE_LEGACY_OAUTH_AUTHORIZATIONS,
-                {"limit": self.CLEANUP_BATCH_SIZE},
-            )
-            deleted = getattr(getattr(summary, "counters", None), "nodes_deleted", 0)
-            if not isinstance(deleted, int) or deleted < self.CLEANUP_BATCH_SIZE:
-                return
-
     async def _has_graph_data(self) -> bool:
         """查询图谱节点总数判断图中是否已存在数据"""
         records = await self.client.run_query(Messages.NEO4J_GRAPH_COUNT_CYPHER)
@@ -705,8 +694,6 @@ class KnowledgeGraphSyncService:
             Scripts.NEO4J_MERGE_FOLLOWS_CYPHER,
             Messages.NEO4J_LABEL_FOLLOW_RELATION,
         )
-
-        await self._delete_legacy_oauth_authorizations()
 
         # 全量同步以全量快照 MERGE 重建图，cleanup 冗余且有误删风险，历史脏数据通过清空重建兜底
         self.logger.info(Messages.NEO4J_FULL_SYNC_SKIP_CLEANUP_MESSAGE)
