@@ -1203,6 +1203,234 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /users/google/unbind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "解绑 Google 账号"
+      operationId: "unbindGoogleAccount"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/google/token:
+    post:
+      tags:
+      - "用户模块"
+      summary: "获取 Google 登录 Token"
+      operationId: "exchangeGoogleToken"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GithubTokenExchangeDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultUserLoginVO"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/google/token-ticket:
+    post:
+      tags:
+      - "用户模块"
+      summary: "生成 Google 登录票据（内部）"
+      operationId: "createGoogleTokenTicket"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GithubTokenTicketCreateDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultGithubTokenTicketVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/google/bind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "绑定 Google 账号（内部）"
+      operationId: "bindGoogleAccount"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthBindDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/google-user:
+    post:
+      tags:
+      - "用户模块"
+      summary: "创建或更新 Google 用户（内部）"
+      operationId: "findOrCreateGoogleUser"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthIdentityDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultUserVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/github/unbind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "解绑 GitHub 账号"
+      operationId: "unbindGithubAccount"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /users/github/token:
     post:
       tags:
@@ -1261,6 +1489,49 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResultGithubTokenTicketVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/github/bind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "绑定 GitHub 账号（内部）"
+      operationId: "bindGithubAccount"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthBindDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
         "403":
           description: "内部接口禁止外部访问"
           content:
@@ -2611,6 +2882,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/me/authorizations:
+    get:
+      tags:
+      - "用户模块"
+      summary: "查询当前账号的第三方绑定"
+      operationId: "listAuthorizations"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultAuthorizationListVO"
         "400":
           description: "请求参数校验失败"
           content:
@@ -6473,38 +6775,90 @@ components:
       required:
       - "code"
       - "msg"
-    GithubUserInternalDTO:
-      description: "GitHub 用户内部同步请求"
+    OAuthBindDTO:
       properties:
-        github_id:
+        user_id:
+          type: "integer"
+          format: "int64"
+          description: "本站用户 ID"
+        identity:
+          $ref: "#/components/schemas/OAuthIdentityDTO"
+          description: "已确认的第三方身份"
+      required:
+      - "identity"
+      - "user_id"
+    OAuthIdentityDTO:
+      properties:
+        provider_user_id:
           type: "string"
-          description: "GitHub 用户ID"
-        github_login:
-          type: "string"
-          description: "GitHub 登录名"
-        github_name:
+          description: "第三方身份 ID"
+          maxLength: 255
+          minLength: 0
+        provider_login:
           type:
           - "string"
           - "null"
-          description: "GitHub 显示名"
-        github_url:
+          description: "第三方登录名"
+          maxLength: 255
+          minLength: 0
+        provider_name:
           type:
           - "string"
           - "null"
-          description: "GitHub 主页地址"
+          description: "第三方展示名"
+          maxLength: 255
+          minLength: 0
+        provider_url:
+          type:
+          - "string"
+          - "null"
+          description: "第三方主页"
+          maxLength: 512
+          minLength: 0
         avatar_url:
           type:
           - "string"
           - "null"
-          description: "头像地址"
+          description: "第三方头像"
+          maxLength: 512
+          minLength: 0
         email:
           type:
           - "string"
           - "null"
-          description: "邮箱"
+          description: "第三方邮箱"
+          maxLength: 255
+          minLength: 0
+        provider_data:
+          type:
+          - "string"
+          - "null"
+          description: "第三方扩展资料 JSON"
       required:
-      - "github_id"
-      - "github_login"
+      - "provider_user_id"
+    AuthorizationVO:
+      properties:
+        provider:
+          type:
+          - "string"
+          - "null"
+          description: "第三方平台"
+        provider_login:
+          type:
+          - "string"
+          - "null"
+          description: "第三方登录名"
+        provider_url:
+          type:
+          - "string"
+          - "null"
+          description: "第三方主页"
+        bound_at:
+          type:
+          - "string"
+          - "null"
+          format: "date-time"
+          description: "绑定时间"
     ResultUserVO:
       description: "统一响应"
       properties:
@@ -6530,22 +6884,13 @@ components:
           - "null"
           format: "int64"
           description: "用户ID"
-        github_id:
+        authorizations:
           type:
-          - "integer"
+          - "array"
           - "null"
-          format: "int64"
-          description: "GitHub 用户ID"
-        github_login:
-          type:
-          - "string"
-          - "null"
-          description: "GitHub 登录名"
-        github_url:
-          type:
-          - "string"
-          - "null"
-          description: "GitHub 主页地址"
+          description: "第三方绑定列表"
+          items:
+            $ref: "#/components/schemas/AuthorizationVO"
         password:
           type:
           - "string"
@@ -6611,6 +6956,38 @@ components:
           - "null"
           format: "int64"
           description: "在线设备数"
+    GithubUserInternalDTO:
+      description: "GitHub 用户内部同步请求"
+      properties:
+        github_id:
+          type: "string"
+          description: "GitHub 用户ID"
+        github_login:
+          type: "string"
+          description: "GitHub 登录名"
+        github_name:
+          type:
+          - "string"
+          - "null"
+          description: "GitHub 显示名"
+        github_url:
+          type:
+          - "string"
+          - "null"
+          description: "GitHub 主页地址"
+        avatar_url:
+          type:
+          - "string"
+          - "null"
+          description: "头像地址"
+        email:
+          type:
+          - "string"
+          - "null"
+          description: "邮箱"
+      required:
+      - "github_id"
+      - "github_login"
     EmailCodeSendDTO:
       description: "发送邮箱验证码请求"
       properties:
@@ -7516,6 +7893,46 @@ components:
           - "null"
           format: "date-time"
           description: "更新时间"
+    AuthorizationListVO:
+      properties:
+        authorizations:
+          type:
+          - "array"
+          - "null"
+          description: "第三方绑定列表"
+          items:
+            $ref: "#/components/schemas/AuthorizationVO"
+        can_unbind:
+          $ref: "#/components/schemas/CanUnbind"
+          description: "各平台是否可以解绑"
+    CanUnbind:
+      properties:
+        github:
+          type:
+          - "boolean"
+          - "null"
+          description: "能否解绑 GitHub"
+        google:
+          type:
+          - "boolean"
+          - "null"
+          description: "能否解绑 Google"
+    ResultAuthorizationListVO:
+      description: "统一响应"
+      properties:
+        code:
+          type: "integer"
+          format: "int32"
+          description: "响应码"
+        msg:
+          type: "string"
+          description: "响应信息"
+        data:
+          $ref: "#/components/schemas/AuthorizationListVO"
+          description: "返回数据"
+      required:
+      - "code"
+      - "msg"
     ResultBoolean:
       description: "统一响应"
       properties:

@@ -9,6 +9,7 @@ import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
 import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
 import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
+import com.hcsy.spring.entity.dto.OAuthIdentityDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
@@ -16,6 +17,7 @@ import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.vo.AuthorizationListVO;
 import com.hcsy.spring.entity.vo.GithubTokenTicketVO;
 import com.hcsy.spring.entity.vo.KickOtherDevicesVO;
 import com.hcsy.spring.entity.vo.UserListVO;
@@ -122,6 +124,24 @@ public interface UserService {
      * 按GitHub ID查找用户，存在则更新GitHub资料，不存在则使用默认密码创建新用户
      */
     Mono<User> findOrCreateGithubUser(GithubUserInternalDTO dto);
+
+    /** 登录或创建第三方身份对应的用户 */
+    Mono<User> findOrCreateOAuthUser(String provider, OAuthIdentityDTO identity);
+
+    /** 为指定平台的 OAuth 登录创建票据 */
+    Mono<GithubTokenTicketVO> createOAuthTokenTicket(String provider, GithubTokenTicketCreateDTO dto);
+
+    /** 兑换指定平台的 OAuth 登录票据 */
+    Mono<UserLoginVO> exchangeOAuthTokenTicket(String provider, GithubTokenExchangeDTO dto);
+
+    /** 给已登录用户绑定第三方账号 */
+    Mono<Void> bindOAuthAccount(Long userId, String provider, OAuthIdentityDTO identity);
+
+    /** 解绑指定平台账号 */
+    Mono<Void> unbindOAuthAccount(Long userId, String provider);
+
+    /** 查询当前账号的绑定和解绑状态 */
+    Mono<AuthorizationListVO> listAuthorizations(Long userId);
 
     /**
      * 判断指定用户是否为管理员角色

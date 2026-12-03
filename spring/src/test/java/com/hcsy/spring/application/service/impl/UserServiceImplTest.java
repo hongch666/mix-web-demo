@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -46,8 +47,10 @@ import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
+import com.hcsy.spring.entity.po.Authorization;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.vo.UserLoginVO;
+import com.hcsy.spring.infra.repository.AuthorizationRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 import com.hcsy.spring.observability.MetricsRecorder;
 
@@ -92,13 +95,17 @@ class UserServiceImplTest {
     @Mock
     private MetricsRecorder metricsRecorder;
 
+    @Mock
+    private AuthorizationRepository authorizationRepository;
+
     private UserServiceImpl userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserServiceImpl(userRepository, redisUtil, tokenService, passwordEncryptor,
             new UserPasswordProperties("Default123"), emailVerificationService, smsVerificationService,
-            imageCaptchaService, objectMapper, transactionalOperator, cacheUtil, metricsRecorder);
+            imageCaptchaService, objectMapper, transactionalOperator, cacheUtil, metricsRecorder,
+            authorizationRepository);
         lenient().when(passwordEncryptor.requireSha256Digest(anyString()))
             .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(passwordEncryptor.hashPassword(anyString()))
@@ -121,6 +128,27 @@ class UserServiceImplTest {
                 assertThat(detail.getOnlineDeviceCount()).isEqualTo(2L);
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("仅剩待解绑的 OAuth 凭证时拒绝解绑")
+    void rejectsRemovalOfLastOAuthCredential() {
+        User account = user(USERNAME);
+        account.setPassword(null);
+        account.setEmail(null);
+        account.setPhone(null);
+        Authorization github = new Authorization();
+        github.setProvider("github");
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(account));
+        when(authorizationRepository.findByUserIdOrderByProvider(USER_ID)).thenReturn(Flux.just(github));
+        stubTransactional();
+
+        StepVerifier.create(userService.unbindOAuthAccount(USER_ID, "github"))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.CONFLICT, Messages.OAUTH_UNBIND_LAST_CREDENTIAL))
+            .verify();
+
+        verify(authorizationRepository, never()).save(github);
     }
 
     @Test
@@ -239,8 +267,8 @@ class UserServiceImplTest {
     }
 
     @Test
-    @DisplayName("GitHub 创建且密码隐藏的账号禁止用密码登录")
-    void loginBlocksGithubAccountWithoutPassword() {
+    @DisplayName("GitHub 账号按普通密码校验规则处理")
+    void loginValidatesGithubAccountPasswordLikeOtherAccounts() {
         User user = user(USERNAME);
         user.setAuthProvider("github");
         user.setPassword(Defaults.HIDE_PASSWORD);
@@ -250,10 +278,10 @@ class UserServiceImplTest {
 
         StepVerifier.create(userService.login(loginDTO()))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
-                Messages.GITHUB_ACCOUNT_PASSWORD_LOGIN_BLOCKED))
+                Messages.LOGIN))
             .verify();
 
-        verify(passwordEncryptor, never()).matchPassword(anyString(), anyString());
+        verify(passwordEncryptor).matchPassword(anyString(), eq(Defaults.HIDE_PASSWORD));
     }
 
     @Test
@@ -482,6 +510,8 @@ class UserServiceImplTest {
     void deleteUsersByIdsNormalizesInput() {
         when(userRepository.findAllById(List.of(1L, 2L))).thenReturn(Flux.just(user(USERNAME), user(USERNAME)));
         stubTransactional();
+        when(userRepository.findByIdForUpdate(anyLong())).thenReturn(Mono.just(user(USERNAME)));
+        when(authorizationRepository.markDeletedByUserIds(List.of(1L, 2L))).thenReturn(Mono.just(0));
         when(userRepository.deleteAllById(List.of(1L, 2L))).thenReturn(Mono.empty());
         when(redisUtil.delete(anyString())).thenReturn(Mono.just(true));
         stubUserCacheEviction();

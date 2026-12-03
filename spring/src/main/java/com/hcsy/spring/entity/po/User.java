@@ -10,7 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 /**
- * 对应 user 表的用户实体，包含账号资料、GitHub 绑定信息、认证来源、角色与登录状态
+ * 对应 user 表的用户实体，包含账号资料、认证来源、角色与登录状态
  */
 @Data
 @Table("user")
@@ -19,15 +19,6 @@ public class User {
     @Schema(description = "用户ID")
     @Id
     private Long id;
-
-    @Schema(description = "GitHub 用户ID")
-    private Long githubId;
-
-    @Schema(description = "GitHub 登录名")
-    private String githubLogin;
-
-    @Schema(description = "GitHub 主页地址")
-    private String githubUrl;
 
     @Schema(description = "密码")
     private String password;

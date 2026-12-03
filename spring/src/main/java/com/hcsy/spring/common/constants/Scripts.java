@@ -123,9 +123,6 @@ public final class Scripts {
     public static final String CREATE_USER_TABLE = """
         CREATE TABLE IF NOT EXISTS user (
             id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '用户ID',
-            github_id BIGINT COMMENT 'GitHub用户ID',
-            github_login VARCHAR(255) COMMENT 'GitHub登录名',
-            github_url VARCHAR(255) COMMENT 'GitHub主页地址',
             name VARCHAR(255) NOT NULL COMMENT '用户名',
             password VARCHAR(255) COMMENT '密码',
             email VARCHAR(255) COMMENT '邮箱',
@@ -134,16 +131,41 @@ public final class Scripts {
             role VARCHAR(255) NOT NULL COMMENT '用户权限',
             img VARCHAR(255) COMMENT '用户头像',
             signature VARCHAR(255) COMMENT '个性签名',
-            auth_provider VARCHAR(50) NOT NULL DEFAULT 'local' COMMENT '注册来源：local/github',
+            auth_provider VARCHAR(50) NOT NULL DEFAULT 'local' COMMENT '注册来源：local/github/google/phone',
             last_login_at DATETIME COMMENT '最近登录时间',
             create_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
             update_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
             UNIQUE KEY uk_user_name (name),
             UNIQUE KEY uk_user_email (email),
             UNIQUE KEY uk_user_phone (phone),
-            UNIQUE KEY uk_user_github_id (github_id),
             INDEX idx_update_at (update_at)
         ) COMMENT='用户表'
+        """;
+
+    /** 创建第三方授权表 */
+    public static final String CREATE_AUTHORIZATION_TABLE = """
+        CREATE TABLE IF NOT EXISTS `authorization` (
+            id BIGINT NOT NULL AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            provider VARCHAR(32) NOT NULL,
+            provider_user_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL,
+            provider_login VARCHAR(255),
+            provider_name VARCHAR(255),
+            provider_url VARCHAR(512),
+            avatar_url VARCHAR(512),
+            email VARCHAR(255),
+            provider_data JSON,
+            create_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            bound_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            update_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+            deleted TINYINT(1) NOT NULL DEFAULT 0,
+            active_provider_user_id VARCHAR(255) COLLATE utf8mb4_0900_bin
+                GENERATED ALWAYS AS (IF(deleted = 0, provider_user_id, NULL)) STORED,
+            active_user_id BIGINT GENERATED ALWAYS AS (IF(deleted = 0, user_id, NULL)) STORED,
+            PRIMARY KEY (id),
+            UNIQUE KEY uk_provider_user (provider, active_provider_user_id),
+            UNIQUE KEY uk_user_provider (active_user_id, provider)
+        ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
         """;
 
     /** 文章表建表 SQL */

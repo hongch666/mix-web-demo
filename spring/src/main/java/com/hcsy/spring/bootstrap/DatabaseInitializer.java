@@ -51,6 +51,7 @@ public class DatabaseInitializer {
             execute(Scripts.CREATE_FOCUS_TABLE));
 
         return baseTables
+            .then(execute(Scripts.CREATE_AUTHORIZATION_TABLE))
             .then(execute(Scripts.CREATE_SUBCATEGORY_TABLE))
             .then(execute(Scripts.CREATE_CATEGORY_REFERENCE_TABLE))
             .thenMany(Flux.concat(

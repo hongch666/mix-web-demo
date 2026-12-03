@@ -40,6 +40,7 @@ class DatabaseInitializerTest {
     private static final String[] BASE_TABLE_SCRIPTS = {
         Scripts.CREATE_CATEGORY_TABLE,
         Scripts.CREATE_USER_TABLE,
+        Scripts.CREATE_AUTHORIZATION_TABLE,
         Scripts.CREATE_ARTICLES_TABLE,
         Scripts.CREATE_COMMENTS_TABLE,
         Scripts.CREATE_LIKES_TABLE,
@@ -92,11 +93,11 @@ class DatabaseInitializerTest {
     }
 
     @Test
-    @DisplayName("按基础表 → 子分类表 → 分类引用表 → AI 用户的顺序编排，共 15 条语句")
+    @DisplayName("按基础表 → 子分类表 → 分类引用表 → AI 用户的顺序编排，共 16 条语句")
     void should_execute_statements_in_declared_order() {
         StepVerifier.create(initializer.initializeDatabase()).verifyComplete();
 
-        assertThat(executedSql).hasSize(15);
+        assertThat(executedSql).hasSize(16);
         int subCategoryIndex = executedSql.indexOf(Scripts.CREATE_SUBCATEGORY_TABLE);
         assertThat(subCategoryIndex).isGreaterThan(-1);
         for (String script : BASE_TABLE_SCRIPTS) {
