@@ -70,7 +70,7 @@ describe("OssObjectService 账本读写", () => {
       expect.objectContaining({
         oss_key: "pic/a.png",
         source: "user_image",
-        uploader_user_id: 7,
+        uploader_user_id: "7",
         file_size: null,
       }),
     );

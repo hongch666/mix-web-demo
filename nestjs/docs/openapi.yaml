@@ -2141,6 +2141,39 @@ components:
       required:
         - local_file
         - oss_file
+    TableSettings:
+      type: object
+      properties:
+        id:
+          type: string
+          description: 设置ID
+          example: '1'
+        user_id:
+          type: string
+          description: 用户ID
+          example: '1'
+        table_key:
+          type: string
+          description: 页面标识
+          example: articles
+        columns:
+          type: object
+          description: 列配置JSON
+        create_at:
+          format: date-time
+          type: string
+          description: 创建时间
+        update_at:
+          format: date-time
+          type: string
+          description: 更新时间
+      required:
+        - id
+        - user_id
+        - table_key
+        - columns
+        - create_at
+        - update_at
     ColumnConfigDto:
       type: object
       properties:

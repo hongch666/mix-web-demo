@@ -32,7 +32,7 @@ export class TableSettingsService {
     tableKey: string,
   ): Promise<TableSettings | null> {
     return this.tableSettingsRepository.findOne({
-      where: { user_id: userId, table_key: tableKey },
+      where: { user_id: String(userId), table_key: tableKey },
     });
   }
 
@@ -45,7 +45,7 @@ export class TableSettingsService {
   })
   async getAllSettings(userId: number): Promise<TableSettings[]> {
     return this.tableSettingsRepository.find({
-      where: { user_id: userId },
+      where: { user_id: String(userId) },
     });
   }
 
@@ -67,7 +67,7 @@ export class TableSettingsService {
     // 直接读库而不是复用带缓存的 getSettings，避免拿本地旧值覆盖并发写入的结果
     const existing: TableSettings | null =
       await this.tableSettingsRepository.findOne({
-        where: { user_id: userId, table_key: tableKey },
+        where: { user_id: String(userId), table_key: tableKey },
       });
 
     if (existing) {
@@ -79,7 +79,7 @@ export class TableSettingsService {
     }
 
     const entity: TableSettings = this.tableSettingsRepository.create({
-      user_id: userId,
+      user_id: String(userId),
       table_key: tableKey,
       columns,
     });
@@ -101,7 +101,7 @@ export class TableSettingsService {
   })
   async deleteSettings(userId: number, tableKey: string): Promise<void> {
     await this.tableSettingsRepository.delete({
-      user_id: userId,
+      user_id: String(userId),
       table_key: tableKey,
     });
     this.logger.info(Messages.TABLE_SETTINGS_DELETED(userId, tableKey));

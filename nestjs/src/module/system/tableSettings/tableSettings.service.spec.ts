@@ -50,14 +50,16 @@ describe("TableSettingsService", () => {
     const repository = {
       findOne: jest.fn().mockResolvedValue(null),
       create: jest.fn((value) => value),
-      save: jest
-        .fn()
-        .mockResolvedValue({ user_id: 7, table_key: "articles", columns: [] }),
+      save: jest.fn().mockResolvedValue({
+        user_id: "7",
+        table_key: "articles",
+        columns: [],
+      }),
     };
     const service = createService(repository, { info: jest.fn() });
 
     await expect(service.saveSettings(7, "articles", [])).resolves.toEqual({
-      user_id: 7,
+      user_id: "7",
       table_key: "articles",
       columns: [],
     });
@@ -73,7 +75,7 @@ describe("TableSettingsService", () => {
     const logger = { info: jest.fn() };
     await createService(repository, logger).deleteSettings(7, "articles");
     expect(repository.delete).toHaveBeenCalledWith({
-      user_id: 7,
+      user_id: "7",
       table_key: "articles",
     });
     expect(logger.info).toHaveBeenCalled();
@@ -85,9 +87,11 @@ describe("TableSettingsService", () => {
 
   it("首次查询回填缓存，重复查询不再访问数据库", async () => {
     const repository = {
-      findOne: jest
-        .fn()
-        .mockResolvedValue({ user_id: 7, table_key: "articles", columns: [] }),
+      findOne: jest.fn().mockResolvedValue({
+        user_id: "7",
+        table_key: "articles",
+        columns: [],
+      }),
     };
     const service = createService(repository, { info: jest.fn() });
 
@@ -97,7 +101,7 @@ describe("TableSettingsService", () => {
     expect(repository.findOne).toHaveBeenCalledTimes(1);
     expect(cache.set).toHaveBeenCalledWith(
       "table:settings:7:articles",
-      { user_id: 7, table_key: "articles", columns: [] },
+      { user_id: "7", table_key: "articles", columns: [] },
       { localTtl: undefined, redisTtl: undefined },
     );
   });

@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import {
   ApiBody,
+  ApiExtraModels,
   ApiOperation,
   ApiParam,
   ApiQuery,
@@ -40,6 +41,7 @@ import { TableSettingsService } from "./tableSettings.service";
  */
 @Controller("table-settings")
 @ApiTags("表格列设置")
+@ApiExtraModels(TableSettings)
 export class TableSettingsController {
   constructor(
     private readonly tableSettingsService: TableSettingsService,
