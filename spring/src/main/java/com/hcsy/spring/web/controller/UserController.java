@@ -216,6 +216,7 @@ public class UserController {
             @Header(name = "X-User-Id", description = "用户ID", schema = @Schema(implementation = String.class)),
             @Header(name = "X-Username", description = "用户名", schema = @Schema(implementation = String.class)),
             @Header(name = "X-Session-Id", description = "会话ID", schema = @Schema(implementation = String.class)) }) })
+    @ApiLog(value = "校验网关访问令牌", skipMq = true)
     public Mono<ResponseEntity<Void>> validateGatewayAccessToken(
         @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
         @RequestHeader(value = HeaderNames.ACCESS_TOKEN, required = false) String accessToken,
