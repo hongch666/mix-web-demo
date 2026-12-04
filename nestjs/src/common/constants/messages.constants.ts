@@ -1337,4 +1337,11 @@ export class Messages {
   static readonly WECHAT_CONFIRM_TOKEN_INVALID = "确认令牌已失效，请重新扫码";
   /** 签发微信登录票据失败时的提示 */
   static readonly WECHAT_SPRING_TICKET_FAILED = "签发微信登录票据失败";
+
+  // ===== 微信小程序绑定 =====
+
+  /** 微信身份已归属其他站内账号时的提示 */
+  static readonly WECHAT_BIND_CONFLICT = "该微信已绑定其他账号";
+  /** 微信绑定服务调用失败时的提示 */
+  static readonly WECHAT_BIND_FAILED = "微信绑定失败，请稍后重试";
 }

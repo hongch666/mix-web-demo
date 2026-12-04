@@ -97,6 +97,20 @@ export class SpringClientService {
     });
   }
 
+  /** 把已确认的微信小程序身份绑定到发起扫码的账号 */
+  async bindWechatAccount(
+    userId: number,
+    identity: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: "/users/wechat-miniprogram/bind",
+      body: { user_id: userId, identity },
+      acceptedBusinessStatuses: [409],
+    });
+  }
+
   /** 创建或查找微信小程序绑定用户 */
   async findOrCreateWechatUser(
     identity: Record<string, unknown>,

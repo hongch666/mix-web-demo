@@ -65,6 +65,9 @@ export class ErrorIds {
   /** 错误标识：GitHub 登录票据换取失败 */
   static readonly GITHUB_TOKEN_TICKET_FAILED = "GITHUB_TOKEN_TICKET_FAILED";
 
+  /** 错误标识：微信绑定服务调用失败 */
+  static readonly WECHAT_BIND_FAILED = "WECHAT_BIND_FAILED";
+
   // ===== 503 Service Unavailable =====
 
   /** 错误标识：没有可用的服务实例 */

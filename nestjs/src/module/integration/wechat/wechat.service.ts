@@ -1,8 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { ClsService } from "nestjs-cls";
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { Defaults, Messages, RedisKeys } from "src/common/constants";
+import {
+  Defaults,
+  ErrorIds,
+  HttpCode,
+  Messages,
+  RedisKeys,
+} from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 import { SpringClientService } from "src/module/common/client";
 import { RedisService } from "src/module/common/redis";
@@ -11,7 +18,7 @@ import type {
   WechatMiniProgramLoginDto,
 } from "./dto";
 import { WechatMiniProgramClient } from "./wechat.client";
-import { WECHAT_TRANSITION } from "./wechat.state";
+import { WECHAT_TRANSITION, type WechatSceneState } from "./wechat.state";
 
 /** 网页创建扫码会话的结果 */
 export interface WechatQrcodeResult {
@@ -29,14 +36,18 @@ export interface WechatStatusResult {
     | "scanned"
     | "confirmed"
     | "consumed"
+    | "bound"
+    | "failed"
     | "cancelled"
     | "expired";
   ticket?: string;
+  reason?: "conflict" | "oauth_failed";
 }
 
 /** 小程序确认令牌与剩余有效期 */
 export interface WechatSessionResult {
   confirmToken: string;
+  intent: "login" | "bind";
   expiresIn: number;
 }
 
@@ -49,10 +60,15 @@ export class WechatService {
     private readonly redis: RedisService,
     private readonly spring: SpringClientService,
     private readonly client: WechatMiniProgramClient,
+    private readonly cls: ClsService,
   ) {}
 
   /** 生成网页轮询凭证和独立的扫码场景值 */
-  async createQrcode(redirect?: string): Promise<WechatQrcodeResult> {
+  async createQrcode(
+    redirect?: string,
+    intent: "login" | "bind" = "login",
+  ): Promise<WechatQrcodeResult> {
+    const userId = intent === "bind" ? this.requireLogin() : undefined;
     this.client.credentials();
     await this.withRedis((redis) => redis.ping());
     const ticket = randomBytes(16).toString("hex");
@@ -85,7 +101,11 @@ export class WechatService {
     await this.withRedis((redis) =>
       redis.set(
         RedisKeys.WECHAT_QRCODE_TICKET(scene),
-        JSON.stringify({ status: "pending", redirect: safePath }),
+        JSON.stringify({
+          status: "pending",
+          redirect: intent === "bind" ? "/" : safePath,
+          ...(intent === "bind" ? { intent, userId } : {}),
+        }),
         "EX",
         expiresIn,
       ),
@@ -93,6 +113,15 @@ export class WechatService {
     return mode === "release"
       ? { ticket, mode, qrcode, expiresIn }
       : { ticket, mode: "preview", qrcode, scene, expiresIn };
+  }
+
+  /** 从请求上下文读取发起绑定的登录用户 */
+  private requireLogin(): number {
+    const userId = this.cls.get<number>("userId");
+    if (!userId || userId <= 0 || !this.cls.get<string>("sessionId")) {
+      throw BusinessException.unauthorized(Messages.OAUTH_BIND_LOGIN_REQUIRED);
+    }
+    return userId;
   }
 
   /** 读取扫码状态，确认后只向第一个轮询请求发放兑换票据 */
@@ -110,7 +139,7 @@ export class WechatService {
     const raw = await this.withRedis((redis) =>
       redis.get(RedisKeys.WECHAT_QRCODE_TICKET(dto.scene)),
     );
-    const state = raw ? (JSON.parse(raw) as WechatStatusResult) : null;
+    const state = raw ? (JSON.parse(raw) as WechatSceneState) : null;
     if (state?.status !== "pending" && state?.status !== "scanned") {
       throw BusinessException.unauthorized(Messages.WECHAT_QRCODE_EXPIRED);
     }
@@ -130,22 +159,36 @@ export class WechatService {
     if (!result) {
       throw BusinessException.unauthorized(Messages.WECHAT_QRCODE_EXPIRED);
     }
-    return { confirmToken, expiresIn: Number(result) };
+    return {
+      confirmToken,
+      expiresIn: Number(result),
+      intent: state.intent ?? "login",
+    };
   }
 
-  /** 原子领取确认资格，签发失败时恢复待确认状态 */
+  /** 原子领取确认资格，按扫码用途绑定账号或签发登录票据 */
   async confirmLogin(dto: WechatMiniProgramConfirmDto): Promise<void> {
-    const openId = await this.transition(
+    const claimed = await this.transition(
       dto.scene,
       dto.action,
       dto.confirmToken,
     );
-    if (!openId) {
+    if (!claimed) {
       throw BusinessException.unauthorized(
         Messages.WECHAT_CONFIRM_TOKEN_INVALID,
       );
     }
     if (dto.action === "cancel") {
+      return;
+    }
+    const { intent, userId, openId } = JSON.parse(claimed) as WechatSceneState;
+    if (!openId) {
+      throw BusinessException.unauthorized(
+        Messages.WECHAT_CONFIRM_TOKEN_INVALID,
+      );
+    }
+    if (intent === "bind") {
+      await this.bindAccount(dto.scene, dto.confirmToken, userId, openId);
       return;
     }
     let ticket: string;
@@ -166,14 +209,61 @@ export class WechatService {
     }
   }
 
-  /** 用微信身份查找或创建用户并向 Spring 申请兑换票据 */
-  private async issueTicket(openId: string): Promise<string> {
-    const response = await this.spring.findOrCreateWechatUser({
+  /** 将扫码人身份绑定到发起账号，并写入网页可轮询的终态 */
+  private async bindAccount(
+    scene: string,
+    token: string,
+    userId: number | undefined,
+    openId: string,
+  ): Promise<void> {
+    if (!userId || !Number.isSafeInteger(userId) || userId <= 0) {
+      await this.transition(scene, "fail", token, "oauth_failed");
+      throw BusinessException.unauthorized(Messages.OAUTH_BIND_LOGIN_REQUIRED);
+    }
+    let reason: WechatStatusResult["reason"];
+    try {
+      const response = await this.spring.bindWechatAccount(
+        userId,
+        this.buildWechatIdentity(openId),
+      );
+      if (response.code !== HttpCode.OK) {
+        reason =
+          Number(response.code) === HttpCode.CONFLICT
+            ? "conflict"
+            : "oauth_failed";
+      }
+    } catch {
+      reason = "oauth_failed";
+    }
+    if (reason) {
+      await this.transition(scene, "fail", token, reason);
+      throw reason === "conflict"
+        ? BusinessException.conflict(Messages.WECHAT_BIND_CONFLICT)
+        : BusinessException.badGateway(
+            Messages.WECHAT_BIND_FAILED,
+            ErrorIds.WECHAT_BIND_FAILED,
+          );
+    }
+    if (!(await this.transition(scene, "bind", token))) {
+      throw BusinessException.unauthorized(Messages.WECHAT_QRCODE_EXPIRED);
+    }
+  }
+
+  /** 构造提交给 Spring 的微信身份资料 */
+  private buildWechatIdentity(openId: string): Record<string, unknown> {
+    return {
       provider_user_id: openId,
       provider_login: `wechat_${openId.slice(-8)}`,
       provider_name: `微信用户${openId.slice(-6)}`,
       provider_data: JSON.stringify({ unionid: null }),
-    });
+    };
+  }
+
+  /** 用微信身份查找或创建用户并向 Spring 申请兑换票据 */
+  private async issueTicket(openId: string): Promise<string> {
+    const response = await this.spring.findOrCreateWechatUser(
+      this.buildWechatIdentity(openId),
+    );
     const user = SpringClientService.extractData<{ id: number; name: string }>(
       response,
     );
