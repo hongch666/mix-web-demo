@@ -12,6 +12,7 @@ public record AuthorizationListVO(
     /** 各平台对应的解绑权限 */
     public record CanUnbind(
         @Schema(description = "能否解绑 GitHub") boolean github,
-        @Schema(description = "能否解绑 Google") boolean google) {
+        @Schema(description = "能否解绑 Google") boolean google,
+        @Schema(description = "能否解绑微信小程序") boolean wechatMiniprogram) {
     }
 }
