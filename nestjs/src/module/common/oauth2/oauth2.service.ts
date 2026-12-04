@@ -1,7 +1,9 @@
 import { ClsService } from "nestjs-cls";
 import { ConfigService } from "@nestjs/config";
+import type { OnModuleDestroy } from "@nestjs/common";
 import { OAuth2Client } from "google-auth-library";
 import type { OAuthApp } from "@octokit/oauth-app";
+import type { Dispatcher } from "undici";
 import { randomUUID } from "crypto";
 import { Defaults, ErrorIds, Messages, RedisKeys } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
@@ -60,11 +62,14 @@ interface GithubStatePayload {
 /**
  * GitHub OAuth 登录服务，负责生成授权地址、处理回调换取用户信息并创建登录票据
  */
-export class OAuth2Service {
+export class OAuth2Service implements OnModuleDestroy {
   private readonly oauthConfig: GithubOAuthConfig;
 
   private readonly stateTtlSeconds = 600;
   private githubApp?: OAuthApp;
+
+  private readonly githubProxyUrl: string;
+  private githubDispatcher?: Dispatcher;
 
   constructor(
     private readonly configService: ConfigService,
@@ -75,6 +80,7 @@ export class OAuth2Service {
     private readonly cls?: ClsService,
   ) {
     this.oauthConfig = this.buildOAuthConfig();
+    this.githubProxyUrl = this.resolveGithubProxyUrl();
   }
 
   /**
@@ -235,16 +241,67 @@ export class OAuth2Service {
     return this.githubApp;
   }
 
-  /** 为 Octokit 请求配置超时，避免重定向转发 OAuth 凭据 */
-  private fetchGithub(
+  /** 为 Octokit 请求统一注入超时并禁止重定向转发 OAuth 凭据，配置代理时经代理转发 */
+  private async fetchGithub(
     url: string | URL | Request,
     init?: RequestInit,
   ): Promise<Response> {
-    return fetch(url, {
+    const target: string = this.toFetchUrl(url);
+    const options: RequestInit = {
       ...init,
       signal: AbortSignal.timeout(Defaults.GITHUB_HTTP_TIMEOUT_MS),
       redirect: "error",
-    });
+    };
+    if (!this.githubProxyUrl) {
+      return fetch(target, options);
+    }
+    const dispatcher = await this.getGithubDispatcher();
+    const { fetch: proxiedFetch } = await import("undici");
+    const response = await proxiedFetch(target, {
+      ...options,
+      dispatcher,
+    } as Parameters<typeof proxiedFetch>[1]);
+    return response as unknown as Response;
+  }
+
+  /** 把请求地址统一成字符串，避免全局 Request 与 undici 的 Request 类型混用 */
+  private toFetchUrl(url: string | URL | Request): string {
+    if (typeof url === "string") {
+      return url;
+    }
+    return url instanceof URL ? url.toString() : url.url;
+  }
+
+  /** 懒加载代理连接池，同一实例内复用，未配置代理时不会被调用 */
+  private async getGithubDispatcher(): Promise<Dispatcher> {
+    if (!this.githubDispatcher) {
+      const { ProxyAgent } = await import("undici");
+      this.githubDispatcher = new ProxyAgent(this.githubProxyUrl);
+    }
+    return this.githubDispatcher;
+  }
+
+  /** 解析 GitHub 请求使用的代理地址，优先业务配置，其次沿用进程级代理变量 */
+  private resolveGithubProxyUrl(): string {
+    if (this.oauthConfig.proxyUrl) {
+      return this.oauthConfig.proxyUrl;
+    }
+    const env: NodeJS.ProcessEnv = process.env;
+    return (
+      env.HTTPS_PROXY ||
+      env.https_proxy ||
+      env.HTTP_PROXY ||
+      env.http_proxy ||
+      ""
+    );
+  }
+
+  /** 释放 GitHub 请求代理连接池 */
+  async onModuleDestroy(): Promise<void> {
+    if (this.githubDispatcher) {
+      await this.githubDispatcher.close();
+      this.githubDispatcher = undefined;
+    }
   }
 
   /**
@@ -480,6 +537,7 @@ export class OAuth2Service {
       userApiUrl: this.readConfigString(oauth.userApiUrl),
       emailsApiUrl: this.readConfigString(oauth.emailsApiUrl),
       apiVersion: this.readConfigString(oauth.apiVersion),
+      proxyUrl: this.readConfigString(oauth.proxyUrl),
       frontendSuccessUrl: this.readConfigString(oauth.frontendSuccessUrl),
       frontendFailureUrl: this.readConfigString(oauth.frontendFailureUrl),
       frontendBindUrl: this.readConfigString(oauth.frontendBindUrl),
