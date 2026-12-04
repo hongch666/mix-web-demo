@@ -84,6 +84,8 @@ routes:
         /users/github-user,
         /users/google-user,
         /users/google/token-ticket,
+        /users/wechat-miniprogram-user,
+        /users/wechat-miniprogram/token-ticket,
         /users/github/bind,
         /users/google/bind,
         /users/neo4j-sync,
@@ -188,6 +190,55 @@ routes:
   - id: auth-public-google-callback
     uri: /google/callback
     upstream_id: nestjs
+    plugins: *login_limit
+  - id: auth-public-wechat-qrcode
+    uri: /wechat/qrcode
+    methods: [GET]
+    priority: 10
+    upstream_id: nestjs
+    plugins:
+      <<: *login_limit
+      proxy-rewrite:
+        headers:
+          remove: [X-User-Id, X-Username, X-Session-Id]
+  - id: auth-public-wechat-qrcode-status
+    uri: /wechat/qrcode/status
+    methods: [GET]
+    priority: 10
+    upstream_id: nestjs
+    plugins:
+      limit-req:
+        rate: 3
+        burst: 30
+        nodelay: true
+        key_type: var_combination
+        key: "$remote_addr$uri"
+        rejected_code: 429
+        rejected_msg: '{"code":429,"msg":"查询过于频繁，请稍后再试","data":null}'
+        policy: local
+  - id: auth-public-wechat-miniprogram-login
+    uri: /wechat/miniprogram/login
+    methods: [POST]
+    priority: 10
+    upstream_id: nestjs
+    plugins: *login_limit
+  - id: auth-public-wechat-miniprogram-confirm
+    uri: /wechat/miniprogram/confirm
+    methods: [POST]
+    priority: 10
+    upstream_id: nestjs
+    plugins: *login_limit
+  - id: auth-public-wechat-token
+    uri: /users/wechat-miniprogram/token
+    methods: [POST]
+    priority: 10
+    upstream_id: spring
+    plugins: *login_limit
+  - id: auth-public-articles-public
+    uri: /articles/public
+    methods: [GET]
+    priority: 10
+    upstream_id: spring
     plugins: *login_limit
   - id: auth-public-google-token
     uri: /users/google/token
@@ -318,6 +369,8 @@ routes:
         /download/*,
         /github,
         /github/*,
+        /wechat,
+        /wechat/*,
         /email,
         /email/*,
         /table-settings,
