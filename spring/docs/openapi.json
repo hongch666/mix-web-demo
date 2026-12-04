@@ -1431,7 +1431,7 @@
           "用户模块"
         ],
         "summary" : "发送手机号验证码",
-        "description" : "支持 login、reset 和 bind 用途，其中 reset 要求手机号已绑定",
+        "description" : "异步受理短信发送，支持 login、reset 和 bind 用途，其中 reset 要求手机号已绑定；受理成功不代表发送成功",
         "operationId" : "sendSmsVerificationCode",
         "requestBody" : {
           "content" : {
@@ -1476,16 +1476,6 @@
           },
           "404" : {
             "description" : "手机号未绑定",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503" : {
-            "description" : "短信服务暂时不可用",
             "content" : {
               "application/json" : {
                 "schema" : {

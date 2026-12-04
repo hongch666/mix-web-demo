@@ -1,8 +1,10 @@
 package com.hcsy.spring.application.service.impl;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +60,7 @@ class SmsVerificationServiceImplTest {
 
         StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login")).verifyComplete();
 
-        verify(redisUtil).set(RedisKeys.smsVerify(PHONE, "login"), CODE, Defaults.SMS_CODE_TTL_SECONDS);
+        verify(redisUtil, timeout(2000)).set(RedisKeys.smsVerify(PHONE, "login"), CODE, Defaults.SMS_CODE_TTL_SECONDS);
     }
 
     @Test
@@ -67,10 +69,9 @@ class SmsVerificationServiceImplTest {
         when(nestjsClient.sendSmsCode(eventDto()))
             .thenReturn(Mono.just(Result.error(HttpCode.SERVICE_UNAVAILABLE, Messages.SMS_SEND_FAILED)));
 
-        StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login"))
-            .expectErrorMatches(SmsVerificationServiceImplTest::isServiceUnavailable)
-            .verify();
+        StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login")).verifyComplete();
 
+        verify(logger, timeout(2000)).error(anyString(), any(Throwable.class));
         verify(redisUtil, never()).set(anyString(), anyString(), eq(Defaults.SMS_CODE_TTL_SECONDS));
     }
 
@@ -79,10 +80,9 @@ class SmsVerificationServiceImplTest {
     void sendVerificationCodeFailsWhenCodeMissing() {
         when(nestjsClient.sendSmsCode(eventDto())).thenReturn(Mono.just(Result.success(Map.of())));
 
-        StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login"))
-            .expectErrorMatches(SmsVerificationServiceImplTest::isServiceUnavailable)
-            .verify();
+        StepVerifier.create(smsVerificationService.sendVerificationCode(PHONE, "login")).verifyComplete();
 
+        verify(logger, timeout(2000)).error(anyString(), any(Throwable.class));
         verify(redisUtil, never()).set(anyString(), anyString(), eq(Defaults.SMS_CODE_TTL_SECONDS));
     }
 

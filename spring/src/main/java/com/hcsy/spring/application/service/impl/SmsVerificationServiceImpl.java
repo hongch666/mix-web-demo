@@ -18,6 +18,7 @@ import com.hcsy.spring.infra.client.NestjsClient;
 
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * SmsVerificationService 的实现，由 NestJS 调阿里云生成验证码后回传并存入 Redis（5分钟有效），校验通过后立即删除防重放
@@ -31,22 +32,15 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
     private final NestjsClient nestjsClient;
 
     /**
-     * 调用 NestJS 发送短信并把平台生成的验证码写入 Redis，失败时返回服务不可用且不落缓存
+     * 接收短信发送请求并在后台调用短信服务与保存验证码
      */
     @Override
     public Mono<Void> sendVerificationCode(String phone, String type) {
-        String key = RedisKeys.smsVerify(phone, type);
-        return nestjsClient.sendSmsCode(new InternalSmsCodeSendDTO(phone, type))
-            .flatMap(result -> {
-                String code = extractVerifyCode(result);
-                if (code == null) {
-                    return Mono.<Void>error(
-                        new BusinessException(HttpCode.SERVICE_UNAVAILABLE, Messages.SMS_SEND_FAILED));
-                }
-                return redisUtil.set(key, code, Defaults.SMS_CODE_TTL_SECONDS)
-                    .doOnSuccess(ignored -> logger.info(Messages.SMS_CODE_SUCCESS + maskPhone(phone)))
-                    .then();
-            });
+        return Mono.deferContextual(context -> Mono.fromRunnable(() -> sendAndStore(phone, type)
+            .contextWrite(context)
+            .subscribeOn(Schedulers.boundedElastic())
+            .subscribe(ignored -> {
+            }, error -> logger.error(Messages.SMS_SEND_FAILED + " " + maskPhone(phone), error))));
     }
 
     /**
@@ -61,6 +55,27 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
             .onErrorResume(error -> {
                 logger.error(Messages.CODE_VERIFY_EXCEPTION + error.getMessage(), error);
                 return Mono.just(false);
+            });
+    }
+
+    /**
+     * 调用短信服务并保存平台生成的验证码
+     */
+    private Mono<Void> sendAndStore(String phone, String type) {
+        String key = RedisKeys.smsVerify(phone, type);
+        return nestjsClient.sendSmsCode(new InternalSmsCodeSendDTO(phone, type))
+            .flatMap(result -> {
+                String code = extractVerifyCode(result);
+                if (code == null) {
+                    return Mono.<Void>error(
+                        new BusinessException(HttpCode.SERVICE_UNAVAILABLE, Messages.SMS_SEND_FAILED));
+                }
+                return redisUtil.set(key, code, Defaults.SMS_CODE_TTL_SECONDS)
+                    .filter(Boolean.TRUE::equals)
+                    .switchIfEmpty(Mono.error(new BusinessException(HttpCode.SERVICE_UNAVAILABLE,
+                        Messages.SMS_SEND_FAILED)))
+                    .doOnNext(ignored -> logger.info(Messages.SMS_CODE_SUCCESS + maskPhone(phone)))
+                    .then();
             });
     }
 
@@ -81,4 +96,5 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
     private String maskPhone(String phone) {
         return phone.replaceAll("^(\\d{3})\\d{4}(\\d{4})$", "$1****$2");
     }
+
 }
