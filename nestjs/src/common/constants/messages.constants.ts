@@ -22,6 +22,22 @@ export class Messages {
     message: string,
   ): string => `令牌验证失败: ${message}`;
 
+  // ===== GitHub 登录失败日志 =====
+
+  /** 构造 GitHub 登录流程失败日志，附带失败环节、原始错误消息与底层网络错误码 */
+  static readonly GITHUB_LOGIN_PROCESS_FAILED = (detail: string): string =>
+    `GitHub 登录处理失败: ${detail}`;
+
+  /** 构造 GitHub 访问令牌交换失败的提示，附带 SDK 抛出的原始错误摘要 */
+  static readonly GITHUB_ACCESS_TOKEN_FAILED_WITH_CAUSE = (
+    detail: string,
+  ): string => `GitHub 访问令牌交换失败: ${detail}`;
+
+  /** 构造 GitHub 用户资料请求失败的提示，附带 SDK 抛出的原始错误摘要 */
+  static readonly GITHUB_USER_PROFILE_FAILED_WITH_CAUSE = (
+    detail: string,
+  ): string => `GitHub 用户资料请求失败: ${detail}`;
+
   // ===== 启动信息 =====
 
   /** 构造运行模式的启动提示 */
@@ -893,12 +909,7 @@ export class Messages {
   /** 远程调用连接池已释放的日志消息 */
   static readonly REMOTE_CALL_AGENT_DESTROYED = "远程调用连接池已释放";
 
-  // ===== GitHub 登录 =====
-
-  // ===== GitHub 登录 =====
-
-  /** GitHub 登录流程失败日志的固定前缀 */
-  static readonly GITHUB_LOGIN_PROCESS_FAILED = "GitHub 登录处理失败";
+  // ===== GitHub 登录提示 =====
 
   /** Redis 不可用导致无法完成 GitHub 登录的提示 */
   static readonly GITHUB_REDIS_UNAVAILABLE =
