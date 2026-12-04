@@ -26,6 +26,9 @@ public class UserSyncVO {
     @Schema(description = "用户名")
     private String name;
 
+    @Schema(description = "年龄")
+    private Integer age;
+
     @Schema(description = "邮箱")
     private String email;
 

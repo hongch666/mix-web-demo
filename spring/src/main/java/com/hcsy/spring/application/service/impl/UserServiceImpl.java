@@ -1143,6 +1143,7 @@ public class UserServiceImpl implements UserService {
         return new UserSyncVO(
             user.getId(),
             user.getName(),
+            user.getAge(),
             user.getEmail(),
             user.getPhone(),
             user.getRole(),
