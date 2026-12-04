@@ -117,6 +117,8 @@ github:
     userApiUrl: https://api.github.com/user
     emailsApiUrl: https://api.github.com/user/emails
     apiVersion: "2026-03-10"
+    # 访问 GitHub 的 HTTP 代理，留空时回退到进程的 HTTPS_PROXY/HTTP_PROXY，两者都没有则直连
+    proxyUrl: ${GITHUB_OAUTH_PROXY_URL:}
     frontendSuccessUrl: ${GITHUB_OAUTH_FRONTEND_SUCCESS_URL:http://localhost:5173}
     frontendFailureUrl: ${GITHUB_OAUTH_FRONTEND_FAILURE_URL:http://localhost:5173/login}
     frontendBindUrl: ${GITHUB_OAUTH_FRONTEND_BIND_URL:http://localhost:5173/account/security}
