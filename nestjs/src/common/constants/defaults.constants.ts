@@ -114,4 +114,15 @@ export class Defaults {
 
   /** 文章日志名称映射的 L2 Redis 缓存有效期（秒），5 分钟内复用一次远程批量查询结果 */
   static readonly ARTICLE_LOG_MAPPING_REDIS_TTL_SECONDS = 300;
+
+  // ===== 微信小程序扫码 =====
+
+  /** 微信接口请求的超时时间 */
+  static readonly WECHAT_HTTP_TIMEOUT_MS = 10000;
+  /** 网页扫码会话的默认有效期 */
+  static readonly WECHAT_QRCODE_TICKET_TTL_SECONDS = 300;
+  /** 小程序确认令牌的默认有效期 */
+  static readonly WECHAT_CONFIRM_TOKEN_TTL_SECONDS = 120;
+  /** 微信全局凭证缓存的提前刷新时间 */
+  static readonly WECHAT_ACCESS_TOKEN_SAFETY_SECONDS = 300;
 }

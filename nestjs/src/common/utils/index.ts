@@ -40,3 +40,9 @@ export { SwaggerMongoQueryData } from "./swaggerResponse";
 export { SwaggerMongoAggregateData } from "./swaggerResponse";
 export type { SwaggerResponseOptions } from "./swaggerResponse";
 export { applySwaggerSnakeCase } from "./swaggerSnakeCase";
+
+export {
+  SwaggerWechatQrcodeData,
+  SwaggerWechatSessionData,
+  SwaggerWechatStatusData,
+} from "./swaggerResponse";

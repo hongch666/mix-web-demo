@@ -378,3 +378,57 @@ export const SwaggerMongoAggregateData: SchemaObject = {
   description: "MongoDB 聚合结果，元素结构由聚合管道的 $project/$group 决定",
   items: { type: "object", description: "聚合结果文档" },
 };
+
+/** 微信扫码会话响应数据 */
+export const SwaggerWechatQrcodeData: SchemaObject = {
+  type: "object",
+  properties: {
+    ticket: { type: "string", description: "扫码会话标识" },
+    mode: {
+      type: "string",
+      description: "出码模式，preview 只返回票据，release 返回小程序码",
+      enum: ["preview", "release"],
+    },
+    qrcode: {
+      type: "string",
+      description: "base64 编码的 小程序码，带 data URL 前缀，预览模式为 null",
+    },
+    scene: {
+      type: "string",
+      description: "仅预览模式返回，供小程序手动输入的扫码场景值",
+    },
+    expires_in: { type: "number", description: "扫码会话有效期，单位秒" },
+  },
+};
+
+/** 扫码状态响应数据 */
+export const SwaggerWechatStatusData: SchemaObject = {
+  type: "object",
+  properties: {
+    status: {
+      type: "string",
+      description: "扫码状态，expired 表示会话已过期",
+      enum: [
+        "pending",
+        "scanned",
+        "confirmed",
+        "consumed",
+        "cancelled",
+        "expired",
+      ],
+    },
+    ticket: {
+      type: "string",
+      description: "确认态下返回的一次性登录票据，用于兑换 Token",
+    },
+  },
+};
+
+/** 小程序确认令牌响应数据 */
+export const SwaggerWechatSessionData: SchemaObject = {
+  type: "object",
+  properties: {
+    confirm_token: { type: "string", description: "确认登录令牌" },
+    expires_in: { type: "number", description: "令牌有效期，单位秒" },
+  },
+};

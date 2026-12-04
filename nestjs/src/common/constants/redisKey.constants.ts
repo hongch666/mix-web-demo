@@ -2,6 +2,12 @@
  * Redis 标识常量 — 锁Key、客户端Token、OAuth状态Key、Lua脚本
  */
 export class RedisKeys {
+  // ===== 微信小程序扫码 =====
+
+  /** 使用扫码场景值定位会话状态 */
+  static readonly WECHAT_QRCODE_TICKET = (scene: string): string =>
+    `wechat:qrcode:ticket:${scene}`;
+
   // ===== 多级缓存 Key =====
 
   /** 构造用户单个页面表格列设置的缓存 key 主体，实际 key 由 CacheService 统一加前缀 */
@@ -72,4 +78,12 @@ export class RedisKeys {
 
   /** 多级缓存跨实例失效的 Pub/Sub 频道，按服务隔离避免与 FastAPI 的失效消息格式互相干扰，写操作删除 Redis 缓存后向该频道广播被失效的 key */
   static readonly CACHE_INVALIDATE_CHANNEL = "cache:invalidate:nestjs";
+
+  // ===== 微信小程序调用凭证 =====
+
+  /** 缓存微信全局调用凭证 */
+  static readonly WECHAT_ACCESS_TOKEN = "wechat:miniprogram:access_token";
+  /** 串行刷新微信全局调用凭证 */
+  static readonly WECHAT_ACCESS_TOKEN_LOCK =
+    "wechat:miniprogram:access_token:lock";
 }

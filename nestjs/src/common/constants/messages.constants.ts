@@ -1331,4 +1331,25 @@ export class Messages {
 
   /** 过期时间小于下限的校验消息 */
   static readonly DTO_EXPIRE_MINUTES_TOO_SMALL = "过期时间不能小于 1 分钟";
+
+  // ===== 微信小程序扫码 =====
+
+  /** 微信小程序配置缺失或无效时的提示 */
+  static readonly WECHAT_CONFIG_INCOMPLETE = "微信小程序配置缺失或无效";
+  /** 微信扫码登录暂不可用时的提示 */
+  static readonly WECHAT_REDIS_UNAVAILABLE = "微信扫码登录暂不可用";
+  /** 请求微信接口失败时的提示 */
+  static readonly WECHAT_UPSTREAM_FAILED = "请求微信接口失败";
+  /** 获取微信调用凭证失败时的提示 */
+  static readonly WECHAT_ACCESS_TOKEN_FAILED = "获取微信调用凭证失败";
+  /** 生成微信小程序码失败时的提示 */
+  static readonly WECHAT_QRCODE_CREATE_FAILED = "生成微信小程序码失败";
+  /** 微信登录凭证已失效，请重新扫码时的提示 */
+  static readonly WECHAT_CODE_INVALID = "微信登录凭证已失效，请重新扫码";
+  /** 扫码会话已失效，请重新获取小程序码时的提示 */
+  static readonly WECHAT_QRCODE_EXPIRED = "扫码会话已失效，请重新获取小程序码";
+  /** 确认令牌已失效，请重新扫码时的提示 */
+  static readonly WECHAT_CONFIRM_TOKEN_INVALID = "确认令牌已失效，请重新扫码";
+  /** 签发微信登录票据失败时的提示 */
+  static readonly WECHAT_SPRING_TICKET_FAILED = "签发微信登录票据失败";
 }
