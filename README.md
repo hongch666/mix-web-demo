@@ -480,9 +480,9 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 
   ```mermaid
   erDiagram
-      USER }o--o{ FOCUS : "关注"
+      %% ===== MySQL：核心业务库 =====
       USER ||--o{ AUTHORIZATION : "绑定"
-      USER ||--o{ APILOGS : "记录"
+      USER }o--o{ FOCUS : "关注"
       USER ||--o{ USER_TABLE_SETTING : "列设置"
       USER ||--o{ OSS_OBJECT : "上传"
       USER ||--o{ AI_HISTORY : "提问"
@@ -492,26 +492,71 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       USER ||--o{ LIKES : "点赞"
       USER ||--o{ COLLECTS : "收藏"
       USER ||--o{ COMMENTS : "评论"
-      USER ||--o{ ARTICLELOG : "产生"
-
       ARTICLE ||--o{ LIKES : "被点赞"
       ARTICLE ||--o{ COLLECTS : "被收藏"
       ARTICLE ||--o{ COMMENTS : "被评论"
-      ARTICLE ||--o{ ARTICLELOG : "被记录"
-
-      APILOGS ||--o| LOGDELETION : "删除墓碑"
-      ARTICLELOG ||--o| LOGDELETION : "删除墓碑"
-
       CATEGORY ||--o{ SUB_CATEGORY : "包含"
       SUB_CATEGORY ||--o{ ARTICLE : "归属"
       SUB_CATEGORY ||--|| CATEGORY_REFERENCE : "权威文章"
 
+      %% ===== MongoDB：日志库 =====
+      USER ||--o{ APILOGS : "日志写入"
+      ARTICLE ||--o{ ARTICLELOG : "日志写入"
+      APILOGS ||--o| LOGDELETION : "删除墓碑"
+      ARTICLELOG ||--o| LOGDELETION : "删除墓碑"
+
+      %% ===== Neo4j：知识图谱 =====
+      NEO_USER ||--o{ NEO_ARTICLE : "PUBLISHED_BY"
+      NEO_SUBCATEGORY ||--o{ NEO_ARTICLE : "BELONGS_TO"
+      NEO_CATEGORY ||--o{ NEO_SUBCATEGORY : "BELONGS_TO"
+      NEO_ARTICLE }o--o{ NEO_TAG : "TAGGED_AS"
+      NEO_USER }o--o{ NEO_ARTICLE : "LIKES"
+      NEO_USER }o--o{ NEO_ARTICLE : "COLLECTS"
+      NEO_USER }o--o{ NEO_ARTICLE : "COMMENTED_ON"
+      NEO_USER }o--o{ NEO_USER : "FOLLOWS"
+
+      %% ===== ClickHouse：ODS -> DIM/DWD -> DWS -> ADS =====
+      CH_ODS_USER ||--|| CH_DIM_USER : "维度加工"
+      CH_ODS_CATEGORY ||--o{ CH_DIM_CATEGORY : "维度加工"
+      CH_ODS_SUB_CATEGORY ||--o{ CH_DIM_CATEGORY : "维度加工"
+      CH_ODS_ARTICLES ||--o{ CH_DWD_ARTICLE_EVENT : "明细加工"
+      CH_DIM_CATEGORY ||--o{ CH_DWD_ARTICLE_EVENT : "补维度"
+      CH_ODS_ARTICLE_LOG ||--o{ CH_DWD_USER_ACTION : "行为明细"
+      CH_ODS_LIKES ||--o{ CH_DWD_USER_ACTION : "行为明细"
+      CH_ODS_COLLECTS ||--o{ CH_DWD_USER_ACTION : "行为明细"
+      CH_ODS_COMMENTS ||--o{ CH_DWD_USER_ACTION : "行为明细"
+      CH_ODS_FOCUS ||--o{ CH_DWD_USER_ACTION : "行为明细"
+      CH_ODS_API_LOG ||--o{ CH_DWD_API_CALL : "调用明细"
+      CH_DWD_USER_ACTION ||--o{ CH_DWS_ARTICLE_DAY : "日聚合"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_DWS_ARTICLE_DAY : "补维度"
+      CH_DWD_USER_ACTION ||--o{ CH_DWS_USER_DAY : "日聚合"
+      CH_DWD_API_CALL ||--o{ CH_DWS_API_DAY : "日聚合"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_TOP10_ARTICLES : "排行"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_CATEGORY_STATS : "分类统计"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_MONTHLY_PUBLISH : "月度统计"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_PLATFORM_STATS : "平台统计"
+      CH_DWD_USER_ACTION ||--o{ CH_ADS_PLATFORM_STATS : "互动统计"
+      CH_DWD_USER_ACTION ||--o{ CH_ADS_USER_DAY : "日活"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_USER_DAY : "日活"
+      CH_DWD_USER_ACTION ||--o{ CH_ADS_USER_VIEW_ARTICLES : "浏览"
+      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_USER_VIEW_ARTICLES : "浏览"
+      CH_ODS_ARTICLE_LOG ||--o{ CH_ADS_SEARCH_KEYWORDS : "搜索词"
+      CH_DWD_USER_ACTION ||--o{ CH_ADS_USER_STATS : "用户统计"
+      CH_DIM_USER ||--o{ CH_ADS_USER_STATS : "用户统计"
+      CH_DWS_API_DAY ||--o{ CH_ADS_API_AVERAGE_SPEED : "API统计"
+      CH_DWS_API_DAY ||--o{ CH_ADS_API_CALLED_COUNT : "API统计"
+
+      %% ===== Elasticsearch：文章搜索索引 =====
+      ARTICLE ||--o{ ES_ARTICLES : "同步索引"
+
+      %% ===== MySQL 实体 =====
       USER {
           bigint id PK
           varchar name
           varchar password
-          int age
           varchar email
+          varchar phone
+          int age
           varchar role
           varchar img
           varchar signature
@@ -522,22 +567,32 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       }
       AUTHORIZATION {
           bigint id PK
-          bigint user_id
+          bigint user_id FK
           varchar provider
           varchar provider_user_id
+          varchar provider_login
+          varchar provider_name
+          varchar provider_url
+          varchar avatar_url
+          varchar email
+          json provider_data
+          datetime create_at
           datetime bound_at
           datetime update_at
-          boolean deleted
+          tinyint deleted
+          varchar active_provider_user_id
+          bigint active_user_id
       }
       FOCUS {
           bigint id PK
           bigint user_id FK
           bigint focus_id FK
-          datetime created_time
+          timestamp created_time
       }
       USER_TABLE_SETTING {
           bigint id PK
           bigint user_id FK
+          varchar table_key
           json columns
           datetime create_at
           datetime update_at
@@ -554,54 +609,13 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           datetime create_at
           datetime update_at
       }
-      APILOGS {
-          objectid _id PK
-          number userId FK
-          string username
-          string apiDescription
-          string apiPath
-          string apiMethod
-          object queryParams
-          object pathParams
-          object requestBody
-          number responseTime
-          date createdAt
-          date updatedAt
-      }
-      AI_HISTORY {
-          bigint id PK
-          bigint user_id FK
-          text ask
-          text reply
-          text thinking
-          varchar ai_type
-          datetime created_at
-          datetime updated_at
-      }
-      AI_HISTORY_SUMMARY {
-          bigint id PK
-          bigint user_id FK
-          text summary
-          int last_summarized_history_id
-          int summarized_count
-          datetime created_at
-          datetime updated_at
-      }
-      CHAT_MESSAGE {
-          bigint id PK
-          bigint sender_id FK
-          bigint receiver_id FK
-          text content
-          tinyint is_read
-          datetime created_time
-      }
       ARTICLE {
           bigint id PK
           varchar title
-          text content
-          varchar tags
+          longtext content
           bigint user_id FK
           bigint sub_category_id FK
+          varchar tags
           tinyint status
           int views
           datetime create_at
@@ -611,13 +625,13 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           bigint id PK
           bigint article_id FK
           bigint user_id FK
-          datetime created_time
+          timestamp created_time
       }
       COLLECTS {
           bigint id PK
           bigint article_id FK
           bigint user_id FK
-          datetime created_time
+          timestamp created_time
       }
       COMMENTS {
           bigint id PK
@@ -648,6 +662,66 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           varchar link
           varchar pdf
       }
+      CHAT_MESSAGE {
+          bigint id PK
+          bigint sender_id FK
+          bigint receiver_id FK
+          text content
+          tinyint is_read
+          datetime created_at
+          bigint conversation_low
+          bigint conversation_high
+      }
+      AI_HISTORY {
+          bigint id PK
+          bigint user_id FK
+          text ask
+          text reply
+          text thinking
+          varchar ai_type
+          datetime created_at
+          datetime updated_at
+      }
+      AI_HISTORY_SUMMARY {
+          bigint id PK
+          bigint user_id FK
+          text summary
+          bigint last_summarized_history_id
+          int summarized_count
+          datetime created_at
+          datetime updated_at
+      }
+      MCP_SERVER_CONFIG {
+          bigint id PK
+          varchar server_name
+          varchar transport_type
+          varchar command
+          json args_json
+          varchar url
+          json env_json
+          json headers_json
+          varchar description
+          tinyint enabled
+          datetime created_at
+          datetime updated_at
+      }
+
+      %% ===== MongoDB 实体 =====
+      APILOGS {
+          objectid _id PK
+          number userId FK
+          string username
+          string apiDescription
+          string apiPath
+          string apiPathLower
+          string apiMethod
+          object queryParams
+          object pathParams
+          object requestBody
+          number responseTime
+          date createdAt
+          date updatedAt
+      }
       ARTICLELOG {
           objectid _id PK
           number userId FK
@@ -667,19 +741,335 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           date createdAt
           date updatedAt
       }
-      MCP_SERVER_CONFIG {
-          bigint id PK
-          varchar server_name
-          varchar transport_type
-          varchar command
-          json args_json
-          varchar url
-          json env_json
-          json headers_json
-          varchar description
-          tinyint enabled
-          datetime created_at
-          datetime updated_at
+
+      %% ===== Neo4j 实体 =====
+      NEO_ARTICLE {
+          int id PK
+          string title
+          string tags
+          string status
+          int views
+          string contentHash
+          string createAt
+          string updateAt
+      }
+      NEO_USER {
+          int id PK
+          string name
+          int age
+          string email
+          string phone
+          string role
+          string img
+          string signature
+          string createdAt
+          string updatedAt
+      }
+      NEO_CATEGORY {
+          int id PK
+          string name
+          string updatedAt
+      }
+      NEO_SUBCATEGORY {
+          int id PK
+          string name
+          int categoryId
+          string updatedAt
+      }
+      NEO_TAG {
+          string name PK
+      }
+
+      %% ===== ClickHouse ODS 贴源层 =====
+      CH_ODS_ARTICLES {
+          Int64 id PK
+          String title
+          String content
+          Int64 user_id
+          Int64 sub_category_id
+          String tags
+          Int8 status
+          Int32 views
+          DateTime create_at
+          DateTime update_at
+      }
+      CH_ODS_USER {
+          Int64 id PK
+          String name
+          String email
+          String phone
+          Int32 age
+          String role
+          String img
+          String signature
+          String auth_provider
+          DateTime last_login_at
+          DateTime create_at
+          DateTime update_at
+      }
+      CH_ODS_CATEGORY {
+          Int64 id PK
+          String name
+          DateTime create_time
+          DateTime update_time
+      }
+      CH_ODS_SUB_CATEGORY {
+          Int64 id PK
+          String name
+          Int64 category_id
+          DateTime create_time
+          DateTime update_time
+      }
+      CH_ODS_LIKES {
+          Int64 id PK
+          Int64 article_id
+          Int64 user_id
+          DateTime created_time
+      }
+      CH_ODS_COLLECTS {
+          Int64 id PK
+          Int64 article_id
+          Int64 user_id
+          DateTime created_time
+      }
+      CH_ODS_COMMENTS {
+          Int64 id PK
+          Int64 user_id
+          Int64 article_id
+          Float64 star
+          String content
+          DateTime create_time
+          DateTime update_time
+      }
+      CH_ODS_FOCUS {
+          Int64 id PK
+          Int64 user_id
+          Int64 focus_id
+          DateTime created_time
+      }
+      CH_ODS_ARTICLE_LOG {
+          String event_id PK
+          Int64 user_id
+          Int64 article_id
+          String action
+          String content
+          DateTime created_at
+      }
+      CH_ODS_API_LOG {
+          String event_id PK
+          Int64 user_id
+          String username
+          String api_description
+          String api_path
+          String api_method
+          Float64 response_time
+          DateTime created_at
+      }
+      CH_SYNC_WATERMARK {
+          String table_name PK
+          String last_watermark
+          DateTime updated_at
+      }
+
+      %% ===== ClickHouse DIM 维度层 =====
+      CH_DIM_USER {
+          Int64 id PK
+          String name
+          String role
+          String img
+          String signature
+          DateTime create_at
+          DateTime update_at
+      }
+      CH_DIM_CATEGORY {
+          Int64 sub_category_id PK
+          String sub_category_name
+          Int64 parent_category_id
+          String parent_category_name
+          DateTime update_time
+      }
+
+      %% ===== ClickHouse DWD 明细层 =====
+      CH_DWD_ARTICLE_EVENT {
+          Int64 id PK
+          String title
+          Int64 user_id
+          Int32 views
+          Int8 status
+          Int64 sub_category_id
+          Int64 parent_category_id
+          String parent_category_name
+          Date create_date
+          DateTime create_at
+          DateTime update_at
+      }
+      CH_DWD_USER_ACTION {
+          String event_id PK
+          String source_type
+          Int64 source_id
+          String action_type
+          Int64 user_id
+          Int64 article_id
+          Date action_date
+          DateTime action_time
+      }
+      CH_DWD_API_CALL {
+          String event_id PK
+          String api_path
+          String api_method
+          String api_description
+          Int64 user_id
+          String username
+          Float64 response_time
+          Date action_date
+          DateTime action_time
+      }
+
+      %% ===== ClickHouse DWS 汇总层 =====
+      CH_DWS_ARTICLE_DAY {
+          Date stat_date PK
+          Int64 article_id PK
+          Int64 user_id
+          Int64 parent_category_id
+          Int64 views
+          Int64 like_count
+          Int64 collect_count
+          Int64 comment_count
+          Int64 view_count
+      }
+      CH_DWS_USER_DAY {
+          Date stat_date PK
+          Int64 user_id PK
+          Int64 like_count
+          Int64 collect_count
+          Int64 comment_count
+          Int64 focus_count
+          UInt64 liked_articles
+          DateTime last_active_time
+      }
+      CH_DWS_API_DAY {
+          Date action_date PK
+          String api_path PK
+          String api_method PK
+          String api_description
+          Int64 call_count
+          Float64 total_response_time
+          Float64 max_response_time
+      }
+
+      %% ===== ClickHouse ADS 应用层 =====
+      CH_ADS_TOP10_ARTICLES {
+          Int64 id PK
+          String title
+          String tags
+          Int8 status
+          Int32 views
+          DateTime create_at
+          DateTime update_at
+          Int64 user_id
+          String user_name
+          Int64 sub_category_id
+          DateTime stat_time
+      }
+      CH_ADS_CATEGORY_STATS {
+          Int64 parent_category_id PK
+          String category_name
+          Int64 article_count
+          DateTime stat_time
+      }
+      CH_ADS_MONTHLY_PUBLISH {
+          String year_month PK
+          Int64 article_count
+          DateTime stat_time
+      }
+      CH_ADS_PLATFORM_STATS {
+          UInt8 id PK
+          DateTime stat_time
+          Int64 total_views
+          Int64 total_articles
+          UInt64 active_authors
+          Float64 average_views
+          Int64 total_likes
+          Float64 average_likes
+          Int64 total_collects
+          Float64 average_collects
+      }
+      CH_ADS_SEARCH_KEYWORDS {
+          String keyword PK
+          UInt64 search_count
+          DateTime stat_time
+      }
+      CH_ADS_USER_DAY {
+          Date stat_date PK
+          Int64 user_id PK
+          Int64 like_count
+          Int64 collect_count
+          Int64 comment_count
+          Int64 focus_count
+          Int64 view_count
+          DateTime last_active_time
+          DateTime stat_time
+      }
+      CH_ADS_USER_VIEW_ARTICLES {
+          Int64 user_id PK
+          Int64 article_id PK
+          String article_title
+          Int64 view_count
+          DateTime stat_time
+      }
+      CH_ADS_USER_STATS {
+          Int64 user_id PK
+          Int64 total_likes_given
+          Int64 total_collects_given
+          Int64 total_comments
+          Int64 total_focus
+          Int64 total_views_given
+          Int64 total_articles
+          Int64 total_views_received
+          Int64 total_likes_received
+          Int64 total_collects_received
+          Int64 total_followers
+          DateTime last_active_time
+          DateTime stat_time
+      }
+      CH_ADS_API_AVERAGE_SPEED {
+          String api_path PK
+          String api_method PK
+          String api_description
+          Float64 avg_response_time
+          Int64 call_count
+          DateTime stat_time
+      }
+      CH_ADS_API_CALLED_COUNT {
+          String api_path PK
+          String api_method PK
+          String api_description
+          Int64 call_count
+          Float64 avg_response_time
+          DateTime stat_time
+      }
+
+      %% ===== Elasticsearch 索引 =====
+      ES_ARTICLES {
+          long id PK
+          text title
+          text content
+          long user_id
+          keyword username
+          keyword category_name
+          keyword sub_category_name
+          text tags
+          integer status
+          integer views
+          integer like_count
+          integer collect_count
+          integer author_follow_count
+          date create_at
+          date update_at
+          float ai_score
+          float user_score
+          integer ai_comment_count
+          integer user_comment_count
       }
   ```
 
