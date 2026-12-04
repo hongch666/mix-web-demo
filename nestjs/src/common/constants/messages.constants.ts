@@ -1326,6 +1326,9 @@ export class Messages {
   static readonly WECHAT_ACCESS_TOKEN_FAILED = "获取微信调用凭证失败";
   /** 生成微信小程序码失败时的提示 */
   static readonly WECHAT_QRCODE_CREATE_FAILED = "生成微信小程序码失败";
+  /** 小程序主体未通过微信认证导致无法出码时的提示 */
+  static readonly WECHAT_QRCODE_UNVERIFIED =
+    "小程序主体未通过微信认证，暂时无法生成小程序码";
   /** 微信登录凭证已失效，请重新扫码时的提示 */
   static readonly WECHAT_CODE_INVALID = "微信登录凭证已失效，请重新扫码";
   /** 扫码会话已失效，请重新获取小程序码时的提示 */

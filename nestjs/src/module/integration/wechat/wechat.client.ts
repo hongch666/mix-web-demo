@@ -144,6 +144,10 @@ export class WechatMiniProgramClient {
           this.describeError(error),
         ),
       );
+      // 85412 表示个人主体小程序未完成微信认证，出码接口对该资质不开放
+      if ((error as { errcode?: number }).errcode === 85412) {
+        throw BusinessException.badGateway(Messages.WECHAT_QRCODE_UNVERIFIED);
+      }
     }
     throw BusinessException.badGateway(Messages.WECHAT_QRCODE_CREATE_FAILED);
   }
