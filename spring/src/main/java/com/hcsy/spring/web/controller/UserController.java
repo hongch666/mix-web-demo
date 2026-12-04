@@ -380,11 +380,10 @@ public class UserController {
      */
     @PostMapping("/sms/send")
     @Operation(summary = "发送手机号验证码",
-        description = "支持 login、reset 和 bind 用途，其中 reset 要求手机号已绑定")
+        description = "异步受理短信发送，支持 login、reset 和 bind 用途，其中 reset 要求手机号已绑定；受理成功不代表发送成功")
     @ApiErrorCode(code = "422", description = "手机号格式不正确")
     @ApiErrorCode(code = "400", description = "不支持的类型，请使用 login、reset 或 bind")
     @ApiErrorCode(code = "404", description = "手机号未绑定")
-    @ApiErrorCode(code = "503", description = "短信服务暂时不可用")
     @ApiLog(value = "发送手机号验证码", excludeFields = { "phone" })
     public Mono<Result<Void>> sendSmsVerificationCode(@Valid @RequestBody SmsCodeSendDTO smsCodeSendDTO) {
         return userService.sendSmsVerificationCode(smsCodeSendDTO.getPhone(), smsCodeSendDTO.getType())
