@@ -6,6 +6,7 @@ import type {
 } from "@qzsy/weixin-miniapp-sdk";
 import { Defaults, Messages } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
+import { LoggerService } from "src/module/common/logger";
 
 /** 通知扫码服务按 Redis 缓存规则刷新上游凭证 */
 const STALE_TOKEN = new Error(Messages.WECHAT_ACCESS_TOKEN_FAILED);
@@ -22,8 +23,11 @@ const sdkOptions = {
 export class WechatMiniProgramClient {
   private sdk?: MiniappClient;
 
-  /** 注入微信凭证配置 */
-  constructor(private readonly config: ConfigService) {}
+  /** 注入微信凭证配置与上游错误日志 */
+  constructor(
+    private readonly config: ConfigService,
+    private readonly logger: LoggerService,
+  ) {}
 
   /** 检查小程序登录所需的配置 */
   credentials(): { appId: string; appSecret: string } {
@@ -51,7 +55,13 @@ export class WechatMiniProgramClient {
       if (access_token && Number.isInteger(expires_in) && expires_in > 0) {
         return { accessToken: access_token, expiresIn: expires_in };
       }
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        Messages.WECHAT_UPSTREAM_ERROR(
+          "获取小程序调用凭证",
+          this.describeError(error),
+        ),
+      );
       throw BusinessException.badGateway(Messages.WECHAT_ACCESS_TOKEN_FAILED);
     }
     throw BusinessException.badGateway(Messages.WECHAT_ACCESS_TOKEN_FAILED);
@@ -66,6 +76,12 @@ export class WechatMiniProgramClient {
         return openid;
       }
     } catch (error) {
+      this.logger.error(
+        Messages.WECHAT_UPSTREAM_ERROR(
+          "换取小程序用户标识",
+          this.describeError(error),
+        ),
+      );
       const { WeixinApiError } = await import("@qzsy/weixin-miniapp-sdk");
       if (
         error instanceof WeixinApiError &&
@@ -112,10 +128,22 @@ export class WechatMiniProgramClient {
       if (data[0] === 0xff && data[1] === 0xd8) {
         return `data:image/jpeg;base64,${data.toString("base64")}`;
       }
+      this.logger.error(
+        Messages.WECHAT_UPSTREAM_ERROR(
+          "解析小程序码图片",
+          `content_type=${image.contentType}, size=${image.data.byteLength}`,
+        ),
+      );
     } catch (error) {
       if (error === STALE_TOKEN) {
         return null;
       }
+      this.logger.error(
+        Messages.WECHAT_UPSTREAM_ERROR(
+          `生成小程序码(env_version=${envVersion})`,
+          this.describeError(error),
+        ),
+      );
     }
     throw BusinessException.badGateway(Messages.WECHAT_QRCODE_CREATE_FAILED);
   }
@@ -125,5 +153,17 @@ export class WechatMiniProgramClient {
     const credentials = this.credentials();
     const { MiniappClient } = await import("@qzsy/weixin-miniapp-sdk");
     return (this.sdk ??= new MiniappClient(credentials, sdkOptions));
+  }
+
+  /** 把 SDK 抛出的异常压成单行文本，优先保留微信错误码、错误信息与请求 path */
+  private describeError(error: unknown): string {
+    if (error instanceof Error) {
+      const structured = error as Error & { toJSON?: () => unknown };
+      if (typeof structured.toJSON === "function") {
+        return JSON.stringify(structured.toJSON());
+      }
+      return `${error.name}: ${error.message}`;
+    }
+    return String(error);
   }
 }
