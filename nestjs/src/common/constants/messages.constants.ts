@@ -788,6 +788,14 @@ export class Messages {
   static readonly OPENAPI_DOC_GENERATION_FAILED = (): string =>
     "NestJS OpenAPI 文档生成失败";
 
+  // ===== 微信小程序扫码日志 =====
+
+  /** 构造微信上游接口调用失败的日志消息，附带 SDK 给出的错误码与错误说明 */
+  static readonly WECHAT_UPSTREAM_ERROR = (
+    action: string,
+    detail: string,
+  ): string => `微信${action}失败: ${detail}`;
+
   /** 在用引用来源查询不完整时跳过删除的日志消息 */
   static readonly OSS_CLEANUP_SKIP_DELETE_ON_PARTIAL_SCAN =
     "在用引用来源查询不完整，跳过本轮删除以避免误删";
