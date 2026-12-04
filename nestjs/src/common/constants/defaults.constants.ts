@@ -92,8 +92,11 @@ export class Defaults {
   /** 内网服务调用的最大并发连接数 */
   static readonly REMOTE_CALL_MAX_SOCKETS = 50;
 
-  /** GitHub 外部接口单次请求超时时间（毫秒） */
-  static readonly GITHUB_HTTP_TIMEOUT_MS = 10000;
+  /** GitHub 外部接口单次请求超时时间（毫秒），跨境链路实测在 5 到 10 秒之间浮动 */
+  static readonly GITHUB_HTTP_TIMEOUT_MS = 15000;
+
+  /** GitHub 幂等 GET 接口的最大尝试次数，超时或 5xx 时整轮重试一次，一次性授权码交换不适用 */
+  static readonly GITHUB_API_ATTEMPTS = 2;
 
   // ===== 多级缓存 =====
 
