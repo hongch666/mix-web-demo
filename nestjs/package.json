@@ -44,6 +44,7 @@
     "@opentelemetry/sdk-metrics": "2.11.0",
     "@opentelemetry/sdk-node": "0.222.0",
     "@opentelemetry/sdk-trace-base": "^2.11.0",
+    "@qzsy/weixin-miniapp-sdk": "0.1.1",
     "ali-oss": "^6.9.0",
     "amqp-connection-manager": "^4.1.14",
     "axios": "^1.13.6",

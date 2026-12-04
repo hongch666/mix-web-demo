@@ -1,136 +1,129 @@
-import { Injectable, OnModuleDestroy } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import axios, { type AxiosRequestConfig } from "axios";
-import { Agent } from "node:https";
+import type {
+  MiniappClient,
+  MiniappEnvVersion,
+} from "@qzsy/weixin-miniapp-sdk";
 import { Defaults, Messages } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 
-/** 微信接口的凭证和错误字段 */
-interface WechatResponse {
-  access_token?: string;
-  expires_in?: number;
-  openid?: string;
-  errcode?: number;
-}
+/** 通知扫码服务按 Redis 缓存规则刷新上游凭证 */
+const STALE_TOKEN = new Error(Messages.WECHAT_ACCESS_TOKEN_FAILED);
 
-/** 微信小程序接口客户端，统一过滤上游请求错误中的凭证 */
+/** 限制微信请求的超时和重定向行为 */
+const sdkOptions = {
+  timeoutMs: Defaults.WECHAT_HTTP_TIMEOUT_MS,
+  fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+    globalThis.fetch(input, { ...init, redirect: "error" }),
+};
+
+/** 通过微信小程序 SDK 调用上游并转换为本服务的错误 */
 @Injectable()
-export class WechatMiniProgramClient implements OnModuleDestroy {
-  private readonly agent = new Agent({ keepAlive: true });
-  private readonly http = axios.create({
-    baseURL: "https://api.weixin.qq.com",
-    httpsAgent: this.agent,
-    timeout: Defaults.WECHAT_HTTP_TIMEOUT_MS,
-    maxRedirects: 0,
-    maxContentLength: 1024 * 1024,
-  });
+export class WechatMiniProgramClient {
+  private sdk?: MiniappClient;
 
   /** 注入微信凭证配置 */
   constructor(private readonly config: ConfigService) {}
 
-  /** 释放连接池 */
-  onModuleDestroy(): void {
-    this.agent.destroy();
-  }
-
   /** 检查小程序登录所需的配置 */
-  credentials(): { appid: string; secret: string } {
-    const appid = this.config.get<string>("wechat.miniprogram.appId")?.trim();
-    const secret = this.config
+  credentials(): { appId: string; appSecret: string } {
+    const appId = this.config.get<string>("wechat.miniprogram.appId")?.trim();
+    const appSecret = this.config
       .get<string>("wechat.miniprogram.appSecret")
       ?.trim();
-    if (!appid || !secret) {
+    if (!appId || !appSecret) {
       throw BusinessException.serviceUnavailable(
         Messages.WECHAT_CONFIG_INCOMPLETE,
       );
     }
-    return { appid, secret };
+    return { appId, appSecret };
   }
 
-  /** 申请小程序全局调用凭证 */
-  async fetchAccessToken(): Promise<{
-    accessToken: string;
-    expiresIn: number;
-  }> {
-    const data = await this.request<WechatResponse>({
-      url: "/cgi-bin/token",
-      params: { ...this.credentials(), grant_type: "client_credential" },
-    });
-    if (
-      !data?.access_token ||
-      !Number.isInteger(data.expires_in) ||
-      data.expires_in! <= 0 ||
-      data.errcode
-    ) {
+  /** 申请小程序稳定版调用凭证，由扫码服务负责跨实例缓存 */
+  async fetchAccessToken(
+    forceRefresh = false,
+  ): Promise<{ accessToken: string; expiresIn: number }> {
+    const sdk = await this.getSdk();
+    try {
+      const { access_token, expires_in } = await sdk.auth.getStableAccessToken({
+        force_refresh: forceRefresh,
+      });
+      if (access_token && Number.isInteger(expires_in) && expires_in > 0) {
+        return { accessToken: access_token, expiresIn: expires_in };
+      }
+    } catch {
       throw BusinessException.badGateway(Messages.WECHAT_ACCESS_TOKEN_FAILED);
     }
-    return { accessToken: data.access_token, expiresIn: data.expires_in! };
+    throw BusinessException.badGateway(Messages.WECHAT_ACCESS_TOKEN_FAILED);
   }
 
   /** 换取小程序用户标识 */
   async code2Session(code: string): Promise<string> {
-    const data = await this.request<WechatResponse>({
-      url: "/sns/jscode2session",
-      params: {
-        ...this.credentials(),
-        js_code: code,
-        grant_type: "authorization_code",
-      },
-    });
-    if (data?.errcode === 40029 || data?.errcode === 40163) {
-      throw BusinessException.unauthorized(Messages.WECHAT_CODE_INVALID);
+    const sdk = await this.getSdk();
+    try {
+      const { openid } = await sdk.auth.code2Session(code);
+      if (openid) {
+        return openid;
+      }
+    } catch (error) {
+      const { WeixinApiError } = await import("@qzsy/weixin-miniapp-sdk");
+      if (
+        error instanceof WeixinApiError &&
+        [40029, 40163].includes(error.errcode)
+      ) {
+        throw BusinessException.unauthorized(Messages.WECHAT_CODE_INVALID);
+      }
     }
-    if (!data?.openid || data.errcode) {
-      throw BusinessException.badGateway(Messages.WECHAT_UPSTREAM_FAILED);
-    }
-    return data.openid;
+    throw BusinessException.badGateway(Messages.WECHAT_UPSTREAM_FAILED);
   }
 
-  /** 获取指定小程序版本的扫码图片，过期调用凭证返回空值供调用方刷新 */
+  /** 使用扫码服务提供的凭证出码，微信拒绝该凭证时交回扫码服务刷新 */
   async createQrcode(
     scene: string,
-    envVersion: string,
+    envVersion: MiniappEnvVersion,
     accessToken: string,
   ): Promise<string | null> {
-    const data = Buffer.from(
-      await this.request<ArrayBuffer>({
-        method: "POST",
-        url: "/wxa/getwxacodeunlimit",
-        params: { access_token: accessToken },
-        data: {
-          scene,
-          page: "pages/login/confirm",
-          env_version: envVersion,
-          check_path: envVersion === "release",
-          width: 280,
+    const { appId } = this.credentials();
+    const { MiniappClient } = await import("@qzsy/weixin-miniapp-sdk");
+    const sdk = MiniappClient.forAuthorizer(
+      {
+        appId,
+        getAccessToken: (forceRefresh) => {
+          if (forceRefresh) {
+            throw STALE_TOKEN;
+          }
+          return Promise.resolve(accessToken);
         },
-        responseType: "arraybuffer",
-      }),
+      },
+      sdkOptions,
     );
-    if (data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
-      return `data:image/png;base64,${data.toString("base64")}`;
-    }
-    if (data[0] === 0xff && data[1] === 0xd8) {
-      return `data:image/jpeg;base64,${data.toString("base64")}`;
-    }
-    let response: WechatResponse | undefined;
     try {
-      response = JSON.parse(data.toString("utf8")) as WechatResponse;
-    } catch {
-      throw BusinessException.badGateway(Messages.WECHAT_QRCODE_CREATE_FAILED);
-    }
-    if (response?.errcode === 40001 || response?.errcode === 42001) {
-      return null;
+      const image = await sdk.qrcode.getUnlimitedQrcode({
+        scene,
+        page: "pages/login/confirm",
+        env_version: envVersion,
+        check_path: envVersion === "release",
+        width: 280,
+      });
+      const data = Buffer.from(image.data);
+      if (data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
+        return `data:image/png;base64,${data.toString("base64")}`;
+      }
+      if (data[0] === 0xff && data[1] === 0xd8) {
+        return `data:image/jpeg;base64,${data.toString("base64")}`;
+      }
+    } catch (error) {
+      if (error === STALE_TOKEN) {
+        return null;
+      }
     }
     throw BusinessException.badGateway(Messages.WECHAT_QRCODE_CREATE_FAILED);
   }
 
-  /** 执行微信请求并用业务异常替换带请求细节的原始异常 */
-  private async request<T>(config: AxiosRequestConfig): Promise<T> {
-    try {
-      return (await this.http.request<T>(config)).data;
-    } catch {
-      throw BusinessException.badGateway(Messages.WECHAT_UPSTREAM_FAILED);
-    }
+  /** 首次调用时构造 SDK 客户端 */
+  private async getSdk(): Promise<MiniappClient> {
+    const credentials = this.credentials();
+    const { MiniappClient } = await import("@qzsy/weixin-miniapp-sdk");
+    return (this.sdk ??= new MiniappClient(credentials, sdkOptions));
   }
 }

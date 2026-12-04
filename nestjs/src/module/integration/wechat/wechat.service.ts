@@ -63,7 +63,9 @@ export class WechatService {
       this.config.get<string>("wechat.miniprogram.envVersion") ?? "release";
     if (
       !["preview", "release"].includes(mode) ||
-      !["release", "trial", "develop"].includes(envVersion)
+      (envVersion !== "release" &&
+        envVersion !== "trial" &&
+        envVersion !== "develop")
     ) {
       throw BusinessException.serviceUnavailable(
         Messages.WECHAT_CONFIG_INCOMPLETE,
@@ -192,24 +194,19 @@ export class WechatService {
   }
 
   /** 刷新微信拒绝的旧凭证后重新出码一次 */
-  private async getQrcode(scene: string, envVersion: string): Promise<string> {
+  private async getQrcode(
+    scene: string,
+    envVersion: Parameters<WechatMiniProgramClient["createQrcode"]>[1],
+  ): Promise<string> {
     const token = await this.getAccessToken();
     const qrcode = await this.client.createQrcode(scene, envVersion, token);
     if (qrcode) {
       return qrcode;
     }
-    await this.withRedis((redis) =>
-      redis.eval(
-        RedisKeys.UNLOCK_SCRIPT,
-        1,
-        RedisKeys.WECHAT_ACCESS_TOKEN,
-        token,
-      ),
-    );
     const retried = await this.client.createQrcode(
       scene,
       envVersion,
-      await this.getAccessToken(),
+      await this.getAccessToken(token),
     );
     if (!retried) {
       throw BusinessException.badGateway(Messages.WECHAT_QRCODE_CREATE_FAILED);
@@ -218,13 +215,13 @@ export class WechatService {
   }
 
   /** 跨实例复用微信凭证，只有锁持有者向微信申请新凭证 */
-  private async getAccessToken(): Promise<string> {
+  private async getAccessToken(rejectedToken?: string): Promise<string> {
     const lockKey = RedisKeys.WECHAT_ACCESS_TOKEN_LOCK;
     for (let attempt = 0; attempt < 6; attempt++) {
       const cached = await this.withRedis((redis) =>
         redis.get(RedisKeys.WECHAT_ACCESS_TOKEN),
       );
-      if (cached) {
+      if (cached && cached !== rejectedToken) {
         return cached;
       }
       const lock = await this.withRedis(() => this.redis.tryLock(lockKey, 15));
@@ -236,10 +233,12 @@ export class WechatService {
         const refreshed = await this.withRedis((redis) =>
           redis.get(RedisKeys.WECHAT_ACCESS_TOKEN),
         );
-        if (refreshed) {
+        if (refreshed && refreshed !== rejectedToken) {
           return refreshed;
         }
-        const { accessToken, expiresIn } = await this.client.fetchAccessToken();
+        const { accessToken, expiresIn } = await this.client.fetchAccessToken(
+          rejectedToken !== undefined,
+        );
         const ttl = Math.max(
           1,
           expiresIn - Defaults.WECHAT_ACCESS_TOKEN_SAFETY_SECONDS,

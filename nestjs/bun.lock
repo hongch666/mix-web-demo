@@ -25,6 +25,7 @@
         "@opentelemetry/sdk-metrics": "2.11.0",
         "@opentelemetry/sdk-node": "0.222.0",
         "@opentelemetry/sdk-trace-base": "^2.11.0",
+        "@qzsy/weixin-miniapp-sdk": "0.1.1",
         "ali-oss": "^6.9.0",
         "amqp-connection-manager": "^4.1.14",
         "axios": "^1.13.6",
@@ -633,6 +634,10 @@
     "@protobufjs/utf8": ["@protobufjs/utf8@1.1.2", "https://repo.huaweicloud.com/repository/npm/@protobufjs/utf8/-/utf8-1.1.2.tgz", {}, "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug=="],
 
     "@puppeteer/browsers": ["@puppeteer/browsers@2.10.13", "https://repo.huaweicloud.com/repository/npm/@puppeteer/browsers/-/browsers-2.10.13.tgz", { "dependencies": { "debug": "^4.4.3", "extract-zip": "^2.0.1", "progress": "^2.0.3", "proxy-agent": "^6.5.0", "semver": "^7.7.3", "tar-fs": "^3.1.1", "yargs": "^17.7.2" }, "bin": { "browsers": "lib/cjs/main-cli.js" } }, "sha512-a9Ruw3j3qlnB5a/zHRTkruppynxqaeE4H9WNj5eYGRWqw0ZauZ23f4W2ARf3hghF5doozyD+CRtt7XSYuYRI/Q=="],
+
+    "@qzsy/weixin-core": ["@qzsy/weixin-core@0.1.1", "https://registry.npmmirror.com/@qzsy/weixin-core/-/weixin-core-0.1.1.tgz", {}, "sha512-xpElEFXO4X0QaIafKMUnib7IFxm6mdTZterv+xJRw6RoMdhD4I4ZpfJ5e6xzv8JY35sLPn25gpKyzvUfrQHczQ=="],
+
+    "@qzsy/weixin-miniapp-sdk": ["@qzsy/weixin-miniapp-sdk@0.1.1", "https://registry.npmmirror.com/@qzsy/weixin-miniapp-sdk/-/weixin-miniapp-sdk-0.1.1.tgz", { "dependencies": { "@qzsy/weixin-core": "0.1.1" } }, "sha512-aWerK4RLOpCduEE95Z07MmIvqIg0R9b7xKDAg/x3XmbkRFpg2dAMLrZxAl6sieRdI98A2KsiTYzeXstf0kP6ZA=="],
 
     "@scarf/scarf": ["@scarf/scarf@1.4.0", "https://registry.npmmirror.com/@scarf/scarf/-/scarf-1.4.0.tgz", {}, "sha512-xxeapPiUXdZAE3che6f3xogoJPeZgig6omHEy1rIY5WVsB3H2BHNnZH+gHG6x91SCWyQCzWGsuL2Hh3ClO5/qQ=="],
 
