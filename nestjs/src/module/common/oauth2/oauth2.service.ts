@@ -11,7 +11,7 @@ import { RedisService } from "src/module/common/redis";
 import {
   GithubAuthorizeQueryDto,
   GithubCallbackQueryDto,
-} from "../github/dto/github.dto";
+} from "src/module/integration/github/dto";
 
 /**
  * 获取授权地址的结果，包含拼接好的授权 URL 与对应的 state 值

@@ -6,7 +6,7 @@ import {
   SwaggerLogDeletionSyncData,
   success,
 } from "src/common/utils";
-import { RequireInternalToken } from "src/framework/decorators";
+import { ApiLog, RequireInternalToken } from "src/framework/decorators";
 import { LogDeletionService } from "./logDeletion.service";
 
 /**
@@ -26,6 +26,7 @@ export class LogDeletionController {
     description:
       "供 FastAPI 数仓按 MongoDB ID 游标拉取被删除的 API 日志与文章日志墓碑，用于清除数仓中已删除的数据",
   })
+  @ApiLog({ message: "游标同步日志删除墓碑", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerLogDeletionSyncData })
   async sync(

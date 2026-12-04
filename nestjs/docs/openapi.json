@@ -1810,225 +1810,6 @@
         ]
       }
     },
-    "/download/word/{id}": {
-      "get": {
-        "description": "通过id下载对应文章Word",
-        "operationId": "DownloadController_downloadWord",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "文章ID",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsDownloadWordByIdGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "文章不存在或模板目录未配置",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "下载文章Word",
-        "tags": [
-          "下载模块"
-        ]
-      }
-    },
-    "/download/markdown/{id}": {
-      "get": {
-        "description": "通过id下载对应文章的Markdown并返回OSS链接",
-        "operationId": "DownloadController_downloadMarkdown",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "文章ID",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsDownloadMarkdownByIdGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "文章不存在",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "下载文章Markdown",
-        "tags": [
-          "下载模块"
-        ]
-      }
-    },
-    "/download/pdf/{id}": {
-      "get": {
-        "description": "通过id下载对应文章的PDF并返回OSS链接",
-        "operationId": "DownloadController_downloadPdf",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "文章ID",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsDownloadPdfByIdGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "文章不存在",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "下载文章PDF",
-        "tags": [
-          "下载模块"
-        ]
-      }
-    },
     "/mongo-tools/collections": {
       "get": {
         "description": "列出白名单内日志集合及其基本信息，供 FastAPI 内部远程调用",
@@ -2607,6 +2388,477 @@
         ]
       }
     },
+    "/sql-tools/tables": {
+      "get": {
+        "description": "查询白名单内 MySQL 表的结构信息，不传表名时返回所有白名单表列表，供内部服务远程调用",
+        "operationId": "SqlToolsController_getTables",
+        "parameters": [
+          {
+            "name": "table",
+            "required": false,
+            "in": "query",
+            "description": "表名，为空则返回所有白名单表",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsSqlToolsTablesGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "获取表结构信息",
+        "tags": [
+          "SQL工具"
+        ]
+      }
+    },
+    "/sql-tools/query": {
+      "post": {
+        "description": "在白名单表范围内执行参数化只读 SQL 查询并返回结果，供内部服务远程调用",
+        "operationId": "SqlToolsController_executeQuery",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsSqlToolsQueryPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "执行只读参数化SQL",
+        "tags": [
+          "SQL工具"
+        ]
+      }
+    },
+    "/task/apilog": {
+      "post": {
+        "description": "手动触发清理超过3个月的API日志任务",
+        "operationId": "TaskController_executeCleanupOldApiLogsTask",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsTaskApilogPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "手动执行清理API日志任务",
+        "tags": [
+          "定时任务模块"
+        ]
+      }
+    },
+    "/task/oss-cleanup": {
+      "post": {
+        "description": "手动触发无引用 OSS 对象清理任务",
+        "operationId": "TaskController_executeOssCleanupTask",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsTaskOssCleanupPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "手动执行 OSS 对象清理任务",
+        "tags": [
+          "定时任务模块"
+        ]
+      }
+    },
+    "/download/word/{id}": {
+      "get": {
+        "description": "通过id下载对应文章Word",
+        "operationId": "DownloadController_downloadWord",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "文章ID",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsDownloadWordByIdGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章不存在或模板目录未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "下载文章Word",
+        "tags": [
+          "下载模块"
+        ]
+      }
+    },
+    "/download/markdown/{id}": {
+      "get": {
+        "description": "通过id下载对应文章的Markdown并返回OSS链接",
+        "operationId": "DownloadController_downloadMarkdown",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "文章ID",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsDownloadMarkdownByIdGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "下载文章Markdown",
+        "tags": [
+          "下载模块"
+        ]
+      }
+    },
+    "/download/pdf/{id}": {
+      "get": {
+        "description": "通过id下载对应文章的PDF并返回OSS链接",
+        "operationId": "DownloadController_downloadPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "文章ID",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsDownloadPdfByIdGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "下载文章PDF",
+        "tags": [
+          "下载模块"
+        ]
+      }
+    },
     "/table-settings": {
       "get": {
         "description": "返回目标用户所有已保存的表格列设置，缺省为当前登录用户",
@@ -2898,258 +3150,6 @@
           "表格列设置"
         ]
       }
-    },
-    "/sql-tools/tables": {
-      "get": {
-        "description": "查询白名单内 MySQL 表的结构信息，不传表名时返回所有白名单表列表，供内部服务远程调用",
-        "operationId": "SqlToolsController_getTables",
-        "parameters": [
-          {
-            "name": "table",
-            "required": false,
-            "in": "query",
-            "description": "表名，为空则返回所有白名单表",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsSqlToolsTablesGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "获取表结构信息",
-        "tags": [
-          "SQL工具"
-        ]
-      }
-    },
-    "/sql-tools/query": {
-      "post": {
-        "description": "在白名单表范围内执行参数化只读 SQL 查询并返回结果，供内部服务远程调用",
-        "operationId": "SqlToolsController_executeQuery",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SqlQueryDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsSqlToolsQueryPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "执行只读参数化SQL",
-        "tags": [
-          "SQL工具"
-        ]
-      }
-    },
-    "/task/apilog": {
-      "post": {
-        "description": "手动触发清理超过3个月的API日志任务",
-        "operationId": "TaskController_executeCleanupOldApiLogsTask",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsTaskApilogPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "手动执行清理API日志任务",
-        "tags": [
-          "定时任务模块"
-        ]
-      }
-    },
-    "/task/oss-cleanup": {
-      "post": {
-        "description": "手动触发无引用 OSS 对象清理任务",
-        "operationId": "TaskController_executeOssCleanupTask",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsTaskOssCleanupPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "手动执行 OSS 对象清理任务",
-        "tags": [
-          "定时任务模块"
-        ]
-      }
     }
   },
   "info": {
@@ -3373,6 +3373,30 @@
           "oss_file"
         ]
       },
+      "SqlQueryDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "参数化SQL（使用 :paramName 占位符）",
+            "example": "SELECT * FROM user_table_settings WHERE user_id = :userId LIMIT :limit"
+          },
+          "params": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "参数键值对",
+            "example": {
+              "user_id": 1,
+              "limit": 10
+            }
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
       "TableSettings": {
         "type": "object",
         "properties": {
@@ -3481,30 +3505,6 @@
         },
         "required": [
           "columns"
-        ]
-      },
-      "SqlQueryDto": {
-        "type": "object",
-        "properties": {
-          "query": {
-            "type": "string",
-            "description": "参数化SQL（使用 :paramName 占位符）",
-            "example": "SELECT * FROM user_table_settings WHERE user_id = :userId LIMIT :limit"
-          },
-          "params": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "参数键值对",
-            "example": {
-              "user_id": 1,
-              "limit": 10
-            }
-          }
-        },
-        "required": [
-          "query"
         ]
       },
       "ErrorResponse": {
@@ -4439,84 +4439,6 @@
           "data"
         ]
       },
-      "NestjsDownloadWordByIdGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "string",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsDownloadMarkdownByIdGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "string",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsDownloadPdfByIdGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "string",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
       "NestjsMongoToolsCollectionsGetResponse": {
         "type": "object",
         "description": "统一接口响应体",
@@ -4786,121 +4708,6 @@
           "data"
         ]
       },
-      "NestjsTableSettingsGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "当前用户保存的表格列配置列表",
-            "items": {
-              "$ref": "#/components/schemas/TableSettings",
-              "description": "单条表格列配置"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsTableSettingsByTableKeyGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "description": "当前用户在指定页面保存的列配置",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/TableSettings"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsTableSettingsByTableKeyPutResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "null",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsTableSettingsByTableKeyDeleteResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "null",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
       "NestjsSqlToolsTablesGetResponse": {
         "type": "object",
         "description": "统一接口响应体",
@@ -5024,6 +4831,199 @@
         ]
       },
       "NestjsTaskOssCleanupPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsDownloadWordByIdGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "string",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsDownloadMarkdownByIdGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "string",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsDownloadPdfByIdGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "string",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTableSettingsGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "当前用户保存的表格列配置列表",
+            "items": {
+              "$ref": "#/components/schemas/TableSettings",
+              "description": "单条表格列配置"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTableSettingsByTableKeyGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "description": "当前用户在指定页面保存的列配置",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TableSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTableSettingsByTableKeyPutResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTableSettingsByTableKeyDeleteResponse": {
         "type": "object",
         "description": "统一接口响应体",
         "properties": {

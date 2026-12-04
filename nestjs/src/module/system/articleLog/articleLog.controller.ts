@@ -59,6 +59,7 @@ export class ArticleLogController {
     summary: "游标同步文章日志",
     description: "供 FastAPI 数仓按 MongoDB ID 游标增量同步文章日志",
   })
+  @ApiLog({ message: "游标同步文章日志", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerArticleLogSyncData })
   async sync(
@@ -120,6 +121,7 @@ export class ArticleLogController {
     summary: "获取搜索历史",
     description: "根据用户ID获取最近去重的搜索关键词，供 GoZero 内部远程调用",
   })
+  @ApiLog({ message: "获取搜索历史", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerArticleSearchHistoryData })
   async getSearchHistory(
@@ -140,6 +142,7 @@ export class ArticleLogController {
     description:
       "根据用户ID获取浏览过的文章及浏览次数分布，供 FastAPI 内部远程调用",
   })
+  @ApiLog({ message: "获取文章浏览分布", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerArticleViewDistributionData })
   async getViewDistribution(
@@ -160,6 +163,7 @@ export class ArticleLogController {
     description:
       "获取所有去重的搜索关键词及搜索次数（按次数降序），供 FastAPI 词云功能内部远程调用",
   })
+  @ApiLog({ message: "获取搜索关键词", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerSearchKeywordsData })
   async getSearchKeywords(): Promise<ApiResponse<unknown>> {

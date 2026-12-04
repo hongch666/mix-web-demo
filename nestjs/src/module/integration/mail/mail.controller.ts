@@ -12,7 +12,7 @@ import {
   SwaggerNullData,
   success,
 } from "src/common/utils";
-import { RequireInternalToken } from "src/framework/decorators";
+import { ApiLog, RequireInternalToken } from "src/framework/decorators";
 import { InternalEmailCodeSendDto } from "./dto/mail.dto";
 import { MailService } from "./mail.service";
 
@@ -33,6 +33,11 @@ export class MailController {
   @ApiOperation({
     summary: "发送邮箱验证码",
     description: "通过 SMTP 发送验证码邮件",
+  })
+  @ApiLog({
+    message: "发送邮箱验证码",
+    excludeFields: ["email", "code"],
+    skipMq: true,
   })
   @ApiResponseModel({ data: SwaggerNullData })
   async sendEmailCode(
