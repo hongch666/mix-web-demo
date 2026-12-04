@@ -62,6 +62,7 @@ async def get_wordcloud(
     description="只读返回当前缓存中的词云链接，缓存过期返回 null 且不重新生成，供 OSS 清理任务判断在用引用",
 )
 @requireInternalToken
+@log("查询当前词云 OSS 链接", skip_mq=True)
 async def get_current_wordcloud_url(
     request: Request, analyzeService: AnalyzeServiceDep
 ) -> ApiResponse:
