@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.EmailVerificationService;
@@ -482,6 +483,35 @@ class UserServiceImplTest {
     }
 
     @Test
+    @DisplayName("注册时邮箱与密码省略则跳过邮箱校验并使用默认密码")
+    void registerWithoutEmailUsesDefaultPassword() {
+        UserRegisterDTO dto = registerDTO();
+        dto.setEmail(null);
+        dto.setPassword(null);
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.registerUser(dto))
+            .assertNext(saved -> {
+                assertThat(saved.getPassword()).isEqualTo(ENCODED_PASSWORD);
+                assertThat(saved.getEmail()).isNull();
+            })
+            .verifyComplete();
+
+        verify(userRepository, never()).findByEmail(anyString());
+        verify(emailVerificationService, never()).verifyCode(anyString(), anyString(), anyString());
+        verify(emailVerificationService, never()).markEmailAsVerified(anyString());
+        verify(passwordEncryptor).hashPassword("Default123");
+    }
+
+    @Test
     @DisplayName("批量删除时空入参直接完成且不开启事务")
     void deleteUsersByIdsSkipsEmptyInput() {
         StepVerifier.create(userService.deleteUsersAndStatusByIds(List.of())).verifyComplete();
@@ -795,22 +825,54 @@ class UserServiceImplTest {
     @Test
     void adminCanUpdateEmailWithoutChangingPhone() {
         UserUpdateDTO dto = profileUpdate();
-        dto.setEmail("new@example.com");
+        dto.setEmail(JsonNullable.of("new@example.com"));
         when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
         when(userRepository.findById(99L)).thenReturn(Mono.just(userWithRole("admin")));
-        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", dto.getEmail(), null))
+        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", "new@example.com", null,
+            true, false)).thenReturn(Mono.just(1));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateUserInfo(dto, 99L)).verifyComplete();
+
+        verify(userRepository).updateProfile(USER_ID, USERNAME, 20, null, null, null, "", "new@example.com", null,
+            true, false);
+    }
+
+    @Test
+    void adminCanClearEmailAndPhoneWithExplicitNull() {
+        UserUpdateDTO dto = profileUpdate();
+        dto.setEmail(JsonNullable.of(null));
+        dto.setPhone(JsonNullable.of(null));
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findById(99L)).thenReturn(Mono.just(userWithRole("admin")));
+        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", null, null, true, true))
             .thenReturn(Mono.just(1));
         stubUserCacheEviction();
 
         StepVerifier.create(userService.updateUserInfo(dto, 99L)).verifyComplete();
 
-        verify(userRepository).updateProfile(USER_ID, USERNAME, 20, null, null, null, "", dto.getEmail(), null);
+        verify(userRepository).updateProfile(USER_ID, USERNAME, 20, null, null, null, "", null, null, true, true);
+    }
+
+    @Test
+    void adminCanSetEmptyEmailAsNormalValue() {
+        UserUpdateDTO dto = profileUpdate();
+        dto.setEmail(JsonNullable.of(""));
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.findById(99L)).thenReturn(Mono.just(userWithRole("admin")));
+        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", "", null, true, false))
+            .thenReturn(Mono.just(1));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateUserInfo(dto, 99L)).verifyComplete();
+
+        verify(userRepository).updateProfile(USER_ID, USERNAME, 20, null, null, null, "", "", null, true, false);
     }
 
     @Test
     void selfUpdateCannotSetPhonePasswordOrGrantAdminRole() {
         UserUpdateDTO dto = profileUpdate();
-        dto.setPhone(PHONE);
+        dto.setPhone(JsonNullable.of(PHONE));
         when(userRepository.findById(USER_ID)).thenReturn(Mono.just(userWithRole("user")));
 
         StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
@@ -818,7 +880,26 @@ class UserServiceImplTest {
                 error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
             .verify();
 
-        dto.setPhone(null);
+        dto.setPhone(JsonNullable.of(""));
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
+            .verify();
+
+        dto.setPhone(JsonNullable.undefined());
+        dto.setEmail(JsonNullable.of(""));
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
+            .verify();
+
+        dto.setEmail(JsonNullable.of(null));
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
+            .verify();
+
+        dto.setEmail(JsonNullable.undefined());
         dto.setPassword(PASSWORD_DIGEST);
         StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
             .expectErrorMatches(

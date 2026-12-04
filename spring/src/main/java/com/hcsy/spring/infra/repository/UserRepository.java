@@ -42,17 +42,19 @@ public interface UserRepository extends ReactiveCrudRepository<User, Long> {
     @Query("UPDATE user SET phone = :phone WHERE id = :id")
     Mono<Integer> updatePhone(@Param("id") Long id, @Param("phone") String phone);
 
-    /** 更新资料，未传入的联系方式、角色与密码保留原值 */
+    /** 更新资料，未传入的联系方式、角色与密码保留原值，显式传入 null 时置空联系方式 */
     @Modifying
     @Query("""
         UPDATE user SET name = :name, age = :age, role = COALESCE(:role, role), img = :img,
-            email = COALESCE(:email, email), phone = COALESCE(:phone, phone),
+            email = CASE WHEN :emailProvided THEN :email ELSE email END,
+            phone = CASE WHEN :phoneProvided THEN :phone ELSE phone END,
             signature = :signature, password = COALESCE(NULLIF(:password, ''), password),
             update_at = CURRENT_TIMESTAMP WHERE id = :id
         """)
     Mono<Integer> updateProfile(@Param("id") Long id, @Param("name") String name, @Param("age") Integer age,
         @Param("role") String role, @Param("img") String img, @Param("signature") String signature,
-        @Param("password") String password, @Param("email") String email, @Param("phone") String phone);
+        @Param("password") String password, @Param("email") String email, @Param("phone") String phone,
+        @Param("emailProvided") boolean emailProvided, @Param("phoneProvided") boolean phoneProvided);
 
     /** 锁定用户记录，串行处理第三方绑定变更 */
     @Query("SELECT * FROM user WHERE id = :id FOR UPDATE")

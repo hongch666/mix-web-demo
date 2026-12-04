@@ -5,7 +5,6 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -20,18 +19,15 @@ public class UserRegisterDTO {
     @NotBlank(message = "用户名不能为空")
     private String name;
 
-    @Schema(description = "登录密码，前端SHA256摘要（64位十六进制）")
-    @NotBlank(message = "密码不能为空")
-    @Pattern(regexp = "^[a-fA-F0-9]{64}$", message = "密码必须为64位SHA256摘要")
+    @Schema(description = "登录密码，前端SHA256摘要（64位十六进制），留空表示使用默认密码")
+    @Pattern(regexp = "^$|^[a-fA-F0-9]{64}$", message = "密码必须为64位SHA256摘要")
     private String password;
 
     @Schema(description = "邮箱")
-    @NotBlank(message = "邮箱不能为空")
     @Email(message = "邮箱格式不正确")
     private String email;
 
     @Schema(description = "年龄")
-    @NotNull(message = "年龄不能为空")
     @Min(value = 0, message = "年龄不能小于0岁")
     @Max(value = 150, message = "年龄不能大于150岁")
     private Integer age;
