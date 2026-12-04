@@ -505,40 +505,6 @@ export class Messages {
 
   // ===== GitHub OAuth =====
 
-  /** 构造 GitHub access_token 响应的调试日志 */
-  static readonly GITHUB_ACCESS_TOKEN_RESPONSE = (
-    status: number,
-    errorCode: string,
-    errorDescription: string,
-    contentType: string,
-  ): string =>
-    `GitHub 访问令牌响应异常 - HTTP ${status}, error=${errorCode || "unknown"}, description=${errorDescription || "unknown"}, contentType=${contentType || "unknown"}`;
-
-  /** 构造 GitHub access_token 请求失败的错误消息 */
-  static readonly GITHUB_ACCESS_TOKEN_REQUEST_FAILED = (
-    errorCode: string,
-    errorMessage: string,
-    status?: number,
-  ): string =>
-    `GitHub 访问令牌请求失败 - status=${status || "unknown"}, code=${errorCode || "unknown"}, message=${errorMessage}`;
-
-  /** 构造 GitHub 用户资料响应的调试日志 */
-  static readonly GITHUB_USER_PROFILE_RESPONSE = (
-    status: number,
-    message: string,
-    contentType: string,
-    requestId: string,
-  ): string =>
-    `GitHub 用户资料响应异常 - HTTP ${status}, message=${message || "unknown"}, contentType=${contentType || "unknown"}, requestId=${requestId || "unknown"}`;
-
-  /** 构造 GitHub 用户资料请求失败的错误消息 */
-  static readonly GITHUB_USER_PROFILE_REQUEST_FAILED = (
-    errorCode: string,
-    errorMessage: string,
-    status?: number,
-  ): string =>
-    `GitHub 用户资料请求失败 - status=${status || "unknown"}, code=${errorCode || "unknown"}, message=${errorMessage}`;
-
   // ===== 熔断器 =====
 
   // ===== 熔断与重试 =====
@@ -932,7 +898,7 @@ export class Messages {
   // ===== GitHub 登录 =====
 
   /** GitHub 登录流程失败日志的固定前缀 */
-  static readonly GITHUB_LOGIN_PROCESS_FAILED_PREFIX = "GitHub 登录处理失败: ";
+  static readonly GITHUB_LOGIN_PROCESS_FAILED = "GitHub 登录处理失败";
 
   /** Redis 不可用导致无法完成 GitHub 登录的提示 */
   static readonly GITHUB_REDIS_UNAVAILABLE =
@@ -967,9 +933,6 @@ export class Messages {
 
   /** GitHub 用户资料不完整的提示 */
   static readonly GITHUB_USER_PROFILE_INVALID = "GitHub 用户资料不完整";
-
-  /** 响应缺少 id 或 login 字段的提示 */
-  static readonly GITHUB_USER_PROFILE_MISSING_FIELDS = "响应缺少 id 或 login";
 
   /** 向 Spring 换取登录票据失败的提示 */
   static readonly GITHUB_SPRING_TOKEN_TICKET_FAILED =
