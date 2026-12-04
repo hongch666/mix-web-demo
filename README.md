@@ -266,10 +266,14 @@
 | 主要功能 | 文章/API 操作日志、Word/PDF 下载、文件上传（OSS）、GitHub OAuth 登录、日志清理定时任务和服务测试接口 |
 | 代码位置 | `nestjs/`                                                                                            |
 
-NestJS 模块按职责划分为两层：
+NestJS 模块按职责划分为四个顶层聚合：
 
-- `src/module/common/`：通用能力和基础设施模块，包括 GitHub OAuth、邮件、Nacos、OSS、Redis、客户端和 Word 文档处理。
-- `src/module/system/`：系统业务和接口模块，包括文章、用户、文章日志、API 日志、下载、上传、定时任务和测试模块。
+- `src/module/common/`：通用能力模块，由 `CommonModule` 集中实例化 Telemetry、Logger、Redis、Cache、Nacos、Client；`OssModule`、`WordModule` 和 `OAuth2Service` 保留在同目录，由消费方按需 import。
+- `src/module/integration/`：外部集成模块，由 `IntegrationModule` 聚合 GitHub、Google、邮件和短信。
+- `src/module/system/`：系统运维模块，由 `SystemModule` 聚合 API 日志、文章日志、日志删除、SQL/Mongo 工具、上传、OSS 对象账本、定时任务和测试接口。
+- `src/module/business/`：用户业务模块，由 `BusinessModule` 聚合文章导出下载和用户表格列配置。
+
+依赖方向固定为 `Business / System / Integration → Common`，公共层不反向依赖上层；四个聚合只做模块注册，不再新增二级子聚合模块。
 
 #### FastAPI 服务（端口 8084）
 
@@ -405,7 +409,7 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       subgraph SvcLayer["服务层"]
           SpringSvc["Spring 服务 (项目核心骨架)<br/>用户模块 / 文章模块 / 分类模块<br/>评论模块 / 关注模块 / 互动模块"]
           GoZeroSvc["GoZero 服务 (高并发支持)<br/>搜索模块 / 聊天模块 / 通知模块"]
-          NestJSSvc["NestJS 服务 (日志和第三方工具功能)<br/>文章日志模块 / API日志模块 / 上传下载模块<br/>用户设置模块 / 邮件模块 / GitHub 模块"]
+          NestJSSvc["NestJS 服务 (日志、系统工具与第三方集成)<br/>Common / Integration / System / Business 四类聚合<br/>文章日志 / 上传下载 / 表格设置 / OAuth 登录"]
           FastAPISvc["FastAPI 服务 (AI 算法和数据分析)<br/>AI 模块 / 生成模块<br/>数据分析模块 / 算法模块"]
       end
 
