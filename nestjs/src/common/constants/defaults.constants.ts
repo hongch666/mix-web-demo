@@ -98,6 +98,11 @@ export class Defaults {
   /** GitHub 幂等 GET 接口的最大尝试次数，超时或 5xx 时整轮重试一次，一次性授权码交换不适用 */
   static readonly GITHUB_API_ATTEMPTS = 2;
 
+  // ===== OAuth 登录 =====
+
+  /** OAuth state 在 Redis 中的有效期（秒），覆盖用户完成第三方授权的最长耗时 */
+  static readonly OAUTH_STATE_TTL_SECONDS = 600;
+
   // ===== 多级缓存 =====
 
   /** 多级缓存在 Redis 中的 key 统一前缀，隔离业务 key 与锁、OAuth 状态等其它 Redis 用法 */
