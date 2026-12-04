@@ -1,3 +1,4 @@
+import { Injectable } from "@nestjs/common";
 import type { OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { OAuthApp } from "@octokit/oauth-app";
@@ -33,6 +34,7 @@ interface GithubEmailResponse {
 /**
  * GitHub OAuth 平台适配器，封装 Octokit 授权、代理、重试与用户身份解析
  */
+@Injectable()
 export class GithubOAuthProvider implements OAuthProvider, OnModuleDestroy {
   readonly name = "github" as const;
 

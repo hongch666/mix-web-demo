@@ -1,3 +1,4 @@
+import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OAuth2Client } from "google-auth-library";
 import { Defaults, Messages } from "src/common/constants";
@@ -24,6 +25,7 @@ interface GoogleUserResponse {
 /**
  * Google OAuth 平台适配器，封装 google-auth-library 授权与用户身份解析
  */
+@Injectable()
 export class GoogleOAuthProvider implements OAuthProvider {
   readonly name = "google" as const;
 
