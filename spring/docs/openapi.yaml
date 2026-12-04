@@ -8023,6 +8023,12 @@ components:
           - "string"
           - "null"
           description: "用户名"
+        age:
+          type:
+          - "integer"
+          - "null"
+          format: "int32"
+          description: "年龄"
         email:
           type:
           - "string"

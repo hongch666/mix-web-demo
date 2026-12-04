@@ -25,7 +25,6 @@ class Article(AsyncStructuredNode):
     create_at = StringProperty(db_property="createAt")
     update_at = StringProperty(db_property="updateAt")
     content_hash = StringProperty(db_property="contentHash")
-    updated_at = StringProperty(db_property="updatedAt")
 
     author = AsyncRelationshipTo(
         "app.internal.models.graph.user.User",
