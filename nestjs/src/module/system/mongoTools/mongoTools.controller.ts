@@ -15,7 +15,7 @@ import {
   SwaggerMongoQueryData,
   success,
 } from "src/common/utils";
-import { RequireInternalToken } from "src/framework/decorators";
+import { ApiLog, RequireInternalToken } from "src/framework/decorators";
 import { AggregateMongoDto, QueryMongoDto } from "./dto/mongoTools.dto";
 import { MongoToolsService } from "./mongoTools.service";
 
@@ -35,6 +35,7 @@ export class MongoToolsController {
     summary: "列出日志集合",
     description: "列出白名单内日志集合及其基本信息，供 FastAPI 内部远程调用",
   })
+  @ApiLog({ message: "列出日志集合", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerMongoCollectionsData })
   async listCollections(): Promise<ApiResponse<unknown>> {
@@ -51,6 +52,7 @@ export class MongoToolsController {
     summary: "查询日志文档",
     description: "对白名单内的日志集合执行只读查询，供 FastAPI 内部远程调用",
   })
+  @ApiLog({ message: "查询日志文档", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerMongoQueryData })
   async query(@Body() dto: QueryMongoDto): Promise<ApiResponse<unknown>> {
@@ -72,6 +74,7 @@ export class MongoToolsController {
     description:
       "对白名单内的日志集合执行受限只读聚合管道，供 FastAPI 内部远程调用",
   })
+  @ApiLog({ message: "聚合查询日志文档", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerMongoAggregateData })
   async aggregate(

@@ -149,7 +149,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 - NestJS：`@ApiOperation({ summary, description })`、`@ApiTags`
 - FastAPI：`@router.get/post(..., summary=, description=)`、`@log("操作描述")`、`Field(description="...")`
 - GoZero：`.api` 中的 `@doc(summary, description)`；handler 的 `ApplyApiLog` 描述不能留模板占位 `"待补充接口描述"`，必须换成具体的接口描述字面量（不再新增 `API_LOG_*` 描述常量）
-- 接口日志的 MQ 投递开关与文档无关，但新增接口时要一并判断：测试接口与内部令牌接口用 `skipMq` / `skip_mq` / `ApplyApiLogSkipMq` 只本地记录（写法见 `mix-web-demo` 通用规则 14）
+- 接口日志的 MQ 投递开关与文档无关，但新增接口时要一并判断：测试接口与内部令牌接口用 `skipMq` / `skip_mq` / `ApplyApiLogSkipMq` 只本地记录（写法见 `mix-web-demo` 通用规则 14）；四服务的标注覆盖与跳过 MQ 语义由 `./mix lint <service>` 里的 `scripts/quality/api-log-annotation.py` 强制检查
 
 ## 验证命令
 

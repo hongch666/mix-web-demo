@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.hcsy.spring.application.service.WarehouseSyncService;
 import com.hcsy.spring.application.service.WarehouseSyncService.SyncPage;
 import com.hcsy.spring.common.utils.Result;
+import com.hcsy.spring.web.logging.annotation.ApiLog;
 import com.hcsy.spring.web.security.annotation.RequireInternalToken;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,6 +33,7 @@ public class WarehouseSyncController {
 
     /** 内部接口，按资源名与更新时间增量分页返回业务表数据，供 FastAPI 数仓任务同步 */
     @GetMapping("/sync/{resource}")
+    @ApiLog(value = "分页获取数仓源数据", skipMq = true)
     @RequireInternalToken
     @Operation(summary = "分页获取数仓源数据", description = "供 FastAPI 数仓任务通过内部接口分页同步 Spring 业务数据")
     public Mono<Result<SyncPage>> sync(

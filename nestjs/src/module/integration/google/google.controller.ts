@@ -17,7 +17,7 @@ import { ApiLog } from "src/framework/decorators";
 import {
   GithubAuthorizeQueryDto,
   GithubCallbackQueryDto,
-} from "../github/dto/github.dto";
+} from "src/module/integration/github/dto";
 import { GoogleService } from "./google.service";
 
 /**

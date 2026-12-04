@@ -98,6 +98,7 @@ export class ApiLogController {
     summary: "游标同步API日志",
     description: "供 FastAPI 数仓按 MongoDB ID 游标增量同步API日志",
   })
+  @ApiLog({ message: "游标同步API日志", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerApiLogSyncData })
   async sync(
@@ -119,6 +120,7 @@ export class ApiLogController {
     summary: "获取所有接口的平均响应速度",
     description: "获取所有接口的平均响应速度，供 FastAPI 内部远程调用",
   })
+  @ApiLog({ message: "获取接口平均响应速度", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerApiLogAverageData })
   async getApiAverageSpeed(): Promise<ApiResponse<unknown>> {
@@ -134,6 +136,7 @@ export class ApiLogController {
     summary: "获取接口调用次数",
     description: "获取接口调用次数，供 FastAPI 内部远程调用",
   })
+  @ApiLog({ message: "获取接口调用次数", skipMq: true })
   @RequireInternalToken()
   @ApiResponseModel({ data: SwaggerApiLogCalledCountData })
   async getCalledCount(): Promise<ApiResponse<unknown>> {

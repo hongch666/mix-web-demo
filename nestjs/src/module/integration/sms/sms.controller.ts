@@ -16,7 +16,7 @@ import {
   SwaggerSmsVerifyCodeData,
   success,
 } from "src/common/utils";
-import { RequireInternalToken } from "src/framework/decorators";
+import { ApiLog, RequireInternalToken } from "src/framework/decorators";
 import { InternalSmsCodeSendDto } from "./dto/sms.dto";
 import { SmsService } from "./sms.service";
 
@@ -41,6 +41,11 @@ export class SmsController {
   })
   @ApiErrorResponse({ status: 500, description: "短信认证配置不完整" })
   @ApiErrorResponse({ status: 502, description: "阿里云短信认证返回失败" })
+  @ApiLog({
+    message: "发送手机号验证码",
+    excludeFields: ["phone"],
+    skipMq: true,
+  })
   @ApiResponseModel({ data: SwaggerSmsVerifyCodeData })
   async sendSmsCode(
     @Body() dto: InternalSmsCodeSendDto,

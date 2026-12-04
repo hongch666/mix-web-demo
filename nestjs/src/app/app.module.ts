@@ -19,12 +19,14 @@ import {
   RequireSelfGuard,
 } from "src/framework/guards";
 import { ApiLogInterceptor } from "src/framework/interceptors";
+import { BusinessModule } from "src/module/business/business.module";
 import { CommonModule } from "src/module/common/common.module";
 import {
   LoggerModule,
   LoggerService,
   createMongooseDebugLogger,
 } from "src/module/common/logger";
+import { IntegrationModule } from "src/module/integration/integration.module";
 import { SystemModule } from "src/module/system/system.module";
 import { ClsMiddleware } from "src/framework/middleware";
 
@@ -126,7 +128,9 @@ import { ClsMiddleware } from "src/framework/middleware";
       },
     }),
     CommonModule,
+    IntegrationModule,
     SystemModule,
+    BusinessModule,
   ],
   controllers: [],
   providers: [
