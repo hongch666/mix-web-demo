@@ -1,6 +1,7 @@
 import { ClsService } from "nestjs-cls";
 import { ConfigService } from "@nestjs/config";
-import axios, { AxiosResponse } from "axios";
+import { OAuth2Client } from "google-auth-library";
+import type { OAuthApp } from "@octokit/oauth-app";
 import { randomUUID } from "crypto";
 import { Defaults, ErrorIds, Messages, RedisKeys } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
@@ -19,40 +20,6 @@ import {
 interface GithubAuthorizeResult {
   authorizeUrl: string;
   state: string;
-}
-
-/**
- * GitHub 令牌接口的响应结构，包含访问令牌或错误码与错误描述
- */
-interface GithubAccessTokenResponse {
-  access_token?: string;
-  scope?: string;
-  token_type?: string;
-  error?: string;
-  errorDescription?: string;
-  error_description?: string;
-}
-
-/**
- * GitHub 用户信息接口的响应结构，包含用户 ID、登录名、昵称、头像等字段
- */
-interface GithubUserResponse {
-  id: number;
-  login: string;
-  name?: string | null;
-  email?: string | null;
-  avatar_url?: string | null;
-  html_url?: string | null;
-}
-
-/**
- * GitHub 用户邮箱接口的响应元素，包含邮箱地址及其主要与已验证标记
- */
-interface GithubEmailResponse {
-  email: string;
-  primary: boolean;
-  verified: boolean;
-  visibility?: string | null;
 }
 
 /** Google UserInfo 端点返回的身份资料 */
@@ -80,6 +47,7 @@ export class OAuth2Service {
   private readonly oauthConfig: GithubOAuthConfig;
 
   private readonly stateTtlSeconds = 600;
+  private githubApp?: OAuthApp;
 
   constructor(
     private readonly configService: ConfigService,
@@ -128,21 +96,14 @@ export class OAuth2Service {
       this.stateTtlSeconds,
     );
 
-    const authorizeUrl: URL = new URL(this.oauthConfig.authorizeUrl);
-    authorizeUrl.searchParams.set("client_id", this.oauthConfig.clientId);
-    authorizeUrl.searchParams.set("redirect_uri", this.oauthConfig.redirectUri);
-    authorizeUrl.searchParams.set("scope", this.oauthConfig.scope);
-    authorizeUrl.searchParams.set("state", state);
-    if (this.provider === "github") {
-      authorizeUrl.searchParams.set("allow_signup", "true");
-    } else {
-      authorizeUrl.searchParams.set("response_type", "code");
-    }
-
-    return {
-      authorizeUrl: authorizeUrl.toString(),
-      state,
-    };
+    const authorizeUrl =
+      this.provider === "github"
+        ? await this.buildGithubAuthorizeUrl(state)
+        : this.createGoogleClient().generateAuthUrl({
+            state,
+            scope: this.oauthConfig.scope,
+          });
+    return { authorizeUrl, state };
   }
 
   /**
@@ -170,11 +131,10 @@ export class OAuth2Service {
           Messages.GITHUB_AUTH_PARAMS_MISSING,
         );
       }
-      const accessToken = await this.exchangeCodeForAccessToken(query.code);
       const identity =
         this.provider === "github"
-          ? await this.fetchGithubIdentity(accessToken)
-          : await this.fetchGoogleIdentity(accessToken);
+          ? await this.fetchGithubIdentity(query.code)
+          : await this.fetchGoogleIdentity(query.code);
       if (statePayload.userId) {
         const response = await this.springClientService.bindOAuthAccount(
           this.provider,
@@ -209,11 +169,10 @@ export class OAuth2Service {
       }>(response);
       const ticket = await this.createLoginTicket(user.id, user.name);
       return this.buildSuccessRedirectUrl(ticket, statePayload.redirect);
-    } catch (error) {
+    } catch {
       this.logger.error(
         this.provider === "github"
-          ? Messages.GITHUB_LOGIN_PROCESS_FAILED_PREFIX +
-              (error instanceof Error ? error.message : "")
+          ? Messages.GITHUB_LOGIN_PROCESS_FAILED
           : Messages.GOOGLE_OAUTH_FAILED,
       );
       return statePayload?.userId
@@ -222,40 +181,158 @@ export class OAuth2Service {
     }
   }
 
-  /** 获取 GitHub 资料，邮箱沿用现有取值顺序 */
+  /** 使用 Octokit 生成授权参数，并保留配置中的授权端点 */
+  private async buildGithubAuthorizeUrl(state: string): Promise<string> {
+    const app = await this.getGithubApp();
+    const { url } = app.getWebFlowAuthorizationUrl({ state });
+    const endpoint = new URL(this.oauthConfig.authorizeUrl);
+    new URL(url).searchParams.forEach((value, key) => {
+      endpoint.searchParams.set(key, value);
+    });
+    return endpoint.toString();
+  }
+
+  /** 初始化 GitHub OAuth SDK，令牌请求沿用配置中的端点 */
+  private async getGithubApp(): Promise<OAuthApp> {
+    const { OAuthApp } = await import("@octokit/oauth-app");
+    if (!this.githubApp) {
+      const { clientId, clientSecret, redirectUri, scope, accessTokenUrl } =
+        this.oauthConfig;
+      const { Octokit } = await import("@octokit/rest");
+      const OAuthOctokit = Octokit.defaults({
+        request: {
+          fetch: (_url: string, init?: RequestInit) =>
+            this.fetchGithub(accessTokenUrl, init),
+        },
+      });
+      this.githubApp = new OAuthApp({
+        clientId,
+        clientSecret,
+        redirectUrl: redirectUri,
+        allowSignup: true,
+        defaultScopes: scope.split(/[\s,]+/),
+        Octokit: OAuthOctokit,
+      });
+    }
+    return this.githubApp;
+  }
+
+  /** 为 Octokit 请求配置超时，避免重定向转发 OAuth 凭据 */
+  private fetchGithub(
+    url: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> {
+    return fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(Defaults.GITHUB_HTTP_TIMEOUT_MS),
+      redirect: "error",
+    });
+  }
+
+  /** 换取 GitHub 访问令牌并并行读取用户资料与主邮箱 */
   private async fetchGithubIdentity(
-    accessToken: string,
+    code: string,
   ): Promise<Record<string, unknown>> {
+    const app = await this.getGithubApp();
+    let token: string;
+    try {
+      const { authentication } = await app.createToken({
+        code,
+        redirectUrl: this.oauthConfig.redirectUri,
+      });
+      token = authentication.token;
+    } catch {
+      throw BusinessException.badGateway(
+        Messages.GITHUB_ACCESS_TOKEN_FAILED,
+        ErrorIds.GITHUB_ACCESS_TOKEN_FAILED,
+      );
+    }
+    if (!token) {
+      throw BusinessException.badGateway(
+        Messages.GITHUB_ACCESS_TOKEN_FAILED,
+        ErrorIds.GITHUB_ACCESS_TOKEN_FAILED,
+      );
+    }
+    const { Octokit } = await import("@octokit/rest");
+    const github = new Octokit({
+      auth: token,
+      request: {
+        fetch: (url: string, init?: RequestInit) => this.fetchGithub(url, init),
+      },
+    });
+    const headers = { "X-GitHub-Api-Version": this.oauthConfig.apiVersion };
     const [profile, emails] = await Promise.allSettled([
-      this.fetchGithubProfile(accessToken),
-      this.fetchPrimaryEmail(accessToken),
+      github.rest.users.getAuthenticated({
+        url: this.oauthConfig.userApiUrl,
+        headers,
+      }),
+      github.rest.users.listEmailsForAuthenticatedUser({
+        url: this.oauthConfig.emailsApiUrl,
+        headers,
+      }),
     ]);
     if (profile.status === "rejected") {
-      throw profile.reason;
+      throw BusinessException.badGateway(
+        Messages.GITHUB_USER_PROFILE_FAILED,
+        ErrorIds.GITHUB_USER_PROFILE_FAILED,
+      );
     }
-    const user = profile.value;
+    const user = profile.value.data;
+    if (!user?.id || !user.login) {
+      throw BusinessException.badGateway(
+        Messages.GITHUB_USER_PROFILE_INVALID,
+        ErrorIds.GITHUB_USER_PROFILE_INVALID,
+      );
+    }
+    const primaryEmail =
+      emails.status === "fulfilled"
+        ? emails.value.data.find((email) => email.primary && email.verified)
+            ?.email
+        : undefined;
     return {
       provider_user_id: String(user.id),
       provider_login: user.login,
       provider_name: user.name?.trim() || user.login,
       provider_url: user.html_url || "https://github.com/" + user.login,
       avatar_url: user.avatar_url ?? null,
-      email:
-        user.email || (emails.status === "fulfilled" ? emails.value : null),
+      email: user.email || primaryEmail || null,
     };
   }
 
-  /** 从 Google UserInfo 读取原始 sub 和已验证邮箱 */
-  private async fetchGoogleIdentity(
-    accessToken: string,
-  ): Promise<Record<string, unknown>> {
-    const { data } = await axios.get<GoogleUserResponse>(
-      this.oauthConfig.userApiUrl,
-      {
-        headers: { Authorization: "Bearer " + accessToken },
-        timeout: Defaults.GITHUB_HTTP_TIMEOUT_MS,
+  /** 为每次 Google 回调创建独立的 OAuth 客户端 */
+  private createGoogleClient(): OAuth2Client {
+    const {
+      clientId,
+      clientSecret,
+      redirectUri,
+      authorizeUrl,
+      accessTokenUrl,
+    } = this.oauthConfig;
+    return new OAuth2Client({
+      clientId,
+      clientSecret,
+      redirectUri,
+      endpoints: {
+        oauth2AuthBaseUrl: authorizeUrl,
+        oauth2TokenUrl: accessTokenUrl,
       },
-    );
+      transporterOptions: { timeout: Defaults.GITHUB_HTTP_TIMEOUT_MS },
+    });
+  }
+
+  /** 换取 Google 访问令牌并读取用户标识和已验证邮箱 */
+  private async fetchGoogleIdentity(
+    code: string,
+  ): Promise<Record<string, unknown>> {
+    const client = this.createGoogleClient();
+    const { tokens } = await client.getToken(code);
+    if (!tokens.access_token) {
+      throw BusinessException.unauthorized(Messages.GOOGLE_OAUTH_FAILED);
+    }
+    client.setCredentials({ access_token: tokens.access_token });
+    const { data } = await client.request<GoogleUserResponse>({
+      url: this.oauthConfig.userApiUrl,
+    });
     if (
       typeof data.sub !== "string" ||
       !data.sub ||
@@ -411,196 +488,6 @@ export class OAuth2Service {
     } catch {
       throw BusinessException.unauthorized(Messages.GITHUB_STATE_PARSE_FAILED);
     }
-  }
-
-  /**
-   * 用授权码调用 GitHub 令牌接口换取访问令牌，兼容 JSON 与表单两种响应格式并校验错误
-   */
-  private async exchangeCodeForAccessToken(code: string): Promise<string> {
-    try {
-      const request = {
-        client_id: this.oauthConfig.clientId,
-        client_secret: this.oauthConfig.clientSecret,
-        code,
-        redirect_uri: this.oauthConfig.redirectUri,
-      };
-      const google = this.provider === "google";
-      const response = await axios.post<GithubAccessTokenResponse | string>(
-        this.oauthConfig.accessTokenUrl,
-        google
-          ? new URLSearchParams({
-              ...request,
-              grant_type: "authorization_code",
-            }).toString()
-          : request,
-        {
-          headers: {
-            Accept: "application/json",
-            "Content-Type": google
-              ? "application/x-www-form-urlencoded"
-              : "application/json",
-          },
-          timeout: Defaults.GITHUB_HTTP_TIMEOUT_MS,
-          validateStatus: (status: number) => status < 500,
-        },
-      );
-
-      const responseData: unknown = response.data;
-      let data: GithubAccessTokenResponse = {};
-      if (responseData !== null && typeof responseData === "object") {
-        data = responseData as GithubAccessTokenResponse;
-      } else if (typeof responseData === "string") {
-        try {
-          data = JSON.parse(responseData) as GithubAccessTokenResponse;
-        } catch {
-          const formData: URLSearchParams = new URLSearchParams(responseData);
-          data = {
-            access_token: formData.get("access_token") || undefined,
-            error: formData.get("error") || undefined,
-            error_description: formData.get("error_description") || undefined,
-          };
-        }
-      }
-      const errorCode: string = data.error || "";
-      const errorDescription: string =
-        data.errorDescription || data.error_description || "";
-      const contentType: string = String(
-        response.headers["content-type"] || "",
-      );
-
-      if (
-        response.status < 200 ||
-        response.status >= 300 ||
-        errorCode ||
-        !data.access_token
-      ) {
-        this.logger.error(
-          Messages.GITHUB_ACCESS_TOKEN_RESPONSE(
-            response.status,
-            errorCode,
-            errorDescription,
-            contentType,
-          ),
-        );
-        throw BusinessException.badGateway(
-          errorDescription || Messages.GITHUB_ACCESS_TOKEN_FAILED,
-          ErrorIds.GITHUB_ACCESS_TOKEN_FAILED,
-        );
-      }
-
-      return data.access_token;
-    } catch (error: unknown) {
-      if (axios.isAxiosError(error)) {
-        this.logger.error(
-          Messages.GITHUB_ACCESS_TOKEN_REQUEST_FAILED(
-            error.code || "",
-            error.message,
-            error.response?.status,
-          ),
-        );
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * 携带访问令牌调用 GitHub 用户信息接口，校验响应并返回用户资料
-   */
-  private async fetchGithubProfile(
-    accessToken: string,
-  ): Promise<GithubUserResponse> {
-    try {
-      const response: AxiosResponse<GithubUserResponse> =
-        await axios.get<GithubUserResponse>(this.oauthConfig.userApiUrl, {
-          headers: {
-            Accept: "application/vnd.github+json",
-            Authorization: `Bearer ${accessToken}`,
-            "X-GitHub-Api-Version": this.oauthConfig.apiVersion,
-          },
-          timeout: Defaults.GITHUB_HTTP_TIMEOUT_MS,
-          // 保留 4xx 作为业务响应，5xx 交给 axios-retry 自动重试
-          validateStatus: (status: number) => status < 500,
-        });
-
-      if (response.status < 200 || response.status >= 300) {
-        const responseData: unknown = response.data;
-        const responseMessageValue: unknown =
-          responseData !== null && typeof responseData === "object"
-            ? (responseData as { message?: unknown }).message
-            : undefined;
-        const responseMessage: string =
-          typeof responseMessageValue === "string" ? responseMessageValue : "";
-        this.logger.error(
-          Messages.GITHUB_USER_PROFILE_RESPONSE(
-            response.status,
-            responseMessage,
-            String(response.headers["content-type"] || ""),
-            String(response.headers["x-github-request-id"] || ""),
-          ),
-        );
-        throw BusinessException.badGateway(
-          Messages.GITHUB_USER_PROFILE_FAILED,
-          ErrorIds.GITHUB_USER_PROFILE_FAILED,
-        );
-      }
-
-      const data: GithubUserResponse = response.data;
-      if (!data.id || !data.login) {
-        this.logger.error(
-          Messages.GITHUB_USER_PROFILE_RESPONSE(
-            response.status,
-            Messages.GITHUB_USER_PROFILE_MISSING_FIELDS,
-            String(response.headers["content-type"] || ""),
-            String(response.headers["x-github-request-id"] || ""),
-          ),
-        );
-        throw BusinessException.badGateway(
-          Messages.GITHUB_USER_PROFILE_INVALID,
-          ErrorIds.GITHUB_USER_PROFILE_INVALID,
-        );
-      }
-
-      return data;
-    } catch (error: unknown) {
-      if (axios.isAxiosError(error)) {
-        this.logger.error(
-          Messages.GITHUB_USER_PROFILE_REQUEST_FAILED(
-            error.code || "",
-            error.message,
-            error.response?.status,
-          ),
-        );
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * 携带访问令牌调用 GitHub 邮箱接口，返回主要且已验证的邮箱地址，失败时返回 null
-   */
-  private async fetchPrimaryEmail(accessToken: string): Promise<string | null> {
-    const response: AxiosResponse<GithubEmailResponse[]> = await axios.get<
-      GithubEmailResponse[]
-    >(this.oauthConfig.emailsApiUrl, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${accessToken}`,
-        "X-GitHub-Api-Version": this.oauthConfig.apiVersion,
-      },
-      timeout: Defaults.GITHUB_HTTP_TIMEOUT_MS,
-      // 保留 4xx 作为业务响应，5xx 交给 axios-retry 自动重试
-      validateStatus: (status: number) => status < 500,
-    });
-
-    if (response.status < 200 || response.status >= 300) {
-      return null;
-    }
-
-    const data: GithubEmailResponse[] = response.data;
-    const primaryEmail: GithubEmailResponse | undefined = data.find(
-      (item: GithubEmailResponse) => item.primary && item.verified,
-    );
-    return primaryEmail?.email ?? null;
   }
 
   /**
