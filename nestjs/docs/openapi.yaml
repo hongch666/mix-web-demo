@@ -330,6 +330,171 @@ paths:
       summary: 发送手机号验证码
       tags:
         - 短信模块
+  /wechat/qrcode:
+    get:
+      description: 返回扫码会话标识与 base64 小程序码，网页展示后轮询状态接口
+      operationId: WechatController_createQrcode
+      parameters:
+        - name: redirect
+          required: false
+          in: query
+          description: 登录成功后回跳路径
+          schema:
+            example: /
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NestjsWechatQrcodeGetResponse'
+        '400':
+          description: 请求参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Redis 未就绪或微信配置缺失
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 生成微信小程序码
+      tags:
+        - 微信小程序登录模块
+  /wechat/qrcode/status:
+    get:
+      description: 返回 pending、scanned、confirmed、consumed、cancelled 或 expired，确认态携带登录票据
+      operationId: WechatController_getQrcodeStatus
+      parameters:
+        - name: ticket
+          required: true
+          in: query
+          description: 扫码会话标识
+          schema:
+            example: a1b2c3d4e5f60718293a4b5c6d7e8f90
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NestjsWechatQrcodeStatusGetResponse'
+        '400':
+          description: 请求参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 查询扫码状态
+      tags:
+        - 微信小程序登录模块
+  /wechat/miniprogram/login:
+    post:
+      description: 小程序用 wx.login 的 code 与 scene 换取确认令牌，此时不创建账号
+      operationId: WechatController_miniProgramLogin
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WechatMiniProgramLoginDto'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NestjsWechatMiniprogramLoginPostResponse'
+        '400':
+          description: 请求参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 小程序扫码换取确认令牌
+      tags:
+        - 微信小程序登录模块
+  /wechat/miniprogram/confirm:
+    post:
+      description: 用户在小程序内确认后创建账号并签发登录票据，取消则终止本次扫码
+      operationId: WechatController_miniProgramConfirm
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WechatMiniProgramConfirmDto'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: >-
+                  #/components/schemas/NestjsWechatMiniprogramConfirmPostResponse
+        '400':
+          description: 请求参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 小程序确认登录
+      tags:
+        - 微信小程序登录模块
   /test/nestjs:
     get:
       description: 输出欢迎信息
@@ -2070,6 +2235,37 @@ components:
       required:
         - phone
         - type
+    WechatMiniProgramLoginDto:
+      type: object
+      properties:
+        code:
+          type: string
+          description: wx.login 返回的临时登录凭证
+        scene:
+          type: string
+          description: 小程序码 scene 值
+      required:
+        - code
+        - scene
+    WechatMiniProgramConfirmDto:
+      type: object
+      properties:
+        confirm_token:
+          type: string
+          description: 确认令牌
+        scene:
+          type: string
+          description: 小程序码 scene 值
+        action:
+          type: string
+          description: 用户操作
+          enum:
+            - confirm
+            - cancel
+      required:
+        - confirm_token
+        - scene
+        - action
     QueryMongoDto:
       type: object
       properties:
@@ -2356,6 +2552,126 @@ components:
               description: 平台生成的验证码，由调用方写入缓存并负责校验
           required:
             - code
+      required:
+        - code
+        - msg
+        - data
+    NestjsWechatQrcodeGetResponse:
+      type: object
+      description: 统一接口响应体
+      properties:
+        code:
+          type: integer
+          format: int32
+          example: 200
+          description: 响应码，与 HTTP 状态码一致
+        msg:
+          type: string
+          example: success
+          description: 响应消息
+        data:
+          type: object
+          properties:
+            ticket:
+              type: string
+              description: 扫码会话标识
+            mode:
+              type: string
+              description: 出码模式，preview 只返回票据，release 返回小程序码
+              enum:
+                - preview
+                - release
+            qrcode:
+              type: string
+              description: base64 编码的 小程序码，带 data URL 前缀，预览模式为 null
+            scene:
+              type: string
+              description: 仅预览模式返回，供小程序手动输入的扫码场景值
+            expires_in:
+              type: number
+              description: 扫码会话有效期，单位秒
+          description: 返回数据
+      required:
+        - code
+        - msg
+        - data
+    NestjsWechatQrcodeStatusGetResponse:
+      type: object
+      description: 统一接口响应体
+      properties:
+        code:
+          type: integer
+          format: int32
+          example: 200
+          description: 响应码，与 HTTP 状态码一致
+        msg:
+          type: string
+          example: success
+          description: 响应消息
+        data:
+          type: object
+          properties:
+            status:
+              type: string
+              description: 扫码状态，expired 表示会话已过期
+              enum:
+                - pending
+                - scanned
+                - confirmed
+                - consumed
+                - cancelled
+                - expired
+            ticket:
+              type: string
+              description: 确认态下返回的一次性登录票据，用于兑换 Token
+          description: 返回数据
+      required:
+        - code
+        - msg
+        - data
+    NestjsWechatMiniprogramLoginPostResponse:
+      type: object
+      description: 统一接口响应体
+      properties:
+        code:
+          type: integer
+          format: int32
+          example: 200
+          description: 响应码，与 HTTP 状态码一致
+        msg:
+          type: string
+          example: success
+          description: 响应消息
+        data:
+          type: object
+          properties:
+            confirm_token:
+              type: string
+              description: 确认登录令牌
+            expires_in:
+              type: number
+              description: 令牌有效期，单位秒
+          description: 返回数据
+      required:
+        - code
+        - msg
+        - data
+    NestjsWechatMiniprogramConfirmPostResponse:
+      type: object
+      description: 统一接口响应体
+      properties:
+        code:
+          type: integer
+          format: int32
+          example: 200
+          description: 响应码，与 HTTP 状态码一致
+        msg:
+          type: string
+          example: success
+          description: 响应消息
+        data:
+          type: 'null'
+          description: 返回数据
       required:
         - code
         - msg

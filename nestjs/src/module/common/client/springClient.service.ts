@@ -97,6 +97,31 @@ export class SpringClientService {
     });
   }
 
+  /** 创建或查找微信小程序绑定用户 */
+  async findOrCreateWechatUser(
+    identity: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: "/users/wechat-miniprogram-user",
+      body: identity,
+    });
+  }
+
+  /** 申请一次性微信登录票据 */
+  async createWechatTokenTicket(
+    userId: number,
+    username: string,
+  ): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: "/users/wechat-miniprogram/token-ticket",
+      body: { user_id: userId, username },
+    });
+  }
+
   /** 申请 Google 登录票据 */
   async createGoogleTokenTicket(
     userId: number,

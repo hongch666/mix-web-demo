@@ -569,6 +569,35 @@ public class UserController {
         return userService.exchangeOAuthTokenTicket("google", dto).map(Result::success);
     }
 
+    /** 创建或更新 微信小程序 登录对应的本站用户 */
+    @PostMapping("/wechat-miniprogram-user")
+    @Operation(summary = "创建或更新 微信小程序 用户（内部）")
+    @RequireInternalToken
+    @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.INSERT, description = "同步 微信小程序 登录用户")
+    @ApiLog(value = "内部创建或更新 微信小程序 用户", skipMq = true)
+    public Mono<Result<UserVO>> findOrCreateWechatUser(@Valid @RequestBody OAuthIdentityDTO dto) {
+        return userService.findOrCreateOAuthUser("wechat_miniprogram", dto)
+            .map(user -> Result.success(BeanUtil.copyProperties(user, UserVO.class)));
+    }
+
+    /** 为 微信小程序 登录签发短期票据 */
+    @PostMapping("/wechat-miniprogram/token-ticket")
+    @Operation(summary = "生成 微信小程序 登录票据（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "生成 微信小程序 登录票据", skipMq = true)
+    public Mono<Result<GithubTokenTicketVO>> createWechatTokenTicket(
+        @Valid @RequestBody GithubTokenTicketCreateDTO dto) {
+        return userService.createOAuthTokenTicket("wechat_miniprogram", dto).map(Result::success);
+    }
+
+    /** 兑换 微信小程序 登录票据 */
+    @PostMapping("/wechat-miniprogram/token")
+    @Operation(summary = "获取 微信小程序 登录 Token")
+    @ApiLog(value = "获取 微信小程序 登录 Token", excludeFields = { "ticket" })
+    public Mono<Result<UserLoginVO>> exchangeWechatToken(@Valid @RequestBody GithubTokenExchangeDTO dto) {
+        return userService.exchangeOAuthTokenTicket("wechat_miniprogram", dto).map(Result::success);
+    }
+
     /** 查询当前账号的第三方绑定 */
     @GetMapping("/me/authorizations")
     @Operation(summary = "查询当前账号的第三方绑定")

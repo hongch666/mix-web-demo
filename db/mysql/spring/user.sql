@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `user` (
     `role` VARCHAR(255) NOT NULL COMMENT '用户权限',
     `img` VARCHAR(255) COMMENT '用户头像',
     `signature` VARCHAR(255) COMMENT '个性签名',
-    `auth_provider` VARCHAR(50) NOT NULL DEFAULT 'local' COMMENT '注册来源：local/github/google/phone',
+    `auth_provider` VARCHAR(50) NOT NULL DEFAULT 'local' COMMENT '注册来源：local/github/google/phone/wechat_miniprogram',
     `last_login_at` DATETIME COMMENT '最近登录时间',
     `create_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',

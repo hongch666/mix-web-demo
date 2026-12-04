@@ -42,7 +42,12 @@ public final class RedisKeys {
 
     /** 生成指定 OAuth 平台的登录票据键，兼容现有 GitHub 票据 */
     public static String oauthTokenTicket(String provider, String ticket) {
-        return "github".equals(provider) ? githubTokenTicket(ticket) : "oauth:google:token:" + ticket;
+        return switch (provider) {
+            case "github" -> githubTokenTicket(ticket);
+            case "google" -> "oauth:google:token:" + ticket;
+            case "wechat_miniprogram" -> "oauth:wechat:token:" + ticket;
+            default -> throw new IllegalArgumentException(Messages.UNSUPPORTED_OAUTH_PROVIDER + provider);
+        };
     }
 
     // ===== 全量用户列表缓存 =====

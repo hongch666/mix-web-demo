@@ -483,4 +483,8 @@ public class Messages {
     public static final String LOCK_RELEASE_SUCCESS = "释放分布式锁成功，key: %s";
     /** 分布式锁释放失败的日志消息 */
     public static final String LOCK_RELEASE_FAIL = "释放分布式锁失败，key: %s";
+    // ===== OAuth 登录 =====
+
+    /** 标记尚未登记的第三方登录平台 */
+    public static final String UNSUPPORTED_OAUTH_PROVIDER = "未登记的 OAuth 平台：";
 }

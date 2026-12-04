@@ -51,6 +51,7 @@ nginx_config:
     # 非贪婪匹配第一个 token 参数，覆盖 /ws/*、/sse/*、/chat/stream 等场景；无 token 的请求原样记录
     map $request $masked_request {
         default $request;
+        "~^(?<wechat_head>[A-Z]+ /wechat/qrcode/status)\?[^ ]*(?<wechat_tail> [^ ]+)$" "$wechat_head?***$wechat_tail";
         "~^(?<masked_head>.*?[?&]token=)[^&\s]+(?<masked_tail>.*)$" "$masked_head***$masked_tail";
     }
   http_server_configuration_snippet: |

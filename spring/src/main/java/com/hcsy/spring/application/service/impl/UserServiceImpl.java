@@ -381,10 +381,9 @@ public class UserServiceImpl implements UserService {
                 .errorMessage(Messages.GITHUB_TOKEN_TICKET_EMPTY).build());
         }
         String key = RedisKeys.oauthTokenTicket(provider, ticket);
-        return redisUtil.get(key)
+        return redisUtil.getAndDelete(key)
             .switchIfEmpty(Mono.error(unauthorized(Messages.GITHUB_TOKEN_TICKET_EXPIRED)))
-            .flatMap(json -> redisUtil.delete(key)
-                .then(Mono.fromCallable(() -> objectMapper.readValue(json, UserLoginVO.class))))
+            .flatMap(json -> Mono.fromCallable(() -> objectMapper.readValue(json, UserLoginVO.class)))
             .onErrorMap(error -> error instanceof BusinessException
                 ? error
                 : BusinessException.builder()
@@ -699,7 +698,8 @@ public class UserServiceImpl implements UserService {
             .flatMap(user -> authorizationRepository.findByUserIdOrderByProvider(userId).collectList()
                 .map(bindings -> new AuthorizationListVO(bindings.stream().map(this::toAuthorizationVO).toList(),
                     new AuthorizationListVO.CanUnbind(
-                        canUnbind(user, bindings, "github"), canUnbind(user, bindings, "google")))));
+                        canUnbind(user, bindings, "github"), canUnbind(user, bindings, "google"),
+                        canUnbind(user, bindings, "wechat_miniprogram")))));
     }
 
     /**

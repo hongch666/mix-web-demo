@@ -149,3 +149,12 @@ remote-call:
     errorThresholdPercentage: 50 # 错误率阈值（百分比）
     resetTimeout: 15000 # 熔断器重置时间（毫秒）
     volumeThreshold: 5 # 最小请求数
+
+wechat:
+  miniprogram:
+    mode: ${WECHAT_MINIPROGRAM_MODE:preview}
+    appId: ${WECHAT_MINIPROGRAM_APP_ID:}
+    appSecret: ${WECHAT_MINIPROGRAM_APP_SECRET:}
+    envVersion: ${WECHAT_MINIPROGRAM_ENV_VERSION:release}
+    ticketTtlSeconds: 300
+    confirmTtlSeconds: 120

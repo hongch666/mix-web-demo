@@ -47,6 +47,11 @@ public class RedisUtil {
         return redisTemplate.opsForValue().get(key);
     }
 
+    /** 原子读取并删除一次性凭证 */
+    public Mono<String> getAndDelete(String key) {
+        return redisTemplate.opsForValue().getAndDelete(key);
+    }
+
     /**
      * 批量读取多个字符串键值
      */
