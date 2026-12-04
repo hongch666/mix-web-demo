@@ -123,6 +123,20 @@ lint_dependency_aliases() {
     return 0
 }
 
+# 接口日志标注检查（四个服务）：Controller/Router/handler 必须有日志标注，内部接口须跳过 MQ，python 缺失时跳过
+lint_api_log_annotation() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/api-log-annotation.py" --check "$1"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/api-log-annotation.py" --check "$1"
+        return
+    fi
+    print_warn "未检测到 python，跳过接口日志标注检查"
+    return 0
+}
+
 # API 文件格式检查（gozero）：goctl api format 没有只读校验模式，
 # 把 .api 复制到临时目录执行格式化后与仓库文件比对，仓库文件只读不修改，goctl 缺失时跳过
 lint_api_format() {
@@ -178,6 +192,8 @@ fi
 lint_spring() {
     print_info "检查 Spring 控制器返回类型（禁止匿名 Map）..."
     lint_controller_vo "$WORKDIR/spring/src/main/java/com/hcsy/spring/web/controller" || return 1
+    print_info "检查 Spring 接口日志标注（@ApiLog 与 skipMq）..."
+    lint_api_log_annotation spring || return 1
     print_info "检查 Spring 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/spring/src/main/java/com/hcsy/spring/common/constants" || return 1
     print_info "检查 Spring 方法可见性顺序（public/protected 在前、private 在后）..."
@@ -190,6 +206,8 @@ lint_spring() {
 lint_gozero() {
     print_info "检查 GoZero 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/gozero/app/common/constants" || return 1
+    print_info "检查 GoZero 接口日志标注（ApplyApiLog 与 SkipMq）..."
+    lint_api_log_annotation gozero || return 1
     command -v golangci-lint >/dev/null 2>&1 || return 2
     print_info "检查 GoZero 代码（golangci-lint）..."
     (cd "$WORKDIR/gozero/app" && golangci-lint run) || return 1
@@ -215,6 +233,9 @@ lint_nestjs() {
     print_info "检查 NestJS 包导入规范（index.ts 目录入口）..."
     lint_ts_package_imports "$WORKDIR/nestjs" || return 1
 
+    print_info "检查 NestJS 接口日志标注（@ApiLog 与 skipMq）..."
+    lint_api_log_annotation nestjs || return 1
+
     print_info "检查 NestJS 常量文件规范（成员注释、分类注释、函数成员在前）..."
     lint_constants "$WORKDIR/nestjs/src/common/constants"
 }
@@ -237,6 +258,8 @@ lint_fastapi() {
 
     print_info "检查 FastAPI 常量文件规范（成员注释、分类注释、函数成员在前）..."
     lint_constants "$WORKDIR/fastapi/app/core/constants" || return 1
+    print_info "检查 FastAPI 接口日志标注（@log 与 skip_mq）..."
+    lint_api_log_annotation fastapi || return 1
     print_info "检查 FastAPI 包导入规范..."
     lint_package_imports "$WORKDIR/fastapi" || return 1
     print_info "检查 FastAPI 模块级导入规范（import 写在文件顶部）..."
