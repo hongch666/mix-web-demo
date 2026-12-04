@@ -261,11 +261,13 @@ export class OAuth2Service {
       }
       if (current instanceof Error) {
         const code: unknown = (current as { code?: unknown }).code;
-        parts.push(
+        const text: string =
           typeof code === "string" && code
             ? `${current.message} [${code}]`
-            : current.message,
-        );
+            : current.message;
+        if (parts[parts.length - 1] !== text) {
+          parts.push(text);
+        }
         current = (current as { cause?: unknown }).cause;
         continue;
       }
@@ -277,6 +279,35 @@ export class OAuth2Service {
       break;
     }
     return parts.filter(Boolean).join(" <- ") || "未知错误";
+  }
+
+  /**
+   * 对幂等的 GitHub GET 请求做整轮重试，跨境链路偶发超时时不直接判定登录失败
+   * 授权码只能使用一次，令牌交换不能复用这里
+   */
+  private async withGithubRetry<T>(send: () => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (
+      let attempt = 1;
+      attempt <= Defaults.GITHUB_API_ATTEMPTS;
+      attempt += 1
+    ) {
+      try {
+        return await send();
+      } catch (error) {
+        lastError = error;
+        if (!this.isRetryableGithubError(error)) {
+          break;
+        }
+      }
+    }
+    throw lastError;
+  }
+
+  /** 判断 GitHub 请求错误是否可重试，4xx 表示请求本身有问题，重试不会改变结果 */
+  private isRetryableGithubError(error: unknown): boolean {
+    const status: unknown = (error as { status?: unknown }).status;
+    return !(typeof status === "number" && status >= 400 && status < 500);
   }
 
   /** 换取 GitHub 访问令牌并并行读取用户资料与主邮箱 */
@@ -315,8 +346,12 @@ export class OAuth2Service {
     });
     const headers = { "X-GitHub-Api-Version": this.oauthConfig.apiVersion };
     const [profile, emails] = await Promise.allSettled([
-      github.request(`GET ${this.oauthConfig.userApiUrl}`, { headers }),
-      github.request(`GET ${this.oauthConfig.emailsApiUrl}`, { headers }),
+      this.withGithubRetry(() =>
+        github.request(`GET ${this.oauthConfig.userApiUrl}`, { headers }),
+      ),
+      this.withGithubRetry(() =>
+        github.request(`GET ${this.oauthConfig.emailsApiUrl}`, { headers }),
+      ),
     ]);
     if (profile.status === "rejected") {
       throw BusinessException.badGateway(
