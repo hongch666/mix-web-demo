@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.openapitools.jackson.nullable.JsonNullable;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -22,8 +24,13 @@ import com.hcsy.spring.config.properties.ServerProperties;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
 import com.hcsy.spring.web.swagger.annotation.ApiErrorCode;
 
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.type.TypeFactory;
+import io.swagger.v3.core.converter.AnnotatedType;
+import io.swagger.v3.core.converter.ModelConverter;
+import io.swagger.v3.core.converter.ModelConverterContext;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.info.Info;
@@ -64,6 +71,24 @@ public class SwaggerConfig {
 
     /** 错误响应的 JSON 媒体类型 */
     private static final String JSON_MEDIA_TYPE = "application/json";
+
+    /** 将 JsonNullable 字段在 OpenAPI 中按实际值类型渲染，避免暴露包装结构 */
+    @Bean
+    public ModelConverter jsonNullableModelConverter() {
+        return new ModelConverter() {
+            @Override
+            public Schema resolve(AnnotatedType type, ModelConverterContext context, Iterator<ModelConverter> chain) {
+                JavaType javaType = type.getType() == null
+                    ? null
+                    : TypeFactory.defaultInstance().constructType(type.getType());
+                if (javaType != null && JsonNullable.class.isAssignableFrom(javaType.getRawClass())
+                    && javaType.containedTypeCount() > 0) {
+                    return context.resolve(new AnnotatedType().type(javaType.containedType(0)));
+                }
+                return chain.hasNext() ? chain.next().resolve(type, context, chain) : null;
+            }
+        };
+    }
 
     @Bean
     OpenAPI customOpenAPI() {

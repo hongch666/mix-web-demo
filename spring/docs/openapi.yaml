@@ -6145,15 +6145,12 @@ components:
           type:
           - "string"
           - "null"
-          description: "邮箱，仅管理员可修改，省略时保留原值"
-          maxLength: 255
-          minLength: 1
+          description: "邮箱，仅管理员可修改，不传保留原值，显式 null 置空"
         phone:
           type:
           - "string"
           - "null"
-          description: "手机号，仅管理员可修改，省略时保留原值"
-          pattern: "^1[3-9]\\d{9}$"
+          description: "手机号，仅管理员可修改，不传保留原值，显式 null 置空"
         password:
           type:
           - "string"
@@ -6164,7 +6161,9 @@ components:
           type: "string"
           description: "用户名"
         age:
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
           format: "int32"
           description: "年龄"
           maximum: 150
@@ -6184,7 +6183,6 @@ components:
           maxLength: 255
           minLength: 0
       required:
-      - "age"
       - "id"
       - "name"
     ResultVoid:
@@ -6357,13 +6355,17 @@ components:
           type: "string"
           description: "用户名"
         age:
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
           format: "int32"
           description: "年龄"
           maximum: 150
           minimum: 0
         email:
-          type: "string"
+          type:
+          - "string"
+          - "null"
           description: "邮箱"
           maxLength: 255
           minLength: 0
@@ -6388,8 +6390,6 @@ components:
           maxLength: 255
           minLength: 0
       required:
-      - "age"
-      - "email"
       - "name"
     ResultLong:
       description: "统一响应"
@@ -6627,14 +6627,20 @@ components:
           type: "string"
           description: "用户名"
         password:
-          type: "string"
-          description: "登录密码，前端SHA256摘要（64位十六进制）"
-          pattern: "^[a-fA-F0-9]{64}$"
+          type:
+          - "string"
+          - "null"
+          description: "登录密码，前端SHA256摘要（64位十六进制），留空表示使用默认密码"
+          pattern: "^$|^[a-fA-F0-9]{64}$"
         email:
-          type: "string"
+          type:
+          - "string"
+          - "null"
           description: "邮箱"
         age:
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
           format: "int32"
           description: "年龄"
           maximum: 150
@@ -6657,10 +6663,7 @@ components:
           maxLength: 6
           minLength: 6
       required:
-      - "age"
-      - "email"
       - "name"
-      - "password"
       - "verification_code"
     LoginDTO:
       description: "用户名密码登录请求"

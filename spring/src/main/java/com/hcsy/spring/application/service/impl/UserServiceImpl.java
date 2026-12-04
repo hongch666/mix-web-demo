@@ -394,31 +394,41 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 校验邮箱未注册与验证码有效后加密密码创建本地用户，成功后标记邮箱已验证并记录注册指标
+     * 有邮箱时校验未注册与验证码，密码缺省时使用默认密码创建本地用户并记录注册指标
      */
     @Override
     public Mono<User> registerUser(UserRegisterDTO dto) {
-        Mono<Boolean> emailAvailable = findByEmail(dto.getEmail()).hasElement().map(exists -> !exists);
-        Mono<Boolean> codeValid = emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode(),
-            "register");
-        return Mono.zip(emailAvailable, codeValid)
-            .flatMap(valid -> {
-                if (!valid.getT1()) {
-                    return Mono.error(conflict(Messages.EMAIL_REGISTER));
-                }
-                if (!valid.getT2()) {
-                    return Mono.error(unauthorized(Messages.VERIFY_CODE));
-                }
+        boolean hasEmail = hasText(dto.getEmail());
+        Mono<Boolean> emailValid = hasEmail
+            ? Mono.zip(findByEmail(dto.getEmail()).hasElement().map(exists -> !exists),
+                emailVerificationService.verifyCode(dto.getEmail(), dto.getVerificationCode(), "register"))
+                .flatMap(valid -> {
+                    if (!valid.getT1()) {
+                        return Mono.error(conflict(Messages.EMAIL_REGISTER));
+                    }
+                    if (!valid.getT2()) {
+                        return Mono.error(unauthorized(Messages.VERIFY_CODE));
+                    }
+                    return Mono.just(true);
+                })
+            : Mono.just(true);
+        return emailValid
+            .flatMap(ignored -> {
                 User user = BeanUtil.copyProperties(dto, User.class);
                 user.setRole("user");
                 user.setAuthProvider("local");
-                return encryptRequestPassword(user.getPassword()).flatMap(password -> {
-                    user.setPassword(password);
+                Mono<String> password = hasText(user.getPassword())
+                    ? encryptRequestPassword(user.getPassword())
+                    : encryptServerPassword(userPasswordProperties.defaultPassword());
+                return password.flatMap(encoded -> {
+                    user.setPassword(encoded);
                     return saveUserAndStatus(user);
                 });
             })
             // 返回注册用户，便于上层把新增主键用于精确同步
-            .flatMap(user -> emailVerificationService.markEmailAsVerified(dto.getEmail()).thenReturn(user))
+            .flatMap(user -> hasEmail
+                ? emailVerificationService.markEmailAsVerified(dto.getEmail()).thenReturn(user)
+                : Mono.just(user))
             .doOnSuccess(ignored -> metricsRecorder.increment(
                 MetricNames.USER_REGISTER, "result", Defaults.METRIC_STATUS_SUCCESS))
             .doOnError(ignored -> metricsRecorder.increment(
@@ -532,9 +542,12 @@ public class UserServiceImpl implements UserService {
                 Mono<String> password = hasText(dto.getPassword())
                     ? encryptRequestPassword(dto.getPassword())
                     : Mono.just("");
+                boolean emailProvided = dto.getEmail() != null && dto.getEmail().isPresent();
+                boolean phoneProvided = dto.getPhone() != null && dto.getPhone().isPresent();
                 return password.flatMap(encoded -> userRepository.updateProfile(id, dto.getName(),
                     dto.getAge(), admin ? dto.getRole() : null, dto.getImg(), dto.getSignature(), encoded,
-                    dto.getEmail(), dto.getPhone()));
+                    emailProvided ? dto.getEmail().get() : null, phoneProvided ? dto.getPhone().get() : null,
+                    emailProvided, phoneProvided));
             })
             .onErrorMap(DuplicateKeyException.class, error -> conflict(Messages.USER_PROFILE_CONFLICT))
             .then(Mono.when(evictAllUsersCache(), evictUserNamesCache(),
@@ -838,7 +851,9 @@ public class UserServiceImpl implements UserService {
 
     /** 校验资料更新权限，并标记本次是否允许写入管理员专属字段 */
     private Mono<Boolean> authorizeProfileUpdate(UserUpdateDTO dto, User target, Long currentUserId) {
-        boolean changesProtectedField = hasText(dto.getPassword()) || dto.getEmail() != null || dto.getPhone() != null
+        boolean emailProvided = dto.getEmail() != null && dto.getEmail().isPresent();
+        boolean phoneProvided = dto.getPhone() != null && dto.getPhone().isPresent();
+        boolean changesProtectedField = hasText(dto.getPassword()) || emailProvided || phoneProvided
             || (dto.getRole() != null && !dto.getRole().equals(target.getRole()));
         if (target.getId().equals(currentUserId) && !changesProtectedField) {
             return Mono.just(false);
