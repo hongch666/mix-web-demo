@@ -37,13 +37,14 @@ export class WechatController {
   /** 注入扫码登录服务 */
   constructor(private readonly wechatService: WechatService) {}
 
-  /** 生成小程序码与扫码会话，供网页展示二维码 */
+  /** 生成小程序码与扫码会话，绑定用途要求登录 */
   @Header("Cache-Control", "no-store")
   @Get("qrcode")
   @ApiOperation({
     summary: "生成微信小程序码",
-    description: "返回扫码会话标识与 base64 小程序码，网页展示后轮询状态接口",
+    description: "登录用途可匿名访问，intent=bind 需要登录并绑定至当前账号",
   })
+  @ApiErrorResponse({ status: 401, description: "绑定用途需要登录" })
   @ApiErrorResponse({ status: 503, description: "Redis 未就绪或微信配置缺失" })
   @ApiLog({
     message: "生成微信小程序码",
@@ -52,7 +53,9 @@ export class WechatController {
   })
   @ApiResponseModel({ data: SwaggerWechatQrcodeData })
   async createQrcode(@Query() query: WechatQrcodeQueryDto) {
-    return success(await this.wechatService.createQrcode(query.redirect));
+    return success(
+      await this.wechatService.createQrcode(query.redirect, query.intent),
+    );
   }
 
   /** 轮询扫码状态，确认态返回一次性登录票据 */
@@ -61,7 +64,7 @@ export class WechatController {
   @ApiOperation({
     summary: "查询扫码状态",
     description:
-      "返回 pending、scanned、confirmed、consumed、cancelled 或 expired，确认态携带登录票据",
+      "登录确认态携带一次性票据，绑定成功返回 bound，绑定失败返回 failed 与失败原因",
   })
   @ApiLog({
     message: "查询微信扫码状态",
@@ -91,17 +94,18 @@ export class WechatController {
     return success(await this.wechatService.createMiniProgramSession(dto));
   }
 
-  /** 小程序确认或取消登录 */
+  /** 小程序确认或取消本次扫码 */
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   @Post("miniprogram/confirm")
   @ApiOperation({
-    summary: "小程序确认登录",
-    description:
-      "用户在小程序内确认后创建账号并签发登录票据，取消则终止本次扫码",
+    summary: "小程序确认扫码",
+    description: "按扫码用途签发登录票据或绑定账号，取消则终止本次扫码",
   })
+  @ApiErrorResponse({ status: 409, description: "该微信已绑定其他账号" })
+  @ApiErrorResponse({ status: 502, description: "微信绑定或登录票据签发失败" })
   @ApiLog({
-    message: "小程序确认登录",
+    message: "小程序确认扫码",
     excludeFields: ["confirmToken", "confirm_token", "scene"],
   })
   @ApiResponseModel({ data: SwaggerNullData })

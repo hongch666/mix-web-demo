@@ -843,6 +843,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /users/wechat-miniprogram/unbind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "解绑微信小程序账号"
+      description: "账号需保留至少一种可用登录方式"
+      operationId: "unbindWechatAccount"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "409":
+          description: "微信是当前账号唯一的登录凭证"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /users/wechat-miniprogram/token:
     post:
       tags:
@@ -899,6 +937,55 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResultGithubTokenTicketVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /users/wechat-miniprogram/bind:
+    post:
+      tags:
+      - "用户模块"
+      summary: "绑定微信小程序账号（内部）"
+      operationId: "bindWechatAccount"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthBindDTO"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "409":
+          description: "该微信已绑定其他账号"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: "内部接口禁止外部访问"
           content:
@@ -6693,6 +6780,18 @@ components:
       required:
       - "code"
       - "msg"
+    OAuthBindDTO:
+      properties:
+        user_id:
+          type: "integer"
+          format: "int64"
+          description: "本站用户 ID"
+        identity:
+          $ref: "#/components/schemas/OAuthIdentityDTO"
+          description: "已确认的第三方身份"
+      required:
+      - "identity"
+      - "user_id"
     OAuthIdentityDTO:
       properties:
         provider_user_id:
@@ -7111,18 +7210,6 @@ components:
       required:
       - "code"
       - "msg"
-    OAuthBindDTO:
-      properties:
-        user_id:
-          type: "integer"
-          format: "int64"
-          description: "本站用户 ID"
-        identity:
-          $ref: "#/components/schemas/OAuthIdentityDTO"
-          description: "已确认的第三方身份"
-      required:
-      - "identity"
-      - "user_id"
     GithubUserInternalDTO:
       description: "GitHub 用户内部同步请求"
       properties:

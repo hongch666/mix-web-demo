@@ -1,6 +1,7 @@
 jest.mock("uuid", () => ({ v4: () => "unit-test-lock" }));
 
 import { ConfigService } from "@nestjs/config";
+import type { ClsService } from "nestjs-cls";
 import { SpringClientService } from "src/module/common/client";
 import { RedisService } from "src/module/common/redis";
 import type { WechatMiniProgramClient } from "./wechat.client";
@@ -16,6 +17,7 @@ describe("WechatService", () => {
       eval: jest.fn(),
     };
     const spring = {
+      bindWechatAccount: jest.fn().mockResolvedValue({ code: 200 }),
       findOrCreateWechatUser: jest
         .fn()
         .mockResolvedValue({ data: { id: 42, name: "微信用户" } }),
@@ -27,13 +29,15 @@ describe("WechatService", () => {
       credentials: jest.fn(),
       code2Session: jest.fn().mockResolvedValue("test-openid"),
     };
+    const cls = { get: jest.fn() };
     const service = new WechatService(
       new ConfigService(),
       { getClient: () => cache } as unknown as RedisService,
       spring as unknown as SpringClientService,
       client as unknown as WechatMiniProgramClient,
+      cls as unknown as ClsService,
     );
-    return { service, cache, spring, client };
+    return { service, cache, spring, client, cls };
   };
 
   const dto = {
@@ -41,6 +45,40 @@ describe("WechatService", () => {
     confirmToken: "valid-token",
     action: "confirm" as const,
   };
+
+  const loginClaim = JSON.stringify({
+    status: "confirming",
+    openId: "test-openid",
+  });
+  const bindClaim = JSON.stringify({
+    status: "confirming",
+    openId: "test-openid",
+    intent: "bind",
+    userId: 12,
+  });
+
+  it("绑定出码缺少登录会话时返回 401", async () => {
+    const { service, cache, cls } = makeService();
+    cls.get.mockReturnValueOnce(12);
+    await expect(service.createQrcode(undefined, "bind")).rejects.toMatchObject(
+      {
+        status: 401,
+      },
+    );
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it("绑定出码只记录请求上下文里的发起者", async () => {
+    const { service, cache, cls } = makeService();
+    cls.get.mockReturnValueOnce(12).mockReturnValueOnce("test-session");
+    await service.createQrcode("/profile", "bind");
+    expect(JSON.parse(cache.set.mock.calls[0][1])).toEqual({
+      status: "pending",
+      redirect: "/",
+      intent: "bind",
+      userId: 12,
+    });
+  });
 
   it("返回独立的预览场景值，网页凭证轮询才命中原会话", async () => {
     const { service, cache } = makeService();
@@ -52,6 +90,10 @@ describe("WechatService", () => {
     });
     expect(result.scene).toMatch(/^[a-f0-9]{32}$/);
     expect(result.ticket).not.toBe(result.scene);
+    expect(JSON.parse(cache.set.mock.calls[0][1])).toEqual({
+      status: "pending",
+      redirect: "/",
+    });
     cache.eval
       .mockResolvedValueOnce('{"status":"pending"}')
       .mockResolvedValueOnce(null);
@@ -78,7 +120,7 @@ describe("WechatService", () => {
       scene: dto.scene,
       code: "wx-code",
     });
-    expect(result.expiresIn).toBe(80);
+    expect(result).toMatchObject({ expiresIn: 80, intent: "login" });
     expect(client.code2Session).toHaveBeenCalledWith("wx-code");
     expect(cache.eval).toHaveBeenCalledWith(
       expect.any(String),
@@ -92,6 +134,72 @@ describe("WechatService", () => {
     expect(spring.findOrCreateWechatUser).not.toHaveBeenCalled();
   });
 
+  it("小程序扫码后收到服务端保存的绑定用途", async () => {
+    const { service, cache } = makeService();
+    cache.get.mockResolvedValue(
+      '{"status":"pending","intent":"bind","userId":12}',
+    );
+    cache.eval.mockResolvedValue("80");
+    await expect(
+      service.createMiniProgramSession({ scene: dto.scene, code: "wx-code" }),
+    ).resolves.toMatchObject({ intent: "bind", expiresIn: 80 });
+  });
+
+  it("确认绑定只向 Spring 提交发起账号和扫码身份", async () => {
+    const { service, cache, spring } = makeService();
+    cache.eval.mockResolvedValueOnce(bindClaim).mockResolvedValueOnce("ok");
+    await service.confirmLogin(dto);
+    expect(spring.bindWechatAccount).toHaveBeenCalledTimes(1);
+    expect(spring.bindWechatAccount).toHaveBeenCalledWith(
+      12,
+      expect.objectContaining({ provider_user_id: "test-openid" }),
+    );
+    expect(spring.findOrCreateWechatUser).not.toHaveBeenCalled();
+    expect(spring.createWechatTokenTicket).not.toHaveBeenCalled();
+    expect(cache.eval.mock.calls[1].slice(3, 5)).toEqual([
+      "bind",
+      dto.confirmToken,
+    ]);
+  });
+
+  it.each([
+    [409, "conflict"],
+    [502, "oauth_failed"],
+  ])("绑定失败返回 %i 并保存轮询失败原因", async (status, reason) => {
+    const { service, cache, spring } = makeService();
+    cache.eval.mockResolvedValueOnce(bindClaim).mockResolvedValueOnce("ok");
+    if (status === 409) {
+      spring.bindWechatAccount.mockResolvedValue({ code: status });
+    } else {
+      spring.bindWechatAccount.mockRejectedValue(new Error("服务不可用"));
+    }
+    await expect(service.confirmLogin(dto)).rejects.toMatchObject({ status });
+    expect(cache.eval.mock.calls[1].slice(3, 6)).toEqual([
+      "fail",
+      dto.confirmToken,
+      reason,
+    ]);
+  });
+
+  it("绑定载荷缺少发起用户时终止确认并保存失败状态", async () => {
+    const { service, cache, spring } = makeService();
+    cache.eval
+      .mockResolvedValueOnce(
+        '{"status":"confirming","intent":"bind","openId":"test-openid"}',
+      )
+      .mockResolvedValueOnce("ok");
+    await expect(service.confirmLogin(dto)).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(cache.eval.mock.calls[1].slice(3, 6)).toEqual([
+      "fail",
+      dto.confirmToken,
+      "oauth_failed",
+    ]);
+    expect(spring.bindWechatAccount).not.toHaveBeenCalled();
+    expect(spring.findOrCreateWechatUser).not.toHaveBeenCalled();
+  });
+
   it("取消后不调用 Spring", async () => {
     const { service, cache, spring } = makeService();
     cache.eval.mockResolvedValue("cancelled");
@@ -102,7 +210,7 @@ describe("WechatService", () => {
   it("重复确认只签发一张票据", async () => {
     const { service, cache, spring } = makeService();
     cache.eval
-      .mockResolvedValueOnce("test-openid")
+      .mockResolvedValueOnce(loginClaim)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce("ok");
     const [first, second] = await Promise.allSettled([
@@ -119,7 +227,7 @@ describe("WechatService", () => {
 
   it("Spring 缺少票据时恢复待确认状态并返回 502", async () => {
     const { service, cache, spring } = makeService();
-    cache.eval.mockResolvedValueOnce("test-openid").mockResolvedValueOnce("ok");
+    cache.eval.mockResolvedValueOnce(loginClaim).mockResolvedValueOnce("ok");
     spring.createWechatTokenTicket.mockResolvedValue({ data: {} });
     await expect(service.confirmLogin(dto)).rejects.toMatchObject({
       status: 502,

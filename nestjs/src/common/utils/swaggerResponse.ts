@@ -404,15 +404,18 @@ export const SwaggerWechatQrcodeData: SchemaObject = {
 /** 扫码状态响应数据 */
 export const SwaggerWechatStatusData: SchemaObject = {
   type: "object",
+  required: ["status"],
   properties: {
     status: {
       type: "string",
-      description: "扫码状态，expired 表示会话已过期",
+      description: "扫码状态，bound 表示绑定成功，failed 表示绑定失败",
       enum: [
         "pending",
         "scanned",
         "confirmed",
         "consumed",
+        "bound",
+        "failed",
         "cancelled",
         "expired",
       ],
@@ -421,14 +424,25 @@ export const SwaggerWechatStatusData: SchemaObject = {
       type: "string",
       description: "确认态下返回的一次性登录票据，用于兑换 Token",
     },
+    reason: {
+      type: "string",
+      description: "绑定失败原因，conflict 表示该微信已绑定其他账号",
+      enum: ["conflict", "oauth_failed"],
+    },
   },
 };
 
 /** 小程序确认令牌响应数据 */
 export const SwaggerWechatSessionData: SchemaObject = {
   type: "object",
+  required: ["confirm_token", "expires_in", "intent"],
   properties: {
-    confirm_token: { type: "string", description: "确认登录令牌" },
+    confirm_token: { type: "string", description: "扫码确认令牌" },
+    intent: {
+      type: "string",
+      description: "扫码用途，login 表示登录，bind 表示绑定",
+      enum: ["login", "bind"],
+    },
     expires_in: { type: "number", description: "令牌有效期，单位秒" },
   },
 };

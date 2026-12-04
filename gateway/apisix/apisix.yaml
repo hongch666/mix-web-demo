@@ -88,6 +88,7 @@ routes:
         /users/wechat-miniprogram/token-ticket,
         /users/github/bind,
         /users/google/bind,
+        /users/wechat-miniprogram/bind,
         /users/neo4j-sync,
         /users/is-admin/*,
         /articles/batch,
@@ -351,6 +352,14 @@ routes:
     plugins: *auth
   - id: oauth-bind-authorize
     uris: [/github/authorize, /google/authorize]
+    methods: [GET]
+    priority: 20
+    vars: [["arg_intent", "==", "bind"]]
+    upstream_id: nestjs
+    plugins:
+      <<: [*auth, *login_limit]
+  - id: wechat-bind-qrcode
+    uri: /wechat/qrcode
     methods: [GET]
     priority: 20
     vars: [["arg_intent", "==", "bind"]]

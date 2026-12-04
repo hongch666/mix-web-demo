@@ -17,6 +17,16 @@ export class WechatQrcodeQueryDto {
   @IsString()
   @MaxLength(512)
   redirect?: string;
+
+  /** 扫码用途，绑定时需要登录 */
+  @ApiPropertyOptional({
+    description: "扫码用途，bind 表示绑定到当前登录账号",
+    enum: ["login", "bind"],
+    default: "login",
+  })
+  @IsOptional()
+  @IsIn(["login", "bind"])
+  intent?: "login" | "bind";
 }
 
 /** 轮询扫码状态的查询参数 */

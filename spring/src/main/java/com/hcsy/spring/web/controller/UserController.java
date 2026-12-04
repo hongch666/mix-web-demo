@@ -598,6 +598,28 @@ public class UserController {
         return userService.exchangeOAuthTokenTicket("wechat_miniprogram", dto).map(Result::success);
     }
 
+    /** 把已认证的微信小程序身份绑定到指定账号 */
+    @PostMapping("/wechat-miniprogram/bind")
+    @Operation(summary = "绑定微信小程序账号（内部）")
+    @ApiErrorCode(code = "409", description = "该微信已绑定其他账号")
+    @RequireInternalToken
+    @ApiLog(value = "绑定微信小程序账号", skipMq = true, excludeFields = { "identity" })
+    public Mono<Result<Void>> bindWechatAccount(@Valid @RequestBody OAuthBindDTO dto) {
+        return userService.bindOAuthAccount(dto.userId(), "wechat_miniprogram", dto.identity())
+            .thenReturn(Result.success());
+    }
+
+    /** 解绑当前用户的微信小程序账号 */
+    @PostMapping("/wechat-miniprogram/unbind")
+    @Operation(summary = "解绑微信小程序账号", description = "账号需保留至少一种可用登录方式")
+    @ApiErrorCode(code = "409", description = "微信是当前账号唯一的登录凭证")
+    @ApiLog("解绑微信小程序账号")
+    public Mono<Result<Void>> unbindWechatAccount() {
+        return Mono
+            .deferContextual(ctx -> userService.unbindOAuthAccount(UserContext.getUserId(ctx), "wechat_miniprogram"))
+            .thenReturn(Result.success());
+    }
+
     /** 查询当前账号的第三方绑定 */
     @GetMapping("/me/authorizations")
     @Operation(summary = "查询当前账号的第三方绑定")

@@ -523,7 +523,7 @@
     },
     "/wechat/qrcode": {
       "get": {
-        "description": "返回扫码会话标识与 base64 小程序码，网页展示后轮询状态接口",
+        "description": "登录用途可匿名访问，intent=bind 需要登录并绑定至当前账号",
         "operationId": "WechatController_createQrcode",
         "parameters": [
           {
@@ -534,6 +534,20 @@
             "schema": {
               "example": "/",
               "type": "string"
+            }
+          },
+          {
+            "name": "intent",
+            "required": false,
+            "in": "query",
+            "description": "扫码用途，bind 表示绑定到当前登录账号",
+            "schema": {
+              "default": "login",
+              "type": "string",
+              "enum": [
+                "login",
+                "bind"
+              ]
             }
           }
         ],
@@ -559,7 +573,7 @@
             }
           },
           "401": {
-            "description": "用户未登录或登录已失效",
+            "description": "绑定用途需要登录",
             "content": {
               "application/json": {
                 "schema": {
@@ -597,7 +611,7 @@
     },
     "/wechat/qrcode/status": {
       "get": {
-        "description": "返回 pending、scanned、confirmed、consumed、cancelled 或 expired，确认态携带登录票据",
+        "description": "登录确认态携带一次性票据，绑定成功返回 bound，绑定失败返回 failed 与失败原因",
         "operationId": "WechatController_getQrcodeStatus",
         "parameters": [
           {
@@ -724,7 +738,7 @@
     },
     "/wechat/miniprogram/confirm": {
       "post": {
-        "description": "用户在小程序内确认后创建账号并签发登录票据，取消则终止本次扫码",
+        "description": "按扫码用途签发登录票据或绑定账号，取消则终止本次扫码",
         "operationId": "WechatController_miniProgramConfirm",
         "parameters": [],
         "requestBody": {
@@ -768,6 +782,16 @@
               }
             }
           },
+          "409": {
+            "description": "该微信已绑定其他账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "服务器内部错误",
             "content": {
@@ -777,9 +801,19 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "微信绑定或登录票据签发失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
-        "summary": "小程序确认登录",
+        "summary": "小程序确认扫码",
         "tags": [
           "微信小程序登录模块"
         ]
@@ -4041,15 +4075,20 @@
           },
           "data": {
             "type": "object",
+            "required": [
+              "status"
+            ],
             "properties": {
               "status": {
                 "type": "string",
-                "description": "扫码状态，expired 表示会话已过期",
+                "description": "扫码状态，bound 表示绑定成功，failed 表示绑定失败",
                 "enum": [
                   "pending",
                   "scanned",
                   "confirmed",
                   "consumed",
+                  "bound",
+                  "failed",
                   "cancelled",
                   "expired"
                 ]
@@ -4057,6 +4096,14 @@
               "ticket": {
                 "type": "string",
                 "description": "确认态下返回的一次性登录票据，用于兑换 Token"
+              },
+              "reason": {
+                "type": "string",
+                "description": "绑定失败原因，conflict 表示该微信已绑定其他账号",
+                "enum": [
+                  "conflict",
+                  "oauth_failed"
+                ]
               }
             },
             "description": "返回数据"
@@ -4085,10 +4132,23 @@
           },
           "data": {
             "type": "object",
+            "required": [
+              "confirm_token",
+              "expires_in",
+              "intent"
+            ],
             "properties": {
               "confirm_token": {
                 "type": "string",
-                "description": "确认登录令牌"
+                "description": "扫码确认令牌"
+              },
+              "intent": {
+                "type": "string",
+                "description": "扫码用途，login 表示登录，bind 表示绑定",
+                "enum": [
+                  "login",
+                  "bind"
+                ]
               },
               "expires_in": {
                 "type": "number",
