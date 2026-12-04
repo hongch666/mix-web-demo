@@ -19,6 +19,19 @@ public final class Scripts {
     public static final String REDIS_UNLOCK = "if redis.call('get', KEYS[1]) == ARGV[1] "
         + "then return redis.call('del', KEYS[1]) else return 0 end";
 
+    /** 键不存在时的脚本返回标记，供 Java 侧区分取值成功与键缺失 */
+    public static final String REDIS_GET_AND_DELETE_MISSING = "__MISS__";
+
+    /**
+     * 一次性读取删除脚本：替代 Redis 6.2 才支持的 GETDEL 命令，兼容 6.0 及更低版本，键缺失时返回约定标记而不是 nil
+     */
+    public static final String REDIS_GET_AND_DELETE = """
+        local value = redis.call('GET', KEYS[1])
+        if not value then return '%s' end
+        redis.call('DEL', KEYS[1])
+        return value
+        """.formatted(REDIS_GET_AND_DELETE_MISSING);
+
     /** 原子验证当前会话并移除其他会话及令牌索引 */
     public static final String REDIS_KICK_OTHER_SESSIONS = """
         if redis.call('GET', KEYS[3]) ~= ARGV[1] or

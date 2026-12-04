@@ -24,6 +24,9 @@ public class RedisUtil {
 
     private static final RedisScript<Long> COMPARE_DELETE_SCRIPT = RedisScript.of(Scripts.REDIS_UNLOCK, Long.class);
 
+    private static final RedisScript<String> GET_AND_DELETE_SCRIPT = RedisScript.of(Scripts.REDIS_GET_AND_DELETE,
+        String.class);
+
     private final ReactiveStringRedisTemplate redisTemplate;
 
     /**
@@ -47,9 +50,13 @@ public class RedisUtil {
         return redisTemplate.opsForValue().get(key);
     }
 
-    /** 原子读取并删除一次性凭证 */
+    /**
+     * 原子读取并删除一次性凭证，键不存在时返回空 Mono；走 Lua 脚本而不是 GETDEL 命令以兼容 Redis 6.0
+     */
     public Mono<String> getAndDelete(String key) {
-        return redisTemplate.opsForValue().getAndDelete(key);
+        return redisTemplate.execute(GET_AND_DELETE_SCRIPT, List.of(key))
+            .filter(value -> !Scripts.REDIS_GET_AND_DELETE_MISSING.equals(value))
+            .next();
     }
 
     /**
