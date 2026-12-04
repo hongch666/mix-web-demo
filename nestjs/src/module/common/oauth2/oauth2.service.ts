@@ -22,6 +22,23 @@ interface GithubAuthorizeResult {
   state: string;
 }
 
+/** GitHub 用户资料端点返回的字段子集 */
+interface GithubUserResponse {
+  id?: number;
+  login?: string;
+  name?: string | null;
+  html_url?: string;
+  avatar_url?: string | null;
+  email?: string | null;
+}
+
+/** GitHub 邮箱端点返回的字段子集 */
+interface GithubEmailResponse {
+  email?: string;
+  primary?: boolean;
+  verified?: boolean;
+}
+
 /** Google UserInfo 端点返回的身份资料 */
 interface GoogleUserResponse {
   sub?: string;
@@ -169,10 +186,10 @@ export class OAuth2Service {
       }>(response);
       const ticket = await this.createLoginTicket(user.id, user.name);
       return this.buildSuccessRedirectUrl(ticket, statePayload.redirect);
-    } catch {
+    } catch (error) {
       this.logger.error(
         this.provider === "github"
-          ? Messages.GITHUB_LOGIN_PROCESS_FAILED
+          ? Messages.GITHUB_LOGIN_PROCESS_FAILED(this.describeError(error))
           : Messages.GOOGLE_OAUTH_FAILED,
       );
       return statePayload?.userId
@@ -200,9 +217,10 @@ export class OAuth2Service {
         this.oauthConfig;
       const { Octokit } = await import("@octokit/rest");
       const OAuthOctokit = Octokit.defaults({
+        baseUrl: new URL(accessTokenUrl).origin,
         request: {
-          fetch: (_url: string, init?: RequestInit) =>
-            this.fetchGithub(accessTokenUrl, init),
+          fetch: (url: string | URL | Request, init?: RequestInit) =>
+            this.fetchGithub(url, init),
         },
       });
       this.githubApp = new OAuthApp({
@@ -229,6 +247,38 @@ export class OAuth2Service {
     });
   }
 
+  /**
+   * 展开异常链为可读描述，输出业务错误标识、SDK 原始消息与底层网络错误码
+   * undici 的 fetch failed 只给出笼统消息，真正原因在 cause 里的 ECONNRESET、ENOTFOUND 等错误码
+   */
+  private describeError(error: unknown): string {
+    const parts: string[] = [];
+    let current: unknown = error;
+    for (let depth = 0; depth < 3 && current; depth += 1) {
+      if (current instanceof BusinessException) {
+        parts.push(`${current.getErrorIdentifier()}: ${current.message}`);
+        break;
+      }
+      if (current instanceof Error) {
+        const code: unknown = (current as { code?: unknown }).code;
+        parts.push(
+          typeof code === "string" && code
+            ? `${current.message} [${code}]`
+            : current.message,
+        );
+        current = (current as { cause?: unknown }).cause;
+        continue;
+      }
+      const text: string | undefined =
+        typeof current === "string" ? current : JSON.stringify(current);
+      if (text) {
+        parts.push(text);
+      }
+      break;
+    }
+    return parts.filter(Boolean).join(" <- ") || "未知错误";
+  }
+
   /** 换取 GitHub 访问令牌并并行读取用户资料与主邮箱 */
   private async fetchGithubIdentity(
     code: string,
@@ -241,9 +291,11 @@ export class OAuth2Service {
         redirectUrl: this.oauthConfig.redirectUri,
       });
       token = authentication.token;
-    } catch {
+    } catch (error) {
       throw BusinessException.badGateway(
-        Messages.GITHUB_ACCESS_TOKEN_FAILED,
+        Messages.GITHUB_ACCESS_TOKEN_FAILED_WITH_CAUSE(
+          this.describeError(error),
+        ),
         ErrorIds.GITHUB_ACCESS_TOKEN_FAILED,
       );
     }
@@ -257,37 +309,35 @@ export class OAuth2Service {
     const github = new Octokit({
       auth: token,
       request: {
-        fetch: (url: string, init?: RequestInit) => this.fetchGithub(url, init),
+        fetch: (url: string | URL | Request, init?: RequestInit) =>
+          this.fetchGithub(url, init),
       },
     });
     const headers = { "X-GitHub-Api-Version": this.oauthConfig.apiVersion };
     const [profile, emails] = await Promise.allSettled([
-      github.rest.users.getAuthenticated({
-        url: this.oauthConfig.userApiUrl,
-        headers,
-      }),
-      github.rest.users.listEmailsForAuthenticatedUser({
-        url: this.oauthConfig.emailsApiUrl,
-        headers,
-      }),
+      github.request(`GET ${this.oauthConfig.userApiUrl}`, { headers }),
+      github.request(`GET ${this.oauthConfig.emailsApiUrl}`, { headers }),
     ]);
     if (profile.status === "rejected") {
       throw BusinessException.badGateway(
-        Messages.GITHUB_USER_PROFILE_FAILED,
+        Messages.GITHUB_USER_PROFILE_FAILED_WITH_CAUSE(
+          this.describeError(profile.reason),
+        ),
         ErrorIds.GITHUB_USER_PROFILE_FAILED,
       );
     }
-    const user = profile.value.data;
+    const user: GithubUserResponse = profile.value.data as GithubUserResponse;
     if (!user?.id || !user.login) {
       throw BusinessException.badGateway(
         Messages.GITHUB_USER_PROFILE_INVALID,
         ErrorIds.GITHUB_USER_PROFILE_INVALID,
       );
     }
-    const primaryEmail =
+    const primaryEmail: string | undefined =
       emails.status === "fulfilled"
-        ? emails.value.data.find((email) => email.primary && email.verified)
-            ?.email
+        ? (emails.value.data as GithubEmailResponse[]).find(
+            (email) => email.primary && email.verified,
+          )?.email
         : undefined;
     return {
       provider_user_id: String(user.id),
