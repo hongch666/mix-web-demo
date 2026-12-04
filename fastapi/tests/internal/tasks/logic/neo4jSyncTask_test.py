@@ -138,22 +138,26 @@ def test_normalize_users_maps_fields_and_skips_missing_id(
         {
             "id": "1",
             "name": "alice",
+            "age": "25",
             "role": None,
             "created_at": None,
             "phone": "13800138000",
         },
+        {"id": "2", "name": "bob"},
         {"name": "no-id"},
     ]
 
     users = service._normalize_users(rows)
 
-    assert len(users) == 1
+    assert len(users) == 2
     assert users[0]["id"] == 1
     assert users[0]["name"] == "alice"
+    assert users[0]["age"] == 25
     assert users[0]["role"] == "user"
     assert users[0]["email"] == ""
     assert users[0]["phone"] == "13800138000"
     assert users[0]["signature"] == ""
+    assert users[1]["age"] == 0
 
 
 # 文章归一化转换数值字段并计算内容哈希与标签关系，跳过缺 id 行
@@ -181,6 +185,7 @@ def test_normalize_articles_computes_hash_and_tag_relations(
     assert articles[0]["views"] == 3
     assert articles[0]["userId"] == 2
     assert articles[0]["subCategoryId"] is None
+    assert "updatedAt" not in articles[0]
     assert articles[0]["contentHash"] == service._compute_content_hash(
         "标题", "内容", "go, python"
     )

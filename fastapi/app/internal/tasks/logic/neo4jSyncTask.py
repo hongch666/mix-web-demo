@@ -169,6 +169,7 @@ class KnowledgeGraphSyncService:
             {
                 "id": int(row.get("id") or 0),
                 "name": row.get("name") or "",
+                "age": int(row.get("age") or 0),
                 "email": row.get("email") or "",
                 "phone": row.get("phone") or "",
                 "role": row.get("role") or "user",
@@ -235,7 +236,6 @@ class KnowledgeGraphSyncService:
                 "contentHash": self._compute_content_hash(
                     row.get("title"), row.get("content"), row.get("tags")
                 ),
-                "updatedAt": self._format_datetime(row.get("update_at")),
             }
             for row in rows
             if row.get("id") is not None and self._is_published_article(row)

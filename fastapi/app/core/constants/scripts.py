@@ -157,7 +157,8 @@ class Scripts:
     NEO4J_MERGE_USERS_CYPHER: str = """
         UNWIND $rows AS row
         MERGE (u:User {id: row.id})
-        SET u.name = row.name, u.email = row.email, u.phone = row.phone, u.role = row.role,
+        SET u.name = row.name, u.age = row.age, u.email = row.email,
+            u.phone = row.phone, u.role = row.role,
             u.img = row.img, u.signature = row.signature,
             u.createdAt = row.createdAt, u.updatedAt = row.updatedAt
     """
@@ -178,7 +179,7 @@ class Scripts:
         MERGE (a:Article {id: row.id})
         SET a.title = row.title, a.tags = row.tags, a.status = row.status,
             a.views = row.views, a.createAt = row.createAt, a.updateAt = row.updateAt,
-            a.contentHash = row.contentHash, a.updatedAt = row.updatedAt
+            a.contentHash = row.contentHash
     """
     """写入文章节点及其属性的 Cypher"""
 

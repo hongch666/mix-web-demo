@@ -22,6 +22,7 @@ class User(AsyncStructuredNode):
 
     graph_id = IntegerProperty(db_property="id", unique_index=True)
     name = StringProperty()
+    age = IntegerProperty()
     email = StringProperty()
     phone = StringProperty()
     role = StringProperty()
