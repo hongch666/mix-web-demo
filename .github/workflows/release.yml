@@ -90,6 +90,7 @@ jobs:
             fastapi:
               - 'fastapi/requirements.txt'
               - 'fastapi/main.py'
+              - 'fastapi/application.yaml'
               - 'fastapi/app/**'
               - 'fastapi/Dockerfile'
 
