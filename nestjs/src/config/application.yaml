@@ -1,14 +1,16 @@
+# 服务监听地址、模式与服务名
 server:
   ip: ${SERVER_IP:127.0.0.1}
   mode: ${SERVER_MODE:dev}
   port: ${SERVER_PORT:8083}
-  serviceName: ${NACOS_SERVICE_NAME:nestjs}
+  serviceName: ${NACOS_SERVICE_NAME:nestjs} # 注册到 Nacos 的服务名
 
 # 定时任务配置
 task:
   enabled: ${TASK_ENABLED:true} # 定时任务开关，false 时不注册本地 @Cron 任务（改由 Dolphin 调度器触发 /task/* 接口）
   oss_cleanup_dry_run: ${OSS_CLEANUP_DRY_RUN:true} # OSS 清理默认只扫描不删除，确认无误后显式置 false 开启真实删除
 
+# Nacos 注册中心
 nacos:
   host: ${NACOS_SERVER:127.0.0.1}
   port: ${NACOS_PORT:8848}
@@ -18,6 +20,7 @@ nacos:
   username: ${NACOS_USERNAME:}
   password: ${NACOS_PASSWORD:}
 
+# MySQL、MongoDB 与 Redis 连接
 database:
   mysql:
     type: ${DB_MYSQL_TYPE:mysql}
@@ -26,16 +29,16 @@ database:
     username: ${DB_MYSQL_USER:}
     password: ${DB_MYSQL_PASSWORD:}
     database: ${DB_MYSQL_DATABASE:demo}
-    logging: ${DB_SQL_LOG_ENABLED:false}
+    logging: ${DB_SQL_LOG_ENABLED:false} # 是否打印 SQL 日志
     entities:
-      - src/**/*.entity.js
+      - src/**/*.entity.js # TypeORM 实体文件
   mongodb:
     host: ${DB_MONGODB_HOST:localhost}
     port: ${DB_MONGODB_PORT:27017}
-    username: ${DB_MONGODB_USERNAME:} # 可选：MongoDB 用户名
-    password: ${DB_MONGODB_PASSWORD:} # 可选：MongoDB 密码
+    username: ${DB_MONGODB_USERNAME:} # 可选，未开启鉴权时留空
+    password: ${DB_MONGODB_PASSWORD:} # 可选，未开启鉴权时留空
     dbName: ${DB_MONGODB_DATABASE:demo}
-    logging: ${DB_MONGODB_LOGGING:false} # 集合操作调试日志开关，默认关闭
+    logging: ${DB_MONGODB_LOGGING:false} # 是否打印集合操作日志
   redis:
     host: ${DB_REDIS_HOST:127.0.0.1}
     port: ${DB_REDIS_PORT:6379}
@@ -43,6 +46,7 @@ database:
     password: ${DB_REDIS_PASSWORD:}
     db: ${DB_REDIS_DB:3}
 
+# RabbitMQ 连接
 rabbitmq:
   host: ${RABBITMQ_HOST:localhost}
   port: ${RABBITMQ_PORT:5672}
@@ -50,17 +54,20 @@ rabbitmq:
   password: ${RABBITMQ_PASSWORD:}
   vhost: ${RABBITMQ_VHOST:test}
 
+# 静态文件目录
 files:
   word: ${FILES_WORD_PATH:../static/word}
   upload: ${FILES_UPLOAD_PATH:../static/upload}
   # multipart 单文件体积上限（MB），同时作用于 /upload/image 与 /upload/pdf
   max_size: ${FILES_MAX_SIZE_MB:5}
 
+# 日志输出
 logs:
   path: ${LOGS_PATH:../logs/nestjs}
   # 是否在日志行写入时间戳，容器部署置 false（时间由 Loki 采集侧提供，避免行内出现两个日期）
   include_timestamp: ${LOG_INCLUDE_TIMESTAMP:true}
 
+# OpenTelemetry 链路追踪与指标
 telemetry:
   enabled: ${OTEL_ENABLED:false}
   serviceName: ${OTEL_SERVICE_NAME:nestjs}
@@ -70,75 +77,78 @@ telemetry:
   metricsPort: ${METRICS_PORT:9103}
   metricsEndpoint: /metrics
 
+# 邮件（SMTP）
 mail:
   host: ${MAIL_HOST:smtp.qq.com}
-  port: ${MAIL_PORT:465}
-  secure: ${MAIL_SECURE:true}
+  port: ${MAIL_PORT:465} # SSL 端口
+  secure: ${MAIL_SECURE:true} # 是否使用 SSL 连接
   username: ${MAIL_USERNAME:}
   password: ${MAIL_PASSWORD:}
   from: ${MAIL_FROM:}
-  timeout: ${MAIL_TIMEOUT:5000}
+  timeout: ${MAIL_TIMEOUT:5000} # 发送超时（毫秒）
 
+# 短信（阿里云号码认证服务）
 sms:
-  # 短信认证服务的 AccessKey，留空时不创建客户端
-  access_key_id: ${SMS_ACCESS_KEY_ID:}
+  access_key_id: ${SMS_ACCESS_KEY_ID:} # 留空时不创建短信客户端
   access_key_secret: ${SMS_ACCESS_KEY_SECRET:}
-  # 系统赠送签名与模板，必须配套使用，可在号码认证控制台「快速测试」页查看
+  # 系统赠送签名与模板必须配套使用，可在号码认证控制台「快速测试」页查看
   sign_name: ${SMS_SIGN_NAME:}
   template_code: ${SMS_TEMPLATE_CODE:}
-  # 模板变量名：验证码变量名必须与模板一致，默认 code
-  template_code_var: ${SMS_TEMPLATE_CODE_VAR:code}
+  template_code_var: ${SMS_TEMPLATE_CODE_VAR:code} # 验证码变量名，需与模板一致
   # 模板含有效期变量（如 ${min}）时填变量名，值取 valid_time_seconds 换算的分钟数；留空表示模板没有该变量
   template_min_var: ${SMS_TEMPLATE_MIN_VAR:}
-  # 平台生成的验证码位数，默认 6
-  code_length: ${SMS_CODE_LENGTH:6}
-  # 平台侧发送间隔与验证码有效期，单位均为秒，有效期需与 Spring 的 SMS_CODE_TTL_SECONDS 保持一致
+  code_length: ${SMS_CODE_LENGTH:6} # 验证码位数
+  # 发送间隔与验证码有效期（秒），有效期需与 Spring 的 SMS_CODE_TTL_SECONDS 保持一致
   interval_seconds: ${SMS_INTERVAL_SECONDS:60}
   valid_time_seconds: ${SMS_VALID_TIME_SECONDS:300}
   endpoint: ${SMS_ENDPOINT:dypnsapi.aliyuncs.com}
-  connect_timeout: ${SMS_CONNECT_TIMEOUT:5000}
-  read_timeout: ${SMS_READ_TIMEOUT:10000}
+  connect_timeout: ${SMS_CONNECT_TIMEOUT:5000} # 连接超时（毫秒）
+  read_timeout: ${SMS_READ_TIMEOUT:10000} # 读取超时（毫秒）
 
+# 阿里云 OSS
 oss:
   bucket_name: ${OSS_BUCKET_NAME:mix-web-demo}
   endpoint: ${OSS_ENDPOINT:oss-cn-guangzhou.aliyuncs.com}
   access_key_id: ${OSS_ACCESS_KEY_ID:}
   access_key_secret: ${OSS_ACCESS_KEY_SECRET:}
-  put_timeout: ${OSS_PUT_TIMEOUT:120} # 上传超时时间（秒）
+  put_timeout: ${OSS_PUT_TIMEOUT:120} # 上传超时（秒）
 
+# GitHub OAuth 登录
 github:
   oauth:
     clientId: ${GITHUB_OAUTH_CLIENT_ID:}
     clientSecret: ${GITHUB_OAUTH_CLIENT_SECRET:}
     redirectUri: ${GITHUB_OAUTH_REDIRECT_URI:http://localhost:8080/github/callback}
-    scope: "read:user user:email"
-    authorizeUrl: https://github.com/login/oauth/authorize
-    accessTokenUrl: https://github.com/login/oauth/access_token
-    userApiUrl: https://api.github.com/user
-    emailsApiUrl: https://api.github.com/user/emails
-    apiVersion: "2026-03-10"
+    scope: "read:user user:email" # 授权范围
+    authorizeUrl: https://github.com/login/oauth/authorize # 授权页地址
+    accessTokenUrl: https://github.com/login/oauth/access_token # 换取令牌地址
+    userApiUrl: https://api.github.com/user # 用户信息接口
+    emailsApiUrl: https://api.github.com/user/emails # 邮箱接口
+    apiVersion: "2026-03-10" # GitHub API 版本
     # 访问 GitHub 的 HTTP 代理，留空时回退到进程的 HTTPS_PROXY/HTTP_PROXY，两者都没有则直连
     proxyUrl: ${GITHUB_OAUTH_PROXY_URL:}
     frontendSuccessUrl: ${GITHUB_OAUTH_FRONTEND_SUCCESS_URL:http://localhost:5173}
     frontendFailureUrl: ${GITHUB_OAUTH_FRONTEND_FAILURE_URL:http://localhost:5173/login}
     frontendBindUrl: ${GITHUB_OAUTH_FRONTEND_BIND_URL:http://localhost:5173/account/security}
 
+# Google OAuth 登录
 google:
   oauth:
     clientId: ${GOOGLE_OAUTH_CLIENT_ID:}
     clientSecret: ${GOOGLE_OAUTH_CLIENT_SECRET:}
     redirectUri: ${GOOGLE_OAUTH_REDIRECT_URI:http://localhost:8080/google/callback}
-    scope: "openid email profile"
-    authorizeUrl: https://accounts.google.com/o/oauth2/v2/auth
-    accessTokenUrl: https://oauth2.googleapis.com/token
-    userApiUrl: https://openidconnect.googleapis.com/v1/userinfo
+    scope: "openid email profile" # 授权范围
+    authorizeUrl: https://accounts.google.com/o/oauth2/v2/auth # 授权页地址
+    accessTokenUrl: https://oauth2.googleapis.com/token # 换取令牌地址
+    userApiUrl: https://openidconnect.googleapis.com/v1/userinfo # 用户信息接口
     frontendSuccessUrl: ${GOOGLE_OAUTH_FRONTEND_SUCCESS_URL:http://localhost:5173}
     frontendFailureUrl: ${GOOGLE_OAUTH_FRONTEND_FAILURE_URL:http://localhost:5173/login}
     frontendBindUrl: ${GOOGLE_OAUTH_FRONTEND_BIND_URL:http://localhost:5173/account/security}
 
+# 内部服务令牌
 internal-token:
   secret: ${INTERNAL_TOKEN_SECRET:}
-  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000}
+  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 令牌有效期（毫秒）
 
 # 远程调用配置
 remote-call:
@@ -147,16 +157,17 @@ remote-call:
   initialBackoff: 200 # 初始退避时间（毫秒）
   maxBackoff: 2000 # 最大退避时间（毫秒）
   circuitBreaker:
-    timeout: 30000 # 统一单次请求超时时间（毫秒，30 秒）
+    timeout: 30000 # 单次请求超时（毫秒，30 秒）
     errorThresholdPercentage: 50 # 错误率阈值（百分比）
     resetTimeout: 15000 # 熔断器重置时间（毫秒）
-    volumeThreshold: 5 # 最小请求数
+    volumeThreshold: 5 # 触发统计的最小请求数
 
+# 微信小程序扫码登录
 wechat:
   miniprogram:
     mode: ${WECHAT_MINIPROGRAM_MODE:preview}
     appId: ${WECHAT_MINIPROGRAM_APP_ID:}
     appSecret: ${WECHAT_MINIPROGRAM_APP_SECRET:}
     envVersion: ${WECHAT_MINIPROGRAM_ENV_VERSION:release}
-    ticketTtlSeconds: 300
-    confirmTtlSeconds: 120
+    ticketTtlSeconds: 300 # 扫码票据有效期（秒）
+    confirmTtlSeconds: 120 # 确认状态有效期（秒）
