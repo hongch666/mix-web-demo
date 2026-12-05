@@ -57,6 +57,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       services: ${{ steps.plan.outputs.services }}
+      list: ${{ steps.plan.outputs.list }}
       count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v4
@@ -143,6 +144,8 @@ jobs:
           count=${#list[@]}
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "services=$(printf '%s\n' "${list[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          # 空格分隔的一份，供补写配置清单时作为 changed_services 使用
+          echo "list=${list[*]-}" >> "$GITHUB_OUTPUT"
           # 供 deploy.yml 读取的清单（每行一个服务名；无变更写 none，部署侧据此跳过容器更新）：
           # 部署侧跨 run 下载这个工件来判定重建范围，手工全量重建时以它为准而不是配置仓库清单
           if [ "$count" -eq 0 ]; then
@@ -269,13 +272,33 @@ jobs:
           category: trivy-${{ matrix.service }}
 
   # ---------------------------------------------------------------------------
-  # 失败通知：变更检测 / 镜像构建 / 漏洞扫描任一失败时发自定义邮件
+  # 补写配置清单：手工重建（workflow_dispatch）不经过 push 触发的 Deploy Config，
+  # 配置仓库里就没有这份源码提交的清单，Deploy 的 workflow_run 会轮询到超时后失败。
+  # 这里直接调用可重用的 Deploy Config 补上，镜像 tag 与构建产物一致（源码提交的短 sha）
+  # ---------------------------------------------------------------------------
+  sync-config:
+    name: 补写配置清单
+    needs: [changes, build, scan]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/prod' &&
+      needs.changes.outputs.count != '0'
+    uses: ./.github/workflows/deploy-config.yml
+    secrets: inherit
+    with:
+      source_commit: ${{ github.sha }}
+      changed_services: ${{ needs.changes.outputs.list }}
+
+  # ---------------------------------------------------------------------------
+  # 失败通知：变更检测 / 镜像构建 / 漏洞扫描 / 配置清单补写任一失败时发自定义邮件
   # 构建失败意味着本次不会产出新镜像，deploy.yml 的上游守卫会跳过部署
   # ---------------------------------------------------------------------------
   notify:
     name: 失败通知
-    needs: [changes, build, scan]
-    if: always() && (needs.changes.result == 'failure' || needs.build.result == 'failure' || needs.scan.result == 'failure')
+    needs: [changes, build, scan, sync-config]
+    if: |
+      always() && (needs.changes.result == 'failure' || needs.build.result == 'failure' ||
+      needs.scan.result == 'failure' || needs.sync-config.result == 'failure')
     uses: ./.github/workflows/notify.yml
     secrets: inherit
     with:
@@ -286,7 +309,9 @@ jobs:
         变更检测=${{ needs.changes.result }}
         镜像构建=${{ needs.build.result }}
         漏洞扫描=${{ needs.scan.result }}
+        配置清单=${{ needs.sync-config.result }}
         本次构建服务=${{ join(fromJson(needs.changes.outputs.services || '[]'), '、') || '未算出' }}
       note: |
         构建失败先看 Build 矩阵里失败的那个服务，本地等价命令：./mix docker build <service>
         漏洞扫描只报告不阻断，扫描 job 失败通常是镜像拉取或上传 SARIF 出错，可按运行日志重跑该 job
+        配置清单失败会让 Deploy 找不到本次源码提交的清单，可手工补：gh workflow run deploy-config.yml -f source_commit=<完整 sha> -f changed_services="all"

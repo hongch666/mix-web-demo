@@ -150,7 +150,11 @@ jobs:
               git fetch origin --prune >/dev/null 2>&1 || true
               attempt=$((attempt + 1))
             done
-            [ -n "$commit" ] || { echo "::error::等待超时，配置仓库里没有源码提交 ${WORKFLOW_SHA:0:7} 的清单"; exit 1; }
+            [ -n "$commit" ] || {
+              echo "::error::等待超时，配置仓库里没有源码提交 ${WORKFLOW_SHA:0:7} 的清单"
+              echo "::error::手工重建镜像时由 Release Images 的「补写配置清单」job 生成；该 job 失败或未运行时手工补：gh workflow run deploy-config.yml -f source_commit=${WORKFLOW_SHA} -f changed_services=all"
+              exit 1
+            }
           else
             commit="$(git rev-parse origin/main)"
             echo "::notice::未指定版本，同步到配置仓库最新提交"
