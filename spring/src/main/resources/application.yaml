@@ -24,13 +24,13 @@ management:
         enabled: true
 spring:
   application:
-    name: spring
+    name: ${NACOS_SERVICE_NAME:spring}
   jackson:
     property-naming-strategy: SNAKE_CASE
   r2dbc:
-    url: r2dbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:demo}?sslMode=DISABLED&serverZoneId=Asia/Shanghai
-    username: ${DB_USERNAME:}
-    password: ${DB_PASSWORD:}
+    url: r2dbc:mysql://${DB_MYSQL_HOST:localhost}:${DB_MYSQL_PORT:3306}/${DB_MYSQL_DATABASE:demo}?sslMode=DISABLED&serverZoneId=Asia/Shanghai
+    username: ${DB_MYSQL_USER:}
+    password: ${DB_MYSQL_PASSWORD:}
     pool:
       enabled: true
       initial-size: 5
@@ -40,11 +40,11 @@ spring:
       max-life-time: 30m
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      database: ${REDIS_DATABASE:1}
-      username: ${REDIS_USERNAME:} # 可选：Redis 用户名
-      password: ${REDIS_PASSWORD:} # 可选：Redis 密码
+      host: ${DB_REDIS_HOST:localhost}
+      port: ${DB_REDIS_PORT:6379}
+      database: ${DB_REDIS_DB:1}
+      username: ${DB_REDIS_USERNAME:} # 可选：Redis 用户名
+      password: ${DB_REDIS_PASSWORD:} # 可选：Redis 密码
       lettuce:
         pool:
           max-active: 10
