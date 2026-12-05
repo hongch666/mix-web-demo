@@ -10,7 +10,8 @@ name: Deploy
 # 触发：
 #   1. workflow_run：Release Images 在 prod 分支构建成功后自动部署（受 environment 审批保护）
 #   2. release published：发布 GitHub Release 时部署对应 tag
-#   3. workflow_dispatch：手工部署 / 回滚，image_tag 填短 sha 或 vX.Y.Z，config_commit 填配置仓库提交
+#   3. workflow_dispatch：手工部署 / 回滚，image_tag 填短 sha 或 vX.Y.Z，config_commit 填配置仓库提交，
+#      services 可强制服务范围（all 或空格分隔），留空则按本次构建产物 / 配置清单
 #
 # 配置类变更（observability/、gateway/）不产生新镜像，清单里 changed_services 为空，
 # 走 CONFIG_ONLY：同步配置后只重启命中目录的观测/网关容器（见最后一步），业务服务不动
@@ -38,11 +39,17 @@ on:
         description: 指定配置仓库提交（配置回滚用）；留空则跟随最新
         required: false
         type: string
+      services:
+        description: 强制部署的服务（空格分隔，all = 四业务服务 + 网关）；留空按本次构建产物 / 配置清单
+        required: false
+        type: string
 
 permissions:
   contents: read
   # 从 GHCR 拉取镜像需要 packages: read
   packages: read
+  # 读取上游 Release Images 工件的部署清单（跨 run 下载 artifact）
+  actions: read
 
 # 部署全局互斥：同 group 的两次部署排队执行，不取消进行中的那次
 concurrency:
@@ -196,19 +203,61 @@ jobs:
           fi
           bash scripts/deploy/nacos-config.sh status
 
+      # 手工触发 Release Images 做全量重建时，配置仓库里的清单仍是最近一次 push 算出的
+      # changed_services（常常是 none），只按清单部署会让刚重建的镜像被跳过。
+      # 这里直接取本次构建实际上传的 deploy-plan.txt，让「重建了什么就部署什么」
+      - name: 读取本次构建的实际服务清单（缺失时回退配置清单）
+        id: built
+        if: github.event_name == 'workflow_run' && steps.sync.outputs.tag
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: deploy-plan
+          path: ${{ runner.temp }}/built-plan
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+
       - name: 解析部署范围
         id: plan
         if: steps.sync.outputs.tag
+        env:
+          INPUT_SERVICES: ${{ inputs.services }}
+          MANIFEST_SERVICES: ${{ steps.sync.outputs.services }}
+          BUILT_PLAN: ${{ runner.temp }}/built-plan/deploy-plan.txt
         run: |
           set -euo pipefail
+          norm() { echo "${1:-}" | xargs; }
+          # 服务范围优先级：手工输入 > 本次构建产物 > 配置仓库清单
+          plan=""
+          source=""
+          if [ -n "$(norm "$INPUT_SERVICES")" ]; then
+            plan="$(norm "$INPUT_SERVICES")"
+            source="手工输入"
+          elif [ -f "$BUILT_PLAN" ] && [ -n "$(norm "$(tr -d '\r' < "$BUILT_PLAN")")" ]; then
+            plan="$(norm "$(tr -d '\r' < "$BUILT_PLAN")")"
+            source="本次构建产物"
+          else
+            plan="$(norm "$MANIFEST_SERVICES")"
+            source="配置仓库清单"
+          fi
+          # 服务名写错时不静默降级成空范围，直接失败
+          for svc in $plan; do
+            case "$svc" in
+              all | none | spring | gozero | nestjs | fastapi | gateway) ;;
+              *)
+                echo "::error::未知服务名 $svc（可选 all/none/spring/gozero/nestjs/fastapi/gateway）"
+                exit 1
+                ;;
+            esac
+          done
           # 清单里没有重建服务即纯配置变更，按 CONFIG_ONLY 处理
-          plan="$(echo "${{ steps.sync.outputs.services }}" | xargs)"
-          if [ -z "$plan" ]; then
+          if [ -z "$plan" ] || [ "$plan" = "none" ]; then
             plan="none"
-            echo "::notice::本次无镜像重建，按配置变更部署"
+            echo "::notice::本次无镜像重建（来源: $source），按配置变更部署"
           fi
           echo "services=$plan" >> "$GITHUB_OUTPUT"
-          echo "::notice::本次部署服务: $plan"
+          echo "::notice::本次部署服务: $plan（来源: $source）"
 
       - name: 导出服务配置（Nacos）
         if: steps.sync.outputs.tag

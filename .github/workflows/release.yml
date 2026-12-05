@@ -3,7 +3,7 @@ name: Release Images
 # 触发：
 #   push prod    → 构建并推送 :sha短号 与 :latest（生产分支，WSL 部署的镜像来源）
 #   push tag v*  → 追加 :vX.Y.Z（配合 GitHub Release）
-#   workflow_dispatch → 手工补建镜像
+#   workflow_dispatch → 手工补建镜像，唯一绕开路径变更检测的入口（services=all 即四服务全量重建）
 #
 # 只改 observability/（观测组件配置）时也会跑一次：
 # 变更检测计为 0，不构建任何镜像，但 Release Images 的完成事件是 deploy.yml 的唯一自动触发源，
@@ -32,6 +32,12 @@ on:
       - 'gozero/template/**'
       - 'gozero/script/**'
   workflow_dispatch:
+    inputs:
+      services:
+        description: 要构建的服务（空格分隔 spring gozero nestjs fastapi；all 或留空 = 四服务全量重建）
+        required: false
+        default: all
+        type: string
 
 permissions:
   contents: read
@@ -92,6 +98,7 @@ jobs:
         env:
           REF_TYPE: ${{ github.ref_type }}
           EVENT: ${{ github.event_name }}
+          INPUT_SERVICES: ${{ inputs.services }}
           CHANGED_SPRING: ${{ steps.filter.outputs.spring }}
           CHANGED_GOZERO: ${{ steps.filter.outputs.gozero }}
           CHANGED_NESTJS: ${{ steps.filter.outputs.nestjs }}
@@ -99,19 +106,44 @@ jobs:
         run: |
           set -euo pipefail
           list=()
-          # 打 tag 或手工触发时全量构建，保证一个版本号对应完整的 4 个镜像
-          if [ "$REF_TYPE" = "tag" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+          add() {
+            case " ${list[*]-} " in
+              *" $1 "*) ;;
+              *) list+=("$1") ;;
+            esac
+          }
+          if [ "$REF_TYPE" = "tag" ]; then
+            # 打 tag 时全量构建，保证一个版本号对应完整的 4 个镜像
             list=(spring gozero nestjs fastapi)
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            # 手工触发是唯一绕开路径检测的入口：用于「出问题后按需全量重建」，
+            # 不依赖本次提交改了什么，all 或留空即四服务全量，也可只填需要重建的服务
+            requested="$(echo "${INPUT_SERVICES:-all}" | xargs)"
+            [ -n "$requested" ] || requested=all
+            if [ "$requested" = "all" ]; then
+              list=(spring gozero nestjs fastapi)
+            else
+              for svc in $requested; do
+                case "$svc" in
+                  spring | gozero | nestjs | fastapi) add "$svc" ;;
+                  *)
+                    echo "::error::未知服务名 $svc（可选 spring gozero nestjs fastapi，或 all）"
+                    exit 1
+                    ;;
+                esac
+              done
+            fi
           else
-            if [ "$CHANGED_SPRING" = "true" ]; then list+=(spring); fi
-            if [ "$CHANGED_GOZERO" = "true" ]; then list+=(gozero); fi
-            if [ "$CHANGED_NESTJS" = "true" ]; then list+=(nestjs); fi
-            if [ "$CHANGED_FASTAPI" = "true" ]; then list+=(fastapi); fi
+            if [ "$CHANGED_SPRING" = "true" ]; then add spring; fi
+            if [ "$CHANGED_GOZERO" = "true" ]; then add gozero; fi
+            if [ "$CHANGED_NESTJS" = "true" ]; then add nestjs; fi
+            if [ "$CHANGED_FASTAPI" = "true" ]; then add fastapi; fi
           fi
           count=${#list[@]}
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "services=$(printf '%s\n' "${list[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
-          # 供 deploy.yml 读取的清单（每行一个服务名；无变更写 none，部署侧据此跳过容器更新）
+          # 供 deploy.yml 读取的清单（每行一个服务名；无变更写 none，部署侧据此跳过容器更新）：
+          # 部署侧跨 run 下载这个工件来判定重建范围，手工全量重建时以它为准而不是配置仓库清单
           if [ "$count" -eq 0 ]; then
             echo none > "$RUNNER_TEMP/deploy-plan.txt"
           else
