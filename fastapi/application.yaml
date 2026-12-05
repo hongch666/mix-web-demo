@@ -65,13 +65,13 @@ database:
     decode_responses: True
     max_connections: 10
   neo4j:
-    uri: ${NEO4J_URI:bolt://127.0.0.1:7687}
-    user: ${NEO4J_USER:neo4j}
-    password: ${NEO4J_PASSWORD:}
+    uri: ${DB_NEO4J_URI:bolt://127.0.0.1:7687}
+    user: ${DB_NEO4J_USER:neo4j}
+    password: ${DB_NEO4J_PASSWORD:}
     # Cypher 调试日志开关，开启后把 neomodel 生成的 Cypher 与参数写入项目日志
-    cypher_debug: ${NEOMODEL_CYPHER_DEBUG:False}
+    cypher_debug: ${DB_NEO4J_CYPHER_DEBUG:False}
     # 慢查询阈值（秒），0 表示不过滤，仅在 cypher_debug 开启时生效
-    slow_queries: ${NEOMODEL_SLOW_QUERIES:0}
+    slow_queries: ${DB_NEO4J_SLOW_QUERIES:0}
 
 rabbitmq:
   host: ${RABBITMQ_HOST:127.0.0.1}
