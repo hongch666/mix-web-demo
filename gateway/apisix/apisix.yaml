@@ -235,12 +235,6 @@ routes:
     priority: 10
     upstream_id: spring
     plugins: *login_limit
-  - id: auth-public-articles-public
-    uri: /articles/public
-    methods: [GET]
-    priority: 10
-    upstream_id: spring
-    plugins: *login_limit
   - id: auth-public-google-token
     uri: /users/google/token
     upstream_id: spring
