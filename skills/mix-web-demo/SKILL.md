@@ -147,3 +147,11 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 18. **接口响应必须使用具名结构，禁止匿名 Map**：控制器/路由的返回类型要有明确的结构定义并携带字段说明，便于 Swagger 呈现与下游解析。各服务落地：Spring 用 `entity/vo/` 下的 VO（字段加 `@Schema`）、NestJS 用 `common/utils/swaggerResponse.ts` 的 `SchemaObject` 加响应 DTO、FastAPI 用 `internal/schemas/` 的 Pydantic 模型、GoZero 用 `.api" 里的具名 `type`。**Spring 额外硬性要求**：禁止 `Map<String, Object>`（含 `java.util.Map`）作为控制器返回类型，`./mix lint spring`会检测；用于替换匿名 Map 的 VO 必须保持原有下划线字段名（类上加`@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)`），否则下游 FastAPI/GoZero 会解析不到字段；确实只能使用 Map 的场景（如列由运行时决定的动态查询结果）必须显式豁免：方法或其注解上方写 `// vo-exempt: 原因`，整个控制器写 `// vo-exempt-class: 原因`
 
 19. **接口层只处理协议边界**：Controller、Handler、Router 负责参数绑定与校验、读取请求身份、调用面向用例的 Service/Logic、包装响应；可保留分页包装、简单 DTO/VO 转换、重定向和连接升级。关联查询、业务条件判断、多个业务服务的顺序编排、落库决策、缓存批量操作和异步任务执行放在应用服务、Logic 或任务组件。检查方法体内多个业务依赖调用、直接访问 Repository/Model/Cache、手工创建 DB 会话或自行维护聊天状态的情况
+
+20. **YAML 配置注释规范（四个服务的 `application.yaml` 与 `bootstrap.yaml`）**：配置文件是运维与排查的第一入口，注释按下面的统一格式书写，键与值本身不做风格改造
+   - **段标题**：每个顶层配置组上方写一行 `# 段名`，段与段之间空一行；段名用中文加通用缩写（`# MySQL 配置`、`# RabbitMQ 配置`、`# OpenTelemetry 链路追踪`）。GoZero 的配置是扁平结构（`Name`、`Host`、`Port` 同为顶层键），一组连续顶层键共用一个段标题即可
+   - **行内注释优先**：单行说明写成 `key: value # 说明`，`#` 前后各一个空格，不写 `value  # 说明` 或 `value#说明`；需要并列多条规则、分步流程或逐个字段说明时才改用上方注释，且与配置项紧邻
+   - **只注释有信息量的项**：单位、默认行为、关闭后的效果、与其他服务的对齐关系必须写清（`# 慢查询阈值（毫秒）`、`# 关闭后不注册本地 @Scheduled 任务`）；`host`、`port`、`username`、`password`、`uri` 这类自解释字段不逐行复述字段名
+   - **标点与空格**：中文与英文或数字之间留一个空格（`# 是否打印 SQL 语句`、`# 每次取连接前 ping 检查`），括号用全角，注释结尾不写中文句号（与通用规则 13 一致）
+   - **占位符**：FastAPI 与 GoZero 先对 YAML 文本做 `${ENV:default}` 替换再解析，注释中禁止出现 `${...}`，否则加载时会被替换成空值
+   - 该规范由 `./mix lint <service>` 里的 `scripts/quality/yaml-comments.py` 检查，覆盖四个服务对应的配置文件；新增段、调整注释后必须跑一次 lint，检查项含段标题缺失、段间缺空行、行内注释格式、半角括号、结尾句号、中英文未加空格与注释内占位符
