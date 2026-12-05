@@ -2,7 +2,7 @@ server:
   ip: ${SERVER_IP:127.0.0.1}
   mode: ${SERVER_MODE:dev}
   port: ${SERVER_PORT:8083}
-  serviceName: ${SERVER_SERVICE_NAME:nestjs}
+  serviceName: ${NACOS_SERVICE_NAME:nestjs}
 
 # 定时任务配置
 task:
@@ -20,13 +20,13 @@ nacos:
 
 database:
   mysql:
-    type: ${DB_TYPE:mysql}
-    host: ${DB_HOST:localhost}
-    port: ${DB_PORT:3306}
-    username: ${DB_USERNAME:}
-    password: ${DB_PASSWORD:}
-    database: ${DB_DATABASE:demo}
-    logging: ${DB_LOGGING:false}
+    type: ${DB_MYSQL_TYPE:mysql}
+    host: ${DB_MYSQL_HOST:localhost}
+    port: ${DB_MYSQL_PORT:3306}
+    username: ${DB_MYSQL_USER:}
+    password: ${DB_MYSQL_PASSWORD:}
+    database: ${DB_MYSQL_DATABASE:demo}
+    logging: ${DB_SQL_LOG_ENABLED:false}
     entities:
       - src/**/*.entity.js
   mongodb:
@@ -37,11 +37,11 @@ database:
     dbName: ${DB_MONGODB_DATABASE:demo}
     logging: ${DB_MONGODB_LOGGING:false} # 集合操作调试日志开关，默认关闭
   redis:
-    host: ${REDIS_HOST:127.0.0.1}
-    port: ${REDIS_PORT:6379}
-    username: ${REDIS_USERNAME:}
-    password: ${REDIS_PASSWORD:}
-    db: ${REDIS_DB:3}
+    host: ${DB_REDIS_HOST:127.0.0.1}
+    port: ${DB_REDIS_PORT:6379}
+    username: ${DB_REDIS_USERNAME:}
+    password: ${DB_REDIS_PASSWORD:}
+    db: ${DB_REDIS_DB:3}
 
 rabbitmq:
   host: ${RABBITMQ_HOST:localhost}
