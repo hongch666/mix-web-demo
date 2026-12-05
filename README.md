@@ -2891,7 +2891,7 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | `push` → `prod`          | `Release Images`、`Apifox Sync`       | 镜像构建（仅改观测配置时不构建，只触发配置部署）；文档/README 变更时同步 Apifox               |
 | `push` → `main`          | 无                                    | `main` 是开发分支，不触发任何 CI/CD                                                          |
 | tag `vX.Y.Z`             | `Release Images`、`Deploy`            | 追加 `X.Y.Z` 版本号镜像，并按 tag 部署                                                       |
-| 手动 `workflow_dispatch` | 全部                                  | 单服务门禁、补建镜像、手工部署/回滚、Apifox 干跑                                             |
+| 手动 `workflow_dispatch` | 全部                                  | 单服务门禁、全量或指定服务重建镜像、手工部署/回滚、Apifox 干跑                               |
 
 `CI` 只在 PR 上跑：`prod` 禁止直推，PR 门禁校验的就是即将合入的代码，合并后重跑同一份 lint/compile/test 没有额外校验价值；合入后的问题由 `Release Images` 构建失败与 `Deploy` 部署失败的邮件兜住。需要补跑时用 `gh workflow run ci.yml -f services="spring gozero"`。
 
@@ -2927,12 +2927,18 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 # 只跑某个服务的门禁
 gh workflow run ci.yml -f services="spring"
 
-# 补建镜像（tag 或手动触发时四服务全量构建）
-gh workflow run release.yml
+# 全量重建镜像（唯一绕开路径变更检测的入口，出问题后按需重建用）
+gh workflow run release.yml -f services="all"
+
+# 只重建指定服务（与本次提交改了什么无关）
+gh workflow run release.yml -f services="spring fastapi"
 
 # 手工部署 / 回滚到指定版本
 gh workflow run deploy.yml -f image_tag="7ea6e37"     # 短 sha
 gh workflow run deploy.yml -f image_tag="v0.36.0"     # tag 形式
+
+# 强制按服务范围重新部署（all = 四业务服务 + 网关），用于镜像已在但需要整栈重拉
+gh workflow run deploy.yml -f image_tag="7ea6e37" -f services="all"
 
 # runner 冒烟
 gh workflow run smoke.yml
@@ -2947,7 +2953,8 @@ gh workflow run smoke.yml
 4. 部署目录用 `git checkout -f -B prod <commit>` 而不是 detached HEAD，运维仍可直接在该目录 `git pull` 排查
 5. 任意服务缺少部署记录且不在本次变更内会直接失败，避免误用 `latest` 掩盖版本漂移（先做一次全量部署即可补齐）
 6. 本地等价命令：`./mix lint|compile|test <service>`、`./mix docker build <service>`、`./scripts/docker/docker-push-images.sh`、`./mix docker up`
-7. 邮件通知由 `notify.yml` 统一发送，文案与配色改 `.github/notify/templates/{failure,success}.html`，渲染逻辑改 `.github/notify/send.py`；GitHub 自带的 Actions 失败邮件在**个人** Settings → Notifications → System → Actions 里关掉（默认「Only failed workflows」），它按账号生效、不随仓库配置走
+7. 手工触发 `Release Images`（`services` 默认 `all`）是唯一绕开路径变更检测的入口：四个服务全量重建，按 `prod` 触发时同时刷新 `:latest` 与短 sha；这类运行由 `deploy.yml` 的 `workflow_run` 自动接上，且部署范围**优先取本次构建上传的 `deploy-plan` 工件**，其次才是配置仓库清单，因此重建了哪些服务就会部署哪些（此前清单仍是最近一次 push 的 `changed_services`，会把手动重建的镜像跳过）
+8. 邮件通知由 `notify.yml` 统一发送，文案与配色改 `.github/notify/templates/{failure,success}.html`，渲染逻辑改 `.github/notify/send.py`；GitHub 自带的 Actions 失败邮件在**个人** Settings → Notifications → System → Actions 里关掉（默认「Only failed workflows」），它按账号生效、不随仓库配置走
 
 ## CI/CD 与工程规范
 
