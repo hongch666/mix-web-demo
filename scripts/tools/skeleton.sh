@@ -406,15 +406,13 @@ apply_docker_env() {
     internal_secret="$(escape_replacement "$INTERNAL_SECRET_VALUE")"
 
     sed -i \
-        -e 's|^DB_HOST=.*|DB_HOST=mysql|' \
         -e 's|^DB_MYSQL_HOST=.*|DB_MYSQL_HOST=mysql|' \
         -e 's|^DB_POSTGRES_HOST=.*|DB_POSTGRES_HOST=pgvector-db|' \
         -e 's|^DB_CLICKHOUSE_HOST=.*|DB_CLICKHOUSE_HOST=clickhouse|' \
         -e 's|^DB_REDIS_HOST=.*|DB_REDIS_HOST=redis|' \
-        -e 's|^REDIS_HOST=.*|REDIS_HOST=redis|' \
         -e 's|^DB_ES_HOST=.*|DB_ES_HOST=es|' \
         -e 's|^DB_MONGODB_HOST=.*|DB_MONGODB_HOST=mongodb|' \
-        -e 's|^NEO4J_URI=.*|NEO4J_URI=bolt://neo4j:7687|' \
+        -e 's|^DB_NEO4J_URI=.*|DB_NEO4J_URI=bolt://neo4j:7687|' \
         -e "s|^NACOS_SERVER=.*|NACOS_SERVER=$nacos_server|" \
         -e 's|^NACOS_IP=.*|NACOS_IP=nacos|' \
         -e 's|^PROMETHEUS_HOST=.*|PROMETHEUS_HOST=0.0.0.0|' \
@@ -436,7 +434,6 @@ apply_docker_env() {
         -e "s|your_clickhouse_password|$ch_pw|g" \
         -e "s|your_neo4j_password|$neo4j_pw|g" \
         -e "s|your_internal_token_secret|$internal_secret|g" \
-        -e "s|^# REDIS_PASSWORD=.*|REDIS_PASSWORD=$redis_pw|" \
         -e "s|^# DB_REDIS_PASSWORD=.*|DB_REDIS_PASSWORD=$redis_pw|" \
         "$file"
 
