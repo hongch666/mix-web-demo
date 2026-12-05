@@ -51,11 +51,11 @@ database:
     sniff: ${DB_ES_SNIFF:false}
     dslLogEnabled: ${DB_ES_DSL_LOG_ENABLED:false} # 查询 DSL 日志开关，默认关闭
   redis:
-    host: ${REDIS_HOST:127.0.0.1}
-    port: ${REDIS_PORT:6379}
-    username: ${REDIS_USERNAME:}
-    password: ${REDIS_PASSWORD:}
-    db: ${REDIS_DB:2}
+    host: ${DB_REDIS_HOST:127.0.0.1}
+    port: ${DB_REDIS_PORT:6379}
+    username: ${DB_REDIS_USERNAME:}
+    password: ${DB_REDIS_PASSWORD:}
+    db: ${DB_REDIS_DB:2}
 
 mq:
   username: ${RABBITMQ_USERNAME:}
