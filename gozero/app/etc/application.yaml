@@ -1,17 +1,22 @@
+# 服务基础配置
 Name: ${SERVER_NAME:gozero}
 Host: ${SERVER_IP:127.0.0.1}
 Port: ${SERVER_PORT:8082}
 Timeout: ${SERVER_TIMEOUT:0}
 Mode: ${SERVER_MODE:dev}
+Prefix: ${SERVER_PREFIX:/} # 路由前缀
+
+# Prometheus 指标端点
 Prometheus:
   Host: ${PROMETHEUS_HOST:0.0.0.0}
   Port: ${PROMETHEUS_PORT:9102}
   Path: ${PROMETHEUS_PATH:/metrics}
-Prefix: ${SERVER_PREFIX:/}
 
+# 定时任务
 Task:
-  Enabled: ${TASK_ENABLED:true} # 定时任务开关，false 时不注册本地 cron 任务
+  Enabled: ${TASK_ENABLED:true} # 关闭后不注册本地 cron 任务
 
+# OpenTelemetry 链路追踪
 Telemetry:
   Name: ${OTEL_SERVICE_NAME:gozero}
   Endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:127.0.0.1:4318}
@@ -20,6 +25,7 @@ Telemetry:
   OtlpHttpPath: /v1/traces
   Disabled: ${OTEL_DISABLED:false}
 
+# Nacos 注册中心
 nacos:
   ipAddr: ${NACOS_IP:127.0.0.1}
   port: ${NACOS_PORT:8848}
@@ -27,11 +33,12 @@ nacos:
   serviceName: ${NACOS_SERVICE_NAME:gozero}
   groupName: ${NACOS_GROUP_NAME:DEFAULT_GROUP}
   clusterName: ${NACOS_CLUSTER_NAME:DEFAULT}
-  username: ${NACOS_USERNAME:}
-  password: ${NACOS_PASSWORD:}
+  username: ${NACOS_USERNAME:} # 开启鉴权后必填，未开启留空
+  password: ${NACOS_PASSWORD:} # 开启鉴权后必填，未开启留空
   cacheDir: ${NACOS_CACHE_DIR:./tmp/nacos/cache}
   logDir: ${NACOS_LOG_DIR:./tmp/nacos/log}
 
+# MySQL、ElasticSearch 与 Redis 连接
 database:
   mysql:
     host: ${DB_MYSQL_HOST:127.0.0.1}
@@ -41,22 +48,23 @@ database:
     dbname: ${DB_MYSQL_DBNAME:demo}
     charset: ${DB_MYSQL_CHARSET:utf8mb4}
     loc: ${DB_MYSQL_LOC:Local}
-    sqlLogEnabled: ${DB_SQL_LOG_ENABLED:true} # SQL普通日志开关，默认启用
-    slowThreshold: 500 # 慢查询阈值(毫秒)
+    sqlLogEnabled: ${DB_SQL_LOG_ENABLED:true} # 是否打印普通 SQL 日志
+    slowThreshold: 500 # 慢查询阈值（毫秒）
   es:
     host: ${DB_ES_HOST:127.0.0.1}
     port: ${DB_ES_PORT:9200}
     username: ${DB_ES_USERNAME:}
     password: ${DB_ES_PASSWORD:}
-    sniff: ${DB_ES_SNIFF:false}
-    dslLogEnabled: ${DB_ES_DSL_LOG_ENABLED:false} # 查询 DSL 日志开关，默认关闭
+    sniff: ${DB_ES_SNIFF:false} # 是否自动探测集群节点
+    dslLogEnabled: ${DB_ES_DSL_LOG_ENABLED:false} # 是否打印查询 DSL 日志
   redis:
-    host: ${REDIS_HOST:127.0.0.1}
-    port: ${REDIS_PORT:6379}
-    username: ${REDIS_USERNAME:}
-    password: ${REDIS_PASSWORD:}
-    db: ${REDIS_DB:2}
+    host: ${DB_REDIS_HOST:127.0.0.1}
+    port: ${DB_REDIS_PORT:6379}
+    username: ${DB_REDIS_USERNAME:}
+    password: ${DB_REDIS_PASSWORD:}
+    db: ${DB_REDIS_DB:2}
 
+# RabbitMQ 连接
 mq:
   username: ${RABBITMQ_USERNAME:}
   password: ${RABBITMQ_PASSWORD:}
@@ -64,15 +72,17 @@ mq:
   port: ${RABBITMQ_PORT:5672}
   vhost: ${RABBITMQ_VHOST:/}
 
+# 日志输出
 logs:
   path: ${LOGS_PATH}
   # 是否在日志行写入时间戳，容器部署置 false（时间由 Loki 采集侧提供，避免行内出现两个日期）
   # 用引号强制按字符串解析：go-zero 会把不带引号的 true 解析成布尔值，与字符串字段类型冲突
   include_timestamp: "${LOG_INCLUDE_TIMESTAMP:true}"
 
+# 内部服务令牌
 internal-token:
   secret: ${INTERNAL_TOKEN_SECRET:}
-  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000}
+  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 令牌有效期（毫秒）
 
 # 远程调用配置
 remote-call:

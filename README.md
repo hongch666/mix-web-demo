@@ -1402,6 +1402,7 @@ RABBITMQ_USER=hcsy
 RABBITMQ_PASSWORD=你的RabbitMQ密码
 
 # ===== Neo4j =====
+# 容器账号；应用侧连接变量在各服务 .env 中（FastAPI 为 DB_NEO4J_URI / DB_NEO4J_USER / DB_NEO4J_PASSWORD）
 NEO4J_USER=neo4j
 NEO4J_PASSWORD=你的Neo4j密码
 
@@ -1412,7 +1413,7 @@ NEO4J_PASSWORD=你的Neo4j密码
 
 > 容器已存在时修改 `.env` 不会自动生效，需先执行 `./mix docker-services delete` 再 `up`。
 > 修改用户名（`POSTGRES_USER`、`MONGO_USER`、`CLICKHOUSE_USER`、`RABBITMQ_USER`、`NEO4J_USER`）后，
-> 还需同步修改各服务 `.env` 中的对应用户名，否则服务无法连接。
+> 还需同步修改各服务 `.env` 中的对应用户名（FastAPI 为 `DB_NEO4J_USER`），否则服务无法连接。
 
 #### ElasticSearch IK 分词器
 
@@ -2356,7 +2357,7 @@ docker system prune -af
 
 #### MySQL 表创建
 
-系统服务会自动创建，也可以先执行 `db/mysql/` 下的 SQL 脚本创建基础表结构。这些脚本不包含库前缀，`CREATE DATABASE` 由使用方按需自行执行（容器初始化目录 `~/mysql/init` 在仓库之外），库名以各服务的数据库配置项为准（Spring 为 `DB_NAME`、GoZero 为 `DB_MYSQL_DBNAME`、NestJS 为 `DB_DATABASE`、FastAPI 为 `DB_MYSQL_DATABASE`）
+系统服务会自动创建，也可以先执行 `db/mysql/` 下的 SQL 脚本创建基础表结构。这些脚本不包含库前缀，`CREATE DATABASE` 由使用方按需自行执行（容器初始化目录 `~/mysql/init` 在仓库之外），库名以各服务的数据库配置项为准（Spring、NestJS、FastAPI 为 `DB_MYSQL_DATABASE`，GoZero 为 `DB_MYSQL_DBNAME`）
 
 #### PostgreSQL 表创建
 
@@ -2471,8 +2472,9 @@ PDF 导出依赖 Chromium：运行镜像已安装 `chromium` + `font-noto-cjk`�
    server:
      port: ${SERVER_PORT:8080}
    database:
-     host: ${DB_HOST:localhost}
-     password: ${DB_PASSWORD:default-password}
+     mysql:
+       host: ${DB_MYSQL_HOST:localhost}
+       password: ${DB_MYSQL_PASSWORD:default-password}
    ```
 
 5. **默认值**: 格式 `${VAR_NAME:default_value}` 中，冒号后面是默认值，当环境变量未设置时使用默认值
@@ -3060,6 +3062,8 @@ skills/
 ```
 
 > `gateway` 为 APISIX 配置，不参与代码检查与格式化；对应工具未安装时该服务会自动跳过并提示。
+
+`./mix lint` 对四个服务都会先执行 `scripts/quality/yaml-comments.py` 检查配置文件注释：顶层段标题与段间空行、行内注释 `值 # 说明` 格式、中文注释的半角括号与结尾句号、中文与英文或数字之间的空格，以及 FastAPI / GoZero 注释中的 `${...}` 占位符（加载时会被替换）。规则细节见 `skills/mix-web-demo/SKILL.md` 的通用规则 20。
 
 #### 编译校验（./mix compile）
 

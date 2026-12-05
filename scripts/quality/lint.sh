@@ -137,6 +137,20 @@ lint_api_log_annotation() {
     return 0
 }
 
+# YAML 注释规范检查（四个服务）：段标题、段间空行、行内注释格式、中文标点与中英文空格，python 缺失时跳过
+lint_yaml_comments() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/yaml-comments.py" --check "$1"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/yaml-comments.py" --check "$1"
+        return
+    fi
+    print_warn "未检测到 python，跳过 YAML 注释规范检查"
+    return 0
+}
+
 # API 文件格式检查（gozero）：goctl api format 没有只读校验模式，
 # 把 .api 复制到临时目录执行格式化后与仓库文件比对，仓库文件只读不修改，goctl 缺失时跳过
 lint_api_format() {
@@ -190,6 +204,8 @@ fi
 # 返回码约定：0 表示通过，2 表示跳过（工具未安装），其它表示检查未通过
 
 lint_spring() {
+    print_info "检查 Spring YAML 注释规范（段标题、行内注释格式、中文标点）..."
+    lint_yaml_comments spring || return 1
     print_info "检查 Spring 控制器返回类型（禁止匿名 Map）..."
     lint_controller_vo "$WORKDIR/spring/src/main/java/com/hcsy/spring/web/controller" || return 1
     print_info "检查 Spring 接口日志标注（@ApiLog 与 skipMq）..."
@@ -204,6 +220,8 @@ lint_spring() {
 }
 
 lint_gozero() {
+    print_info "检查 GoZero YAML 注释规范（段标题、行内注释格式、中文标点）..."
+    lint_yaml_comments gozero || return 1
     print_info "检查 GoZero 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/gozero/app/common/constants" || return 1
     print_info "检查 GoZero 接口日志标注（ApplyApiLog 与 SkipMq）..."
@@ -222,6 +240,8 @@ lint_gozero() {
 }
 
 lint_nestjs() {
+    print_info "检查 NestJS YAML 注释规范（段标题、行内注释格式、中文标点）..."
+    lint_yaml_comments nestjs || return 1
     command -v npm >/dev/null 2>&1 || return 2
     print_info "检查 NestJS 代码（ESLint + Prettier）..."
     (cd "$WORKDIR/nestjs" && npm run lint && npm run format:check) || return 1
@@ -241,6 +261,8 @@ lint_nestjs() {
 }
 
 lint_fastapi() {
+    print_info "检查 FastAPI YAML 注释规范（段标题、行内注释格式、中文标点）..."
+    lint_yaml_comments fastapi || return 1
     command -v ruff >/dev/null 2>&1 || return 2
     print_info "检查 FastAPI 代码（Ruff）..."
     (cd "$WORKDIR/fastapi" && ruff check .) || return 1

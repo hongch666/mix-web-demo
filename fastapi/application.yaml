@@ -1,78 +1,83 @@
+# 服务配置
 server:
   ip: ${SERVER_IP:127.0.0.1}
   mode: ${SERVER_MODE:dev}
   port: ${SERVER_PORT:8084}
-  reload: ${SERVER_RELOAD:True}
+  reload: ${SERVER_RELOAD:True} # 代码变更自动重载，生产置 False
 
+# 定时任务
 task:
-  enabled: ${TASK_ENABLED:True} # 定时任务开关，false 时不注册本地 APScheduler 任务
+  enabled: ${TASK_ENABLED:True} # 关闭后不注册本地 APScheduler 任务
 
+# Nacos 配置
 nacos:
   server_addresses: ${NACOS_SERVER:127.0.0.1:8848}
   namespace: ${NACOS_NAMESPACE:public}
   service_name: ${NACOS_SERVICE_NAME:fastapi}
   group_name: ${NACOS_GROUP_NAME:DEFAULT_GROUP}
-  username: ${NACOS_USERNAME:} # 可选：Nacos 用户名
-  password: ${NACOS_PASSWORD:} # 可选：Nacos 密码
+  username: ${NACOS_USERNAME:} # 可选，开启鉴权后必填
+  password: ${NACOS_PASSWORD:} # 可选，开启鉴权后必填
   heartbeat_interval: 10 # 心跳间隔（秒）
   register_retries: 5 # 注册重试次数
   retry_interval: 2 # 重试间隔（秒）
 
+# 数据库连接
 database:
   mysql:
-    host: ${DB_MYSQL_HOST:localhost} # 数据库主机
-    port: ${DB_MYSQL_PORT:3306} # 数据库端口
-    database: ${DB_MYSQL_DATABASE:demo} # 数据库名称
-    user: ${DB_MYSQL_USER:} # 数据库用户
-    password: ${DB_MYSQL_PASSWORD:} # 数据库密码
+    host: ${DB_MYSQL_HOST:localhost}
+    port: ${DB_MYSQL_PORT:3306}
+    database: ${DB_MYSQL_DATABASE:demo}
+    user: ${DB_MYSQL_USER:}
+    password: ${DB_MYSQL_PASSWORD:}
     pool_size: 30 # 基础连接池大小
     max_overflow: 80 # 最多额外创建的连接数
     pool_recycle: 3600 # 连接回收时间（秒）
-    pool_pre_ping: True # 每次取连接前进行ping检查
+    pool_pre_ping: True # 每次取连接前 ping 检查
     pool_timeout: 30 # 获取连接的超时时间（秒）
-    read_timeout: 120 # pymysql读超时（秒），增大以支持大批量导出查询
-    write_timeout: 120 # pymysql写超时（秒），增大以支持大批量导出查询
-    autocommit: False # 自动提交事务
-    echo: ${DB_SQL_LOG_ENABLED:} # 是否打印SQL语句到日志
+    read_timeout: 120 # pymysql 读超时（秒），增大以支持大批量导出查询
+    write_timeout: 120 # pymysql 写超时（秒），增大以支持大批量导出查询
+    autocommit: False # 是否自动提交事务
+    echo: ${DB_SQL_LOG_ENABLED:} # 是否打印 SQL 语句
   postgres:
     host: ${DB_POSTGRES_HOST:localhost}
     port: ${DB_POSTGRES_PORT:5432}
     database: ${DB_POSTGRES_DATABASE:demo}
     user: ${DB_POSTGRES_USER:}
     password: ${DB_POSTGRES_PASSWORD:}
-    pool_pre_ping: True
-    pool_size: 10
-    max_overflow: 20
-    echo: False
+    pool_pre_ping: True # 每次取连接前 ping 检查
+    pool_size: 10 # 基础连接池大小
+    max_overflow: 20 # 最多额外创建的连接数
+    echo: False # 是否打印 SQL 语句
   clickhouse:
     host: ${DB_CLICKHOUSE_HOST:127.0.0.1}
     port: ${DB_CLICKHOUSE_PORT:9000}
     username: ${DB_CLICKHOUSE_USERNAME:default}
     password: ${DB_CLICKHOUSE_PASSWORD:}
     database: ${DB_CLICKHOUSE_DATABASE:warehouse}
-    pool_size: 10
-    max_overflow: 20
-    pool_recycle: 3600
-    pool_timeout: 30
-    pool_pre_ping: true
-    echo: ${DB_CLICKHOUSE_SQL_LOG_ENABLED:true}
+    pool_size: 10 # 基础连接池大小
+    max_overflow: 20 # 最多额外创建的连接数
+    pool_recycle: 3600 # 连接回收时间（秒）
+    pool_timeout: 30 # 获取连接的超时时间（秒）
+    pool_pre_ping: true # 每次取连接前 ping 检查
+    echo: ${DB_CLICKHOUSE_SQL_LOG_ENABLED:true} # 是否打印 SQL 语句
   redis:
     host: ${DB_REDIS_HOST:127.0.0.1}
     port: ${DB_REDIS_PORT:6379}
-    username: ${DB_REDIS_USERNAME:} # 可选：Redis 用户名
-    password: ${DB_REDIS_PASSWORD:} # 可选：Redis 密码
+    username: ${DB_REDIS_USERNAME:} # 可选，未开启鉴权时留空
+    password: ${DB_REDIS_PASSWORD:} # 可选，未开启鉴权时留空
     db: ${DB_REDIS_DB:4}
-    decode_responses: True
-    max_connections: 10
+    decode_responses: True # 读取结果按字符串解码
+    max_connections: 10 # 连接池上限
   neo4j:
-    uri: ${NEO4J_URI:bolt://127.0.0.1:7687}
-    user: ${NEO4J_USER:neo4j}
-    password: ${NEO4J_PASSWORD:}
+    uri: ${DB_NEO4J_URI:bolt://127.0.0.1:7687}
+    user: ${DB_NEO4J_USER:neo4j}
+    password: ${DB_NEO4J_PASSWORD:}
     # Cypher 调试日志开关，开启后把 neomodel 生成的 Cypher 与参数写入项目日志
-    cypher_debug: ${NEOMODEL_CYPHER_DEBUG:False}
+    cypher_debug: ${DB_NEO4J_CYPHER_DEBUG:False}
     # 慢查询阈值（秒），0 表示不过滤，仅在 cypher_debug 开启时生效
-    slow_queries: ${NEOMODEL_SLOW_QUERIES:0}
+    slow_queries: ${DB_NEO4J_SLOW_QUERIES:0}
 
+# RabbitMQ 配置
 rabbitmq:
   host: ${RABBITMQ_HOST:127.0.0.1}
   port: ${RABBITMQ_PORT:5672}
@@ -80,16 +85,19 @@ rabbitmq:
   password: ${RABBITMQ_PASSWORD:}
   vhost: ${RABBITMQ_VHOST:test}
 
+# 词云配置
 wordcloud:
-  font_path: ${WORDCLOUD_FONT_PATH:/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc}
-  width: 800
-  height: 400
-  background_color: white
+  font_path: ${WORDCLOUD_FONT_PATH:/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc} # 需包含中文字形
+  width: 800 # 图片宽度（像素）
+  height: 400 # 图片高度（像素）
+  background_color: white # 背景色
 
+# 文件目录
 files:
   pic_path: ${FILES_PIC_PATH:../static/pic}
   excel_path: ${FILES_EXCEL_PATH:../static/excel}
 
+# 日志配置
 logs:
   path: ${LOGS_PATH:../logs/fastapi}
   # 是否在日志行写入时间戳，容器部署置 false（时间由 Loki 采集侧提供，避免行内出现两个日期）
@@ -97,17 +105,19 @@ logs:
   # 写入文件的日志级别，低于该级别只输出到控制台；逐键缓存命中这类高频日志走 DEBUG，默认不落盘
   file_level: ${LOG_FILE_LEVEL:INFO}
 
+# OpenTelemetry 链路追踪
 telemetry:
-  enabled: ${OTEL_ENABLED:false}
+  enabled: ${OTEL_ENABLED:false} # 与 Prometheus 指标端点共用开关
   service_name: ${OTEL_SERVICE_NAME:fastapi}
   traces_endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://127.0.0.1:4318/v1/traces}
   sampler: ${OTEL_TRACES_SAMPLER:always_on}
   sampler_arg: ${OTEL_TRACES_SAMPLER_ARG:1.0}
-  metrics_port: ${METRICS_PORT:9104}
+  metrics_port: ${METRICS_PORT:9104} # Prometheus 指标端点端口
 
+# 内部服务令牌
 internal_token:
   secret: ${INTERNAL_TOKEN_SECRET:}
-  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000}
+  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 令牌有效期（毫秒）
 
 # 远程调用配置
 remote_call:
@@ -115,20 +125,21 @@ remote_call:
   upload_timeout: 300 # 文件上传超时时间（秒），上传比普通接口耗时更长
   max_retries: 3 # 最大重试次数
   circuit_breaker:
-    failure_threshold: 3 # 失败阈值（连续失败次数）
-    recovery_timeout: 15.0 # 恢复超时时间（秒）
+    failure_threshold: 3 # 连续失败多少次后打开熔断器
+    recovery_timeout: 15.0 # 熔断后恢复探测时间（秒）
 
+# CloseAI 模型与聊天上下文预算
 agent:
   closeai:
     base_url: ${CLOSEAI_BASE_URL:https://api.openai-proxy.org/v1} # CloseAI 兼容接口地址
-    api_key: ${CLOSEAI_API_KEY:} # CloseAI API Key
+    api_key: ${CLOSEAI_API_KEY:}
     gpt_model_name: ${CLOSEAI_GPT_MODEL:gpt-6-luna} # 输入 0.05 / 输出 0.4
     gpt_reasoning_effort: none
     gemini_model_name: ${CLOSEAI_GEMINI_MODEL:gemini-3.5-flash-lite} # 输入 0.1 / 输出 0.4
-    glm_model_name: ${CLOSEAI_GLM_MODEL:glm-5.3-flash} # GLM模型名称
-    deepseek_model_name: ${CLOSEAI_DEEPSEEK_MODEL:deepseek-v4.1-flash} # DeepSeek模型名称
-    claude_model_name: ${CLOSEAI_CLAUDE_MODEL:claude-haiku-5-5} # Claude模型名称
-    qwen_model_name: ${CLOSEAI_QWEN_MODEL:qwen3.8-flash} # 通义千问模型名称
+    glm_model_name: ${CLOSEAI_GLM_MODEL:glm-5.3-flash}
+    deepseek_model_name: ${CLOSEAI_DEEPSEEK_MODEL:deepseek-v4.1-flash}
+    claude_model_name: ${CLOSEAI_CLAUDE_MODEL:claude-haiku-5-5}
+    qwen_model_name: ${CLOSEAI_QWEN_MODEL:qwen3.8-flash}
     # 已弃用 temperature 的模型名前缀，命中时初始化不下发该参数（多个前缀逗号分隔）
     temperature_unsupported_prefixes: ${CLOSEAI_TEMPERATURE_UNSUPPORTED_PREFIXES:claude}
     # 不支持结构化输出（response_format json_schema）的模型名前缀，命中时意图识别改用文本匹配
@@ -138,28 +149,29 @@ agent:
     context_window_tokens: ${CHAT_CONTEXT_WINDOW_TOKENS:32768} # 模型上下文窗口，历史预算由窗口扣除提示词与预留后推导
     context_output_reserve_tokens: ${CHAT_CONTEXT_OUTPUT_RESERVE_TOKENS:2048} # 为模型输出预留的 token 数
     context_tool_reserve_tokens: ${CHAT_CONTEXT_TOOL_RESERVE_TOKENS:4000} # 为工具定义与 Agent 中间步骤预留的 token 数
-    context_compact_trigger_ratio: ${CHAT_CONTEXT_COMPACT_TRIGGER_RATIO:0.8} # 历史占用达到预算的比例即触发 compact 压缩
-    context_keep_rounds: ${CHAT_CONTEXT_KEEP_ROUNDS:4} # 最近保留原文的对话轮数，compact 时不折叠
+    context_compact_trigger_ratio: ${CHAT_CONTEXT_COMPACT_TRIGGER_RATIO:0.8} # 历史占用达到预算的比例即触发压缩
+    context_keep_rounds: ${CHAT_CONTEXT_KEEP_ROUNDS:4} # 最近保留原文的对话轮数，压缩时不折叠
     context_candidate_rounds: ${CHAT_CONTEXT_CANDIDATE_ROUNDS:40} # 单次读取的未压缩候选历史轮数上限
     context_safety_ratio: ${CHAT_CONTEXT_SAFETY_RATIO:1.2} # token 估算安全系数，用于保守裁剪
     context_single_message_chars: ${CHAT_CONTEXT_SINGLE_MESSAGE_CHARS:2000} # 单条历史消息进入上下文的最大字符数
     context_summary_max_chars: ${CHAT_CONTEXT_SUMMARY_MAX_CHARS:1200} # 用户级历史摘要的最大字符数
     context_compact_input_chars: ${CHAT_CONTEXT_COMPACT_INPUT_CHARS:12000} # 单次记忆压缩折叠进提示词的最大字符数
   embedding:
-    api_key: ${EMBEDDING_API_KEY:} # 嵌入模型 API Key
-    embedding_model: ${EMBEDDING_MODEL:text-embedding-v3} # 嵌入模型名称
-    top_k: 5 # RAG检索返回的文档数量
-    dimension: 1536 # 嵌入维度（text-embedding-v3默认1536维）
-    similarity_threshold: 0.3 # 相似度阈值（0-1之间，0.3表示30%相似度及以上才召回）
-    similarity_tolerance: 0.01 # 相似度容差（用于去重，相似度差异在此范围内视为相近）
+    api_key: ${EMBEDDING_API_KEY:}
+    embedding_model: ${EMBEDDING_MODEL:text-embedding-v3}
+    top_k: 5 # RAG 检索返回的文档数量
+    dimension: 1536 # 嵌入维度，text-embedding-v3 默认 1536 维
+    similarity_threshold: 0.3 # 相似度阈值（0-1），0.3 表示 30% 相似度及以上才召回
+    similarity_tolerance: 0.01 # 相似度容差，差异在此范围内视为重复
 
+# LangSmith 可观测性
 langsmith:
   enabled: ${LANGSMITH_TRACING:false} # 是否启用 LangSmith 追踪
-  api_key: ${LANGSMITH_API_KEY:} # LangSmith API Key
-  user_hash_key: ${LANGSMITH_USER_HASH_KEY:} # 用户 ID 脱敏哈希密钥
-  project: ${LANGSMITH_PROJECT:mix-web-demo-dev} # LangSmith 项目名
-  endpoint: ${LANGSMITH_ENDPOINT:https://api.smith.langchain.com} # LangSmith API 端点
-  workspace_id: ${LANGSMITH_WORKSPACE_ID:} # 工作区 ID（可选）
+  api_key: ${LANGSMITH_API_KEY:}
+  user_hash_key: ${LANGSMITH_USER_HASH_KEY:} # 用户 ID 脱敏哈希密钥，留空时随机生成（重启后哈希值会变化）
+  project: ${LANGSMITH_PROJECT:mix-web-demo-dev}
+  endpoint: ${LANGSMITH_ENDPOINT:https://api.smith.langchain.com}
+  workspace_id: ${LANGSMITH_WORKSPACE_ID:} # 可选，工作区 ID
   hide_inputs: ${LANGSMITH_HIDE_INPUTS:false} # 是否隐藏输入
   hide_outputs: ${LANGSMITH_HIDE_OUTPUTS:false} # 是否隐藏输出
   sampling_rate: ${LANGSMITH_TRACING_SAMPLING_RATE:1.0} # 采样率（0.0-1.0）

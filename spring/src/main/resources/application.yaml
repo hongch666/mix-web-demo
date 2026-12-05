@@ -1,14 +1,16 @@
+# 服务监听地址、运行模式与端口
 server:
   address: ${SERVER_ADDRESS:0.0.0.0}
   mode: ${SERVER_MODE:dev}
   port: ${SERVER_PORT:8081}
 
+# Prometheus 指标与健康检查端点
 management:
   server:
     port: ${METRICS_PORT:9101}
   endpoint:
     prometheus:
-      enabled: ${OTEL_ENABLED:false}
+      enabled: ${OTEL_ENABLED:false} # 与链路追踪共用开关
     health:
       show-details: never
   endpoints:
@@ -22,15 +24,17 @@ management:
     metrics:
       export:
         enabled: true
+
+# 应用名、序列化策略与 MySQL、Redis、RabbitMQ 连接
 spring:
   application:
-    name: spring
+    name: ${NACOS_SERVICE_NAME:spring}
   jackson:
     property-naming-strategy: SNAKE_CASE
   r2dbc:
-    url: r2dbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:demo}?sslMode=DISABLED&serverZoneId=Asia/Shanghai
-    username: ${DB_USERNAME:}
-    password: ${DB_PASSWORD:}
+    url: r2dbc:mysql://${DB_MYSQL_HOST:localhost}:${DB_MYSQL_PORT:3306}/${DB_MYSQL_DATABASE:demo}?sslMode=DISABLED&serverZoneId=Asia/Shanghai
+    username: ${DB_MYSQL_USER:}
+    password: ${DB_MYSQL_PASSWORD:}
     pool:
       enabled: true
       initial-size: 5
@@ -40,19 +44,18 @@ spring:
       max-life-time: 30m
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      database: ${REDIS_DATABASE:1}
-      username: ${REDIS_USERNAME:} # 可选：Redis 用户名
-      password: ${REDIS_PASSWORD:} # 可选：Redis 密码
+      host: ${DB_REDIS_HOST:localhost}
+      port: ${DB_REDIS_PORT:6379}
+      database: ${DB_REDIS_DB:1}
+      username: ${DB_REDIS_USERNAME:} # 可选，未开启鉴权时留空
+      password: ${DB_REDIS_PASSWORD:} # 可选，未开启鉴权时留空
       lettuce:
         pool:
           max-active: 10
           max-idle: 5
           min-idle: 1
-          # 借不到连接最多等 3 秒，避免池耗尽时请求无限挂起
-          max-wait: 3000
-      timeout: 3000
+          max-wait: 3000 # 借不到连接最多等 3 秒，避免池耗尽时请求无限挂起
+      timeout: 3000 # 命令执行超时（毫秒）
   rabbitmq:
     host: ${RABBITMQ_HOST:127.0.0.1}
     port: ${RABBITMQ_PORT:5672}
@@ -60,62 +63,65 @@ spring:
     password: ${RABBITMQ_PASSWORD:}
     virtual-host: ${RABBITMQ_VHOST:test}
 
-# SpringDoc OpenAPI 配置
+# SpringDoc OpenAPI 文档
 springdoc:
   api-docs:
     version: openapi_3_1
     path: /v3/api-docs # OpenAPI 规范 JSON 路径
   swagger-ui:
     path: /swagger-ui.html # Swagger UI 入口路径
-    url: /v3/api-docs # Swagger UI 加载的 OpenAPI 规范 URL（避免加载默认 Petstore 示例）
-    operations-sorter: alpha # 按字母顺序排序接口
-    tags-sorter: alpha # 按字母顺序排序标签
-    disable-swagger-default-url: true # 禁用 springdoc 默认 URL 配置
+    url: /v3/api-docs # 文档数据源，避免加载默认 Petstore 示例
+    operations-sorter: alpha # 接口按字母排序
+    tags-sorter: alpha # 标签按字母排序
+    disable-swagger-default-url: true # 禁用 springdoc 默认 URL
 
+# 日志输出
 logging:
-  # 是否在日志行写入时间戳，容器部署置 false（时间由 Loki 采集侧提供，避免行内出现两个日期）
-  include-timestamp: ${LOG_INCLUDE_TIMESTAMP:true}
+  include-timestamp: ${LOG_INCLUDE_TIMESTAMP:true} # 日志行是否带时间戳，容器部署置 false 由 Loki 采集
   file:
     path: ${LOGGING_PATH:../logs/spring}
   level:
-    "[org.springframework.r2dbc]": ${R2DBC_LOG_LEVEL:INFO}
+    "[org.springframework.r2dbc]": ${R2DBC_LOG_LEVEL:INFO} # R2DBC SQL 日志级别，生产建议 INFO
 
-# 定时任务配置
+# 定时任务
 task:
-  enabled: ${TASK_ENABLED:true} # 定时任务开关，false 时不注册本地 @Scheduled 任务
+  enabled: ${TASK_ENABLED:true} # 关闭后不注册本地 @Scheduled 任务
 
+# JWT 与内部服务令牌
 jwt:
   secret: ${JWT_SECRET:}
-  access-expiration: ${JWT_ACCESS_EXPIRATION:3600000} # 毫秒数（默认1小时）
-  refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000} # 毫秒数（默认7天）
+  access-expiration: ${JWT_ACCESS_EXPIRATION:3600000} # 访问令牌有效期（毫秒，默认 1 小时）
+  refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000} # 刷新令牌有效期（毫秒，默认 7 天）
 internal-token:
   secret: ${INTERNAL_TOKEN_SECRET:}
-  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 毫秒数（60秒）
+  expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 令牌有效期（毫秒）
 
-# 微服务间调用统一超时时间（所有 client 共用，默认 30 秒）
+# 微服务间调用超时
 service-client:
-  timeout: 30s
+  timeout: 30s # 所有 client 共用
 
+# 用户默认密码
 user:
-  default-password: ${USER_DEFAULT_PASSWORD:}
+  default-password: ${USER_DEFAULT_PASSWORD:} # 创建用户或管理员重置未指定密码时使用
 
+# 熔断与重试策略
 resilience4j:
   circuitbreaker:
     configs:
       default:
-        slidingWindowType: COUNT_BASED
-        slidingWindowSize: 10
-        minimumNumberOfCalls: 5
-        failureRateThreshold: 50
-        slowCallRateThreshold: 50
-        slowCallDurationThreshold: 3s
-        waitDurationInOpenState: 15s
-        permittedNumberOfCallsInHalfOpenState: 3
-        automaticTransitionFromOpenToHalfOpenEnabled: true
+        slidingWindowType: COUNT_BASED # 按调用次数统计
+        slidingWindowSize: 10 # 统计窗口大小
+        minimumNumberOfCalls: 5 # 触发熔断的最小调用数
+        failureRateThreshold: 50 # 失败率阈值（百分比）
+        slowCallRateThreshold: 50 # 慢调用率阈值（百分比）
+        slowCallDurationThreshold: 3s # 慢调用判定时长
+        waitDurationInOpenState: 15s # 熔断后保持打开的时间
+        permittedNumberOfCallsInHalfOpenState: 3 # 半开状态允许的试探调用数
+        automaticTransitionFromOpenToHalfOpenEnabled: true # 到期自动进入半开状态
   retry:
     configs:
       default:
-        # 统一重试策略：三个下游服务共用同一套配置
+        # 三个下游服务共用的重试策略
         maxAttempts: 3
         waitDuration: 500ms
         enableExponentialBackoff: true

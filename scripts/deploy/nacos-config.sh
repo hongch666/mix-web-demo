@@ -2,7 +2,7 @@
 
 # 四个业务服务的运行配置统一存放在 Nacos，最小目录本身不含任何真实配置
 # 启动前由本脚本从 Nacos 导出临时 env 文件，compose 启动流程结束后立即删除
-# 数据模型：命名空间取 NACOS_CONFIG_NAMESPACE（留空即 public），分组取 NACOS_CONFIG_GROUP
+# 数据模型：命名空间取 NACOS_CONFIG_NAMESPACE（public 必须留空，不要填 public），分组取 NACOS_CONFIG_GROUP
 # dataId 与最小目录的 env 文件名一致，形如 spring.env.docker
 #
 # 用法：
@@ -53,6 +53,8 @@ nacos_base_url() {
 NACOS_CONFIG_URL="$(nacos_base_url)"
 NACOS_CONFIG_GROUP="$(setting NACOS_CONFIG_GROUP DEFAULT_GROUP)"
 NACOS_CONFIG_NAMESPACE="$(setting NACOS_CONFIG_NAMESPACE)"
+# public 命名空间的真实 ID 是空字符串，填 public 会写到同名的幽灵命名空间
+[ "$NACOS_CONFIG_NAMESPACE" = "public" ] && NACOS_CONFIG_NAMESPACE=""
 NACOS_CONFIG_USERNAME="$(setting NACOS_CONFIG_USERNAME)"
 NACOS_CONFIG_PASSWORD="$(setting NACOS_CONFIG_PASSWORD)"
 NACOS_CONFIG_DATA_ID_PREFIX="$(setting NACOS_CONFIG_DATA_ID_PREFIX)"
@@ -135,8 +137,20 @@ fetch_config() {
     echo "已导出 $target（来源 Nacos $data_id）"
 }
 
+# 计算配置文件 MD5：Nacos 发布缺少该参数时只写库、不刷新服务端缓存
+config_md5() {
+    local file="$1"
+    if command -v md5sum >/dev/null 2>&1; then
+        md5sum "$file" | cut -d' ' -f1
+    elif command -v md5 >/dev/null 2>&1; then
+        md5 -q "$file"
+    else
+        openssl dgst -md5 "$file" | sed 's/.*= //'
+    fi
+}
+
 import_config() {
-    local svc="$1" src="$2" data_id resp
+    local svc="$1" src="$2" data_id resp content_md5
     data_id="$(data_id_of "$svc")"
     if [ ! -f "$src" ]; then
         echo "错误: 文件不存在: $src"
@@ -146,6 +160,7 @@ import_config() {
         echo "错误: 文件为空，拒绝发布: $src"
         return 1
     fi
+    content_md5="$(config_md5 "$src")"
 
     local auth=() tenant=()
     mapfile -t auth < <(auth_args)
@@ -158,6 +173,7 @@ import_config() {
         "${tenant[@]}" \
         --data-urlencode "accessToken=$NACOS_TOKEN" \
         --data-urlencode "type=properties" \
+        --data-urlencode "md5=$content_md5" \
         --data-urlencode "content@$src" 2>&1)"
 
     if [ "$resp" != "true" ]; then
