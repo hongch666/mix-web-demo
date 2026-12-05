@@ -31,7 +31,6 @@ import com.hcsy.spring.entity.dto.ArticleUpdateDTO;
 import com.hcsy.spring.entity.dto.BatchIdsDTO;
 import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.vo.ArticleExportVO;
-import com.hcsy.spring.entity.vo.ArticlePublicVO;
 import com.hcsy.spring.entity.vo.ArticleStatsBatchVO;
 import com.hcsy.spring.entity.vo.ArticleSyncVO;
 import com.hcsy.spring.entity.vo.ArticleWithCategoryVO;
@@ -72,21 +71,6 @@ public class ArticleController {
     public Mono<Result<Long>> createArticle(@Valid @RequestBody ArticleCreateDTO dto) {
         return articleService.createArticle(dto).map(saved -> Result.success(saved.getId()))
             .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_USER)));
-    }
-
-    /** 匿名分页读取已发布文章的列表字段 */
-    @GetMapping("/public")
-    @Operation(summary = "获取已发布文章列表（公开）")
-    @ApiLog("获取公开文章列表")
-    public Mono<Result<PageVO<ArticlePublicVO>>> getPublicArticles(
-        @RequestParam(defaultValue = "1") int page,
-        @RequestParam(defaultValue = "10") int size) {
-        if (page < 1 || size < 1 || size > 50) {
-            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, Messages.PARAM_EXPIRED));
-        }
-        return articleService.listPublishedArticles(page, size)
-            .map(result -> Result.success(new PageVO<>(result.getTotal(),
-                result.getRecords().stream().map(ArticlePublicVO::from).toList())));
     }
 
     /** 内部接口，分页返回所有已发布文章 */
