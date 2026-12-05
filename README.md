@@ -2901,7 +2901,8 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`          | 按 `dorny/paths-filter` 计算受影响服务，复用本地 `scripts/quality/lint.sh` / `scripts/quality/compile.sh` / `scripts/quality/test.sh`；filter 覆盖生产源码与测试代码，测试代码变更照常触发对应服务门禁，`gozero` 的 `.api`/模板/脚本也保留以校验格式与生成一致性；未变更的服务秒级快速通过（保证 4 个 required check 恒定产出）；`CI_STRICT=1` 把「工具缺失就跳过」升级为失败，避免门禁假绿；另设 `docs-consistency` job 调 `./mix swag-check` 校验静态 OpenAPI 产物与代码一致，防止改了接口未重新生成文档 |
 | `release.yml`     | 构建并推送 `mix-<service>` 镜像到 GHCR（短 sha / `latest` / semver），用 registry 缓存跨 run 复用；filter 与 Dockerfile 的 COPY 范围对齐，测试代码与不进镜像的源文件（`gozero` 的 `.api`/模板/脚本等）变更不触发构建，并由 `paths-ignore` 让这类 push 连流水线都不启动；导出 `deploy-plan.txt` 供部署侧按服务精准更新；Trivy 扫描结果上传 Security 页（只报告不阻断）                                                                                                                                      |
-| `deploy.yml`      | 自托管 runner（`[self-hosted, linux, x64, deploy]`）把部署目录切到目标 commit，只重建本次变更的服务，失败按服务回滚到上一版本；`gateway/`、`observability/` 有变更时按文件重启命中的容器（不重建业务服务）                                                                                                                                                                                                                                                                                                 |
+| `deploy.yml`      | 自托管 runner（`[self-hosted, linux, x64, deploy]`）把部署目录切到目标 commit，只重建本次变更的服务，失败按服务回滚到上一版本；`gateway/`、`observability/` 有变更时按文件重启命中的容器（不重建业务服务）；部署范围优先级为「手工 `services` 输入 → 上游构建的 `deploy-plan` 工件 → 配置仓库清单」                                                                                                                                                                    |
+| `deploy-config.yml` | 生成最小可运行目录并推送到配置仓库 `mix-web-demo-deploy`，`deploy-manifest.txt` 记录镜像 tag 与重建服务；`push prod` 命中生成范围时跑，另提供 `workflow_call` 供 `release.yml` 手工重建后补写同一源码提交的清单（否则 `Deploy` 反查不到清单会等到超时失败）                                                                                                                                                                                                                |
 | `smoke.yml`       | 手动冒烟：验证 runner 连通、docker/compose 可用、部署目录与 `.env` 就绪                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `apifox-sync.yml` | `openapi.json` / `openapi.yaml` 与 `README.md` 变更后分别同步接口与 README 到 Apifox，详见 [Apifox 文档同步](#apifox-文档同步)                                                                                                                                                                                                                                                                                                                                                                             |
 | `notify.yml`      | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_SERVER` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                            |
@@ -2940,6 +2941,9 @@ gh workflow run deploy.yml -f image_tag="v0.36.0"     # tag 形式
 # 强制按服务范围重新部署（all = 四业务服务 + 网关），用于镜像已在但需要整栈重拉
 gh workflow run deploy.yml -f image_tag="7ea6e37" -f services="all"
 
+# 手工补写某次源码提交的配置清单（部署日志报「没有源码提交 xxx 的清单」时用）
+gh workflow run deploy-config.yml -f source_commit="<完整 sha>" -f changed_services="all"
+
 # runner 冒烟
 gh workflow run smoke.yml
 ```
@@ -2953,7 +2957,7 @@ gh workflow run smoke.yml
 4. 部署目录用 `git checkout -f -B prod <commit>` 而不是 detached HEAD，运维仍可直接在该目录 `git pull` 排查
 5. 任意服务缺少部署记录且不在本次变更内会直接失败，避免误用 `latest` 掩盖版本漂移（先做一次全量部署即可补齐）
 6. 本地等价命令：`./mix lint|compile|test <service>`、`./mix docker build <service>`、`./scripts/docker/docker-push-images.sh`、`./mix docker up`
-7. 手工触发 `Release Images`（`services` 默认 `all`）是唯一绕开路径变更检测的入口：四个服务全量重建，按 `prod` 触发时同时刷新 `:latest` 与短 sha；这类运行由 `deploy.yml` 的 `workflow_run` 自动接上，且部署范围**优先取本次构建上传的 `deploy-plan` 工件**，其次才是配置仓库清单，因此重建了哪些服务就会部署哪些（此前清单仍是最近一次 push 的 `changed_services`，会把手动重建的镜像跳过）
+7. 手工触发 `Release Images`（`services` 默认 `all`）是唯一绕开路径变更检测的入口：四个服务全量重建，按 `prod` 触发时同时刷新 `:latest` 与短 sha；这类运行由 `deploy.yml` 的 `workflow_run` 自动接上，且部署范围**优先取本次构建上传的 `deploy-plan` 工件**，其次才是配置仓库清单，因此重建了哪些服务就会部署哪些。手工触发不经过 push 触发的 `Deploy Config`，所以 `release.yml` 末尾增加 `sync-config` job 调用可重用的 `deploy-config.yml`，把该源码提交的清单补进配置仓库；它失败会发邮件，也可按上面的命令手工补
 8. 邮件通知由 `notify.yml` 统一发送，文案与配色改 `.github/notify/templates/{failure,success}.html`，渲染逻辑改 `.github/notify/send.py`；GitHub 自带的 Actions 失败邮件在**个人** Settings → Notifications → System → Actions 里关掉（默认「Only failed workflows」），它按账号生效、不随仓库配置走
 
 ## CI/CD 与工程规范
