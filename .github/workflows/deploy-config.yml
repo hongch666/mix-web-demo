@@ -4,6 +4,7 @@ name: Deploy Config
 #
 # 触发：
 #   push prod          仅下列路径变更时触发：进入镜像的服务源码、compose、网关与观测配置、生成器与部署脚本
+#   workflow_call      由 Release Images 手工重建（workflow_dispatch）调用，补写该源码提交的清单
 #   workflow_dispatch  手工重新生成（可指定 ref，排障时用）
 #
 # 产物：配置仓库根目录的 compose、网关与观测配置、部署脚本、deploy-manifest.txt
@@ -59,6 +60,26 @@ on:
       - '!**/*_test.go'
       - '!**/*.spec.ts'
       - '!**/*-spec.ts'
+  # 可重用入口：Release Images 手工重建镜像时不会经过 push 触发的本工作流，
+  # 配置仓库里就缺这份源码提交的清单，Deploy 的 workflow_run 会一直轮询到超时失败
+  workflow_call:
+    inputs:
+      ref:
+        description: 检出用于生成配置的分支或标签，留空取调用方提交
+        required: false
+        type: string
+      source_commit:
+        description: 清单里写入的源码提交，留空取检出提交
+        required: false
+        type: string
+      image_tag:
+        description: 清单里写入的镜像 tag，留空取源码提交的短 sha
+        required: false
+        type: string
+      changed_services:
+        description: 清单里写入的重建镜像服务，空格分隔；留空按检出提交与父提交的 diff 计算
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       ref:
