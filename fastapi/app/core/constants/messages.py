@@ -1296,6 +1296,11 @@ class Messages:
         return f"AI评论生成并保存完成，文章ID：{article_id}"
 
     @staticmethod
+    def AI_COMMENT_USER_NOT_FOUND(username: str) -> str:
+        """构造 Spring 侧不存在对应 AI 用户名时跳过该模型评论的错误消息"""
+        return f"Spring 侧不存在 AI 用户 {username}，跳过该模型的评论写入"
+
+    @staticmethod
     def ARTICLE_NOT_FOUND_WITH_ID(article_id: int) -> str:
         """构造指定 ID 文章不存在的错误消息"""
         return f"文章不存在: {article_id}"

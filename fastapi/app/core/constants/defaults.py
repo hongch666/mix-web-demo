@@ -11,6 +11,8 @@ class Defaults:
     """L2 Redis 缓存的 TTL（秒），即 1 天"""
     L1_CACHE_MAX_ENTRIES: int = 512
     """L1 本地缓存的最大条目数，键分片缓存按此上限淘汰最旧条目，键数量大的子类需自行覆盖"""
+    AI_USER_CACHE_TTL: int = 3600
+    """AI 用户列表的 L2 缓存 TTL（秒），AI 用户由 Spring 侧初始化且变更极少，用短 TTL 兜住改名与新增"""
 
     # ===== Redis 扫描删除 =====
 

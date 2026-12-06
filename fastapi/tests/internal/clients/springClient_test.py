@@ -94,7 +94,7 @@ async def test_get_category_reference_returns_none_when_data_missing(
     assert await client.get_category_reference_by_sub_category_id(9) is None
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/category/reference/sub/9",
+        path="/category/reference/internal/sub/9",
         method="GET",
     )
 
@@ -170,50 +170,51 @@ async def test_get_monthly_like_trend_returns_default_structure_when_missing(
     assert remote.await_args.kwargs["path"] == "/likes/statistics/monthly-trend/7"
 
 
-# 取用户文章数用单页查询读取 total 并转为整数
+# 用户文章统计一次读取 total 与总阅读量并转为整数
 @pytest.mark.anyio
-async def test_get_user_article_count_reads_total_from_single_page_query(
+async def test_get_user_article_stats_reads_total_and_views(
     remote: AsyncMock, client: module.SpringClient
 ) -> None:
-    remote.return_value = {"code": 200, "data": {"total": "5"}}
+    remote.return_value = {"code": 200, "data": {"total": "5", "total_views": "12"}}
 
-    assert await client.get_user_article_count(7) == 5
-    assert remote.await_args.kwargs["path"] == "/articles/user/7"
-    assert remote.await_args.kwargs["params"] == {
-        "page": 1,
-        "size": 1,
-        "published": 1,
-    }
+    assert await client.get_user_article_stats(7) == {"total": 5, "total_views": 12}
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/articles/statistics/user/7",
+        method="GET",
+    )
 
 
-# 累加用户文章各条 views，忽略空值并把字符串转数字
+# 用户文章统计缺少 data 时两项均归零
 @pytest.mark.anyio
-async def test_get_user_total_views_sums_record_views(
+async def test_get_user_article_stats_defaults_to_zero_when_missing(
     remote: AsyncMock, client: module.SpringClient
 ) -> None:
-    remote.return_value = {
-        "code": 200,
-        "data": {"list": [{"views": "3"}, {"views": None}, {"views": 4}]},
-    }
+    remote.return_value = {"code": 200}
 
-    assert await client.get_user_total_views(7) == 7
+    assert await client.get_user_article_stats(7) == {"total": 0, "total_views": 0}
 
 
-# 用户粉丝数兼容 data 为字典 count 或直接数值两种形态
+# 用户维度互动统计统一走内部统计接口并兼容缺少 data
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("payload", "expected"),
-    [({"count": "9"}, 9), (12, 12)],
+    ("method_name", "path"),
+    [
+        ("get_user_total_likes", "/likes/statistics/user/7"),
+        ("get_user_total_collects", "/collects/statistics/user/7"),
+        ("get_user_total_followers", "/focus/statistics/follower/7"),
+    ],
 )
-async def test_get_user_total_followers_reads_dict_count_or_scalar(
-    remote: AsyncMock,
-    client: module.SpringClient,
-    payload: Any,
-    expected: int,
+async def test_user_total_statistics_read_internal_path(
+    remote: AsyncMock, client: module.SpringClient, method_name: str, path: str
 ) -> None:
-    remote.return_value = {"code": 200, "data": payload}
+    remote.return_value = {"code": 200, "data": "9"}
 
-    assert await client.get_user_total_followers(7) == expected
+    assert await getattr(client, method_name)(7) == 9
+    assert remote.await_args.kwargs["path"] == path
+
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)(7) == 0
 
 
 # 删除文章 AI 评论以 POST 调用并返回 None

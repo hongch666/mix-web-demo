@@ -53,6 +53,16 @@ class SpringClient:
         )
         return result.get("data", [])
 
+    async def get_ai_users(self) -> list[dict[str, Any]]:
+        """获取 role 为 ai 的用户列表，供 AI 评论按用户名解析评论作者"""
+        result: dict[str, Any] = await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path="/users/internal/ai",
+            method="GET",
+        )
+        data: dict[str, Any] = result.get("data") or {}
+        return data.get("list") or []
+
     async def is_admin_user(self, user_id: int) -> bool:
         """判断指定用户是否为管理员"""
         result: dict[str, Any] = await call_remote_service(
@@ -110,7 +120,7 @@ class SpringClient:
         """根据子分类ID获取权威参考文本"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/category/reference/sub/{sub_category_id}",
+            path=f"/category/reference/internal/sub/{sub_category_id}",
             method="GET",
         )
         return result.get("data")
@@ -300,62 +310,45 @@ class SpringClient:
         )
         return result.get("data", 0)
 
-    async def get_user_article_count(self, user_id: int) -> int:
-        """获取用户的发文数（复用用户文章分页接口的 total）"""
+    async def get_user_article_stats(self, user_id: int) -> dict[str, int]:
+        """统计用户已发布文章数与总阅读量"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/articles/user/{user_id}",
+            path=f"/articles/statistics/user/{user_id}",
             method="GET",
-            params={"page": 1, "size": 1, "published": 1},
         )
         data: dict[str, Any] = result.get("data") or {}
-        return int(data.get("total") or 0)
-
-    async def get_user_total_views(self, user_id: int) -> int:
-        """获取用户文章的总阅读量（通过用户文章列表汇总）"""
-        result: dict[str, Any] = await call_remote_service(
-            service_name=self.SERVICE_NAME,
-            path=f"/articles/user/{user_id}",
-            method="GET",
-            params={"page": 1, "size": 1, "published": 1},
-        )
-        data: dict[str, Any] = result.get("data") or {}
-        records = data.get("list") or data.get("records") or []
-        return sum(int(item.get("views") or 0) for item in records)
+        return {
+            "total": int(data.get("total") or 0),
+            "total_views": int(data.get("total_views") or 0),
+        }
 
     async def get_user_total_likes(self, user_id: int) -> int:
-        """获取用户获赞数（复用用户点赞分页接口的 total）"""
+        """获取用户的点赞记录总数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/likes/user/{user_id}",
+            path=f"/likes/statistics/user/{user_id}",
             method="GET",
-            params={"page": 1, "size": 1},
         )
-        data: dict[str, Any] = result.get("data") or {}
-        return int(data.get("total") or 0)
+        return int(result.get("data") or 0)
 
     async def get_user_total_collects(self, user_id: int) -> int:
-        """获取用户获藏数（复用用户收藏分页接口的 total）"""
+        """获取用户的收藏记录总数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/collects/user/{user_id}",
+            path=f"/collects/statistics/user/{user_id}",
             method="GET",
-            params={"page": 1, "size": 1},
         )
-        data: dict[str, Any] = result.get("data") or {}
-        return int(data.get("total") or 0)
+        return int(result.get("data") or 0)
 
     async def get_user_total_followers(self, user_id: int) -> int:
         """获取用户的粉丝数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/focus/count/follower/{user_id}",
+            path=f"/focus/statistics/follower/{user_id}",
             method="GET",
         )
-        data = result.get("data")
-        if isinstance(data, dict):
-            return int(data.get("count") or 0)
-        return int(data or 0)
+        return int(result.get("data") or 0)
 
     # ==================== 评论统计接口 ====================
 
