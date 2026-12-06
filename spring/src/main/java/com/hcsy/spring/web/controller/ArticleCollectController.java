@@ -131,7 +131,7 @@ public class ArticleCollectController {
     }
 
     /** 内部接口，返回指定用户的收藏记录总数 */
-    @GetMapping("/statistics/user/{userId}")
+    @GetMapping("/internal/statistics/user/{userId}")
     @Operation(summary = "获取用户收藏总数（内部）", description = "返回指定用户的收藏记录总数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取用户收藏总数", skipMq = true)
@@ -140,7 +140,7 @@ public class ArticleCollectController {
     }
 
     /** 内部接口，返回全站文章的总收藏数 */
-    @GetMapping("/statistics/total")
+    @GetMapping("/internal/statistics/total")
     @Operation(summary = "获取总收藏数（内部）", description = "获取所有文章的总收藏数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取总收藏数", skipMq = true)
@@ -149,7 +149,7 @@ public class ArticleCollectController {
     }
 
     /** 内部接口，返回每篇文章的平均收藏数 */
-    @GetMapping("/statistics/average")
+    @GetMapping("/internal/statistics/average")
     @Operation(summary = "获取平均收藏数（内部）", description = "获取每篇文章的平均收藏数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取平均收藏数", skipMq = true)
@@ -158,7 +158,7 @@ public class ArticleCollectController {
     }
 
     /** 内部接口，返回指定用户本月的收藏趋势统计 */
-    @GetMapping("/statistics/monthly-trend/{userId}")
+    @GetMapping("/internal/statistics/monthly-trend/{userId}")
     @Operation(summary = "获取用户月度收藏趋势（内部）", description = "获取用户本月收藏的趋势，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取用户月度收藏趋势", skipMq = true)
@@ -167,7 +167,7 @@ public class ArticleCollectController {
     }
 
     /** 内部接口，按 updatedAfter 增量返回收藏表数据供 FastAPI 同步 Neo4j */
-    @GetMapping("/neo4j-sync")
+    @GetMapping("/internal/neo4j-sync")
     @Operation(summary = "获取收藏表数据用于Neo4j同步（内部）", description = "获取收藏表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken
     @ApiLog(value = "内部获取Neo4j同步收藏数据", skipMq = true)

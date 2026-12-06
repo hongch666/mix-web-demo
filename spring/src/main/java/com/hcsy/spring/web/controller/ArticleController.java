@@ -75,7 +75,7 @@ public class ArticleController {
     }
 
     /** 内部接口，分页返回所有已发布文章 */
-    @GetMapping("/list")
+    @GetMapping("/internal/list")
     @Operation(summary = "获取文章列表", description = "返回所有已发布的文章")
     @RequireInternalToken
     @ApiLog(value = "获取已发布文章列表", skipMq = true)
@@ -197,7 +197,7 @@ public class ArticleController {
     }
 
     /** 内部接口，按ID列表批量返回文章详情（含分类信息） */
-    @PostMapping("/batch")
+    @PostMapping("/internal/batch")
     @Operation(summary = "批量查询文章（内部）", description = "根据ID列表批量查询文章，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部批量查询文章", skipMq = true)
@@ -206,7 +206,7 @@ public class ArticleController {
     }
 
     /** 内部接口，按标题模糊搜索并返回文章详情列表 */
-    @GetMapping("/by-title")
+    @GetMapping("/internal/by-title")
     @Operation(summary = "根据标题模糊搜索文章（内部）", description = "根据标题模糊搜索，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部搜索文章", skipMq = true)
@@ -214,7 +214,7 @@ public class ArticleController {
         return articleService.getArticleDetailsByTitle(title).map(Result::success);
     }
 
-    @PostMapping("/stats/batch")
+    @PostMapping("/internal/stats/batch")
     @Operation(summary = "批量查询文章统计数据（内部）", description = "一次返回阅读量、点赞、收藏、粉丝与评论评分，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部批量查询文章统计", skipMq = true)
@@ -226,7 +226,7 @@ public class ArticleController {
 
     // ==================== 统计接口 ====================
 
-    @GetMapping("/statistics/total-views")
+    @GetMapping("/internal/statistics/total-views")
     @Operation(summary = "获取文章总阅读量（内部）", description = "获取所有文章的总阅读量，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取文章总阅读量", skipMq = true)
@@ -235,7 +235,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回文章总数 */
-    @GetMapping("/statistics/total")
+    @GetMapping("/internal/statistics/total")
     @Operation(summary = "获取文章总数（内部）", description = "获取文章总数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取文章总数", skipMq = true)
@@ -244,7 +244,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回有过发文行为的活跃作者数 */
-    @GetMapping("/statistics/active-authors")
+    @GetMapping("/internal/statistics/active-authors")
     @Operation(summary = "获取活跃作者数（内部）", description = "获取活跃作者数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取活跃作者数", skipMq = true)
@@ -253,7 +253,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回文章的平均阅读量 */
-    @GetMapping("/statistics/average-views")
+    @GetMapping("/internal/statistics/average-views")
     @Operation(summary = "获取平均阅读量（内部）", description = "获取平均阅读量，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取平均阅读量", skipMq = true)
@@ -262,7 +262,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回导出Excel所需的全部文章数据 */
-    @GetMapping("/statistics/excel-export")
+    @GetMapping("/internal/statistics/excel-export")
     @Operation(summary = "获取导出Excel所需文章数据（内部）", description = "获取导出Excel所需文章数据，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取导出Excel数据", skipMq = true)
@@ -271,7 +271,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回按阅读量降序排列的Top10文章 */
-    @GetMapping("/statistics/top10")
+    @GetMapping("/internal/statistics/top10")
     @Operation(summary = "获取Top10文章（内部）", description = "获取Top10文章（按阅读量降序），供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取Top10文章", skipMq = true)
@@ -280,7 +280,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回按子分类统计的文章数量分布 */
-    @GetMapping("/statistics/category-count")
+    @GetMapping("/internal/statistics/category-count")
     @Operation(summary = "获取按子分类统计的文章数量（内部）", description = "获取按子分类统计的文章数量，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取分类文章数量统计", skipMq = true)
@@ -289,7 +289,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回全部月份的月度文章发布数量统计 */
-    @GetMapping("/statistics/monthly-publish-count")
+    @GetMapping("/internal/statistics/monthly-publish-count")
     @Operation(summary = "获取全部月份文章发布数量统计（内部）", description = "获取全部月份文章发布数量统计，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取月度发布数量统计", skipMq = true)
@@ -298,7 +298,7 @@ public class ArticleController {
     }
 
     /** 内部接口，返回指定用户已发布文章的数量与总阅读量 */
-    @GetMapping("/statistics/user/{userId}")
+    @GetMapping("/internal/statistics/user/{userId}")
     @Operation(summary = "获取用户文章统计（内部）", description = "返回指定用户已发布文章的数量与总阅读量，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取用户文章统计", skipMq = true)
@@ -307,7 +307,7 @@ public class ArticleController {
     }
 
     /** 内部接口，按 updatedAfter 增量返回文章表数据供 FastAPI 同步 Neo4j */
-    @GetMapping("/neo4j-sync")
+    @GetMapping("/internal/neo4j-sync")
     @Operation(summary = "获取文章表数据用于Neo4j同步（内部）", description = "获取文章表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken
     @ApiLog(value = "内部获取Neo4j同步文章数据", skipMq = true)

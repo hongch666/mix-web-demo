@@ -1486,229 +1486,6 @@
         }
       }
     },
-    "/users/wechat-miniprogram/token-ticket" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "生成 微信小程序 登录票据（内部）",
-        "operationId" : "createWechatTokenTicket",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/GithubTokenTicketCreateDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultGithubTokenTicketVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/wechat-miniprogram/bind" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "绑定微信小程序账号（内部）",
-        "operationId" : "bindWechatAccount",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/OAuthBindDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultVoid"
-                }
-              }
-            }
-          },
-          "409" : {
-            "description" : "该微信已绑定其他账号",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/wechat-miniprogram-user" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "创建或更新 微信小程序 用户（内部）",
-        "operationId" : "findOrCreateWechatUser",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/OAuthIdentityDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultUserVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/users/token/refresh" : {
       "post" : {
         "tags" : [
@@ -2287,6 +2064,729 @@
         }
       }
     },
+    "/users/internal/wechat-miniprogram/token-ticket" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "生成 微信小程序 登录票据（内部）",
+        "operationId" : "createWechatTokenTicket",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GithubTokenTicketCreateDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultGithubTokenTicketVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/wechat-miniprogram/bind" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "绑定微信小程序账号（内部）",
+        "operationId" : "bindWechatAccount",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OAuthBindDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "该微信已绑定其他账号",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/wechat-miniprogram-user" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "创建或更新 微信小程序 用户（内部）",
+        "operationId" : "findOrCreateWechatUser",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OAuthIdentityDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUserVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/google/token-ticket" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "生成 Google 登录票据（内部）",
+        "operationId" : "createGoogleTokenTicket",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GithubTokenTicketCreateDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultGithubTokenTicketVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/google/bind" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "绑定 Google 账号（内部）",
+        "operationId" : "bindGoogleAccount",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OAuthBindDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/google-user" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "创建或更新 Google 用户（内部）",
+        "operationId" : "findOrCreateGoogleUser",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OAuthIdentityDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUserVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/github/token-ticket" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "生成 GitHub 登录票据",
+        "description" : "在 GitHub 回调成功后生成本站登录票据",
+        "operationId" : "createGithubTokenTicket",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GithubTokenTicketCreateDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultGithubTokenTicketVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/github/bind" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "绑定 GitHub 账号（内部）",
+        "operationId" : "bindGithubAccount",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OAuthBindDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/github-user" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "创建或更新GitHub用户（内部）",
+        "description" : "GitHub OAuth登录后创建或更新用户，供内部服务远程调用",
+        "operationId" : "findOrCreateGithubUser",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GithubUserInternalDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUserVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/batch" : {
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "批量查询用户（内部）",
+        "description" : "根据ID列表批量查询用户，供内部服务远程调用",
+        "operationId" : "getUserByIds",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BatchIdsDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultListUserVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/google/unbind" : {
       "post" : {
         "tags" : [
@@ -2362,219 +2862,6 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultUserLoginVO"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/google/token-ticket" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "生成 Google 登录票据（内部）",
-        "operationId" : "createGoogleTokenTicket",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/GithubTokenTicketCreateDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultGithubTokenTicketVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/google/bind" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "绑定 Google 账号（内部）",
-        "operationId" : "bindGoogleAccount",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/OAuthBindDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultVoid"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/google-user" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "创建或更新 Google 用户（内部）",
-        "operationId" : "findOrCreateGoogleUser",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/OAuthIdentityDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultUserVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2688,221 +2975,6 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultUserLoginVO"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/github/token-ticket" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "生成 GitHub 登录票据",
-        "description" : "在 GitHub 回调成功后生成本站登录票据",
-        "operationId" : "createGithubTokenTicket",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/GithubTokenTicketCreateDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultGithubTokenTicketVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/github/bind" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "绑定 GitHub 账号（内部）",
-        "operationId" : "bindGithubAccount",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/OAuthBindDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultVoid"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/github-user" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "创建或更新GitHub用户（内部）",
-        "description" : "GitHub OAuth登录后创建或更新用户，供内部服务远程调用",
-        "operationId" : "findOrCreateGithubUser",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/GithubUserInternalDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultUserVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3328,78 +3400,6 @@
         }
       }
     },
-    "/users/batch" : {
-      "post" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "批量查询用户（内部）",
-        "description" : "根据ID列表批量查询用户，供内部服务远程调用",
-        "operationId" : "getUserByIds",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/BatchIdsDTO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultListUserVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/users/admin/reset-password/{user_id}" : {
       "post" : {
         "tags" : [
@@ -3615,7 +3615,7 @@
         }
       }
     },
-    "/sql-tools/query" : {
+    "/sql-tools/internal/query" : {
       "post" : {
         "tags" : [
           "SQL工具"
@@ -3640,6 +3640,16 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultSqlQueryResultVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4045,7 +4055,7 @@
         }
       }
     },
-    "/comments/statistics/delete-ai/{articleId}" : {
+    "/comments/internal/statistics/delete-ai/{articleId}" : {
       "post" : {
         "tags" : [
           "评论模块"
@@ -4190,7 +4200,7 @@
         }
       }
     },
-    "/comments/batch" : {
+    "/comments/internal/batch" : {
       "post" : {
         "tags" : [
           "评论模块"
@@ -4456,7 +4466,7 @@
         }
       }
     },
-    "/category/sub/batch" : {
+    "/category/internal/sub/batch" : {
       "post" : {
         "tags" : [
           "分类模块"
@@ -4528,7 +4538,7 @@
         }
       }
     },
-    "/category/batch" : {
+    "/category/internal/batch" : {
       "post" : {
         "tags" : [
           "分类模块"
@@ -4600,7 +4610,7 @@
         }
       }
     },
-    "/articles/stats/batch" : {
+    "/articles/internal/stats/batch" : {
       "post" : {
         "tags" : [
           "文章模块"
@@ -4672,7 +4682,7 @@
         }
       }
     },
-    "/articles/batch" : {
+    "/articles/internal/batch" : {
       "post" : {
         "tags" : [
           "文章模块"
@@ -4744,7 +4754,7 @@
         }
       }
     },
-    "/warehouse/sync/{resource}" : {
+    "/warehouse/internal/sync/{resource}" : {
       "get" : {
         "tags" : [
           "数仓同步模块"
@@ -4798,6 +4808,16 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultSyncPage"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4979,7 +4999,58 @@
         }
       }
     },
-    "/users/neo4j-sync" : {
+    "/users/me/authorizations" : {
+      "get" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "查询当前账号的第三方绑定",
+        "operationId" : "listAuthorizations",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultAuthorizationListVO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
           "用户模块"
@@ -5051,58 +5122,7 @@
         }
       }
     },
-    "/users/me/authorizations" : {
-      "get" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "查询当前账号的第三方绑定",
-        "operationId" : "listAuthorizations",
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultAuthorizationListVO"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/is-admin/{id}" : {
+    "/users/internal/is-admin/{id}" : {
       "get" : {
         "tags" : [
           "用户模块"
@@ -5175,35 +5195,19 @@
         }
       }
     },
-    "/users/internal/auth/validate" : {
+    "/users/internal/by-name" : {
       "get" : {
         "tags" : [
           "用户模块"
         ],
-        "summary" : "校验网关访问令牌",
-        "description" : "校验访问令牌并返回用户身份请求头",
-        "operationId" : "validateGatewayAccessToken",
+        "summary" : "根据用户名模糊搜索用户（内部）",
+        "description" : "根据用户名或GitHub登录名模糊搜索，供内部服务远程调用",
+        "operationId" : "getUsersByName",
         "parameters" : [
           {
-            "name" : "authorization",
-            "in" : "header",
-            "required" : false,
-            "schema" : {
-              "type" : "string"
-            }
-          },
-          {
-            "name" : "x-access-token",
-            "in" : "header",
-            "required" : false,
-            "schema" : {
-              "type" : "string"
-            }
-          },
-          {
-            "name" : "x-forwarded-uri",
-            "in" : "header",
-            "required" : false,
+            "name" : "name",
+            "in" : "query",
+            "required" : true,
             "schema" : {
               "type" : "string"
             }
@@ -5211,27 +5215,21 @@
         ],
         "responses" : {
           "200" : {
-            "description" : "校验通过，用户身份通过响应头返回，响应体为空",
-            "headers" : {
-              "X-Username" : {
-                "description" : "用户名",
-                "style" : "simple",
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
                 "schema" : {
-                  "type" : "string"
+                  "$ref" : "#/components/schemas/ResultListUserVO"
                 }
-              },
-              "X-Session-Id" : {
-                "description" : "会话ID",
-                "style" : "simple",
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
                 "schema" : {
-                  "type" : "string"
-                }
-              },
-              "X-User-Id" : {
-                "description" : "用户ID",
-                "style" : "simple",
-                "schema" : {
-                  "type" : "string"
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -5383,19 +5381,35 @@
         }
       }
     },
-    "/users/by-name" : {
+    "/users/auth/validate" : {
       "get" : {
         "tags" : [
           "用户模块"
         ],
-        "summary" : "根据用户名模糊搜索用户（内部）",
-        "description" : "根据用户名或GitHub登录名模糊搜索，供内部服务远程调用",
-        "operationId" : "getUsersByName",
+        "summary" : "校验网关访问令牌",
+        "description" : "校验访问令牌并返回用户身份请求头",
+        "operationId" : "validateGatewayAccessToken",
         "parameters" : [
           {
-            "name" : "name",
-            "in" : "query",
-            "required" : true,
+            "name" : "authorization",
+            "in" : "header",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "name" : "x-access-token",
+            "in" : "header",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "name" : "x-forwarded-uri",
+            "in" : "header",
+            "required" : false,
             "schema" : {
               "type" : "string"
             }
@@ -5403,21 +5417,27 @@
         ],
         "responses" : {
           "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
+            "description" : "校验通过，用户身份通过响应头返回，响应体为空",
+            "headers" : {
+              "X-Username" : {
+                "description" : "用户名",
+                "style" : "simple",
                 "schema" : {
-                  "$ref" : "#/components/schemas/ResultListUserVO"
+                  "type" : "string"
                 }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
+              },
+              "X-Session-Id" : {
+                "description" : "会话ID",
+                "style" : "simple",
                 "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
+                  "type" : "string"
+                }
+              },
+              "X-User-Id" : {
+                "description" : "用户ID",
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string"
                 }
               }
             }
@@ -5611,7 +5631,7 @@
         }
       }
     },
-    "/sql-tools/tables" : {
+    "/sql-tools/internal/tables" : {
       "get" : {
         "tags" : [
           "SQL工具"
@@ -5636,6 +5656,16 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultListSqlTableSchemaVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -5831,7 +5861,7 @@
         }
       }
     },
-    "/likes/statistics/user/{userId}" : {
+    "/likes/internal/statistics/user/{userId}" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -5904,7 +5934,7 @@
         }
       }
     },
-    "/likes/statistics/total" : {
+    "/likes/internal/statistics/total" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -5966,7 +5996,7 @@
         }
       }
     },
-    "/likes/statistics/monthly-trend/{userId}" : {
+    "/likes/internal/statistics/monthly-trend/{userId}" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -6039,7 +6069,7 @@
         }
       }
     },
-    "/likes/statistics/average" : {
+    "/likes/internal/statistics/average" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -6101,7 +6131,7 @@
         }
       }
     },
-    "/likes/neo4j-sync" : {
+    "/likes/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -6321,7 +6351,7 @@
         }
       }
     },
-    "/focus/statistics/total-follows/{userId}" : {
+    "/focus/internal/statistics/total-follows/{userId}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -6394,7 +6424,7 @@
         }
       }
     },
-    "/focus/statistics/followers-in-period/{userId}" : {
+    "/focus/internal/statistics/followers-in-period/{userId}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -6485,7 +6515,7 @@
         }
       }
     },
-    "/focus/statistics/follower/{userId}" : {
+    "/focus/internal/statistics/follower/{userId}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -6558,7 +6588,7 @@
         }
       }
     },
-    "/focus/statistics/daily-follows/{userId}" : {
+    "/focus/internal/statistics/daily-follows/{userId}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -6649,7 +6679,7 @@
         }
       }
     },
-    "/focus/neo4j-sync" : {
+    "/focus/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -7332,7 +7362,7 @@
         }
       }
     },
-    "/comments/statistics/monthly-trend/{userId}" : {
+    "/comments/internal/statistics/monthly-trend/{userId}" : {
       "get" : {
         "tags" : [
           "评论模块"
@@ -7405,7 +7435,7 @@
         }
       }
     },
-    "/comments/statistics/ai-count/{articleId}" : {
+    "/comments/internal/statistics/ai-count/{articleId}" : {
       "get" : {
         "tags" : [
           "评论模块"
@@ -7478,7 +7508,7 @@
         }
       }
     },
-    "/comments/neo4j-sync" : {
+    "/comments/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
           "评论模块"
@@ -7934,7 +7964,7 @@
         }
       }
     },
-    "/collects/statistics/user/{userId}" : {
+    "/collects/internal/statistics/user/{userId}" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -8007,7 +8037,7 @@
         }
       }
     },
-    "/collects/statistics/total" : {
+    "/collects/internal/statistics/total" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -8069,7 +8099,7 @@
         }
       }
     },
-    "/collects/statistics/monthly-trend/{userId}" : {
+    "/collects/internal/statistics/monthly-trend/{userId}" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -8142,7 +8172,7 @@
         }
       }
     },
-    "/collects/statistics/average" : {
+    "/collects/internal/statistics/average" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -8204,7 +8234,7 @@
         }
       }
     },
-    "/collects/neo4j-sync" : {
+    "/collects/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -8702,79 +8732,6 @@
         }
       }
     },
-    "/category/reference/internal/sub/{sub_category_id}" : {
-      "get" : {
-        "tags" : [
-          "权威参考文本模块"
-        ],
-        "summary" : "根据子分类ID获取权威参考文本（内部）",
-        "description" : "按子分类ID查询权威参考文本，不存在时返回空数据，供内部服务远程调用",
-        "operationId" : "getCategoryReferenceInternal",
-        "parameters" : [
-          {
-            "name" : "sub_category_id",
-            "in" : "path",
-            "required" : true,
-            "schema" : {
-              "type" : "integer",
-              "format" : "int64"
-            }
-          }
-        ],
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultCategoryReferenceVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/category/list" : {
       "get" : {
         "tags" : [
@@ -8936,6 +8893,79 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultListSubCategorySyncVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/category/internal/reference/sub/{sub_category_id}" : {
+      "get" : {
+        "tags" : [
+          "分类模块"
+        ],
+        "summary" : "根据子分类ID获取权威参考文本（内部）",
+        "description" : "按子分类ID查询权威参考文本，不存在时返回空数据，供内部服务远程调用",
+        "operationId" : "getCategoryReferenceInternal",
+        "parameters" : [
+          {
+            "name" : "sub_category_id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultCategoryReferenceVO"
                 }
               }
             }
@@ -9438,7 +9468,7 @@
         }
       }
     },
-    "/articles/statistics/user/{userId}" : {
+    "/articles/internal/statistics/user/{userId}" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9511,7 +9541,7 @@
         }
       }
     },
-    "/articles/statistics/total" : {
+    "/articles/internal/statistics/total" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9573,7 +9603,7 @@
         }
       }
     },
-    "/articles/statistics/total-views" : {
+    "/articles/internal/statistics/total-views" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9635,7 +9665,7 @@
         }
       }
     },
-    "/articles/statistics/top10" : {
+    "/articles/internal/statistics/top10" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9697,7 +9727,7 @@
         }
       }
     },
-    "/articles/statistics/monthly-publish-count" : {
+    "/articles/internal/statistics/monthly-publish-count" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9759,7 +9789,7 @@
         }
       }
     },
-    "/articles/statistics/excel-export" : {
+    "/articles/internal/statistics/excel-export" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9821,7 +9851,7 @@
         }
       }
     },
-    "/articles/statistics/category-count" : {
+    "/articles/internal/statistics/category-count" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9883,7 +9913,7 @@
         }
       }
     },
-    "/articles/statistics/average-views" : {
+    "/articles/internal/statistics/average-views" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -9945,7 +9975,7 @@
         }
       }
     },
-    "/articles/statistics/active-authors" : {
+    "/articles/internal/statistics/active-authors" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -10007,7 +10037,7 @@
         }
       }
     },
-    "/articles/neo4j-sync" : {
+    "/articles/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -10079,7 +10109,7 @@
         }
       }
     },
-    "/articles/list" : {
+    "/articles/internal/list" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -10163,7 +10193,7 @@
         }
       }
     },
-    "/articles/by-title" : {
+    "/articles/internal/by-title" : {
       "get" : {
         "tags" : [
           "文章模块"
@@ -11148,315 +11178,6 @@
           }
         }
       },
-      "GithubTokenTicketCreateDTO" : {
-        "description" : "创建 GitHub 登录票据请求",
-        "properties" : {
-          "user_id" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "用户ID"
-          },
-          "username" : {
-            "type" : "string",
-            "description" : "用户名"
-          }
-        },
-        "required" : [
-          "user_id",
-          "username"
-        ]
-      },
-      "GithubTokenTicketVO" : {
-        "description" : "GitHub 登录票据",
-        "properties" : {
-          "ticket" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "一次性登录票据"
-          },
-          "expires_in" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "有效期，单位秒"
-          }
-        }
-      },
-      "ResultGithubTokenTicketVO" : {
-        "description" : "统一响应",
-        "properties" : {
-          "code" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "响应码"
-          },
-          "msg" : {
-            "type" : "string",
-            "description" : "响应信息"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/GithubTokenTicketVO",
-            "description" : "返回数据"
-          }
-        },
-        "required" : [
-          "code",
-          "msg"
-        ]
-      },
-      "OAuthBindDTO" : {
-        "properties" : {
-          "user_id" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "本站用户 ID"
-          },
-          "identity" : {
-            "$ref" : "#/components/schemas/OAuthIdentityDTO",
-            "description" : "已确认的第三方身份"
-          }
-        },
-        "required" : [
-          "identity",
-          "user_id"
-        ]
-      },
-      "OAuthIdentityDTO" : {
-        "properties" : {
-          "provider_user_id" : {
-            "type" : "string",
-            "description" : "第三方身份 ID",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "provider_login" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方登录名",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "provider_name" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方展示名",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "provider_url" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方主页",
-            "maxLength" : 512,
-            "minLength" : 0
-          },
-          "avatar_url" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方头像",
-            "maxLength" : 512,
-            "minLength" : 0
-          },
-          "email" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方邮箱",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "provider_data" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方扩展资料 JSON"
-          }
-        },
-        "required" : [
-          "provider_user_id"
-        ]
-      },
-      "AuthorizationVO" : {
-        "properties" : {
-          "provider" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方平台"
-          },
-          "provider_login" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方登录名"
-          },
-          "provider_url" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "第三方主页"
-          },
-          "bound_at" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "format" : "date-time",
-            "description" : "绑定时间"
-          }
-        }
-      },
-      "ResultUserVO" : {
-        "description" : "统一响应",
-        "properties" : {
-          "code" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "响应码"
-          },
-          "msg" : {
-            "type" : "string",
-            "description" : "响应信息"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/UserVO",
-            "description" : "返回数据"
-          }
-        },
-        "required" : [
-          "code",
-          "msg"
-        ]
-      },
-      "UserVO" : {
-        "description" : "用户视图",
-        "properties" : {
-          "id" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "用户ID"
-          },
-          "authorizations" : {
-            "type" : [
-              "array",
-              "null"
-            ],
-            "description" : "第三方绑定列表",
-            "items" : {
-              "$ref" : "#/components/schemas/AuthorizationVO"
-            }
-          },
-          "password" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "密码",
-            "writeOnly" : true
-          },
-          "name" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "用户名"
-          },
-          "age" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int32",
-            "description" : "年龄"
-          },
-          "email" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "邮箱"
-          },
-          "phone" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "手机号"
-          },
-          "role" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "角色"
-          },
-          "img" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "头像地址"
-          },
-          "signature" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "个性签名"
-          },
-          "auth_provider" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "认证来源"
-          },
-          "last_login_at" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "format" : "date-time",
-            "description" : "最近登录时间"
-          },
-          "login_status" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int32",
-            "description" : "登录状态，1在线 0离线"
-          },
-          "online_device_count" : {
-            "type" : [
-              "integer",
-              "null"
-            ],
-            "format" : "int64",
-            "description" : "在线设备数"
-          }
-        }
-      },
       "RefreshTokenDTO" : {
         "description" : "刷新访问令牌请求",
         "properties" : {
@@ -11793,6 +11514,315 @@
           "msg"
         ]
       },
+      "GithubTokenTicketCreateDTO" : {
+        "description" : "创建 GitHub 登录票据请求",
+        "properties" : {
+          "user_id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "用户ID"
+          },
+          "username" : {
+            "type" : "string",
+            "description" : "用户名"
+          }
+        },
+        "required" : [
+          "user_id",
+          "username"
+        ]
+      },
+      "GithubTokenTicketVO" : {
+        "description" : "GitHub 登录票据",
+        "properties" : {
+          "ticket" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "一次性登录票据"
+          },
+          "expires_in" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "有效期，单位秒"
+          }
+        }
+      },
+      "ResultGithubTokenTicketVO" : {
+        "description" : "统一响应",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "响应码"
+          },
+          "msg" : {
+            "type" : "string",
+            "description" : "响应信息"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/GithubTokenTicketVO",
+            "description" : "返回数据"
+          }
+        },
+        "required" : [
+          "code",
+          "msg"
+        ]
+      },
+      "OAuthBindDTO" : {
+        "properties" : {
+          "user_id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "本站用户 ID"
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/OAuthIdentityDTO",
+            "description" : "已确认的第三方身份"
+          }
+        },
+        "required" : [
+          "identity",
+          "user_id"
+        ]
+      },
+      "OAuthIdentityDTO" : {
+        "properties" : {
+          "provider_user_id" : {
+            "type" : "string",
+            "description" : "第三方身份 ID",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "provider_login" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方登录名",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "provider_name" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方展示名",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "provider_url" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方主页",
+            "maxLength" : 512,
+            "minLength" : 0
+          },
+          "avatar_url" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方头像",
+            "maxLength" : 512,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方邮箱",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "provider_data" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方扩展资料 JSON"
+          }
+        },
+        "required" : [
+          "provider_user_id"
+        ]
+      },
+      "AuthorizationVO" : {
+        "properties" : {
+          "provider" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方平台"
+          },
+          "provider_login" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方登录名"
+          },
+          "provider_url" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "第三方主页"
+          },
+          "bound_at" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time",
+            "description" : "绑定时间"
+          }
+        }
+      },
+      "ResultUserVO" : {
+        "description" : "统一响应",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "响应码"
+          },
+          "msg" : {
+            "type" : "string",
+            "description" : "响应信息"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/UserVO",
+            "description" : "返回数据"
+          }
+        },
+        "required" : [
+          "code",
+          "msg"
+        ]
+      },
+      "UserVO" : {
+        "description" : "用户视图",
+        "properties" : {
+          "id" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "用户ID"
+          },
+          "authorizations" : {
+            "type" : [
+              "array",
+              "null"
+            ],
+            "description" : "第三方绑定列表",
+            "items" : {
+              "$ref" : "#/components/schemas/AuthorizationVO"
+            }
+          },
+          "password" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "密码",
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "用户名"
+          },
+          "age" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int32",
+            "description" : "年龄"
+          },
+          "email" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "邮箱"
+          },
+          "phone" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "手机号"
+          },
+          "role" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "角色"
+          },
+          "img" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "头像地址"
+          },
+          "signature" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "个性签名"
+          },
+          "auth_provider" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "认证来源"
+          },
+          "last_login_at" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time",
+            "description" : "最近登录时间"
+          },
+          "login_status" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int32",
+            "description" : "登录状态，1在线 0离线"
+          },
+          "online_device_count" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "在线设备数"
+          }
+        }
+      },
       "GithubUserInternalDTO" : {
         "description" : "GitHub 用户内部同步请求",
         "properties" : {
@@ -11836,6 +11866,50 @@
         "required" : [
           "github_id",
           "github_login"
+        ]
+      },
+      "BatchIdsDTO" : {
+        "description" : "批量ID请求",
+        "properties" : {
+          "ids" : {
+            "type" : "array",
+            "description" : "ID列表",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        },
+        "required" : [
+          "ids"
+        ]
+      },
+      "ResultListUserVO" : {
+        "description" : "统一响应",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "响应码"
+          },
+          "msg" : {
+            "type" : "string",
+            "description" : "响应信息"
+          },
+          "data" : {
+            "type" : [
+              "array",
+              "null"
+            ],
+            "description" : "返回数据",
+            "items" : {
+              "$ref" : "#/components/schemas/UserVO"
+            }
+          }
+        },
+        "required" : [
+          "code",
+          "msg"
         ]
       },
       "EmailCodeSendDTO" : {
@@ -11929,50 +12003,6 @@
           "captcha_text",
           "email",
           "verification_code"
-        ]
-      },
-      "BatchIdsDTO" : {
-        "description" : "批量ID请求",
-        "properties" : {
-          "ids" : {
-            "type" : "array",
-            "description" : "ID列表",
-            "items" : {
-              "type" : "integer",
-              "format" : "int64"
-            }
-          }
-        },
-        "required" : [
-          "ids"
-        ]
-      },
-      "ResultListUserVO" : {
-        "description" : "统一响应",
-        "properties" : {
-          "code" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "响应码"
-          },
-          "msg" : {
-            "type" : "string",
-            "description" : "响应信息"
-          },
-          "data" : {
-            "type" : [
-              "array",
-              "null"
-            ],
-            "description" : "返回数据",
-            "items" : {
-              "$ref" : "#/components/schemas/UserVO"
-            }
-          }
-        },
-        "required" : [
-          "code",
-          "msg"
         ]
       },
       "AdminResetPasswordDTO" : {
@@ -12328,6 +12358,43 @@
           "name"
         ]
       },
+      "CategoryReferenceCreateDTO" : {
+        "description" : "创建权威参考文本请求",
+        "properties" : {
+          "sub_category_id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "子分类ID"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "类型，link 或 pdf",
+            "pattern" : "^(link|pdf)$"
+          },
+          "link" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "官网链接，类型为 link 时必填",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "pdf" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "PDF 链接，类型为 pdf 时必填",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        },
+        "required" : [
+          "sub_category_id",
+          "type"
+        ]
+      },
       "ResultListSubCategoryVO" : {
         "description" : "统一响应",
         "properties" : {
@@ -12399,43 +12466,6 @@
             "description" : "更新时间"
           }
         }
-      },
-      "CategoryReferenceCreateDTO" : {
-        "description" : "创建权威参考文本请求",
-        "properties" : {
-          "sub_category_id" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "子分类ID"
-          },
-          "type" : {
-            "type" : "string",
-            "description" : "类型，link 或 pdf",
-            "pattern" : "^(link|pdf)$"
-          },
-          "link" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "官网链接，类型为 link 时必填",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "pdf" : {
-            "type" : [
-              "string",
-              "null"
-            ],
-            "description" : "PDF 链接，类型为 pdf 时必填",
-            "maxLength" : 255,
-            "minLength" : 0
-          }
-        },
-        "required" : [
-          "sub_category_id",
-          "type"
-        ]
       },
       "CategoryVO" : {
         "description" : "分类",
@@ -12985,6 +13015,71 @@
           }
         }
       },
+      "AuthorizationListVO" : {
+        "properties" : {
+          "authorizations" : {
+            "type" : [
+              "array",
+              "null"
+            ],
+            "description" : "第三方绑定列表",
+            "items" : {
+              "$ref" : "#/components/schemas/AuthorizationVO"
+            }
+          },
+          "can_unbind" : {
+            "$ref" : "#/components/schemas/CanUnbind",
+            "description" : "各平台是否可以解绑"
+          }
+        }
+      },
+      "CanUnbind" : {
+        "properties" : {
+          "github" : {
+            "type" : [
+              "boolean",
+              "null"
+            ],
+            "description" : "能否解绑 GitHub"
+          },
+          "google" : {
+            "type" : [
+              "boolean",
+              "null"
+            ],
+            "description" : "能否解绑 Google"
+          },
+          "wechat_miniprogram" : {
+            "type" : [
+              "boolean",
+              "null"
+            ],
+            "description" : "能否解绑微信小程序"
+          }
+        }
+      },
+      "ResultAuthorizationListVO" : {
+        "description" : "统一响应",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "响应码"
+          },
+          "msg" : {
+            "type" : "string",
+            "description" : "响应信息"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AuthorizationListVO",
+            "description" : "返回数据"
+          }
+        },
+        "required" : [
+          "code",
+          "msg"
+        ]
+      },
       "ResultListUserSyncVO" : {
         "description" : "统一响应",
         "properties" : {
@@ -13091,71 +13186,6 @@
             "description" : "更新时间"
           }
         }
-      },
-      "AuthorizationListVO" : {
-        "properties" : {
-          "authorizations" : {
-            "type" : [
-              "array",
-              "null"
-            ],
-            "description" : "第三方绑定列表",
-            "items" : {
-              "$ref" : "#/components/schemas/AuthorizationVO"
-            }
-          },
-          "can_unbind" : {
-            "$ref" : "#/components/schemas/CanUnbind",
-            "description" : "各平台是否可以解绑"
-          }
-        }
-      },
-      "CanUnbind" : {
-        "properties" : {
-          "github" : {
-            "type" : [
-              "boolean",
-              "null"
-            ],
-            "description" : "能否解绑 GitHub"
-          },
-          "google" : {
-            "type" : [
-              "boolean",
-              "null"
-            ],
-            "description" : "能否解绑 Google"
-          },
-          "wechat_miniprogram" : {
-            "type" : [
-              "boolean",
-              "null"
-            ],
-            "description" : "能否解绑微信小程序"
-          }
-        }
-      },
-      "ResultAuthorizationListVO" : {
-        "description" : "统一响应",
-        "properties" : {
-          "code" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "响应码"
-          },
-          "msg" : {
-            "type" : "string",
-            "description" : "响应信息"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/AuthorizationListVO",
-            "description" : "返回数据"
-          }
-        },
-        "required" : [
-          "code",
-          "msg"
-        ]
       },
       "ResultBoolean" : {
         "description" : "统一响应",

@@ -18,7 +18,6 @@ import com.hcsy.spring.entity.dto.CategoryReferenceCreateDTO;
 import com.hcsy.spring.entity.dto.CategoryReferenceUpdateDTO;
 import com.hcsy.spring.entity.vo.CategoryReferenceVO;
 import com.hcsy.spring.web.logging.annotation.ApiLog;
-import com.hcsy.spring.web.security.annotation.RequireInternalToken;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -75,18 +74,6 @@ public class CategoryReferenceController {
     @GetMapping("/sub/{sub_category_id}")
     @ApiLog("查询权威参考文本")
     public Mono<Result<CategoryReferenceVO>> getCategoryReferenceBySubCategoryId(
-        @PathVariable("sub_category_id") Long subCategoryId) {
-        return categoryReferenceService.getCategoryReferenceBySubCategoryId(subCategoryId)
-            .map(Result::success)
-            .defaultIfEmpty(Result.<CategoryReferenceVO>success(null));
-    }
-
-    /** 内部接口，按子分类ID返回权威参考文本，供内部服务远程调用 */
-    @Operation(summary = "根据子分类ID获取权威参考文本（内部）", description = "按子分类ID查询权威参考文本，不存在时返回空数据，供内部服务远程调用")
-    @GetMapping("/internal/sub/{sub_category_id}")
-    @RequireInternalToken
-    @ApiLog(value = "内部查询权威参考文本", skipMq = true)
-    public Mono<Result<CategoryReferenceVO>> getCategoryReferenceInternal(
         @PathVariable("sub_category_id") Long subCategoryId) {
         return categoryReferenceService.getCategoryReferenceBySubCategoryId(subCategoryId)
             .map(Result::success)

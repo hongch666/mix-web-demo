@@ -146,7 +146,7 @@ public class FocusController {
     }
 
     /** 内部接口，返回指定用户的粉丝数量 */
-    @GetMapping("/statistics/follower/{userId}")
+    @GetMapping("/internal/statistics/follower/{userId}")
     @Operation(summary = "获取用户粉丝数（内部）", description = "返回指定用户的粉丝数量，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取用户粉丝数", skipMq = true)
@@ -155,7 +155,7 @@ public class FocusController {
     }
 
     /** 内部接口，返回指定用户在起止时间段内新增的粉丝数 */
-    @GetMapping("/statistics/followers-in-period/{userId}")
+    @GetMapping("/internal/statistics/followers-in-period/{userId}")
     @Operation(summary = "获取时间段内粉丝数（内部）", description = "获取指定时间段内的新增粉丝数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取时间段内粉丝数", skipMq = true)
@@ -169,7 +169,7 @@ public class FocusController {
     }
 
     /** 内部接口，返回指定用户在时间段内每天的关注数分布 */
-    @GetMapping("/statistics/daily-follows/{userId}")
+    @GetMapping("/internal/statistics/daily-follows/{userId}")
     @Operation(summary = "获取每日关注数（内部）", description = "获取指定时间段内每天的关注数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取每日关注数", skipMq = true)
@@ -183,7 +183,7 @@ public class FocusController {
     }
 
     /** 内部接口，返回指定用户的总关注数 */
-    @GetMapping("/statistics/total-follows/{userId}")
+    @GetMapping("/internal/statistics/total-follows/{userId}")
     @Operation(summary = "获取总关注数（内部）", description = "获取用户的总关注数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取总关注数", skipMq = true)
@@ -192,7 +192,7 @@ public class FocusController {
     }
 
     /** 内部接口，按 updatedAfter 增量返回关注关系表数据供 FastAPI 同步 Neo4j */
-    @GetMapping("/neo4j-sync")
+    @GetMapping("/internal/neo4j-sync")
     @Operation(summary = "获取关注表数据用于Neo4j同步（内部）", description = "获取关注表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken
     @ApiLog(value = "内部获取Neo4j同步关注数据", skipMq = true)

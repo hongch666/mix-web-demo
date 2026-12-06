@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.hcsy.spring.application.service.CategoryReferenceService;
 import com.hcsy.spring.application.service.CategoryService;
 import com.hcsy.spring.common.constants.BusinessType;
 import com.hcsy.spring.common.constants.HttpCode;
@@ -28,6 +29,7 @@ import com.hcsy.spring.entity.dto.CategoryCreateDTO;
 import com.hcsy.spring.entity.dto.CategoryUpdateDTO;
 import com.hcsy.spring.entity.dto.SubCategoryCreateDTO;
 import com.hcsy.spring.entity.dto.SubCategoryUpdateDTO;
+import com.hcsy.spring.entity.vo.CategoryReferenceVO;
 import com.hcsy.spring.entity.vo.CategorySyncVO;
 import com.hcsy.spring.entity.vo.CategoryVO;
 import com.hcsy.spring.entity.vo.PageVO;
@@ -56,6 +58,7 @@ import reactor.core.publisher.Mono;
 public class CategoryController {
 
     private final CategoryService categoryService;
+    private final CategoryReferenceService categoryReferenceService;
 
     /** 管理员新增文章分类并返回新分类ID，结果同步Neo4j图谱与数仓 */
     @Operation(summary = "新增分类", description = "管理员新增文章分类，分类信息同步写入 Neo4j 图谱并记录操作日志")
@@ -179,7 +182,7 @@ public class CategoryController {
     }
 
     /** 内部接口，按ID列表批量返回分类信息 */
-    @PostMapping("/batch")
+    @PostMapping("/internal/batch")
     @Operation(summary = "批量查询分类（内部）", description = "根据ID列表批量查询分类，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部批量查询分类", skipMq = true)
@@ -195,7 +198,7 @@ public class CategoryController {
     }
 
     /** 内部接口，按ID列表批量返回子分类信息 */
-    @PostMapping("/sub/batch")
+    @PostMapping("/internal/sub/batch")
     @Operation(summary = "批量查询子分类（内部）", description = "根据ID列表批量查询子分类，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部批量查询子分类", skipMq = true)
@@ -255,5 +258,17 @@ public class CategoryController {
     public Mono<Result<List<SubCategorySyncVO>>> getNeo4jSyncSubCategories(
         @RequestParam(required = false) String updatedAfter) {
         return categoryService.getNeo4jSyncSubCategories(updatedAfter).map(Result::success);
+    }
+
+    /** 内部接口，按子分类ID返回权威参考文本，供内部服务远程调用 */
+    @GetMapping("/internal/reference/sub/{sub_category_id}")
+    @Operation(summary = "根据子分类ID获取权威参考文本（内部）", description = "按子分类ID查询权威参考文本，不存在时返回空数据，供内部服务远程调用")
+    @RequireInternalToken
+    @ApiLog(value = "内部查询权威参考文本", skipMq = true)
+    public Mono<Result<CategoryReferenceVO>> getCategoryReferenceInternal(
+        @PathVariable("sub_category_id") Long subCategoryId) {
+        return categoryReferenceService.getCategoryReferenceBySubCategoryId(subCategoryId)
+            .map(Result::success)
+            .defaultIfEmpty(Result.<CategoryReferenceVO>success(null));
     }
 }

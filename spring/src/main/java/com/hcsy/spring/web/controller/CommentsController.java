@@ -193,7 +193,7 @@ public class CommentsController {
     }
 
     /** 内部接口，按ID列表批量返回评论关联关系，供内部服务精确同步 Neo4j */
-    @PostMapping("/batch")
+    @PostMapping("/internal/batch")
     @Operation(summary = "批量查询评论（内部）", description = "根据ID列表批量查询评论关联关系，供内部服务精确同步 Neo4j 使用")
     @RequireInternalToken
     @ApiLog(value = "内部批量查询评论", skipMq = true)
@@ -202,7 +202,7 @@ public class CommentsController {
     }
 
     /** 内部接口，按 updatedAfter 增量返回评论表数据供 FastAPI 同步 Neo4j */
-    @GetMapping("/neo4j-sync")
+    @GetMapping("/internal/neo4j-sync")
     @Operation(summary = "获取评论表数据用于Neo4j同步（内部）", description = "获取评论表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken
     @ApiLog(value = "内部获取Neo4j同步评论数据", skipMq = true)
@@ -221,7 +221,7 @@ public class CommentsController {
     }
 
     /** 内部接口，返回指定文章的AI评论数量 */
-    @GetMapping("/statistics/ai-count/{articleId}")
+    @GetMapping("/internal/statistics/ai-count/{articleId}")
     @Operation(summary = "获取文章AI评论数（内部）", description = "获取文章的AI评论数，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取文章AI评论数", skipMq = true)
@@ -230,7 +230,7 @@ public class CommentsController {
     }
 
     /** 内部接口，删除指定文章的全部AI评论 */
-    @PostMapping("/statistics/delete-ai/{articleId}")
+    @PostMapping("/internal/statistics/delete-ai/{articleId}")
     @Operation(summary = "删除文章AI评论（内部）", description = "删除文章的AI评论，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部删除文章AI评论", skipMq = true)
@@ -239,7 +239,7 @@ public class CommentsController {
     }
 
     /** 内部接口，返回指定用户本月的评论趋势统计 */
-    @GetMapping("/statistics/monthly-trend/{userId}")
+    @GetMapping("/internal/statistics/monthly-trend/{userId}")
     @Operation(summary = "获取用户月度评论趋势（内部）", description = "获取用户本月评论的趋势，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取用户月度评论趋势", skipMq = true)
