@@ -155,3 +155,10 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
    - **标点与空格**：中文与英文或数字之间留一个空格（`# 是否打印 SQL 语句`、`# 每次取连接前 ping 检查`），括号用全角，注释结尾不写中文句号（与通用规则 13 一致）
    - **占位符**：FastAPI 与 GoZero 先对 YAML 文本做 `${ENV:default}` 替换再解析，注释中禁止出现 `${...}`，否则加载时会被替换成空值
    - 该规范由 `./mix lint <service>` 里的 `scripts/quality/yaml-comments.py` 检查，覆盖四个服务对应的配置文件；新增段、调整注释后必须跑一次 lint，检查项含段标题缺失、段间缺空行、行内注释格式、半角括号、结尾句号、中英文未加空格与注释内占位符
+
+21. **内部接口路径统一写成 `/<资源>/internal/<子路径>`**：`internal` 紧跟资源前缀成为内部命名空间，例如 `/articles/internal/batch`、`/users/internal/ai`、`/likes/internal/statistics/user/{userId}`、`/category/internal/reference/sub/{id}`、`/sql-tools/internal/query`、`/graph-search/internal/enhance`、`/upload/internal`。`internal` 不能只加在第三段（`/category/reference/internal/sub` 这种写法按本规则应为 `/category/internal/reference/sub`）
+   - 判定内部接口只看鉴权标记，不看路径：Spring `@RequireInternalToken`、NestJS `@RequireInternalToken()`、FastAPI `@requireInternalToken`、GoZero 挂在 `InternalServiceMiddleware` 路由组上的 handler
+   - `/task/*` 是运维手动触发通道（手动补跑、修数据、紧急刷缓存），保持不带 `internal`；网关 `forward-auth` 回调的 `/users/auth/validate` 只校验访问令牌、不校验内部令牌，同样不带 `internal`
+   - 网关 `block-internal` 按资源前缀整体拦截，不再逐条列具体路径：`/articles/internal/*`、`/users/internal/*`、`/comments/internal/*`、`/category/internal/*`、`/likes/internal/*`、`/collects/internal/*`、`/focus/internal/*`、`/warehouse/internal/*`、`/sql-tools/internal/*`、`/mongo-tools/internal/*`、`/api-logs/internal/*`、`/article-logs/internal/*`、`/log-deletions/internal/*`、`/email/internal/*`、`/sms/internal/*`、`/upload/internal`、`/oss/internal/*`、`/analyze/internal/*`，再加历史专用的 `/task/*`、`/logs`、`/ai_history`
+   - 新增或调整内部接口时四处同步：接口声明、调用方客户端封装（FastAPI `internal/clients/`、Spring `infra/client/`、NestJS `module/common/client/`、GoZero `internal/client/`）、网关黑名单、`docs/` 与 Apifox；改完跑 `./mix swag` 与 `./mix swag-check`
+   - `internal` 只写进接口路径，不要写进路由前缀：GoZero 的 `@server prefix` 只写资源名（`prefix: /sql-tools` + `get /internal/tables`），FastAPI 的 `APIRouter(prefix=...)` 与 NestJS 的 `@Controller(...)`、Spring 的类级 `@RequestMapping` 同样只写资源名，否则同资源后续新增对外接口时前缀被锁死

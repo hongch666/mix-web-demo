@@ -7,7 +7,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 ## 服务间内部接口与无效接口清理
 
-「内部接口」= 只给其它服务调用、靠内部令牌 `X-Internal-Token` 鉴权、并在网关侧被 `block-internal` 挡住外部访问的接口。四个服务的识别方式与校验实现：
+「内部接口」= 只给其它服务调用、靠内部令牌 `X-Internal-Token` 鉴权、并在网关侧被 `block-internal` 挡住外部访问的接口。路径统一写成 `/<资源>/internal/<子路径>`，`/task/*` 与网关回调的 `/users/auth/validate` 例外，完整规则见 `mix-web-demo` 通用规则 21。四个服务的识别方式与校验实现：
 
 | 服务    | 标记方式                                                                                        | 校验实现                                         | 网关侧                  |
 | ------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------- |
@@ -35,7 +35,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 | Spring  | `GET /users/by-github-id/{githubId}`（连带 `UserService.findByGithubId` 接口+实现）、`GET /focus/statistics/monthly-trend/{userId}`（连带 `FocusService.getMonthlyFollowTrend`、`FocusRepository.countMonthlyByUserIdGroupByDate`） | —                                                                                                                                                  |
 | FastAPI | `POST /ai_history`、`GET/PUT/DELETE /ai_history/internal/{id}`（连带 `AiHistoryService`/`AiHistoryMapper` 各 3 个方法与 `CreateHistoryDTO`/`UpdateHistoryDTO`/`DeletedResponse`）                                                   | `POST /chat/send`：去掉 `@requireInternalToken` 作为普通聊天接口，补 `tests/internal/api/chat/chatRouter_test.py` 固化「聊天接口不带内部令牌」契约 |
 | NestJS  | `POST /article-logs`、`POST /api-logs`（连带两个 Service 的 `create`）                                                                                                                                                              | —                                                                                                                                                  |
-| GoZero  | 无（`/task/syncer`、`/sql-tools/tables`、`/sql-tools/query` 均有生产调用方）                                                                                                                                                        | —                                                                                                                                                  |
+| GoZero  | 无（`/task/syncer`、`/sql-tools/internal/tables`、`/sql-tools/internal/query` 均有生产调用方）                                                                                                                                                        | —                                                                                                                                                  |
 
 ### 必须保留的接口（勿当死代码清理）
 
