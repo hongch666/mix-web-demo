@@ -3781,10 +3781,11 @@ GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号
 
 ### AI 用户说明
 
-1. AI 服务目前共六种，对应数据库 `user` 表里面 `role` 为 `ai` 的用户：GLM（1001）、Gemini（1002）、GPT（1003）、DeepSeek（1004）、Claude（1005）、Qwen（1006）
-2. FastAPI 侧评论作者身份固定在这六个 ID 上，集中登记在 `app/core/constants/aiUsers.py`，不与模型配置文件重复维护
-3. 这些 AI 用户由 Spring 启动时的 `DatabaseInitializer` 幂等创建（ID、名称、邮箱与头像定义在 `Defaults`，SQL 为 `Scripts.INSERT_AI_USER`）；`db/mysql/spring/user.sql` 里同样包含这六条 AI 用户初始化数据，重复执行会按 `id` 跳过已有记录
-4. FastAPI 生成 AI 评论时按上述 ID 调用 Spring 的评论接口写入评论，六个模型并发执行，单个模型失败时该条评论降级为对应模型的失败文案与默认分
+1. AI 服务目前共六种，对应数据库 `user` 表里面 `role` 为 `ai` 的用户：Claude（1001）、Gemini（1002）、GPT（1003）、DeepSeek（1004）、GLM（1005）、Qwen（1006）
+2. 这些 AI 用户由 Spring 启动时的 `DatabaseInitializer` 幂等创建（ID、名称、邮箱与头像定义在 `Defaults`，SQL 为 `Scripts.INSERT_AI_USER`）；`db/mysql/spring/user.sql` 里同样包含这六条 AI 用户初始化数据，重复执行会按 `id` 跳过已有记录
+3. FastAPI 侧不写死 AI 用户 ID：生成 AI 评论前调用 Spring 内部接口 `GET /users/internal/ai` 拉取 `role` 为 `ai` 的用户列表，按用户名（大小写不敏感）匹配模型，结果走两级缓存（L1 本地 5 分钟、L2 Redis 1 小时）；模型与用户名的对应关系集中登记在 `app/internal/services/generate/generateService.py` 的模型登记项
+4. Spring 侧禁止修改 `role` 为 `ai` 用户的用户名（返回 403），因为用户名是 FastAPI 匹配评论作者的唯一依据；拉取结果中缺少某个模型对应的用户名时，该模型跳过评论写入并记录错误日志
+5. FastAPI 生成 AI 评论时按解析出的用户 ID 调用 Spring 的评论接口写入评论，六个模型并发执行，单个模型失败时该条评论降级为对应模型的失败文案与默认分
 
 ### 分库分表说明
 
