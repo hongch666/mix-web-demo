@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.projection.ArticleExcelRow;
 import com.hcsy.spring.entity.vo.ArticleExportVO;
+import com.hcsy.spring.entity.vo.SubCategoryWithParentVO;
 import com.hcsy.spring.infra.repository.ArticleCollectRepository;
 import com.hcsy.spring.infra.repository.ArticleLikeRepository;
 import com.hcsy.spring.infra.repository.ArticleRepository;
@@ -129,12 +131,38 @@ class ArticleServiceImplTest {
         Article article = article();
         article.setUserId(null);
         when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article));
+        when(categoryService.getSubCategorySnapshot()).thenReturn(Mono.just(Map.of()));
 
         StepVerifier.create(articleService.getArticleDetail(ARTICLE_ID))
             .assertNext(detail -> assertThat(detail.getUsername()).isEqualTo(Defaults.DEFAULT_USER))
             .verifyComplete();
 
         verify(userRepository, never()).findById(any(Long.class));
+    }
+
+    @Test
+    @DisplayName("文章详情补充子分类名称与父分类信息")
+    void getArticleDetailFillsSubCategoryAndCategory() {
+        Article article = article();
+        article.setSubCategoryId(5);
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article));
+        when(userService.getUserNamesByIds(List.of(USER_ID))).thenReturn(Mono.just(Map.of(USER_ID, "alice")));
+        SubCategoryWithParentVO subCategory = new SubCategoryWithParentVO();
+        subCategory.setId(5L);
+        subCategory.setName("大数据");
+        subCategory.setCategoryId(2L);
+        subCategory.setCategoryName("技术");
+        when(categoryService.getSubCategorySnapshot()).thenReturn(Mono.just(Map.of(5L, subCategory)));
+
+        StepVerifier.create(articleService.getArticleDetail(ARTICLE_ID))
+            .assertNext(detail -> {
+                assertThat(detail.getUsername()).isEqualTo("alice");
+                assertThat(detail.getSubCategoryId()).isEqualTo(5);
+                assertThat(detail.getSubCategoryName()).isEqualTo("大数据");
+                assertThat(detail.getCategoryId()).isEqualTo(2L);
+                assertThat(detail.getCategoryName()).isEqualTo("技术");
+            })
+            .verifyComplete();
     }
 
     @Test

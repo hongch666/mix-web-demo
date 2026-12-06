@@ -153,22 +153,18 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 实现查询文章详情并补充作者用户名，无作者时用默认用户
+     * 实现查询文章详情并补充作者与子分类、父分类信息，无作者时用默认用户
      */
     @Override
     public Mono<ArticleWithCategoryVO> getArticleDetail(Long id) {
         return getById(id).flatMap(article -> {
             ArticleWithCategoryVO vo = BeanUtil.copyProperties(article, ArticleWithCategoryVO.class);
-            if (article.getUserId() == null) {
-                vo.setUsername(Defaults.DEFAULT_USER);
-                return Mono.just(vo);
-            }
-            return userService.getUserNamesByIds(List.of(article.getUserId()))
-                .map(names -> {
-                    String username = names.get(article.getUserId());
-                    if (username != null) {
-                        vo.setUsername(username);
-                    }
+            Mono<Map<Long, String>> userNames = article.getUserId() == null
+                ? Mono.just(Collections.emptyMap())
+                : userService.getUserNamesByIds(List.of(article.getUserId()));
+            return Mono.zip(userNames, categoryService.getSubCategorySnapshot())
+                .map(relations -> {
+                    fillAuthorAndCategory(vo, article, relations.getT1(), relations.getT2());
                     return vo;
                 });
         });
@@ -537,21 +533,31 @@ public class ArticleServiceImpl implements ArticleService {
         Map<Long, SubCategoryWithParentVO> subCategories) {
         List<ArticleWithCategoryVO> records = source.getRecords().stream().map(article -> {
             ArticleWithCategoryVO vo = BeanUtil.copyProperties(article, ArticleWithCategoryVO.class);
-            String username = userNames.get(article.getUserId());
-            vo.setUsername(username == null || username.isBlank() ? Defaults.DEFAULT_USER : username);
-            if (article.getSubCategoryId() != null) {
-                SubCategoryWithParentVO subCategory = subCategories.get(article.getSubCategoryId().longValue());
-                if (subCategory != null) {
-                    vo.setSubCategoryName(subCategory.getName());
-                    if (subCategory.getCategoryName() != null) {
-                        vo.setCategoryId(subCategory.getCategoryId());
-                        vo.setCategoryName(subCategory.getCategoryName());
-                    }
-                }
-            }
+            fillAuthorAndCategory(vo, article, userNames, subCategories);
             return vo;
         }).toList();
         return page(source.getCurrent(), source.getSize(), source.getTotal(), records);
+    }
+
+    /**
+     * 为文章视图补充作者名与子分类、父分类信息，缺少作者名时用默认用户
+     */
+    private void fillAuthorAndCategory(ArticleWithCategoryVO vo, Article article,
+        Map<Long, String> userNames, Map<Long, SubCategoryWithParentVO> subCategories) {
+        String username = article.getUserId() == null ? null : userNames.get(article.getUserId());
+        vo.setUsername(username == null || username.isBlank() ? Defaults.DEFAULT_USER : username);
+        if (article.getSubCategoryId() == null) {
+            return;
+        }
+        SubCategoryWithParentVO subCategory = subCategories.get(article.getSubCategoryId().longValue());
+        if (subCategory == null) {
+            return;
+        }
+        vo.setSubCategoryName(subCategory.getName());
+        if (subCategory.getCategoryName() != null) {
+            vo.setCategoryId(subCategory.getCategoryId());
+            vo.setCategoryName(subCategory.getCategoryName());
+        }
     }
 
     /**
