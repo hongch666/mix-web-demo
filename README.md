@@ -293,14 +293,14 @@ NestJS 模块按职责划分为四个顶层聚合：
 | -------- | ------------------------------------------------------------------------------------------------------------- |
 | 框架     | Apache APISIX 3.11（Docker Compose）                                                                          |
 | 服务发现 | Nacos，按 `spring`、`gozero`、`nestjs`、`fastapi` 服务名发现上游实例                                          |
-| 认证     | `forward-auth` 调用 Spring 的 `/users/internal/auth/validate`，透传 `X-User-Id`、`X-Username`、`X-Session-Id` |
+| 认证     | `forward-auth` 调用 Spring 的 `/users/auth/validate`，透传 `X-User-Id`、`X-Username`、`X-Session-Id` |
 | 限流     | APISIX `limit-req`，`policy: local` 进程内计数，不依赖 Redis                                                  |
 | 主要功能 | 统一入口、路径路由、公开路由、认证、限流、CORS、WebSocket/SSE、Swagger 聚合                                   |
 | 配置位置 | `gateway/apisix/config.yaml`、`gateway/apisix/apisix.yaml`                                                    |
 
 网关的几条关键约束：
 
-1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/internal/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
+1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
 2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，覆盖 `/articles/list`、`/comments/batch`、`/task/*`、`/log-deletions/*`、`/logs`、`/ai_history`、`/upload`、`/users/github/token-ticket`、`/email/send-code`。该路由的 `uri` 按精确匹配处理（只有以 `*` 结尾才是前缀匹配），新增内部接口时要确认黑名单条目能覆盖实际访问路径。
 3. **长连接**：`/ws/*`、`/sse/*` 与 `/chat/stream` 使用独立 upstream，读超时放宽到 3600 秒。
 4. **业务服务端口收敛**：根 `docker-compose.yml` 只给网关映射宿主机端口，四个业务服务只在容器网络内可达。
