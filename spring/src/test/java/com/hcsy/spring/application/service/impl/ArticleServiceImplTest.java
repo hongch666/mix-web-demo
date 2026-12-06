@@ -428,6 +428,20 @@ class ArticleServiceImplTest {
     }
 
     @Test
+    @DisplayName("用户文章统计组合已发布数量与总阅读量")
+    void getUserArticleStatsCombinesCountAndViews() {
+        when(articleRepository.countByUserIdAndStatus(USER_ID, 1)).thenReturn(Mono.just(3L));
+        when(articleRepository.sumViewsByUserIdAndStatus(USER_ID, 1)).thenReturn(Mono.just(42L));
+
+        StepVerifier.create(articleService.getUserArticleStats(USER_ID))
+            .assertNext(stats -> {
+                assertThat(stats.getTotal()).isEqualTo(3L);
+                assertThat(stats.getTotalViews()).isEqualTo(42L);
+            })
+            .verifyComplete();
+    }
+
+    @Test
     @DisplayName("查询他人文章时只查已发布且无记录时不查询关联表")
     void listArticlesWithCategorySkipsRelationsWhenEmpty() {
         when(articleRepository.findByUserIdAndStatusOrderByCreateAtAsc(USER_ID, 1, PageRequest.of(0, 10)))

@@ -43,7 +43,7 @@ func (c *NestjsClient) Close() {
 
 // GetSearchHistory 调用 NestJS 内部接口获取用户搜索历史，返回完整响应结果
 func (c *NestjsClient) GetSearchHistory(ctx context.Context, userID int64) (client.Result, error) {
-	return c.serviceDisc.CallService(ctx, c.serviceName, "/article-logs/search-history/:user_id", client.RequestOptions{
+	return c.serviceDisc.CallService(ctx, c.serviceName, "/article-logs/internal/search-history/:user_id", client.RequestOptions{
 		Method: "GET",
 		PathParams: map[string]string{
 			"user_id": strconv.FormatInt(userID, 10),

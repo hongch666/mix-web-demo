@@ -293,14 +293,14 @@ NestJS 模块按职责划分为四个顶层聚合：
 | -------- | ------------------------------------------------------------------------------------------------------------- |
 | 框架     | Apache APISIX 3.11（Docker Compose）                                                                          |
 | 服务发现 | Nacos，按 `spring`、`gozero`、`nestjs`、`fastapi` 服务名发现上游实例                                          |
-| 认证     | `forward-auth` 调用 Spring 的 `/users/internal/auth/validate`，透传 `X-User-Id`、`X-Username`、`X-Session-Id` |
+| 认证     | `forward-auth` 调用 Spring 的 `/users/auth/validate`，透传 `X-User-Id`、`X-Username`、`X-Session-Id` |
 | 限流     | APISIX `limit-req`，`policy: local` 进程内计数，不依赖 Redis                                                  |
 | 主要功能 | 统一入口、路径路由、公开路由、认证、限流、CORS、WebSocket/SSE、Swagger 聚合                                   |
 | 配置位置 | `gateway/apisix/config.yaml`、`gateway/apisix/apisix.yaml`                                                    |
 
 网关的几条关键约束：
 
-1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/internal/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
+1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
 2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，覆盖 `/articles/list`、`/comments/batch`、`/task/*`、`/log-deletions/*`、`/logs`、`/ai_history`、`/upload`、`/users/github/token-ticket`、`/email/send-code`。该路由的 `uri` 按精确匹配处理（只有以 `*` 结尾才是前缀匹配），新增内部接口时要确认黑名单条目能覆盖实际访问路径。
 3. **长连接**：`/ws/*`、`/sse/*` 与 `/chat/stream` 使用独立 upstream，读超时放宽到 3600 秒。
 4. **业务服务端口收敛**：根 `docker-compose.yml` 只给网关映射宿主机端口，四个业务服务只在容器网络内可达。
@@ -3781,10 +3781,11 @@ GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号
 
 ### AI 用户说明
 
-1. AI 服务目前共六种，对应数据库 `user` 表里面 `role` 为 `ai` 的用户：GLM（1001）、Gemini（1002）、GPT（1003）、DeepSeek（1004）、Claude（1005）、Qwen（1006）
-2. FastAPI 侧评论作者身份固定在这六个 ID 上，集中登记在 `app/core/constants/aiUsers.py`，不与模型配置文件重复维护
-3. 这些 AI 用户由 Spring 启动时的 `DatabaseInitializer` 幂等创建（ID、名称、邮箱与头像定义在 `Defaults`，SQL 为 `Scripts.INSERT_AI_USER`）；`db/mysql/spring/user.sql` 里同样包含这六条 AI 用户初始化数据，重复执行会按 `id` 跳过已有记录
-4. FastAPI 生成 AI 评论时按上述 ID 调用 Spring 的评论接口写入评论，六个模型并发执行，单个模型失败时该条评论降级为对应模型的失败文案与默认分
+1. AI 服务目前共六种，对应数据库 `user` 表里面 `role` 为 `ai` 的用户：Claude（1001）、Gemini（1002）、GPT（1003）、DeepSeek（1004）、GLM（1005）、Qwen（1006）
+2. 这些 AI 用户由 Spring 启动时的 `DatabaseInitializer` 幂等创建（ID、名称、邮箱与头像定义在 `Defaults`，SQL 为 `Scripts.INSERT_AI_USER`）；`db/mysql/spring/user.sql` 里同样包含这六条 AI 用户初始化数据，重复执行会按 `id` 跳过已有记录
+3. FastAPI 侧不写死 AI 用户 ID：生成 AI 评论前调用 Spring 内部接口 `GET /users/internal/ai` 拉取 `role` 为 `ai` 的用户列表，按用户名（大小写不敏感）匹配模型，结果走两级缓存（L1 本地 5 分钟、L2 Redis 1 小时）；模型与用户名的对应关系集中登记在 `app/internal/services/generate/generateService.py` 的模型登记项
+4. Spring 侧禁止修改 `role` 为 `ai` 用户的用户名（返回 403），因为用户名是 FastAPI 匹配评论作者的唯一依据；拉取结果中缺少某个模型对应的用户名时，该模型跳过评论写入并记录错误日志
+5. FastAPI 生成 AI 评论时按解析出的用户 ID 调用 Spring 的评论接口写入评论，六个模型并发执行，单个模型失败时该条评论降级为对应模型的失败文案与默认分
 
 ### 分库分表说明
 

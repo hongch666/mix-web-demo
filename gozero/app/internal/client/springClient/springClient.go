@@ -43,7 +43,7 @@ func (c *SpringClient) Close() {
 
 // GetPublishedArticles 分页获取已发布文章列表
 func (c *SpringClient) GetPublishedArticles(ctx context.Context, page, size int) (client.Result, error) {
-	return c.serviceDisc.CallService(ctx, c.serviceName, "/articles/list", client.RequestOptions{
+	return c.serviceDisc.CallService(ctx, c.serviceName, "/articles/internal/list", client.RequestOptions{
 		Method: "GET",
 		QueryParams: map[string][]string{
 			"page": {strconv.Itoa(page)},
@@ -54,7 +54,7 @@ func (c *SpringClient) GetPublishedArticles(ctx context.Context, page, size int)
 
 // FetchArticleStats 调用合并统计接口并解析为统计结果，本方法只负责协议与解析，缓存与合并由统计读取器负责
 func (c *SpringClient) FetchArticleStats(ctx context.Context, articleIDs, authorIDs []int64) (ArticleStats, error) {
-	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/articles/stats/batch", client.RequestOptions{
+	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/articles/internal/stats/batch", client.RequestOptions{
 		Method:   "POST",
 		BodyData: map[string]any{"ids": articleIDs, "author_ids": authorIDs},
 	})
@@ -66,7 +66,7 @@ func (c *SpringClient) FetchArticleStats(ctx context.Context, articleIDs, author
 
 // GetArticlesByIDs 批量查询文章
 func (c *SpringClient) GetArticlesByIDs(ctx context.Context, ids []int64) (client.Result, error) {
-	return c.serviceDisc.CallService(ctx, c.serviceName, "/articles/batch", client.RequestOptions{
+	return c.serviceDisc.CallService(ctx, c.serviceName, "/articles/internal/batch", client.RequestOptions{
 		Method:   "POST",
 		BodyData: map[string]any{"ids": ids},
 	})
@@ -74,7 +74,7 @@ func (c *SpringClient) GetArticlesByIDs(ctx context.Context, ids []int64) (clien
 
 // IsAdminUser 判断指定用户是否为管理员
 func (c *SpringClient) IsAdminUser(ctx context.Context, id int64) (bool, error) {
-	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/users/is-admin/:id", client.RequestOptions{
+	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/users/internal/is-admin/:id", client.RequestOptions{
 		Method: "GET",
 		PathParams: map[string]string{
 			"id": strconv.FormatInt(id, 10),
@@ -88,7 +88,7 @@ func (c *SpringClient) IsAdminUser(ctx context.Context, id int64) (bool, error) 
 
 // GetUsersByIDs 批量查询用户
 func (c *SpringClient) GetUsersByIDs(ctx context.Context, ids []int64) (client.Result, error) {
-	return c.serviceDisc.CallService(ctx, c.serviceName, "/users/batch", client.RequestOptions{
+	return c.serviceDisc.CallService(ctx, c.serviceName, "/users/internal/batch", client.RequestOptions{
 		Method:   "POST",
 		BodyData: map[string]any{"ids": ids},
 	})
@@ -96,7 +96,7 @@ func (c *SpringClient) GetUsersByIDs(ctx context.Context, ids []int64) (client.R
 
 // GetCategoriesByIDs 批量查询分类
 func (c *SpringClient) GetCategoriesByIDs(ctx context.Context, ids []int64) (client.Result, error) {
-	return c.serviceDisc.CallService(ctx, c.serviceName, "/category/batch", client.RequestOptions{
+	return c.serviceDisc.CallService(ctx, c.serviceName, "/category/internal/batch", client.RequestOptions{
 		Method:   "POST",
 		BodyData: map[string]any{"ids": ids},
 	})
@@ -104,7 +104,7 @@ func (c *SpringClient) GetCategoriesByIDs(ctx context.Context, ids []int64) (cli
 
 // GetSubCategoriesByIDs 批量查询子分类
 func (c *SpringClient) GetSubCategoriesByIDs(ctx context.Context, ids []int64) (client.Result, error) {
-	return c.serviceDisc.CallService(ctx, c.serviceName, "/category/sub/batch", client.RequestOptions{
+	return c.serviceDisc.CallService(ctx, c.serviceName, "/category/internal/sub/batch", client.RequestOptions{
 		Method:   "POST",
 		BodyData: map[string]any{"ids": ids},
 	})

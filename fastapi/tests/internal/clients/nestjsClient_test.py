@@ -28,7 +28,7 @@ async def test_get_api_average_speed_defaults_to_empty_list(
     assert await client.get_api_average_speed() == []
     remote.assert_awaited_once_with(
         service_name="nestjs",
-        path="/api-logs/average-speed",
+        path="/api-logs/internal/average-speed",
         method="GET",
     )
 
@@ -43,7 +43,9 @@ async def test_get_article_view_distribution_returns_default_shape_when_missing(
     result = await client.get_article_view_distribution(7)
 
     assert result == {"total_views": 0, "articles": []}
-    assert remote.await_args.kwargs["path"] == "/article-logs/view-distribution/7"
+    assert (
+        remote.await_args.kwargs["path"] == "/article-logs/internal/view-distribution/7"
+    )
 
 
 # 查询 MongoDB 组装请求体并把空 filter 补为空字典
@@ -56,7 +58,7 @@ async def test_query_mongodb_builds_body_and_defaults_filter_to_empty_dict(
     assert await client.query_mongodb("apiLogs", None, 20) == [{"_id": "1"}]
     remote.assert_awaited_once_with(
         service_name="nestjs",
-        path="/mongo-tools/query",
+        path="/mongo-tools/internal/query",
         method="POST",
         json={"collection_name": "apiLogs", "filter": {}, "limit": 20},
     )
@@ -74,7 +76,7 @@ async def test_sync_article_logs_forwards_cursor_and_defaults_response(
     assert result == {"list": [], "nextCursor": None}
     remote.assert_awaited_once_with(
         service_name="nestjs",
-        path="/article-logs/sync",
+        path="/article-logs/internal/sync",
         method="GET",
         params={"cursor": "cursor-1", "limit": 500},
     )
@@ -179,7 +181,7 @@ async def test_list_mongodb_collections_returns_data(
     assert result == ["apiLogs", "articleLogs"]
     remote.assert_awaited_once_with(
         service_name="nestjs",
-        path="/mongo-tools/collections",
+        path="/mongo-tools/internal/collections",
         method="GET",
     )
 

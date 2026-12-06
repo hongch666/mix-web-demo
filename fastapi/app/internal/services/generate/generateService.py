@@ -10,9 +10,10 @@ from typing import Any, Optional, cast
 import jieba.analyse
 
 from app.core.base import LoggerProtocol
-from app.core.constants import AiUsers, HttpCode, Messages, Prompts
+from app.core.constants import HttpCode, Messages, Prompts
 from app.core.errors import BusinessException
 from app.internal.agents import get_reference_content_extractor
+from app.internal.cache import AiUserCache
 from app.internal.clients import SpringClient
 
 from ..llm.extend import (
@@ -27,10 +28,10 @@ from ..llm.extend import (
 
 @dataclass(frozen=True)
 class AiCommentModel:
-    """AI 评论模型登记项：服务名、评论用户 ID、降级文案与模型服务实例"""
+    """AI 评论模型登记项：服务名、Spring 侧 AI 用户名、降级文案与模型服务实例"""
 
     service_name: str
-    user_id: int
+    username: str
     failed_text: str
     service: Any
 
@@ -42,6 +43,7 @@ class GenerateService:
         self,
         spring_client: SpringClient,
         logger: LoggerProtocol,
+        ai_user_cache: AiUserCache,
         glm_service: Optional[GlmService] = None,
         gemini_service: Optional[GeminiService] = None,
         gpt_service: Optional[GptService] = None,
@@ -49,7 +51,7 @@ class GenerateService:
         claude_service: Optional[ClaudeService] = None,
         qwen_service: Optional[QwenService] = None,
     ) -> None:
-        """注入六个大模型服务、Spring 客户端与日志器，模型服务允许缺省由调用点降级"""
+        """注入六个大模型服务、Spring 客户端、AI 评论作者缓存与日志器，模型服务允许缺省由调用点降级"""
 
         # 各模型服务允许缺省，调用失败由各调用点按异常兜底降级，因此按 Any 持有
         self.glm_service: Any = glm_service
@@ -59,6 +61,7 @@ class GenerateService:
         self.claude_service: Any = claude_service
         self.qwen_service: Any = qwen_service
         self._spring_client: SpringClient = spring_client
+        self._ai_user_cache: AiUserCache = ai_user_cache
         self._logger: LoggerProtocol = logger
 
     async def extract_tags(self, text: str, topK: int = 5) -> list[str]:
@@ -95,43 +98,52 @@ class GenerateService:
         }
 
     def _ai_comment_models(self) -> tuple[AiCommentModel, ...]:
-        """AI 评论模型登记项，新增模型只需在此登记，评论用户与降级文案随之生效"""
+        """AI 评论模型登记项，新增模型只需在此登记，用户名匹配与降级文案随之生效"""
         return (
             AiCommentModel(
-                "GLM", AiUsers.GLM_ID, Messages.GLM_CALL_FAILED_ERROR, self.glm_service
+                "GLM", "GLM", Messages.GLM_CALL_FAILED_ERROR, self.glm_service
             ),
             AiCommentModel(
                 "Gemini",
-                AiUsers.GEMINI_ID,
+                "Gemini",
                 Messages.GEMINI_CALL_FAILED_ERROR,
                 self.gemini_service,
             ),
             AiCommentModel(
-                "GPT", AiUsers.GPT_ID, Messages.GPT_CALL_FAILED_ERROR, self.gpt_service
+                "GPT", "GPT", Messages.GPT_CALL_FAILED_ERROR, self.gpt_service
             ),
             AiCommentModel(
                 "DeepSeek",
-                AiUsers.DEEPSEEK_ID,
+                "DeepSeek",
                 Messages.DEEPSEEK_CALL_FAILED_ERROR,
                 self.deepseek_service,
             ),
             AiCommentModel(
                 "Claude",
-                AiUsers.CLAUDE_ID,
+                "Claude",
                 Messages.CLAUDE_CALL_FAILED_ERROR,
                 self.claude_service,
             ),
             AiCommentModel(
-                "Qwen",
-                AiUsers.QWEN_ID,
-                Messages.QWEN_CALL_FAILED_ERROR,
-                self.qwen_service,
+                "Qwen", "Qwen", Messages.QWEN_CALL_FAILED_ERROR, self.qwen_service
             ),
         )
+
+    async def _resolve_ai_user_ids(self) -> dict[str, int]:
+        """从 Spring 拉取 AI 用户并按用户名小写建立作者 ID 索引，两级缓存降低远程调用频率"""
+        users = await self._ai_user_cache.get_or_load(self._spring_client.get_ai_users)
+        user_ids: dict[str, int] = {}
+        for user in users or []:
+            name = user.get("name")
+            user_id = user.get("id")
+            if isinstance(name, str) and isinstance(user_id, int):
+                user_ids[name.casefold()] = user_id
+        return user_ids
 
     def _build_ai_comment(
         self,
         article_id: int,
+        user_id: int,
         model: AiCommentModel,
         response: Any,
         failed_message: Callable[[str, Any], str] = Messages.LLM_FINAL_FAILED,
@@ -141,7 +153,29 @@ class GenerateService:
             self._logger.error(failed_message(model.service_name, response))
             response = model.failed_text
         content, star = self._parse_ai_comment_response(response)
-        return self._build_comment_data(article_id, model.user_id, content, star)
+        return self._build_comment_data(article_id, user_id, content, star)
+
+    async def _build_ai_comments(
+        self,
+        article_id: int,
+        models: tuple[AiCommentModel, ...],
+        responses: list[Any],
+        failed_message: Callable[[str, Any], str],
+    ) -> list[dict[str, Any]]:
+        """按 AI 用户名解析作者 ID 后构建评论，Spring 侧缺少对应用户的模型跳过并记录错误"""
+        user_ids = await self._resolve_ai_user_ids()
+        comments: list[dict[str, Any]] = []
+        for model, response in zip(models, responses, strict=True):
+            user_id = user_ids.get(model.username.casefold())
+            if user_id is None:
+                self._logger.error(Messages.AI_COMMENT_USER_NOT_FOUND(model.username))
+                continue
+            comments.append(
+                self._build_ai_comment(
+                    article_id, user_id, model, response, failed_message
+                )
+            )
+        return comments
 
     async def _call_models_for_comments(
         self, models: tuple[AiCommentModel, ...], prompt: str
@@ -247,11 +281,10 @@ class GenerateService:
             Messages.CONCURRENT_LLM_ALL_COMPLETED(total_elapsed, article_id)
         )
 
-        # 3. 构建AI评论对象，异常返回由构建阶段替换为降级文案
-        comments = [
-            self._build_ai_comment(article_id, model, response)
-            for model, response in zip(models, responses, strict=True)
-        ]
+        # 3. 按 AI 用户名解析作者并构建评论，异常返回由构建阶段替换为降级文案
+        comments = await self._build_ai_comments(
+            article_id, models, responses, Messages.LLM_FINAL_FAILED
+        )
 
         # 4. 保存AI评论到数据库（通过Spring远程调用并行插入，互不干扰）
         async def _insert_comment(comment: dict[str, Any]) -> None:
@@ -444,13 +477,10 @@ class GenerateService:
             Messages.CONCURRENT_LLM_REFERENCE_ALL_COMPLETED(total_elapsed, article_id)
         )
 
-        # 7. 构建AI评论对象，异常返回由构建阶段替换为降级文案
-        comments = [
-            self._build_ai_comment(
-                article_id, model, response, Messages.LLM_REFERENCE_FINAL_FAILED
-            )
-            for model, response in zip(models, responses, strict=True)
-        ]
+        # 7. 按 AI 用户名解析作者并构建评论，异常返回由构建阶段替换为降级文案
+        comments = await self._build_ai_comments(
+            article_id, models, responses, Messages.LLM_REFERENCE_FINAL_FAILED
+        )
 
         # 8. 保存AI评论到数据库（通过Spring远程调用并行插入，互不干扰）
         async def _insert_comment_ref(comment: dict[str, Any]) -> None:
@@ -639,12 +669,14 @@ def get_generate_service(
     claude_service: ClaudeService,
     qwen_service: QwenService,
     spring_client: SpringClient,
+    ai_user_cache: AiUserCache,
     logger: LoggerProtocol,
 ) -> GenerateService:
-    """装配六个大模型服务与 Spring 客户端并缓存 GenerateService 单例"""
+    """装配六个大模型服务、Spring 客户端与 AI 评论作者缓存并缓存 GenerateService 单例"""
     return GenerateService(
         spring_client=spring_client,
         logger=logger,
+        ai_user_cache=ai_user_cache,
         glm_service=glm_service,
         gemini_service=gemini_service,
         gpt_service=gpt_service,
@@ -657,7 +689,10 @@ def get_generate_service(
 @lru_cache
 def get_tag_service(
     spring_client: SpringClient,
+    ai_user_cache: AiUserCache,
     logger: LoggerProtocol,
 ) -> GenerateService:
     """装配仅含关键词提取能力的轻量生成服务单例，不引入大模型依赖"""
-    return GenerateService(spring_client=spring_client, logger=logger)
+    return GenerateService(
+        spring_client=spring_client, ai_user_cache=ai_user_cache, logger=logger
+    )

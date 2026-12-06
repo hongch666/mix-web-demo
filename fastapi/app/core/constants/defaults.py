@@ -11,6 +11,8 @@ class Defaults:
     """L2 Redis 缓存的 TTL（秒），即 1 天"""
     L1_CACHE_MAX_ENTRIES: int = 512
     """L1 本地缓存的最大条目数，键分片缓存按此上限淘汰最旧条目，键数量大的子类需自行覆盖"""
+    AI_USER_CACHE_TTL: int = 3600
+    """AI 用户列表的 L2 缓存 TTL（秒），AI 用户由 Spring 侧初始化且变更极少，用短 TTL 兜住改名与新增"""
 
     # ===== Redis 扫描删除 =====
 
@@ -22,9 +24,9 @@ class Defaults:
     # ===== 远程调用边界 =====
 
     MONGODB_QUERY_MAX_LIMIT: int = 50
-    """NestJS /mongo-tools/query 的 limit 上界，需与 QueryMongoDto 的 @Max 一致"""
+    """NestJS /mongo-tools/internal/query 的 limit 上界，需与 QueryMongoDto 的 @Max 一致"""
     MONGODB_AGGREGATE_MAX_DOCS: int = 100
-    """NestJS /mongo-tools/aggregate 返回结果条数上限"""
+    """NestJS /mongo-tools/internal/aggregate 返回结果条数上限"""
     MONGODB_AGGREGATE_MAX_STAGES: int = 6
     """MongoDB 聚合管道的阶段数上限"""
     MONGODB_AGGREGATE_STAGES: tuple[str, ...] = (

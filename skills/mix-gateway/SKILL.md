@@ -10,7 +10,7 @@ description: mix-web-demo 的 Apache APISIX 网关配置专项规范，覆盖路
 - 以 YAML 数据面运行（`role_data_plane` + `config_provider: yaml`），无业务代码；路由与插件全部在 `apisix/apisix.yaml`
 - 静态文档：`gateway/swagger-ui` → `/swagger-ui/`（Swagger UI，可在线调试），由 `nginx_config.http_server_configuration_snippet` 的 `location` + compose 挂载提供；新增静态目录按同一模式加 volume 与 `location`
 - Swagger UI 页面自带「导出 Markdown」按钮：`gateway/swagger-ui/markdown-export.js` 在浏览器里把页面上已加载的各服务规范（Tab 上的 `data-url`，即 `/swagger/*.json`）实时转成 Markdown 并下载，**不依赖仓库里任何预生成文件**；改导出格式只改这个脚本，四个服务新增接口无需重新生成产物
-- **认证外置**：业务路由挂 `forward-auth` 回调 Spring 的 `/users/internal/auth/validate`，由网关注入 `X-User-Id` / `X-Username` / `X-Session-Id` 供下游透传；**下游服务只信任请求头**，不自行解析 JWT
+- **认证外置**：业务路由挂 `forward-auth` 回调 Spring 的 `/users/auth/validate`，由网关注入 `X-User-Id` / `X-Username` / `X-Session-Id` 供下游透传；**下游服务只信任请求头**，不自行解析 JWT
 - 内部接口防护靠 `block-internal` 路由（URI 黑名单），新增内部接口必须同步加入黑名单
 - **`block-internal` 的 `uri` 是精确匹配**（只有以 `*` 结尾才是前缀匹配），而它要挡的接口往往落在宽松前缀路由（`/articles/*`、`/users/*`、`/email/*`、`/ai_history/*`）覆盖范围内。新增内部接口时除了加黑名单，还要确认黑名单条目能覆盖实际访问路径，否则会出现「精确路径被挡、子路径可直达」的缺口
 - 长连接用独立 upstream（读超时 3600s），与普通接口区分

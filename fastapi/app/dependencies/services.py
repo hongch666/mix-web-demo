@@ -36,6 +36,7 @@ from app.internal.services import (
 )
 
 from .caches import (
+    AiUserCacheDep,
     ApiLogCalledCountCacheDep,
     ApiLogSpeedCacheDep,
     ArticleCacheDep,
@@ -137,9 +138,10 @@ def provide_generate_service(
     claude_service: ClaudeServiceDep,
     qwen_service: QwenServiceDep,
     spring_client: SpringClientDep,
+    ai_user_cache: AiUserCacheDep,
     logger: LoggerDep,
 ) -> GenerateService:
-    """装配 AI 内容生成服务单例，依赖六个大模型服务与 Spring 客户端"""
+    """装配 AI 内容生成服务单例，依赖六个大模型服务、Spring 客户端与 AI 评论作者缓存"""
     return get_generate_service(
         glm_service,
         gemini_service,
@@ -148,16 +150,18 @@ def provide_generate_service(
         claude_service,
         qwen_service,
         spring_client,
+        ai_user_cache,
         logger,
     )
 
 
 def provide_tag_generate_service(
     spring_client: SpringClientDep,
+    ai_user_cache: AiUserCacheDep,
     logger: LoggerDep,
 ) -> GenerateService:
     """装配仅含关键词提取能力的轻量生成服务单例，跳过六个大模型依赖"""
-    return get_tag_service(spring_client, logger)
+    return get_tag_service(spring_client, ai_user_cache, logger)
 
 
 def provide_ai_history_service(

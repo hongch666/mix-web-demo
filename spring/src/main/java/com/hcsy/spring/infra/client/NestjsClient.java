@@ -27,7 +27,7 @@ public class NestjsClient {
         ServiceRequestOptions options = ServiceRequestOptions.builder()
             .body(dto)
             .build();
-        return serviceWebClient.request(HttpMethod.POST, "nestjs", "/email/send-code", options,
+        return serviceWebClient.request(HttpMethod.POST, "nestjs", "/email/internal/send-code", options,
             Messages.NESTJS_EMAIL_SERVICE_UNAVAILABLE_MSG);
     }
 
@@ -38,7 +38,7 @@ public class NestjsClient {
         ServiceRequestOptions options = ServiceRequestOptions.builder()
             .body(dto)
             .build();
-        return serviceWebClient.request(HttpMethod.POST, "nestjs", "/sms/send-code", options,
+        return serviceWebClient.request(HttpMethod.POST, "nestjs", "/sms/internal/send-code", options,
             Messages.NESTJS_SMS_SERVICE_UNAVAILABLE_MSG);
     }
 }

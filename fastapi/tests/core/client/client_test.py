@@ -183,7 +183,7 @@ async def test_call_with_client_surfaces_downstream_error_detail_on_4xx(
     monkeypatch.setattr(
         client_module,
         "_resolve_service_url",
-        AsyncMock(return_value="http://service.local/mongo-tools/query"),
+        AsyncMock(return_value="http://service.local/mongo-tools/internal/query"),
     )
     breaker = client_module.SimpleCircuitBreaker(5, 30)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
@@ -191,7 +191,7 @@ async def test_call_with_client_surfaces_downstream_error_detail_on_4xx(
             await client_module._call_with_client(
                 http_client,
                 "nestjs",
-                "/mongo-tools/query",
+                "/mongo-tools/internal/query",
                 "POST",
                 {},
                 None,

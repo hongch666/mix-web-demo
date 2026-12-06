@@ -36,7 +36,7 @@ public class SqlToolsController {
     private final SqlToolsService sqlToolsService;
 
     /** 内部接口，返回白名单内MySQL表的结构信息，可通过 table 参数限定单个表 */
-    @GetMapping("/tables")
+    @GetMapping("/internal/tables")
     @Operation(summary = "获取表结构信息（内部）", description = "获取白名单内MySQL表的结构信息，供FastAPI Agent远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部获取表结构信息", skipMq = true)
@@ -46,7 +46,7 @@ public class SqlToolsController {
     }
 
     /** 内部接口，执行经过校验与白名单限制的只读参数化SQL查询并返回结果集 */
-    @PostMapping("/query")
+    @PostMapping("/internal/query")
     @Operation(summary = "执行只读SQL查询（内部）", description = "执行受限的只读参数化SQL查询，供FastAPI Agent远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部执行SQL查询", skipMq = true)

@@ -14,7 +14,7 @@ class NestjsClient:
         """远程调用 NestJS 获取所有接口的平均响应速度"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/api-logs/average-speed",
+            path="/api-logs/internal/average-speed",
             method="GET",
         )
         return result.get("data", [])
@@ -23,7 +23,7 @@ class NestjsClient:
         """远程调用 NestJS 获取接口调用次数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/api-logs/called-count",
+            path="/api-logs/internal/called-count",
             method="GET",
         )
         return result.get("data", [])
@@ -32,7 +32,7 @@ class NestjsClient:
         """远程调用 NestJS 获取用户文章浏览分布"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/article-logs/view-distribution/{user_id}",
+            path=f"/article-logs/internal/view-distribution/{user_id}",
             method="GET",
         )
         return result.get("data", {"total_views": 0, "articles": []})
@@ -41,7 +41,7 @@ class NestjsClient:
         """远程调用 NestJS 获取搜索关键词及搜索次数，按次数降序返回"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/article-logs/search-keywords",
+            path="/article-logs/internal/search-keywords",
             method="GET",
         )
         return result.get("data", [])
@@ -50,7 +50,7 @@ class NestjsClient:
         """远程调用 NestJS 列出日志集合"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/mongo-tools/collections",
+            path="/mongo-tools/internal/collections",
             method="GET",
         )
         return result.get("data", [])
@@ -61,7 +61,7 @@ class NestjsClient:
         """远程调用 NestJS 查询日志集合"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/mongo-tools/query",
+            path="/mongo-tools/internal/query",
             method="POST",
             json={
                 "collection_name": collection_name,
@@ -80,7 +80,7 @@ class NestjsClient:
         """远程调用 NestJS 执行受限聚合查询"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/mongo-tools/aggregate",
+            path="/mongo-tools/internal/aggregate",
             method="POST",
             json={
                 "collection_name": collection_name,
@@ -96,7 +96,7 @@ class NestjsClient:
         """通过 NestJS 内部接口按 MongoDB ID 游标同步文章日志"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/article-logs/sync",
+            path="/article-logs/internal/sync",
             method="GET",
             params={"cursor": cursor, "limit": limit},
         )
@@ -108,7 +108,7 @@ class NestjsClient:
         """通过 NestJS 内部接口按 MongoDB ID 游标同步 API 日志"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/api-logs/sync",
+            path="/api-logs/internal/sync",
             method="GET",
             params={"cursor": cursor, "limit": limit},
         )
@@ -120,7 +120,7 @@ class NestjsClient:
         """通过 NestJS 内部接口按 MongoDB ID 游标同步日志删除墓碑"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/log-deletions/sync",
+            path="/log-deletions/internal/sync",
             method="GET",
             params={"cursor": cursor, "limit": limit},
         )
@@ -148,7 +148,7 @@ class NestjsClient:
         params = {"table": table} if table else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/sql-tools/tables",
+            path="/sql-tools/internal/tables",
             method="GET",
             params=params,
         )
@@ -160,7 +160,7 @@ class NestjsClient:
         """执行只读参数化 SQL 查询"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/sql-tools/query",
+            path="/sql-tools/internal/query",
             method="POST",
             json={"query": query, "params": params or {}},
         )

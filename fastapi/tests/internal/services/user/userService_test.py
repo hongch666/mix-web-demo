@@ -449,7 +449,7 @@ async def test_user_profile_prefers_clickhouse(service_deps) -> None:
     mapper.get_user_profile.return_value = profile
 
     assert await service.get_user_profile_service(7) is profile
-    spring.get_user_article_count.assert_not_awaited()
+    spring.get_user_article_stats.assert_not_awaited()
 
 
 # ClickHouse 失败时并行调用多个远端统计并归一空值
@@ -457,8 +457,7 @@ async def test_user_profile_prefers_clickhouse(service_deps) -> None:
 async def test_user_profile_degrades_to_parallel_remote_calls(service_deps) -> None:
     service, spring, _nestjs, mapper = service_deps
     mapper.get_user_profile.side_effect = RuntimeError("clickhouse down")
-    spring.get_user_article_count.return_value = 4
-    spring.get_user_total_views.return_value = "12"
+    spring.get_user_article_stats.return_value = {"total": 4, "total_views": "12"}
     spring.get_user_total_likes.return_value = None
     spring.get_user_total_collects.return_value = 6
     spring.get_user_total_followers.return_value = 8
@@ -479,7 +478,7 @@ async def test_user_profile_degrades_to_parallel_remote_calls(service_deps) -> N
         "total_focus": 0,
         "last_active_time": None,
     }
-    spring.get_user_article_count.assert_awaited_once_with(7)
+    spring.get_user_article_stats.assert_awaited_once_with(7)
     spring.get_user_total_followers.assert_awaited_once_with(7)
 
 
@@ -488,8 +487,7 @@ async def test_user_profile_degrades_to_parallel_remote_calls(service_deps) -> N
 async def test_user_profile_remote_failure_propagates(service_deps) -> None:
     service, spring, _nestjs, mapper = service_deps
     mapper.get_user_profile.side_effect = RuntimeError("clickhouse down")
-    spring.get_user_article_count.return_value = 1
-    spring.get_user_total_views.side_effect = RuntimeError("spring down")
+    spring.get_user_article_stats.side_effect = RuntimeError("spring down")
     spring.get_user_total_likes.return_value = 0
     spring.get_user_total_collects.return_value = 0
     spring.get_user_total_followers.return_value = 0

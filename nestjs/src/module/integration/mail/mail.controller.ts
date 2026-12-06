@@ -27,7 +27,7 @@ export class MailController {
   /**
    * 发送邮箱验证码接口，触发异步发信后立即返回成功，不阻塞响应
    */
-  @Post("send-code")
+  @Post("internal/send-code")
   @HttpCodeDecorator(HttpCode.OK)
   @RequireInternalToken("spring")
   @ApiOperation({

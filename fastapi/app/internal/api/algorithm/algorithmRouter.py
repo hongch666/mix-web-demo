@@ -14,7 +14,7 @@ router = APIRouter(prefix="/algorithm", tags=["算法模块"])
 
 
 @router.get(
-    "/search/weights",
+    "/internal/search/weights",
     summary="获取搜索排序权重配置",
     description="返回 ES 复合打分和融合排序所需的全量权重参数",
     response_model=ApiResponse[SearchWeightsResponse],
@@ -34,7 +34,7 @@ async def get_search_weights(
 
 
 @router.get(
-    "/search/script",
+    "/internal/search/script",
     summary="获取 ES 搜索脚本",
     description="返回已嵌入权重参数的 ES Painless 搜索脚本及融合排序权重",
     response_model=ApiResponse[SearchScriptResponse],
@@ -54,7 +54,7 @@ async def get_search_script(
 
 
 @router.get(
-    "/search/script-params",
+    "/internal/search/script-params",
     summary="获取脚本参数名映射",
     description="返回每个权重 key 在 Painless 脚本中对应的 params.xxx 参数名，GoZero 端根据此映射关系动态组装脚本参数，无需硬编码参数名常量",
     response_model=ApiResponse[ScriptParamsResponse],

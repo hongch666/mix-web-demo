@@ -183,6 +183,14 @@ class ArticleLikeServiceImplTest {
             .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    @Test
+    @DisplayName("用户点赞总数按用户统计")
+    void getUserTotalLikesCountsByUser() {
+        when(articleLikeRepository.countByUserId(USER_ID)).thenReturn(Mono.just(5L));
+
+        StepVerifier.create(articleLikeService.getUserTotalLikes(USER_ID)).expectNext(5L).verifyComplete();
+    }
+
     /**
      * 构造指定发布状态的文章实体
      */

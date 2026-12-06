@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.internal.cache import (
+    AiUserCache,
     ApiLogCalledCountCache,
     ApiLogSpeedCache,
     ArticleCache,
@@ -13,6 +14,7 @@ from app.internal.cache import (
     UserStatsCache,
     UserViewCache,
     WordcloudCache,
+    get_ai_user_cache,
     get_api_log_called_count_cache,
     get_api_log_speed_cache,
     get_article_cache,
@@ -26,6 +28,11 @@ from app.internal.cache import (
 )
 
 from .logger import LoggerDep
+
+
+def provide_ai_user_cache(logger: LoggerDep) -> AiUserCache:
+    """装配 AI 评论作者缓存单例，logger 由 FastAPI 依赖注入提供"""
+    return get_ai_user_cache(logger)
 
 
 def provide_article_cache(logger: LoggerDep) -> ArticleCache:
@@ -78,6 +85,7 @@ def provide_user_view_cache(logger: LoggerDep) -> UserViewCache:
     return get_user_view_cache(logger)
 
 
+AiUserCacheDep = Annotated[AiUserCache, Depends(provide_ai_user_cache)]
 ArticleCacheDep = Annotated[ArticleCache, Depends(provide_article_cache)]
 CategoryCacheDep = Annotated[CategoryCache, Depends(provide_category_cache)]
 PublishTimeCacheDep = Annotated[PublishTimeCache, Depends(provide_publish_time_cache)]

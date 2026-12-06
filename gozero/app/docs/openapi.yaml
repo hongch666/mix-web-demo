@@ -182,7 +182,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /sql-tools/query:
+  /sql-tools/internal/query:
     post:
       description: 执行受限的只读参数化SQL查询，表名白名单控制，强制参数化占位符和LIMIT
       tags:
@@ -193,7 +193,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GozeroSqlToolsQueryPostRequest'
+              $ref: '#/components/schemas/GozeroSqlToolsInternalQueryPostRequest'
         required: true
       responses:
         '200':
@@ -201,9 +201,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GozeroSqlToolsQueryPostResponse'
+                $ref: '#/components/schemas/GozeroSqlToolsInternalQueryPostResponse'
         '403':
-          description: 无权访问该资源
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -226,7 +226,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /sql-tools/tables:
+  /sql-tools/internal/tables:
     get:
       description: 获取白名单内MySQL表的结构信息，可选指定表名
       tags:
@@ -237,7 +237,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GozeroSqlToolsTablesGetRequest'
+              $ref: '#/components/schemas/GozeroSqlToolsInternalTablesGetRequest'
         required: true
       responses:
         '200':
@@ -245,9 +245,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GozeroSqlToolsTablesGetResponse'
+                $ref: '#/components/schemas/GozeroSqlToolsInternalTablesGetResponse'
         '403':
-          description: 无权访问该资源
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -1059,7 +1059,7 @@ components:
       - code
       - msg
       - data
-    GozeroSqlToolsQueryPostRequest:
+    GozeroSqlToolsInternalQueryPostRequest:
       type: object
       required:
       - query
@@ -1074,7 +1074,7 @@ components:
         query:
           description: 只读 SQL，须使用参数占位符
           type: string
-    GozeroSqlToolsQueryPostResponse:
+    GozeroSqlToolsInternalQueryPostResponse:
       type: object
       description: GoZero 统一响应
       properties:
@@ -1112,7 +1112,7 @@ components:
       - code
       - msg
       - data
-    GozeroSqlToolsTablesGetRequest:
+    GozeroSqlToolsInternalTablesGetRequest:
       type: object
       properties:
         table:
@@ -1120,7 +1120,7 @@ components:
           type:
           - string
           - 'null'
-    GozeroSqlToolsTablesGetResponse:
+    GozeroSqlToolsInternalTablesGetResponse:
       type: object
       description: GoZero 统一响应
       properties:

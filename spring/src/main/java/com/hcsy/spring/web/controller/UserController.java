@@ -117,6 +117,15 @@ public class UserController {
         return userService.getAllAiUsers().map(Result::success);
     }
 
+    /** 内部接口，返回 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者 */
+    @GetMapping("/internal/ai")
+    @Operation(summary = "获取所有AI用户（内部）", description = "获取 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取所有AI用户", skipMq = true)
+    public Mono<Result<UserListVO>> getAllAiUsersInternal() {
+        return userService.getAllAiUsers().map(Result::success);
+    }
+
     /** 管理员创建新用户并返回新用户ID，未传密码时使用配置中的默认密码 */
     @PostMapping
     @Operation(summary = "新增用户", description = "管理员填写邮箱并可选填写手机号，不传密码时使用配置中的默认密码")
@@ -209,7 +218,7 @@ public class UserController {
     }
 
     /** 供网关校验访问令牌，校验通过后以 X-User-Id、X-Username、X-Session-Id 响应头返回用户身份 */
-    @GetMapping("/internal/auth/validate")
+    @GetMapping("/auth/validate")
     @Operation(summary = "校验网关访问令牌", description = "校验访问令牌并返回用户身份请求头")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "校验通过，用户身份通过响应头返回，响应体为空", headers = {
@@ -230,7 +239,7 @@ public class UserController {
     }
 
     /** 内部接口，GitHub回调成功后生成本站一次性登录票据 */
-    @PostMapping("/github/token-ticket")
+    @PostMapping("/internal/github/token-ticket")
     @Operation(summary = "生成 GitHub 登录票据", description = "在 GitHub 回调成功后生成本站登录票据")
     @RequireInternalToken
     @ApiLog(value = "生成 GitHub 登录票据", skipMq = true)
@@ -463,7 +472,7 @@ public class UserController {
     }
 
     /** 内部接口，按ID列表批量返回用户信息 */
-    @PostMapping("/batch")
+    @PostMapping("/internal/batch")
     @Operation(summary = "批量查询用户（内部）", description = "根据ID列表批量查询用户，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部批量查询用户", skipMq = true)
@@ -477,7 +486,7 @@ public class UserController {
     }
 
     /** 内部接口，按用户名或GitHub登录名模糊搜索用户 */
-    @GetMapping("/by-name")
+    @GetMapping("/internal/by-name")
     @Operation(summary = "根据用户名模糊搜索用户（内部）", description = "根据用户名或GitHub登录名模糊搜索，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部搜索用户", skipMq = true)
@@ -491,7 +500,7 @@ public class UserController {
     }
 
     /** 内部接口，GitHub OAuth登录后创建或更新用户并返回用户信息 */
-    @PostMapping("/github-user")
+    @PostMapping("/internal/github-user")
     @Operation(summary = "创建或更新GitHub用户（内部）", description = "GitHub OAuth登录后创建或更新用户，供内部服务远程调用")
     @RequireInternalToken
     @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.INSERT, description = "创建或更新GitHub用户后同步图谱与数仓")
@@ -505,7 +514,7 @@ public class UserController {
     }
 
     /** 在已认证的 OAuth 回调后绑定 GitHub 账号 */
-    @PostMapping("/github/bind")
+    @PostMapping("/internal/github/bind")
     @Operation(summary = "绑定 GitHub 账号（内部）")
     @RequireInternalToken
     @ApiLog(value = "绑定 GitHub 账号", skipMq = true)
@@ -523,7 +532,7 @@ public class UserController {
     }
 
     /** 在已认证的 OAuth 回调后绑定 Google 账号 */
-    @PostMapping("/google/bind")
+    @PostMapping("/internal/google/bind")
     @Operation(summary = "绑定 Google 账号（内部）")
     @RequireInternalToken
     @ApiLog(value = "绑定 Google 账号", skipMq = true)
@@ -541,7 +550,7 @@ public class UserController {
     }
 
     /** 创建或更新 Google 登录对应的本站用户 */
-    @PostMapping("/google-user")
+    @PostMapping("/internal/google-user")
     @Operation(summary = "创建或更新 Google 用户（内部）")
     @RequireInternalToken
     @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.INSERT, description = "同步 Google 登录用户")
@@ -552,7 +561,7 @@ public class UserController {
     }
 
     /** 为 Google 登录签发短期票据 */
-    @PostMapping("/google/token-ticket")
+    @PostMapping("/internal/google/token-ticket")
     @Operation(summary = "生成 Google 登录票据（内部）")
     @RequireInternalToken
     @ApiLog(value = "生成 Google 登录票据", skipMq = true)
@@ -570,7 +579,7 @@ public class UserController {
     }
 
     /** 创建或更新 微信小程序 登录对应的本站用户 */
-    @PostMapping("/wechat-miniprogram-user")
+    @PostMapping("/internal/wechat-miniprogram-user")
     @Operation(summary = "创建或更新 微信小程序 用户（内部）")
     @RequireInternalToken
     @DataSync(resource = SyncResource.USER, changeType = SyncChangeType.INSERT, description = "同步 微信小程序 登录用户")
@@ -581,7 +590,7 @@ public class UserController {
     }
 
     /** 为 微信小程序 登录签发短期票据 */
-    @PostMapping("/wechat-miniprogram/token-ticket")
+    @PostMapping("/internal/wechat-miniprogram/token-ticket")
     @Operation(summary = "生成 微信小程序 登录票据（内部）")
     @RequireInternalToken
     @ApiLog(value = "生成 微信小程序 登录票据", skipMq = true)
@@ -599,7 +608,7 @@ public class UserController {
     }
 
     /** 把已认证的微信小程序身份绑定到指定账号 */
-    @PostMapping("/wechat-miniprogram/bind")
+    @PostMapping("/internal/wechat-miniprogram/bind")
     @Operation(summary = "绑定微信小程序账号（内部）")
     @ApiErrorCode(code = "409", description = "该微信已绑定其他账号")
     @RequireInternalToken
@@ -630,7 +639,7 @@ public class UserController {
     }
 
     /** 内部接口，判断指定用户是否为管理员并返回布尔结果 */
-    @GetMapping("/is-admin/{id}")
+    @GetMapping("/internal/is-admin/{id}")
     @Operation(summary = "判断用户是否为管理员（内部）", description = "根据用户ID判断是否为管理员，供内部服务远程调用")
     @RequireInternalToken
     @ApiLog(value = "内部判断管理员", skipMq = true)
@@ -640,7 +649,7 @@ public class UserController {
     }
 
     /** 内部接口，按 updatedAfter 增量返回用户表数据供 FastAPI 同步 Neo4j */
-    @GetMapping("/neo4j-sync")
+    @GetMapping("/internal/neo4j-sync")
     @Operation(summary = "获取用户表数据用于Neo4j同步（内部）", description = "获取用户表数据，支持增量同步，供FastAPI同步Neo4j使用")
     @RequireInternalToken
     @ApiLog(value = "内部获取Neo4j同步用户数据", skipMq = true)

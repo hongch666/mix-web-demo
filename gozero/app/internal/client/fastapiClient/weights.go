@@ -143,7 +143,7 @@ func parseSearchScriptParams(data any) (search.ScriptParamMapping, error) {
 // GetSearchWeights 从 FastAPI 获取搜索权重，走本地加 Redis 两级缓存，回源失败时降级返回本地旧值
 func (c *FastapiClient) GetSearchWeights(ctx context.Context) (search.SearchWeights, error) {
 	return c.searchWeightsCache.Get(ctx, constants.SEARCH_CONFIG_WEIGHTS_CACHE_KEY, func(loadCtx context.Context) (search.SearchWeights, error) {
-		result, err := c.serviceDisc.CallService(loadCtx, c.serviceName, "/algorithm/search/weights", client.RequestOptions{
+		result, err := c.serviceDisc.CallService(loadCtx, c.serviceName, "/algorithm/internal/search/weights", client.RequestOptions{
 			Method: "GET",
 		})
 		if err != nil {
@@ -157,7 +157,7 @@ func (c *FastapiClient) GetSearchWeights(ctx context.Context) (search.SearchWeig
 // 返回使用 params.xxx 占位符的 Painless 脚本，由调用方通过 elastic.NewScript(script).Param(...) 传入权重后使用
 func (c *FastapiClient) GetSearchScript(ctx context.Context) (search.SearchScript, error) {
 	return c.searchScriptCache.Get(ctx, constants.SEARCH_CONFIG_SCRIPT_CACHE_KEY, func(loadCtx context.Context) (search.SearchScript, error) {
-		result, err := c.serviceDisc.CallService(loadCtx, c.serviceName, "/algorithm/search/script", client.RequestOptions{
+		result, err := c.serviceDisc.CallService(loadCtx, c.serviceName, "/algorithm/internal/search/script", client.RequestOptions{
 			Method: "GET",
 		})
 		if err != nil {
@@ -171,7 +171,7 @@ func (c *FastapiClient) GetSearchScript(ctx context.Context) (search.SearchScrip
 // 返回 weight_key → script_param_name 的映射关系，告诉 GoZero 每个权重值在 Painless 脚本中对应的 params.xxx 参数名
 func (c *FastapiClient) GetSearchScriptParams(ctx context.Context) (search.ScriptParamMapping, error) {
 	return c.searchScriptParamsCache.Get(ctx, constants.SEARCH_CONFIG_SCRIPT_PARAMS_CACHE_KEY, func(loadCtx context.Context) (search.ScriptParamMapping, error) {
-		result, err := c.serviceDisc.CallService(loadCtx, c.serviceName, "/algorithm/search/script-params", client.RequestOptions{
+		result, err := c.serviceDisc.CallService(loadCtx, c.serviceName, "/algorithm/internal/search/script-params", client.RequestOptions{
 			Method: "GET",
 		})
 		if err != nil {

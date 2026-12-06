@@ -13,7 +13,7 @@ router: APIRouter = APIRouter(
 
 
 @router.post(
-    "/enhance",
+    "/internal/enhance",
     summary="知识图谱搜索增强",
     description="根据文章ID列表和用户画像, 返回对应文章的图谱分、推荐原因和关系证据（仅限内部服务调用）",
     response_model=ApiResponse[GraphSearchEnhanceResp],

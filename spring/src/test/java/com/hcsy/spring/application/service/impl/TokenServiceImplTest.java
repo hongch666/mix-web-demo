@@ -225,7 +225,9 @@ class TokenServiceImplTest {
     @Test
     @DisplayName("普通路径的 query token 被拒绝并返回 401")
     void rejectsQueryTokenOnRegularPath() {
-        StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/articles/list?token=" + ACCESS_TOKEN))
+        StepVerifier
+            .create(
+                tokenService.validateGatewayAccessToken(null, null, "/articles/internal/list?token=" + ACCESS_TOKEN))
             .expectErrorMatches(this::isUnauthorized)
             .verify();
 
@@ -265,7 +267,7 @@ class TokenServiceImplTest {
         stubValidAccessToken(headerToken);
 
         StepVerifier.create(tokenService.validateGatewayAccessToken(
-            "Bearer " + headerToken, null, "/articles/list?token=" + ACCESS_TOKEN))
+            "Bearer " + headerToken, null, "/articles/internal/list?token=" + ACCESS_TOKEN))
             .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 

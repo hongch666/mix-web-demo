@@ -12,6 +12,7 @@ import com.hcsy.spring.entity.vo.ArticleSyncVO;
 import com.hcsy.spring.entity.vo.ArticleWithCategoryVO;
 import com.hcsy.spring.entity.vo.CategoryArticleCountVO;
 import com.hcsy.spring.entity.vo.MonthlyPublishCountVO;
+import com.hcsy.spring.entity.vo.UserArticleStatsVO;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -140,6 +141,11 @@ public interface ArticleService {
      * 获取平均阅读次数
      */
     Mono<Double> getAverageViews();
+
+    /**
+     * 统计指定用户已发布文章的数量与总阅读量
+     */
+    Mono<UserArticleStatsVO> getUserArticleStats(Long userId);
 
     /**
      * 获取导出Excel所需文章数据

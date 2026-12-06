@@ -76,6 +76,9 @@ class RedisKeys:
     USER_VIEW_DISTRIBUTION_VERSION: str = "user:view_distribution:version"
     """用户文章阅读分布的版本号"""
 
+    AI_USERS: str = "ai:users"
+    """AI 评论作者用户列表的缓存 key，数据源为 Spring 侧 role 为 ai 的用户"""
+
     CACHE_INVALIDATE_CHANNEL: str = "cache:invalidate:fastapi"
     """多级缓存跨实例失效广播频道，按服务隔离频道避免与 NestJS 的消息格式互相干扰，失效方发布命名空间，订阅方清理各自的本地条目"""
 

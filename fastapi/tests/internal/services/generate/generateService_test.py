@@ -4,13 +4,40 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.core.constants import AiUsers, HttpCode, Messages, Prompts
+from app.core.constants import HttpCode, Messages, Prompts
 from app.core.errors import BusinessException
 from app.internal.services.generate import GenerateService
 
 generate_module = importlib.import_module(
     "app.internal.services.generate.generateService"
 )
+
+# 评论作者 ID 改由 Spring 侧 AI 用户提供，测试用固定桩值校验按用户名解析的结果
+AI_COMMENT_USERS: dict[str, int] = {
+    "GLM": 2001,
+    "Gemini": 2002,
+    "GPT": 2003,
+    "DeepSeek": 2004,
+    "Claude": 2005,
+    "Qwen": 2006,
+}
+
+
+class _FakeAiUserCache:
+    """AI 用户缓存桩，直接回源 Spring 客户端桩，避免测试触碰 Redis"""
+
+    def __init__(self, spring: AsyncMock) -> None:
+        """保存被包装的 Spring 客户端桩"""
+        self._spring = spring
+
+    async def get_or_load(self, loader):
+        """跳过缓存直接执行回源函数，与真实缓存未命中路径一致"""
+        return await loader()
+
+
+def _ai_users() -> list[dict[str, object]]:
+    """Spring 侧 AI 用户列表桩，用户名与生成服务登记的模型一一对应"""
+    return [{"id": user_id, "name": name} for name, user_id in AI_COMMENT_USERS.items()]
 
 
 def _make_service(
@@ -22,6 +49,8 @@ def _make_service(
     qwen=None,
     spring=None,
 ) -> GenerateService:
+    spring_client = spring if spring is not None else AsyncMock()
+    spring_client.get_ai_users.return_value = _ai_users()
     return GenerateService(
         glm_service=glm,
         gemini_service=gemini,
@@ -29,25 +58,15 @@ def _make_service(
         deepseek_service=deepseek,
         claude_service=claude,
         qwen_service=qwen,
-        spring_client=spring if spring is not None else AsyncMock(),
+        spring_client=spring_client,
+        ai_user_cache=_FakeAiUserCache(spring_client),
         logger=Mock(),
     )
 
 
-# 期望写入评论的 AI 用户集合，需与生成服务登记的模型一一对应
-_AI_COMMENT_USER_IDS: tuple[int, ...] = (
-    AiUsers.GLM_ID,
-    AiUsers.GEMINI_ID,
-    AiUsers.GPT_ID,
-    AiUsers.DEEPSEEK_ID,
-    AiUsers.CLAUDE_ID,
-    AiUsers.QWEN_ID,
-)
-
-
 def _all_comment_user_ids() -> set[int]:
     """AI 评论作者集合，断言评论写入覆盖全部模型"""
-    return set(_AI_COMMENT_USER_IDS)
+    return set(AI_COMMENT_USERS.values())
 
 
 def _llm_service(
@@ -164,7 +183,7 @@ def test_parse_ai_comment_response_truncates_long_unmarked_text() -> None:
 # ===== AI 评论生成 =====
 
 
-# 存在旧评论时先删除再写入各模型评论，评论作者与 AI 用户常量一一对应
+# 存在旧评论时先删除再写入各模型评论，评论作者来自 Spring 侧 AI 用户名映射
 @pytest.mark.anyio
 async def test_generate_ai_comments_replaces_existing_and_saves_all_models() -> None:
     spring = AsyncMock()
@@ -191,16 +210,16 @@ async def test_generate_ai_comments_replaces_existing_and_saves_all_models() -> 
     await service.generate_ai_comments(3)
 
     spring.delete_ai_comments_by_article_id.assert_awaited_once_with(3)
-    assert spring.create_comment.await_count == len(_AI_COMMENT_USER_IDS)
+    assert spring.create_comment.await_count == len(AI_COMMENT_USERS)
     by_user = _comments_by_user(spring)
     assert set(by_user) == _all_comment_user_ids()
-    assert by_user[AiUsers.GLM_ID]["content"] == "g"
-    assert by_user[AiUsers.GLM_ID]["star"] == 7
-    assert by_user[AiUsers.GEMINI_ID]["star"] == 8
-    assert by_user[AiUsers.GPT_ID]["star"] == 9
-    assert by_user[AiUsers.DEEPSEEK_ID]["content"] == "d"
-    assert by_user[AiUsers.CLAUDE_ID]["star"] == 8.5
-    assert by_user[AiUsers.QWEN_ID]["star"] == 9.5
+    assert by_user[AI_COMMENT_USERS["GLM"]]["content"] == "g"
+    assert by_user[AI_COMMENT_USERS["GLM"]]["star"] == 7
+    assert by_user[AI_COMMENT_USERS["Gemini"]]["star"] == 8
+    assert by_user[AI_COMMENT_USERS["GPT"]]["star"] == 9
+    assert by_user[AI_COMMENT_USERS["DeepSeek"]]["content"] == "d"
+    assert by_user[AI_COMMENT_USERS["Claude"]]["star"] == 8.5
+    assert by_user[AI_COMMENT_USERS["Qwen"]]["star"] == 9.5
     assert glm.basic_chat.await_args.args[0] == Prompts.ARTICLE_EVALUATION(
         "t", "a", "c"
     )
@@ -222,7 +241,7 @@ async def test_generate_ai_comments_skips_delete_without_existing() -> None:
     await service.generate_ai_comments(3)
 
     spring.delete_ai_comments_by_article_id.assert_not_awaited()
-    assert spring.create_comment.await_count == len(_AI_COMMENT_USER_IDS)
+    assert spring.create_comment.await_count == len(AI_COMMENT_USERS)
 
 
 # 文章不存在时抛出 404 文章未找到业务异常
@@ -257,11 +276,11 @@ async def test_generate_ai_comments_degrades_when_one_model_fails() -> None:
 
     await service.generate_ai_comments(3)
 
-    assert spring.create_comment.await_count == len(_AI_COMMENT_USER_IDS)
+    assert spring.create_comment.await_count == len(AI_COMMENT_USERS)
     by_user = _comments_by_user(spring)
-    assert by_user[AiUsers.GLM_ID]["content"] == Messages.GLM_CALL_FAILED_ERROR
-    assert by_user[AiUsers.GLM_ID]["star"] == 6.0
-    assert by_user[AiUsers.GEMINI_ID]["star"] == 8
+    assert by_user[AI_COMMENT_USERS["GLM"]]["content"] == Messages.GLM_CALL_FAILED_ERROR
+    assert by_user[AI_COMMENT_USERS["GLM"]]["star"] == 6.0
+    assert by_user[AI_COMMENT_USERS["Gemini"]]["star"] == 8
 
 
 # 模型未注入时对应评论降级为失败文案，新增模型沿用同一降级规则
@@ -285,13 +304,69 @@ async def test_generate_ai_comments_degrades_when_model_not_injected() -> None:
     await service.generate_ai_comments(3)
 
     by_user = _comments_by_user(spring)
-    assert by_user[AiUsers.GLM_ID]["content"] == Messages.GLM_CALL_FAILED_ERROR
-    assert by_user[AiUsers.GEMINI_ID]["star"] == 8
-    assert by_user[AiUsers.DEEPSEEK_ID]["content"] == (
+    assert by_user[AI_COMMENT_USERS["GLM"]]["content"] == Messages.GLM_CALL_FAILED_ERROR
+    assert by_user[AI_COMMENT_USERS["Gemini"]]["star"] == 8
+    assert by_user[AI_COMMENT_USERS["DeepSeek"]]["content"] == (
         Messages.DEEPSEEK_CALL_FAILED_ERROR
     )
-    assert by_user[AiUsers.CLAUDE_ID]["content"] == Messages.CLAUDE_CALL_FAILED_ERROR
-    assert by_user[AiUsers.QWEN_ID]["content"] == Messages.QWEN_CALL_FAILED_ERROR
+    assert (
+        by_user[AI_COMMENT_USERS["Claude"]]["content"]
+        == Messages.CLAUDE_CALL_FAILED_ERROR
+    )
+    assert (
+        by_user[AI_COMMENT_USERS["Qwen"]]["content"] == Messages.QWEN_CALL_FAILED_ERROR
+    )
+
+
+# Spring 侧缺少某个 AI 用户名时跳过该模型，不把评论挂到错误用户
+@pytest.mark.anyio
+async def test_generate_ai_comments_skips_model_without_ai_user() -> None:
+    spring = AsyncMock()
+    spring.get_ai_comments_num_by_article_id.return_value = 0
+    spring.get_articles_by_ids.return_value = [
+        {"title": "t", "tags": "a", "content": "c"}
+    ]
+    service = _make_service(
+        glm=_llm_service(basic_result="评价内容：g\n评分：7"),
+        gemini=_llm_service(basic_result="评价内容：m\n评分：8"),
+        spring=spring,
+    )
+    spring.get_ai_users.return_value = [
+        user for user in _ai_users() if user["name"] != "GLM"
+    ]
+
+    await service.generate_ai_comments(3)
+
+    by_user = _comments_by_user(spring)
+    assert AI_COMMENT_USERS["GLM"] not in by_user
+    assert by_user[AI_COMMENT_USERS["Gemini"]]["star"] == 8
+    assert spring.create_comment.await_count == len(AI_COMMENT_USERS) - 1
+
+
+# AI 用户名按大小写不敏感匹配，Spring 返回小写用户名同样能解析出作者
+@pytest.mark.anyio
+async def test_generate_ai_comments_matches_ai_user_name_case_insensitive() -> None:
+    spring = AsyncMock()
+    spring.get_ai_comments_num_by_article_id.return_value = 0
+    spring.get_articles_by_ids.return_value = [
+        {"title": "t", "tags": "a", "content": "c"}
+    ]
+    service = _make_service(
+        glm=_llm_service(basic_result="评价内容：g\n评分：7"),
+        gemini=_llm_service(basic_result="评价内容：m\n评分：8"),
+        spring=spring,
+    )
+    spring.get_ai_users.return_value = [
+        {"id": AI_COMMENT_USERS["GLM"], "name": "glm"},
+        {"id": AI_COMMENT_USERS["Gemini"], "name": "GEMINI"},
+    ]
+
+    await service.generate_ai_comments(3)
+
+    by_user = _comments_by_user(spring)
+    assert by_user[AI_COMMENT_USERS["GLM"]]["content"] == "g"
+    assert by_user[AI_COMMENT_USERS["Gemini"]]["star"] == 8
+    assert spring.create_comment.await_count == 2
 
 
 # 后台评论入口转发到评论生成并透传文章 ID
@@ -385,7 +460,7 @@ async def test_generate_ai_comments_with_reference_summarizes_reference(
 
     await service.generate_ai_comments_with_reference(3)
 
-    assert extractor.calls == [("link", "http://ref", 3000)] * len(_AI_COMMENT_USER_IDS)
+    assert extractor.calls == [("link", "http://ref", 3000)] * len(AI_COMMENT_USERS)
     spring.get_category_reference_by_sub_category_id.assert_awaited_once_with(11)
     article_content, reference_content = glm.with_reference_chat.await_args.args
     assert article_content == Prompts.ARTICLE_REFERENCE_CONTENT("t", "a", "c")
@@ -399,7 +474,7 @@ async def test_generate_ai_comments_with_reference_summarizes_reference(
             Messages.LLM_SUMMARY_RESULT_ENTRY("Qwen", "qwen-sum"),
         ]
     )
-    assert spring.create_comment.await_count == len(_AI_COMMENT_USER_IDS)
+    assert spring.create_comment.await_count == len(AI_COMMENT_USERS)
 
 
 # 缺少子分类时不查询参考内容而使用默认提示

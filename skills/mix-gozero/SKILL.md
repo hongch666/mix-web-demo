@@ -9,7 +9,7 @@ description: mix-web-demo 的 go-zero API-First 服务专项编码规范，覆�
 
 ### API-First 流程（强制）
 
-1. 先在 `gozero/api/` 修改 `.api` 文件：`main.api` 按业务分组 import（chat、search、sqlTools、task 等），路由写在分组文件中，`@server` 块声明 `group`、`prefix`、`middleware`
+1. 先在 `gozero/api/` 修改 `.api` 文件：`main.api` 按业务分组 import（chat、search、sqlTools、task 等），路由写在分组文件中，`@server` 块声明 `group`、`prefix`、`middleware`；**`prefix` 只写资源名（`/sql-tools`），`internal` 写进具体接口路径（`get /internal/tables`），不要写成 `prefix: /sql-tools/internal`**，否则同一资源后续新增对外接口时前缀被锁死
 2. 生成代码：`gozero/script/goctl/genApi.sh`（bash，Windows 在 Git Bash 中执行），顶层入口 `scripts/codegen/goctl-api-init.sh`。核心动作是 `goctl api format -dir .` + `goctl api go -api main.api -dir ../app --style=goZero --home ../template`；脚本会自动备份并还原 `main.go` 与 `etc/`、删除生成的 `app.go`，随后清理 goctl 生成的小写中间件骨架并调用 `scripts/quality/format.sh gozero` 收敛格式
 3. ORM：`gozero/script/goctl/genOrm.sh`（`goctl model mysql ddl --style goZero --home ../template`），SQL DDL 放 `gozero/script/sql/`；实际执行生成时同样会调用 `scripts/quality/format.sh gozero`
 4. 模板在 `gozero/template/`，只保留 `api/` 与 `model/` 两个目录（goctl 其它子命令的默认模板已删除），生成代码基于模板；禁止手写 handler/types 绕过生成流程，logic 文件头部有 `// Code scaffolded by goctl. Safe to edit.` 标记可编辑

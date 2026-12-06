@@ -32,7 +32,7 @@ class WarehouseScripts:
     """删除保留期截止点之前的 API 日志，限定边界分区并同步等待 mutation 完成，避免重建分区读回已删数据"""
 
     LOG_DELETION_TABLE: Final[str] = "log_deletions"
-    """日志删除墓碑的同步水位标识，对应 NestJS 侧 /log-deletions/sync 接口"""
+    """日志删除墓碑的同步水位标识，对应 NestJS 侧 /log-deletions/internal/sync 接口"""
 
     LOG_DELETION_ODS_TABLES: Final[dict[str, str]] = {
         "api": "ods_api_log",

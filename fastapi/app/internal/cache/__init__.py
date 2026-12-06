@@ -1,6 +1,7 @@
 from app.core.db import get_redis_client
 
 from .baseCache import BaseCache
+from .extend.aiUserCache import AiUserCache, get_ai_user_cache
 from .extend.apiLogCalledCountCache import (
     ApiLogCalledCountCache,
     get_api_log_called_count_cache,
@@ -29,6 +30,8 @@ from .versionedCache import VersionedCache
 
 __all__: list[str] = [
     "BaseCache",
+    "AiUserCache",
+    "get_ai_user_cache",
     "ApiLogCalledCountCache",
     "get_api_log_called_count_cache",
     "ApiLogSpeedCache",

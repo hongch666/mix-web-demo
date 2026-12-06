@@ -37,7 +37,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/batch",
+      path: "/users/internal/batch",
       body: { ids },
     });
   }
@@ -49,7 +49,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "GET",
-      path: "/users/by-name",
+      path: "/users/internal/by-name",
       queryParams: { name },
     });
   }
@@ -63,7 +63,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/github-user",
+      path: "/users/internal/github-user",
       acceptedBusinessStatuses: [409],
       body: dto,
     });
@@ -76,7 +76,7 @@ export class SpringClientService {
     return this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/google-user",
+      path: "/users/internal/google-user",
       body: identity,
       acceptedBusinessStatuses: [409],
     });
@@ -91,7 +91,10 @@ export class SpringClientService {
     return this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: provider === "github" ? "/users/github/bind" : "/users/google/bind",
+      path:
+        provider === "github"
+          ? "/users/internal/github/bind"
+          : "/users/internal/google/bind",
       body: { user_id: userId, identity },
       acceptedBusinessStatuses: [409],
     });
@@ -105,7 +108,7 @@ export class SpringClientService {
     return this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/wechat-miniprogram/bind",
+      path: "/users/internal/wechat-miniprogram/bind",
       body: { user_id: userId, identity },
       acceptedBusinessStatuses: [409],
     });
@@ -118,7 +121,7 @@ export class SpringClientService {
     return this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/wechat-miniprogram-user",
+      path: "/users/internal/wechat-miniprogram-user",
       body: identity,
     });
   }
@@ -131,7 +134,7 @@ export class SpringClientService {
     return this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/wechat-miniprogram/token-ticket",
+      path: "/users/internal/wechat-miniprogram/token-ticket",
       body: { user_id: userId, username },
     });
   }
@@ -144,7 +147,7 @@ export class SpringClientService {
     return this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/google/token-ticket",
+      path: "/users/internal/google/token-ticket",
       body: { user_id: userId, username },
     });
   }
@@ -156,7 +159,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "GET",
-      path: `/users/is-admin/${userId}`,
+      path: `/users/internal/is-admin/${userId}`,
     });
   }
 
@@ -182,7 +185,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/users/github/token-ticket",
+      path: "/users/internal/github/token-ticket",
       body: {
         user_id: userId,
         username,
@@ -213,7 +216,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "POST",
-      path: "/articles/batch",
+      path: "/articles/internal/batch",
       body: { ids },
     });
   }
@@ -225,7 +228,7 @@ export class SpringClientService {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "GET",
-      path: "/articles/by-title",
+      path: "/articles/internal/by-title",
       queryParams: { title },
     });
   }

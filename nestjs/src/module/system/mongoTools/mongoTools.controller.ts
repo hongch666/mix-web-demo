@@ -30,7 +30,7 @@ export class MongoToolsController {
   /**
    * 列出白名单内日志集合及其文档数与示例字段
    */
-  @Get("collections")
+  @Get("internal/collections")
   @ApiOperation({
     summary: "列出日志集合",
     description: "列出白名单内日志集合及其基本信息，供 FastAPI 内部远程调用",
@@ -46,7 +46,7 @@ export class MongoToolsController {
   /**
    * 对白名单内的日志集合执行只读 find 查询
    */
-  @Post("query")
+  @Post("internal/query")
   @HttpCodeDecorator(HttpCode.OK)
   @ApiOperation({
     summary: "查询日志文档",
@@ -67,7 +67,7 @@ export class MongoToolsController {
   /**
    * 对白名单内的日志集合执行受限只读聚合管道
    */
-  @Post("aggregate")
+  @Post("internal/aggregate")
   @HttpCodeDecorator(HttpCode.OK)
   @ApiOperation({
     summary: "聚合查询日志文档",

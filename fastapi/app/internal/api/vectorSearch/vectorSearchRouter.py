@@ -13,7 +13,7 @@ router: APIRouter = APIRouter(
 
 
 @router.post(
-    "/enhance",
+    "/internal/enhance",
     summary="向量搜索增强",
     description="根据 ES 候选文章和搜索词返回语义分、语义原因和匹配片段（仅限内部服务调用）",
     response_model=ApiResponse[VectorSearchEnhanceResp],

@@ -54,7 +54,7 @@ export class ArticleLogController {
   /**
    * 按 MongoDB ID 游标增量同步文章日志，供 FastAPI 数仓调用
    */
-  @Get("sync")
+  @Get("internal/sync")
   @ApiOperation({
     summary: "游标同步文章日志",
     description: "供 FastAPI 数仓按 MongoDB ID 游标增量同步文章日志",
@@ -116,7 +116,7 @@ export class ArticleLogController {
   /**
    * 获取指定用户最近去重的搜索关键词，供 GoZero 内部远程调用
    */
-  @Get("search-history/:user_id")
+  @Get("internal/search-history/:user_id")
   @ApiOperation({
     summary: "获取搜索历史",
     description: "根据用户ID获取最近去重的搜索关键词，供 GoZero 内部远程调用",
@@ -136,7 +136,7 @@ export class ArticleLogController {
   /**
    * 获取指定用户浏览过的文章及浏览次数分布，供 FastAPI 内部远程调用
    */
-  @Get("view-distribution/:user_id")
+  @Get("internal/view-distribution/:user_id")
   @ApiOperation({
     summary: "获取文章浏览分布",
     description:
@@ -157,7 +157,7 @@ export class ArticleLogController {
   /**
    * 获取所有去重搜索关键词及搜索次数，供 FastAPI 词云功能内部远程调用
    */
-  @Get("search-keywords")
+  @Get("internal/search-keywords")
   @ApiOperation({
     summary: "获取搜索关键词",
     description:

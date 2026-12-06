@@ -2,6 +2,7 @@ package com.hcsy.spring.application.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -912,6 +913,41 @@ class UserServiceImplTest {
             .expectErrorMatches(
                 error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.USER_ADMIN_FIELDS_FORBIDDEN))
             .verify();
+    }
+
+    @Test
+    @DisplayName("AI 用户名是评论作者匹配依据，管理员也不能改名")
+    void adminCannotRenameAiUser() {
+        UserUpdateDTO dto = profileUpdate();
+        dto.setName("Claude-Renamed");
+        User aiUser = user(Defaults.CLAUDE_NAME);
+        aiUser.setRole(Defaults.AI_ROLE);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(aiUser));
+
+        StepVerifier.create(userService.updateUserInfo(dto, 99L))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.FORBIDDEN, Messages.AI_USERNAME_IMMUTABLE))
+            .verify();
+
+        verify(userRepository, never()).findById(99L);
+        verify(userRepository, never()).updateProfile(anyLong(), anyString(), any(), any(), any(), any(),
+            anyString(), any(), any(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("AI 用户保留用户名时允许管理员更新其他资料")
+    void adminCanUpdateAiUserProfileWhenNameUnchanged() {
+        UserUpdateDTO dto = profileUpdate();
+        User aiUser = user(USERNAME);
+        aiUser.setRole(Defaults.AI_ROLE);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(aiUser));
+        when(userRepository.findById(99L)).thenReturn(Mono.just(userWithRole("admin")));
+        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", null, null, false, false))
+            .thenReturn(Mono.just(1));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateUserInfo(dto, 99L)).verifyComplete();
+
+        verify(userRepository).updateProfile(USER_ID, USERNAME, 20, null, null, null, "", null, null, false, false);
     }
 
     @Test
