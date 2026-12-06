@@ -145,6 +145,15 @@ public class FocusController {
             .map(count -> Result.success(new CountVO(count)));
     }
 
+    /** 内部接口，返回指定用户的粉丝数量 */
+    @GetMapping("/statistics/follower/{userId}")
+    @Operation(summary = "获取用户粉丝数（内部）", description = "返回指定用户的粉丝数量，供内部服务远程调用")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取用户粉丝数", skipMq = true)
+    public Mono<Result<Long>> getFollowerCountInternal(@PathVariable Long userId) {
+        return focusService.getFollowerCountByUserId(userId).map(Result::success);
+    }
+
     /** 内部接口，返回指定用户在起止时间段内新增的粉丝数 */
     @GetMapping("/statistics/followers-in-period/{userId}")
     @Operation(summary = "获取时间段内粉丝数（内部）", description = "获取指定时间段内的新增粉丝数，供内部服务远程调用")

@@ -37,6 +37,7 @@ import com.hcsy.spring.entity.vo.ArticleWithCategoryVO;
 import com.hcsy.spring.entity.vo.CategoryArticleCountVO;
 import com.hcsy.spring.entity.vo.MonthlyPublishCountVO;
 import com.hcsy.spring.entity.vo.PageVO;
+import com.hcsy.spring.entity.vo.UserArticleStatsVO;
 import com.hcsy.spring.web.logging.annotation.ApiLog;
 import com.hcsy.spring.web.security.annotation.RequireInternalToken;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
@@ -294,6 +295,15 @@ public class ArticleController {
     @ApiLog(value = "内部获取月度发布数量统计", skipMq = true)
     public Mono<Result<List<MonthlyPublishCountVO>>> getMonthlyPublishCount() {
         return articleService.getMonthlyPublishCount().map(Result::success);
+    }
+
+    /** 内部接口，返回指定用户已发布文章的数量与总阅读量 */
+    @GetMapping("/statistics/user/{userId}")
+    @Operation(summary = "获取用户文章统计（内部）", description = "返回指定用户已发布文章的数量与总阅读量，供内部服务远程调用")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取用户文章统计", skipMq = true)
+    public Mono<Result<UserArticleStatsVO>> getUserArticleStats(@PathVariable Long userId) {
+        return articleService.getUserArticleStats(userId).map(Result::success);
     }
 
     /** 内部接口，按 updatedAfter 增量返回文章表数据供 FastAPI 同步 Neo4j */

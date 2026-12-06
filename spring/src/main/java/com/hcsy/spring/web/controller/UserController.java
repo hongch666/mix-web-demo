@@ -117,6 +117,15 @@ public class UserController {
         return userService.getAllAiUsers().map(Result::success);
     }
 
+    /** 内部接口，返回 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者 */
+    @GetMapping("/internal/ai")
+    @Operation(summary = "获取所有AI用户（内部）", description = "获取 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取所有AI用户", skipMq = true)
+    public Mono<Result<UserListVO>> getAllAiUsersInternal() {
+        return userService.getAllAiUsers().map(Result::success);
+    }
+
     /** 管理员创建新用户并返回新用户ID，未传密码时使用配置中的默认密码 */
     @PostMapping
     @Operation(summary = "新增用户", description = "管理员填写邮箱并可选填写手机号，不传密码时使用配置中的默认密码")

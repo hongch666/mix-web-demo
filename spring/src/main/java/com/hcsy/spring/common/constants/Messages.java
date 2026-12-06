@@ -83,6 +83,8 @@ public class Messages {
     public static final String PHONE_ALREADY_BOUND = "手机号已被其他用户绑定";
     /** 受保护用户字段只能由管理员修改 */
     public static final String USER_ADMIN_FIELDS_FORBIDDEN = "只有管理员可以直接修改用户角色、密码、邮箱或手机号";
+    /** AI 用户的用户名不允许修改 */
+    public static final String AI_USERNAME_IMMUTABLE = "AI 用户的用户名不允许修改";
     /** 用户资料更新触发唯一键冲突 */
     public static final String USER_PROFILE_CONFLICT = "用户名、邮箱或手机号已被占用";
     /** 短信验证码无效或已过期的提示 */

@@ -130,6 +130,15 @@ public class ArticleCollectController {
             .map(count -> Result.success(new CollectCountVO(count)));
     }
 
+    /** 内部接口，返回指定用户的收藏记录总数 */
+    @GetMapping("/statistics/user/{userId}")
+    @Operation(summary = "获取用户收藏总数（内部）", description = "返回指定用户的收藏记录总数，供内部服务远程调用")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取用户收藏总数", skipMq = true)
+    public Mono<Result<Long>> getUserTotalCollects(@PathVariable Long userId) {
+        return articleCollectService.getUserTotalCollects(userId).map(Result::success);
+    }
+
     /** 内部接口，返回全站文章的总收藏数 */
     @GetMapping("/statistics/total")
     @Operation(summary = "获取总收藏数（内部）", description = "获取所有文章的总收藏数，供内部服务远程调用")

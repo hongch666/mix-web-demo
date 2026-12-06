@@ -3241,6 +3241,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /users/internal/ai:
+    get:
+      tags:
+      - "用户模块"
+      summary: "获取所有AI用户（内部）"
+      description: "获取 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者"
+      operationId: "getAllAiUsersInternal"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultUserListVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /users/captcha:
     get:
       tags:
@@ -3529,6 +3567,51 @@ paths:
                 $ref: "#/components/schemas/ResultPageVOArticleLikeVO"
         "403":
           description: "无权限访问该资源"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /likes/statistics/user/{userId}:
+    get:
+      tags:
+      - "文章点赞模块"
+      summary: "获取用户点赞总数（内部）"
+      description: "返回指定用户的点赞记录总数，供内部服务远程调用"
+      operationId: "getUserTotalLikes"
+      parameters:
+      - name: "user_id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "int64"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultLong"
+        "403":
+          description: "内部接口禁止外部访问"
           content:
             application/json:
               schema:
@@ -3880,6 +3963,51 @@ paths:
         schema:
           type: "string"
           format: "date-time"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultLong"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /focus/statistics/follower/{userId}:
+    get:
+      tags:
+      - "用户关注模块"
+      summary: "获取用户粉丝数（内部）"
+      description: "返回指定用户的粉丝数量，供内部服务远程调用"
+      operationId: "getFollowerCountInternal"
+      parameters:
+      - name: "user_id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "int64"
       responses:
         "200":
           description: "OK"
@@ -4778,6 +4906,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /collects/statistics/user/{userId}:
+    get:
+      tags:
+      - "文章收藏模块"
+      summary: "获取用户收藏总数（内部）"
+      description: "返回指定用户的收藏记录总数，供内部服务远程调用"
+      operationId: "getUserTotalCollects"
+      parameters:
+      - name: "user_id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "int64"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultLong"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /collects/statistics/total:
     get:
       tags:
@@ -5208,6 +5381,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /category/reference/internal/sub/{sub_category_id}:
+    get:
+      tags:
+      - "权威参考文本模块"
+      summary: "根据子分类ID获取权威参考文本（内部）"
+      description: "按子分类ID查询权威参考文本，不存在时返回空数据，供内部服务远程调用"
+      operationId: "getCategoryReferenceInternal"
+      parameters:
+      - name: "sub_category_id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "int64"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultCategoryReferenceVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /category/list:
     get:
       tags:
@@ -5598,6 +5816,51 @@ paths:
                 $ref: "#/components/schemas/ResultPageVOArticleWithCategoryVO"
         "403":
           description: "无权限访问该资源"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /articles/statistics/user/{userId}:
+    get:
+      tags:
+      - "文章模块"
+      summary: "获取用户文章统计（内部）"
+      description: "返回指定用户已发布文章的数量与总阅读量，供内部服务远程调用"
+      operationId: "getUserArticleStats"
+      parameters:
+      - name: "user_id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "int64"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultUserArticleStatsVO"
+        "403":
+          description: "内部接口禁止外部访问"
           content:
             application/json:
               schema:
@@ -9312,6 +9575,37 @@ components:
       required:
       - "code"
       - "msg"
+    ResultUserArticleStatsVO:
+      description: "统一响应"
+      properties:
+        code:
+          type: "integer"
+          format: "int32"
+          description: "响应码"
+        msg:
+          type: "string"
+          description: "响应信息"
+        data:
+          $ref: "#/components/schemas/UserArticleStatsVO"
+          description: "返回数据"
+      required:
+      - "code"
+      - "msg"
+    UserArticleStatsVO:
+      description: "用户文章统计"
+      properties:
+        total:
+          type:
+          - "integer"
+          - "null"
+          format: "int64"
+          description: "该用户已发布的文章数量"
+        total_views:
+          type:
+          - "integer"
+          - "null"
+          format: "int64"
+          description: "该用户已发布文章的总阅读量"
     ResultInteger:
       description: "统一响应"
       properties:

@@ -110,6 +110,14 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
     }
 
     /**
+     * 实现统计指定用户的点赞记录总数
+     */
+    @Override
+    public Mono<Long> getUserTotalLikes(Long userId) {
+        return articleLikeRepository.countByUserId(userId);
+    }
+
+    /**
      * 实现计算每篇文章的平均点赞数，结果保留两位小数
      */
     @Override

@@ -39,6 +39,7 @@ import com.hcsy.spring.entity.vo.ArticleWithCategoryVO;
 import com.hcsy.spring.entity.vo.CategoryArticleCountVO;
 import com.hcsy.spring.entity.vo.MonthlyPublishCountVO;
 import com.hcsy.spring.entity.vo.SubCategoryWithParentVO;
+import com.hcsy.spring.entity.vo.UserArticleStatsVO;
 import com.hcsy.spring.infra.repository.ArticleCollectRepository;
 import com.hcsy.spring.infra.repository.ArticleLikeRepository;
 import com.hcsy.spring.infra.repository.ArticleRepository;
@@ -372,6 +373,17 @@ public class ArticleServiceImpl implements ArticleService {
                 double sum = views.stream().mapToInt(Integer::intValue).sum();
                 return Math.round(sum / views.size() * 100.0) / 100.0;
             });
+    }
+
+    /**
+     * 实现统计指定用户已发布文章的数量与总阅读量
+     */
+    @Override
+    public Mono<UserArticleStatsVO> getUserArticleStats(Long userId) {
+        return Mono.zip(
+            articleRepository.countByUserIdAndStatus(userId, 1),
+            articleRepository.sumViewsByUserIdAndStatus(userId, 1))
+            .map(result -> new UserArticleStatsVO(result.getT1(), result.getT2()));
     }
 
     /**

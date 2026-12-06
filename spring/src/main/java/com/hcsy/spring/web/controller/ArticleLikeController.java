@@ -130,6 +130,15 @@ public class ArticleLikeController {
             .map(count -> Result.success(new LikeCountVO(count)));
     }
 
+    /** 内部接口，返回指定用户的点赞记录总数 */
+    @GetMapping("/statistics/user/{userId}")
+    @Operation(summary = "获取用户点赞总数（内部）", description = "返回指定用户的点赞记录总数，供内部服务远程调用")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取用户点赞总数", skipMq = true)
+    public Mono<Result<Long>> getUserTotalLikes(@PathVariable Long userId) {
+        return articleLikeService.getUserTotalLikes(userId).map(Result::success);
+    }
+
     /** 内部接口，返回全站文章的总点赞数 */
     @GetMapping("/statistics/total")
     @Operation(summary = "获取总点赞数（内部）", description = "获取所有文章的总点赞数，供内部服务远程调用")

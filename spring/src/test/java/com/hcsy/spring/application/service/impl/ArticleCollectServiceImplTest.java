@@ -183,6 +183,14 @@ class ArticleCollectServiceImplTest {
             .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    @Test
+    @DisplayName("用户收藏总数按用户统计")
+    void getUserTotalCollectsCountsByUser() {
+        when(articleCollectRepository.countByUserId(USER_ID)).thenReturn(Mono.just(4L));
+
+        StepVerifier.create(articleCollectService.getUserTotalCollects(USER_ID)).expectNext(4L).verifyComplete();
+    }
+
     /**
      * 构造指定发布状态的文章实体
      */

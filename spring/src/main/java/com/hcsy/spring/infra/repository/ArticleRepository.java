@@ -57,6 +57,12 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
     Mono<Long> countByUserIdAndStatus(Long userId, Integer status);
 
     /**
+     * 统计指定用户处于指定状态的文章总阅读量
+     */
+    @Query("SELECT COALESCE(SUM(views), 0) FROM articles WHERE user_id = :userId AND status = :status")
+    Mono<Long> sumViewsByUserIdAndStatus(@Param("userId") Long userId, @Param("status") Integer status);
+
+    /**
      * 按标题精确查找第一篇文章，用于创建文章时校验标题是否重复
      */
     Mono<Article> findFirstByTitle(String title);
