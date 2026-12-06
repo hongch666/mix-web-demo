@@ -327,15 +327,43 @@ jobs:
             CONFIG_ONLY=true
           else
             if [ "$PLAN" = "all" ]; then CANDIDATES="$BUSINESS gateway"; else CANDIDATES="$PLAN"; fi
-            # 预检：过滤掉仓库里不存在该 tag 的服务（清单缺失走 all 兜底 / 某服务构建失败时）
+            # 预检：登记后立即查询 manifest 可能因推送与我方网络传播延迟短暂返回找不到，
+            # 因此对每个服务轮询等待（最长 2 分钟、间隔 10 秒），避免版本被静默跳过；
+            # 认证类错误不等待直接失败，等待超时同样失败——宁可不部署，也不要只部署一部分
+            IMAGE_WAIT_SECONDS=120
+            IMAGE_POLL_INTERVAL=10
+            deadline=$((SECONDS + IMAGE_WAIT_SECONDS))
             CHANGED=""
+            missing=""
             for svc in $CANDIDATES; do
-              if [ "$svc" = "gateway" ] || docker manifest inspect "${PREFIX}mix-${svc}:${TAG}" >/dev/null 2>&1; then
+              if [ "$svc" = "gateway" ]; then
                 CHANGED="$CHANGED $svc"
-              else
-                echo "::warning::${PREFIX}mix-${svc}:${TAG} 不存在，跳过该服务"
+                continue
               fi
+              image="${PREFIX}mix-${svc}:${TAG}"
+              while :; do
+                if out="$(docker manifest inspect "$image" 2>&1)"; then
+                  CHANGED="$CHANGED $svc"
+                  break
+                fi
+                case "$out" in
+                  *unauthorized* | *denied*)
+                    echo "::error::$image 查询被拒绝（认证失败），检查 GHCR 登录与包权限"
+                    exit 1
+                    ;;
+                esac
+                if [ "$SECONDS" -ge "$deadline" ]; then
+                  missing="$missing $svc"
+                  break
+                fi
+                echo "等待镜像 $image 就绪（剩余 $((deadline - SECONDS))s）..."
+                sleep "$IMAGE_POLL_INTERVAL"
+              done
             done
+            if [ -n "$missing" ]; then
+              echo "::error::以下服务在 ${IMAGE_WAIT_SECONDS}s 内未在仓库就绪，中止部署以避免部分部署：$missing"
+              exit 1
+            fi
             CHANGED="$(echo $CHANGED)"
             if [ -z "$CHANGED" ]; then
               CONFIG_ONLY=true
