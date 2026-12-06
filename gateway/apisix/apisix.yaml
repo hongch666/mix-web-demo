@@ -61,57 +61,27 @@ routes:
   - id: block-internal
     uris:
       [
-        /articles/list,
-        /articles/stats/batch,
-        /comments/batch,
-        /users/github/token-ticket,
-        /logs,
-        /ai_history,
-        /upload,
-        /email/send-code,
-        /sms/send-code,
-        /task/*,
-        /log-deletions/*,
-        /articles/statistics/*,
-        /comments/statistics/*,
+        /articles/internal/*,
+        /users/internal/*,
         /comments/internal/*,
         /category/internal/*,
-        /category/reference/internal/*,
-        /likes/statistics/*,
-        /collects/statistics/*,
-        /focus/statistics/*,
-        /users/batch,
-        /users/by-name,
-        /users/github-user,
-        /users/google-user,
-        /users/google/token-ticket,
-        /users/wechat-miniprogram-user,
-        /users/wechat-miniprogram/token-ticket,
-        /users/github/bind,
-        /users/google/bind,
-        /users/wechat-miniprogram/bind,
-        /users/neo4j-sync,
-        /users/internal/ai,
-        /users/is-admin/*,
-        /articles/batch,
-        /articles/by-title,
-        /articles/neo4j-sync,
-        /comments/neo4j-sync,
-        /category/batch,
-        /category/sub/batch,
-        /likes/neo4j-sync,
-        /collects/neo4j-sync,
-        /focus/neo4j-sync,
-        /api-logs/sync,
-        /api-logs/average-speed,
-        /api-logs/called-count,
-        /article-logs/sync,
-        /article-logs/search-keywords,
-        /article-logs/search-history/*,
-        /article-logs/view-distribution/*,
-        /oss/internal/references,
-        /analyze/internal/wordcloud-url,
-        /task/oss-cleanup,
+        /likes/internal/*,
+        /collects/internal/*,
+        /focus/internal/*,
+        /warehouse/internal/*,
+        /sql-tools/internal/*,
+        /mongo-tools/internal/*,
+        /api-logs/internal/*,
+        /article-logs/internal/*,
+        /log-deletions/internal/*,
+        /email/internal/*,
+        /sms/internal/*,
+        /upload/internal,
+        /oss/internal/*,
+        /analyze/internal/*,
+        /logs,
+        /ai_history,
+        /task/*,
       ]
     priority: 100
     plugins:
@@ -289,7 +259,7 @@ routes:
     upstream_id: gozero-long
     plugins: &auth
       forward-auth:
-        uri: http://spring:8081/users/internal/auth/validate
+        uri: http://spring:8081/users/auth/validate
         request_headers: [Authorization, X-Access-Token]
         upstream_headers: [X-User-Id, X-Username, X-Session-Id]
         timeout: 30000
@@ -302,7 +272,7 @@ routes:
     upstream_id: fastapi-stream
     plugins: &ai_limit
       forward-auth:
-        uri: http://spring:8081/users/internal/auth/validate
+        uri: http://spring:8081/users/auth/validate
         request_headers: [Authorization, X-Access-Token]
         upstream_headers: [X-User-Id, X-Username, X-Session-Id]
         timeout: 30000
