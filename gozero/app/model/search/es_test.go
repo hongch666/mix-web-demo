@@ -87,7 +87,7 @@ func TestApplyCommentScoresKeepsSnapshotOnParseFailure(t *testing.T) {
 
 // TestApplyCommentScoresFromSpringResponse 校验合并统计响应中的评分可按角色回填到文章
 func TestApplyCommentScoresFromSpringResponse(t *testing.T) {
-	// Spring 的 /articles/stats/batch 在 comment_scores 里返回 [{article_id, role_scores}] 列表
+	// Spring 的 /articles/internal/stats/batch 在 comment_scores 里返回 [{article_id, role_scores}] 列表
 	result := client.Result{Data: map[string]any{
 		"views":    []any{},
 		"likes":    []any{},

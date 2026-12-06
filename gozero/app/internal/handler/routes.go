@@ -124,13 +124,13 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				{
 					// 执行只读参数化SQL查询
 					Method:  http.MethodPost,
-					Path:    "/query",
+					Path:    "/internal/query",
 					Handler: sqlTools.SqlToolsQueryHandler(serverCtx),
 				},
 				{
 					// 获取表结构信息
 					Method:  http.MethodGet,
-					Path:    "/tables",
+					Path:    "/internal/tables",
 					Handler: sqlTools.SqlToolsGetTablesHandler(serverCtx),
 				},
 			}...,

@@ -69,7 +69,7 @@ func (c *FastapiClient) EnhanceGraph(ctx context.Context, req *GraphEnhanceReque
 	}
 
 	sd := c.serviceDisc
-	return sd.CallService(ctx, c.serviceName, "/graph-search/enhance", client.RequestOptions{
+	return sd.CallService(ctx, c.serviceName, "/graph-search/internal/enhance", client.RequestOptions{
 		Method: "POST",
 		BodyData: map[string]any{
 			"user_id":           req.UserID,
@@ -91,7 +91,7 @@ func (c *FastapiClient) EnhanceVector(ctx context.Context, req *VectorEnhanceReq
 	}
 
 	sd := c.serviceDisc
-	return sd.CallService(ctx, c.serviceName, "/vector-search/enhance", client.RequestOptions{
+	return sd.CallService(ctx, c.serviceName, "/vector-search/internal/enhance", client.RequestOptions{
 		Method: "POST",
 		BodyData: map[string]any{
 			"user_id":           req.UserID,
