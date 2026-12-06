@@ -14,7 +14,7 @@ class GozeroClient:
         params = {"table": table} if table else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/sql-tools/tables",
+            path="/sql-tools/internal/tables",
             method="GET",
             params=params,
         )
@@ -26,7 +26,7 @@ class GozeroClient:
         """执行只读参数化 SQL 查询"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/sql-tools/query",
+            path="/sql-tools/internal/query",
             method="POST",
             json={"query": query, "params": params or {}},
         )

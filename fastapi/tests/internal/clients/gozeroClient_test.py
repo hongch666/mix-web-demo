@@ -32,7 +32,7 @@ async def test_get_tables_passes_filter_only_when_provided(
     assert await client.get_tables("user") == [{"name": "user"}]
     remote.assert_awaited_once_with(
         service_name="gozero",
-        path="/sql-tools/tables",
+        path="/sql-tools/internal/tables",
         method="GET",
         params={"table": "user"},
     )
@@ -54,7 +54,7 @@ async def test_execute_query_posts_query_and_defaults_params(
     assert await client.execute_query("SELECT 1") == {"rows": 1}
     remote.assert_awaited_once_with(
         service_name="gozero",
-        path="/sql-tools/query",
+        path="/sql-tools/internal/query",
         method="POST",
         json={"query": "SELECT 1", "params": {}},
     )

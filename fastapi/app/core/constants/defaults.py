@@ -24,9 +24,9 @@ class Defaults:
     # ===== 远程调用边界 =====
 
     MONGODB_QUERY_MAX_LIMIT: int = 50
-    """NestJS /mongo-tools/query 的 limit 上界，需与 QueryMongoDto 的 @Max 一致"""
+    """NestJS /mongo-tools/internal/query 的 limit 上界，需与 QueryMongoDto 的 @Max 一致"""
     MONGODB_AGGREGATE_MAX_DOCS: int = 100
-    """NestJS /mongo-tools/aggregate 返回结果条数上限"""
+    """NestJS /mongo-tools/internal/aggregate 返回结果条数上限"""
     MONGODB_AGGREGATE_MAX_STAGES: int = 6
     """MongoDB 聚合管道的阶段数上限"""
     MONGODB_AGGREGATE_STAGES: tuple[str, ...] = (

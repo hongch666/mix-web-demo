@@ -30,7 +30,7 @@ async def test_sync_warehouse_data_forwards_paging_and_unwraps_data(
     assert result == {"list": [{"id": 1}]}
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/warehouse/sync/articles",
+        path="/warehouse/internal/sync/articles",
         method="GET",
         params={"updatedAfter": "2026-01-01", "page": 2, "size": 50},
     )
@@ -78,7 +78,7 @@ async def test_get_articles_by_ids_posts_ids_and_defaults_to_empty_list(
 
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/articles/batch",
+        path="/articles/internal/batch",
         method="POST",
         json={"ids": [1, 2]},
     )
@@ -94,7 +94,7 @@ async def test_get_category_reference_returns_none_when_data_missing(
     assert await client.get_category_reference_by_sub_category_id(9) is None
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/category/reference/internal/sub/9",
+        path="/category/internal/reference/sub/9",
         method="GET",
     )
 
@@ -111,7 +111,7 @@ async def test_get_published_articles_normalizes_spring_page_vo(
     assert result == {"total": 7, "records": [{"id": 1}]}
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/articles/list",
+        path="/articles/internal/list",
         method="GET",
         params={"page": 2, "size": 20},
         timeout=8,
@@ -167,7 +167,9 @@ async def test_get_monthly_like_trend_returns_default_structure_when_missing(
     remote.return_value = {"code": 200}
 
     assert await client.get_monthly_like_trend(7) == {"total": 0, "daily_trends": []}
-    assert remote.await_args.kwargs["path"] == "/likes/statistics/monthly-trend/7"
+    assert (
+        remote.await_args.kwargs["path"] == "/likes/internal/statistics/monthly-trend/7"
+    )
 
 
 # 用户文章统计一次读取 total 与总阅读量并转为整数
@@ -180,7 +182,7 @@ async def test_get_user_article_stats_reads_total_and_views(
     assert await client.get_user_article_stats(7) == {"total": 5, "total_views": 12}
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/articles/statistics/user/7",
+        path="/articles/internal/statistics/user/7",
         method="GET",
     )
 
@@ -200,9 +202,9 @@ async def test_get_user_article_stats_defaults_to_zero_when_missing(
 @pytest.mark.parametrize(
     ("method_name", "path"),
     [
-        ("get_user_total_likes", "/likes/statistics/user/7"),
-        ("get_user_total_collects", "/collects/statistics/user/7"),
-        ("get_user_total_followers", "/focus/statistics/follower/7"),
+        ("get_user_total_likes", "/likes/internal/statistics/user/7"),
+        ("get_user_total_collects", "/collects/internal/statistics/user/7"),
+        ("get_user_total_followers", "/focus/internal/statistics/follower/7"),
     ],
 )
 async def test_user_total_statistics_read_internal_path(
@@ -227,7 +229,7 @@ async def test_delete_ai_comments_posts_and_returns_none(
     assert await client.delete_ai_comments_by_article_id(3) is None
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/comments/statistics/delete-ai/3",
+        path="/comments/internal/statistics/delete-ai/3",
         method="POST",
     )
 
@@ -244,7 +246,7 @@ async def test_get_neo4j_sync_articles_forwards_watermark_and_timeout(
     assert result == [{"id": 1}]
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/articles/neo4j-sync",
+        path="/articles/internal/neo4j-sync",
         method="GET",
         params={"updated_after": "2026-01-01"},
         timeout=20,
@@ -261,7 +263,7 @@ async def test_get_neo4j_sync_users_omits_params_without_watermark(
     assert await client.get_neo4j_sync_users() == []
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/users/neo4j-sync",
+        path="/users/internal/neo4j-sync",
         method="GET",
         params=None,
         timeout=None,
@@ -295,7 +297,7 @@ async def test_execute_query_posts_query_and_defaults_params(
     assert await client.execute_query("SELECT 1") == {"rows": 2}
     remote.assert_awaited_once_with(
         service_name="spring",
-        path="/sql-tools/query",
+        path="/sql-tools/internal/query",
         method="POST",
         json={"query": "SELECT 1", "params": {}},
     )

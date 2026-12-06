@@ -19,7 +19,7 @@ class SpringClient:
         """通过 Spring 内部接口分页获取数仓源数据"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/warehouse/sync/{resource}",
+            path=f"/warehouse/internal/sync/{resource}",
             method="GET",
             params={
                 "updatedAfter": updated_after,
@@ -35,7 +35,7 @@ class SpringClient:
             return []
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/batch",
+            path="/articles/internal/batch",
             method="POST",
             json={"ids": ids},
         )
@@ -47,7 +47,7 @@ class SpringClient:
             return []
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/users/batch",
+            path="/users/internal/batch",
             method="POST",
             json={"ids": ids},
         )
@@ -67,7 +67,7 @@ class SpringClient:
         """判断指定用户是否为管理员"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/users/is-admin/{user_id}",
+            path=f"/users/internal/is-admin/{user_id}",
             method="GET",
         )
         return bool(result.get("data", False))
@@ -78,7 +78,7 @@ class SpringClient:
             return []
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/category/batch",
+            path="/category/internal/batch",
             method="POST",
             json={"ids": ids},
         )
@@ -90,7 +90,7 @@ class SpringClient:
             return []
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/category/sub/batch",
+            path="/category/internal/sub/batch",
             method="POST",
             json={"ids": ids},
         )
@@ -120,7 +120,7 @@ class SpringClient:
         """根据子分类ID获取权威参考文本"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/category/reference/internal/sub/{sub_category_id}",
+            path=f"/category/internal/reference/sub/{sub_category_id}",
             method="GET",
         )
         return result.get("data")
@@ -131,7 +131,7 @@ class SpringClient:
         """分页获取已发布文章列表"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/list",
+            path="/articles/internal/list",
             method="GET",
             params={"page": page, "size": size},
             timeout=timeout,
@@ -149,7 +149,7 @@ class SpringClient:
         """获取所有文章的总阅读量"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/total-views",
+            path="/articles/internal/statistics/total-views",
             method="GET",
         )
         return result.get("data", 0)
@@ -158,7 +158,7 @@ class SpringClient:
         """获取文章总数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/total",
+            path="/articles/internal/statistics/total",
             method="GET",
         )
         return result.get("data", 0)
@@ -167,7 +167,7 @@ class SpringClient:
         """获取活跃作者数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/active-authors",
+            path="/articles/internal/statistics/active-authors",
             method="GET",
         )
         return result.get("data", 0)
@@ -176,7 +176,7 @@ class SpringClient:
         """获取平均阅读次数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/average-views",
+            path="/articles/internal/statistics/average-views",
             method="GET",
         )
         return result.get("data", 0.0)
@@ -185,7 +185,7 @@ class SpringClient:
         """获取导出Excel所需文章数据"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/excel-export",
+            path="/articles/internal/statistics/excel-export",
             method="GET",
         )
         return result.get("data", [])
@@ -194,7 +194,7 @@ class SpringClient:
         """获取Top10文章（按阅读量降序）"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/top10",
+            path="/articles/internal/statistics/top10",
             method="GET",
         )
         return result.get("data", [])
@@ -203,7 +203,7 @@ class SpringClient:
         """获取按子分类统计的文章数量"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/category-count",
+            path="/articles/internal/statistics/category-count",
             method="GET",
         )
         return result.get("data", [])
@@ -212,7 +212,7 @@ class SpringClient:
         """获取全部月份文章发布数量统计"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/statistics/monthly-publish-count",
+            path="/articles/internal/statistics/monthly-publish-count",
             method="GET",
         )
         return result.get("data", [])
@@ -223,7 +223,7 @@ class SpringClient:
         """获取所有文章的总点赞数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/likes/statistics/total",
+            path="/likes/internal/statistics/total",
             method="GET",
         )
         return result.get("data", 0)
@@ -232,7 +232,7 @@ class SpringClient:
         """获取每篇文章的平均点赞数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/likes/statistics/average",
+            path="/likes/internal/statistics/average",
             method="GET",
         )
         return result.get("data", 0.0)
@@ -241,7 +241,7 @@ class SpringClient:
         """获取用户本月点赞的趋势"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/likes/statistics/monthly-trend/{user_id}",
+            path=f"/likes/internal/statistics/monthly-trend/{user_id}",
             method="GET",
         )
         return result.get("data", {"total": 0, "daily_trends": []})
@@ -252,7 +252,7 @@ class SpringClient:
         """获取所有文章的总收藏数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/collects/statistics/total",
+            path="/collects/internal/statistics/total",
             method="GET",
         )
         return result.get("data", 0)
@@ -261,7 +261,7 @@ class SpringClient:
         """获取每篇文章的平均收藏数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/collects/statistics/average",
+            path="/collects/internal/statistics/average",
             method="GET",
         )
         return result.get("data", 0.0)
@@ -270,7 +270,7 @@ class SpringClient:
         """获取用户本月收藏的趋势"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/collects/statistics/monthly-trend/{user_id}",
+            path=f"/collects/internal/statistics/monthly-trend/{user_id}",
             method="GET",
         )
         return result.get("data", {"total": 0, "daily_trends": []})
@@ -283,7 +283,7 @@ class SpringClient:
         """获取指定时间段内的新增粉丝数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/focus/statistics/followers-in-period/{user_id}",
+            path=f"/focus/internal/statistics/followers-in-period/{user_id}",
             method="GET",
             params={"start_date": start_date, "end_date": end_date},
         )
@@ -295,7 +295,7 @@ class SpringClient:
         """获取指定时间段内每天的关注数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/focus/statistics/daily-follows/{user_id}",
+            path=f"/focus/internal/statistics/daily-follows/{user_id}",
             method="GET",
             params={"start_date": start_date, "end_date": end_date},
         )
@@ -305,7 +305,7 @@ class SpringClient:
         """获取用户的总关注数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/focus/statistics/total-follows/{user_id}",
+            path=f"/focus/internal/statistics/total-follows/{user_id}",
             method="GET",
         )
         return result.get("data", 0)
@@ -314,7 +314,7 @@ class SpringClient:
         """统计用户已发布文章数与总阅读量"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/articles/statistics/user/{user_id}",
+            path=f"/articles/internal/statistics/user/{user_id}",
             method="GET",
         )
         data: dict[str, Any] = result.get("data") or {}
@@ -327,7 +327,7 @@ class SpringClient:
         """获取用户的点赞记录总数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/likes/statistics/user/{user_id}",
+            path=f"/likes/internal/statistics/user/{user_id}",
             method="GET",
         )
         return int(result.get("data") or 0)
@@ -336,7 +336,7 @@ class SpringClient:
         """获取用户的收藏记录总数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/collects/statistics/user/{user_id}",
+            path=f"/collects/internal/statistics/user/{user_id}",
             method="GET",
         )
         return int(result.get("data") or 0)
@@ -345,7 +345,7 @@ class SpringClient:
         """获取用户的粉丝数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/focus/statistics/follower/{user_id}",
+            path=f"/focus/internal/statistics/follower/{user_id}",
             method="GET",
         )
         return int(result.get("data") or 0)
@@ -356,7 +356,7 @@ class SpringClient:
         """获取文章的AI评论数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/comments/statistics/ai-count/{article_id}",
+            path=f"/comments/internal/statistics/ai-count/{article_id}",
             method="GET",
         )
         return result.get("data", 0)
@@ -365,7 +365,7 @@ class SpringClient:
         """删除文章的AI评论"""
         await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/comments/statistics/delete-ai/{article_id}",
+            path=f"/comments/internal/statistics/delete-ai/{article_id}",
             method="POST",
         )
 
@@ -373,7 +373,7 @@ class SpringClient:
         """获取用户本月评论的趋势"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/comments/statistics/monthly-trend/{user_id}",
+            path=f"/comments/internal/statistics/monthly-trend/{user_id}",
             method="GET",
         )
         return result.get("data", {"total": 0, "daily_trends": []})
@@ -396,7 +396,7 @@ class SpringClient:
             return []
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/comments/batch",
+            path="/comments/internal/batch",
             method="POST",
             json={"ids": ids},
         )
@@ -409,7 +409,7 @@ class SpringClient:
         params = {"updated_after": updated_after} if updated_after else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/users/neo4j-sync",
+            path="/users/internal/neo4j-sync",
             method="GET",
             params=params,
             timeout=timeout,
@@ -451,7 +451,7 @@ class SpringClient:
         params = {"updated_after": updated_after} if updated_after else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/articles/neo4j-sync",
+            path="/articles/internal/neo4j-sync",
             method="GET",
             params=params,
             timeout=timeout,
@@ -465,7 +465,7 @@ class SpringClient:
         params = {"updated_after": updated_after} if updated_after else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/likes/neo4j-sync",
+            path="/likes/internal/neo4j-sync",
             method="GET",
             params=params,
             timeout=timeout,
@@ -479,7 +479,7 @@ class SpringClient:
         params = {"updated_after": updated_after} if updated_after else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/collects/neo4j-sync",
+            path="/collects/internal/neo4j-sync",
             method="GET",
             params=params,
             timeout=timeout,
@@ -493,7 +493,7 @@ class SpringClient:
         params = {"updated_after": updated_after} if updated_after else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/comments/neo4j-sync",
+            path="/comments/internal/neo4j-sync",
             method="GET",
             params=params,
             timeout=timeout,
@@ -507,7 +507,7 @@ class SpringClient:
         params = {"updated_after": updated_after} if updated_after else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/focus/neo4j-sync",
+            path="/focus/internal/neo4j-sync",
             method="GET",
             params=params,
             timeout=timeout,
@@ -521,7 +521,7 @@ class SpringClient:
         params = {"table": table} if table else None
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/sql-tools/tables",
+            path="/sql-tools/internal/tables",
             method="GET",
             params=params,
         )
@@ -533,7 +533,7 @@ class SpringClient:
         """执行只读参数化 SQL 查询"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/sql-tools/query",
+            path="/sql-tools/internal/query",
             method="POST",
             json={"query": query, "params": params or {}},
         )
