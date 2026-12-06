@@ -31,7 +31,7 @@ export class SmsController {
   /**
    * 发送手机验证码接口，同步等待阿里云返回并回传平台生成的验证码，失败直接抛出业务异常
    */
-  @Post("send-code")
+  @Post("internal/send-code")
   @HttpCodeDecorator(HttpCode.OK)
   @RequireInternalToken("spring")
   @ApiOperation({

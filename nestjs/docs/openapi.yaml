@@ -234,7 +234,7 @@ paths:
       summary: Google 回调处理
       tags:
         - Google 登录模块
-  /email/send-code:
+  /email/internal/send-code:
     post:
       description: 通过 SMTP 发送验证码邮件
       operationId: MailController_sendEmailCode
@@ -251,7 +251,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsEmailSendCodePostResponse'
+                $ref: '#/components/schemas/NestjsEmailInternalSendCodePostResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -279,7 +279,7 @@ paths:
       summary: 发送邮箱验证码
       tags:
         - 邮件模块
-  /sms/send-code:
+  /sms/internal/send-code:
     post:
       description: 通过阿里云短信认证服务发送验证码短信，并回传平台生成的验证码供调用方存储与校验
       operationId: SmsController_sendSmsCode
@@ -296,7 +296,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsSmsSendCodePostResponse'
+                $ref: '#/components/schemas/NestjsSmsInternalSendCodePostResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -664,7 +664,7 @@ paths:
       summary: 查询文章日志
       tags:
         - 文章日志模块
-  /article-logs/sync:
+  /article-logs/internal/sync:
     get:
       description: 供 FastAPI 数仓按 MongoDB ID 游标增量同步文章日志
       operationId: ArticleLogController_sync
@@ -685,7 +685,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsArticleLogsSyncGetResponse'
+                $ref: '#/components/schemas/NestjsArticleLogsInternalSyncGetResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -813,7 +813,7 @@ paths:
       summary: 批量删除文章日志
       tags:
         - 文章日志模块
-  /article-logs/search-history/{user_id}:
+  /article-logs/internal/search-history/{user_id}:
     get:
       description: 根据用户ID获取最近去重的搜索关键词，供 GoZero 内部远程调用
       operationId: ArticleLogController_getSearchHistory
@@ -830,7 +830,7 @@ paths:
             application/json:
               schema:
                 $ref: >-
-                  #/components/schemas/NestjsArticleLogsSearchHistoryByUserIdGetResponse
+                  #/components/schemas/NestjsArticleLogsInternalSearchHistoryByUserIdGetResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -858,7 +858,7 @@ paths:
       summary: 获取搜索历史
       tags:
         - 文章日志模块
-  /article-logs/view-distribution/{user_id}:
+  /article-logs/internal/view-distribution/{user_id}:
     get:
       description: 根据用户ID获取浏览过的文章及浏览次数分布，供 FastAPI 内部远程调用
       operationId: ArticleLogController_getViewDistribution
@@ -875,7 +875,7 @@ paths:
             application/json:
               schema:
                 $ref: >-
-                  #/components/schemas/NestjsArticleLogsViewDistributionByUserIdGetResponse
+                  #/components/schemas/NestjsArticleLogsInternalViewDistributionByUserIdGetResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -903,7 +903,7 @@ paths:
       summary: 获取文章浏览分布
       tags:
         - 文章日志模块
-  /article-logs/search-keywords:
+  /article-logs/internal/search-keywords:
     get:
       description: 获取所有去重的搜索关键词及搜索次数（按次数降序），供 FastAPI 词云功能内部远程调用
       operationId: ArticleLogController_getSearchKeywords
@@ -915,7 +915,7 @@ paths:
             application/json:
               schema:
                 $ref: >-
-                  #/components/schemas/NestjsArticleLogsSearchKeywordsGetResponse
+                  #/components/schemas/NestjsArticleLogsInternalSearchKeywordsGetResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -943,7 +943,7 @@ paths:
       summary: 获取搜索关键词
       tags:
         - 文章日志模块
-  /log-deletions/sync:
+  /log-deletions/internal/sync:
     get:
       description: 供 FastAPI 数仓按 MongoDB ID 游标拉取被删除的 API 日志与文章日志墓碑，用于清除数仓中已删除的数据
       operationId: LogDeletionController_sync
@@ -964,7 +964,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsLogDeletionsSyncGetResponse'
+                $ref: '#/components/schemas/NestjsLogDeletionsInternalSyncGetResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -1201,7 +1201,7 @@ paths:
       summary: 批量删除API日志
       tags:
         - API日志模块
-  /api-logs/sync:
+  /api-logs/internal/sync:
     get:
       description: 供 FastAPI 数仓按 MongoDB ID 游标增量同步API日志
       operationId: ApiLogController_sync
@@ -1222,7 +1222,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsApiLogsSyncGetResponse'
+                $ref: '#/components/schemas/NestjsApiLogsInternalSyncGetResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -1250,7 +1250,7 @@ paths:
       summary: 游标同步API日志
       tags:
         - API日志模块
-  /api-logs/average-speed:
+  /api-logs/internal/average-speed:
     get:
       description: 获取所有接口的平均响应速度，供 FastAPI 内部远程调用
       operationId: ApiLogController_getApiAverageSpeed
@@ -1261,7 +1261,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsApiLogsAverageSpeedGetResponse'
+                $ref: >-
+                  #/components/schemas/NestjsApiLogsInternalAverageSpeedGetResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -1289,7 +1290,7 @@ paths:
       summary: 获取所有接口的平均响应速度
       tags:
         - API日志模块
-  /api-logs/called-count:
+  /api-logs/internal/called-count:
     get:
       description: 获取接口调用次数，供 FastAPI 内部远程调用
       operationId: ApiLogController_getCalledCount
@@ -1300,7 +1301,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsApiLogsCalledCountGetResponse'
+                $ref: >-
+                  #/components/schemas/NestjsApiLogsInternalCalledCountGetResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -1328,7 +1330,7 @@ paths:
       summary: 获取接口调用次数
       tags:
         - API日志模块
-  /mongo-tools/collections:
+  /mongo-tools/internal/collections:
     get:
       description: 列出白名单内日志集合及其基本信息，供 FastAPI 内部远程调用
       operationId: MongoToolsController_listCollections
@@ -1339,7 +1341,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsMongoToolsCollectionsGetResponse'
+                $ref: >-
+                  #/components/schemas/NestjsMongoToolsInternalCollectionsGetResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -1348,6 +1351,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -1361,7 +1370,7 @@ paths:
       summary: 列出日志集合
       tags:
         - MongoDB工具模块
-  /mongo-tools/query:
+  /mongo-tools/internal/query:
     post:
       description: 对白名单内的日志集合执行只读查询，供 FastAPI 内部远程调用
       operationId: MongoToolsController_query
@@ -1378,7 +1387,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsMongoToolsQueryPostResponse'
+                $ref: '#/components/schemas/NestjsMongoToolsInternalQueryPostResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -1387,6 +1396,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -1400,7 +1415,7 @@ paths:
       summary: 查询日志文档
       tags:
         - MongoDB工具模块
-  /mongo-tools/aggregate:
+  /mongo-tools/internal/aggregate:
     post:
       description: 对白名单内的日志集合执行受限只读聚合管道，供 FastAPI 内部远程调用
       operationId: MongoToolsController_aggregate
@@ -1417,7 +1432,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsMongoToolsAggregatePostResponse'
+                $ref: >-
+                  #/components/schemas/NestjsMongoToolsInternalAggregatePostResponse
         '400':
           description: 请求参数校验失败
           content:
@@ -1426,6 +1442,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -1439,7 +1461,7 @@ paths:
       summary: 聚合查询日志文档
       tags:
         - MongoDB工具模块
-  /upload:
+  /upload/internal:
     post:
       description: 通过本地文件路径上传文件到 OSS
       operationId: UploadController_uploadFile
@@ -1456,7 +1478,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsUploadPostResponse'
+                $ref: '#/components/schemas/NestjsUploadInternalPostResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -1685,7 +1707,7 @@ paths:
       summary: 匿名上传图片到 OSS
       tags:
         - 文件上传
-  /sql-tools/tables:
+  /sql-tools/internal/tables:
     get:
       description: 查询白名单内 MySQL 表的结构信息，不传表名时返回所有白名单表列表，供内部服务远程调用
       operationId: SqlToolsController_getTables
@@ -1702,7 +1724,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsSqlToolsTablesGetResponse'
+                $ref: '#/components/schemas/NestjsSqlToolsInternalTablesGetResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -1711,6 +1733,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -1724,7 +1752,7 @@ paths:
       summary: 获取表结构信息
       tags:
         - SQL工具
-  /sql-tools/query:
+  /sql-tools/internal/query:
     post:
       description: 在白名单表范围内执行参数化只读 SQL 查询并返回结果，供内部服务远程调用
       operationId: SqlToolsController_executeQuery
@@ -1741,7 +1769,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NestjsSqlToolsQueryPostResponse'
+                $ref: '#/components/schemas/NestjsSqlToolsInternalQueryPostResponse'
         '400':
           description: 请求参数校验失败
           content:
@@ -1750,6 +1778,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 内部接口禁止外部访问
           content:
             application/json:
               schema:
@@ -2532,7 +2566,7 @@ components:
         - code
         - msg
         - data
-    NestjsEmailSendCodePostResponse:
+    NestjsEmailInternalSendCodePostResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -2552,7 +2586,7 @@ components:
         - code
         - msg
         - data
-    NestjsSmsSendCodePostResponse:
+    NestjsSmsInternalSendCodePostResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -2802,7 +2836,7 @@ components:
         - code
         - msg
         - data
-    NestjsArticleLogsSyncGetResponse:
+    NestjsArticleLogsInternalSyncGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -2903,7 +2937,7 @@ components:
         - code
         - msg
         - data
-    NestjsArticleLogsSearchHistoryByUserIdGetResponse:
+    NestjsArticleLogsInternalSearchHistoryByUserIdGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -2930,7 +2964,7 @@ components:
         - code
         - msg
         - data
-    NestjsArticleLogsViewDistributionByUserIdGetResponse:
+    NestjsArticleLogsInternalViewDistributionByUserIdGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -2970,7 +3004,7 @@ components:
         - code
         - msg
         - data
-    NestjsArticleLogsSearchKeywordsGetResponse:
+    NestjsArticleLogsInternalSearchKeywordsGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3000,7 +3034,7 @@ components:
         - code
         - msg
         - data
-    NestjsLogDeletionsSyncGetResponse:
+    NestjsLogDeletionsInternalSyncGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3153,7 +3187,7 @@ components:
         - code
         - msg
         - data
-    NestjsApiLogsSyncGetResponse:
+    NestjsApiLogsInternalSyncGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3220,7 +3254,7 @@ components:
         - code
         - msg
         - data
-    NestjsApiLogsAverageSpeedGetResponse:
+    NestjsApiLogsInternalAverageSpeedGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3259,7 +3293,7 @@ components:
         - code
         - msg
         - data
-    NestjsApiLogsCalledCountGetResponse:
+    NestjsApiLogsInternalCalledCountGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3298,7 +3332,7 @@ components:
         - code
         - msg
         - data
-    NestjsMongoToolsCollectionsGetResponse:
+    NestjsMongoToolsInternalCollectionsGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3334,7 +3368,7 @@ components:
         - code
         - msg
         - data
-    NestjsMongoToolsQueryPostResponse:
+    NestjsMongoToolsInternalQueryPostResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3357,7 +3391,7 @@ components:
         - code
         - msg
         - data
-    NestjsMongoToolsAggregatePostResponse:
+    NestjsMongoToolsInternalAggregatePostResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3380,7 +3414,7 @@ components:
         - code
         - msg
         - data
-    NestjsUploadPostResponse:
+    NestjsUploadInternalPostResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3502,7 +3536,7 @@ components:
         - code
         - msg
         - data
-    NestjsSqlToolsTablesGetResponse:
+    NestjsSqlToolsInternalTablesGetResponse:
       type: object
       description: 统一接口响应体
       properties:
@@ -3538,7 +3572,7 @@ components:
         - code
         - msg
         - data
-    NestjsSqlToolsQueryPostResponse:
+    NestjsSqlToolsInternalQueryPostResponse:
       type: object
       description: 统一接口响应体
       properties:

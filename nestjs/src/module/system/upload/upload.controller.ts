@@ -43,7 +43,7 @@ export class UploadController {
   /**
    * 根据本地文件路径上传文件到 OSS 并返回访问链接
    */
-  @Post("")
+  @Post("internal")
   @HttpCodeDecorator(HttpCode.OK)
   @ApiOperation({
     summary: "上传本地文件到 OSS",

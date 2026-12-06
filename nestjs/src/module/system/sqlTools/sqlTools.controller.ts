@@ -29,7 +29,7 @@ export class SqlToolsController {
   /**
    * 查询白名单内 MySQL 表结构信息，不传表名时返回所有白名单表列表
    */
-  @Get("tables")
+  @Get("internal/tables")
   @ApiOperation({
     summary: "获取表结构信息",
     description:
@@ -51,7 +51,7 @@ export class SqlToolsController {
   /**
    * 在白名单表范围内执行参数化只读 SQL 查询并返回列与行数据
    */
-  @Post("query")
+  @Post("internal/query")
   @HttpCodeDecorator(HttpCode.OK)
   @ApiOperation({
     summary: "执行只读参数化SQL",

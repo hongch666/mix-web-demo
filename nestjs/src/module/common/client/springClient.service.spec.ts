@@ -28,52 +28,52 @@ describe("SpringClientService", () => {
         expected: { serviceName: "spring", method: "GET", path: "/users/7" },
       },
       {
-        name: "getUserByIds 按 /users/batch 发起 POST 并透传 ids",
+        name: "getUserByIds 按 /users/internal/batch 发起 POST 并透传 ids",
         invoke: (service) => service.getUserByIds([1, 2]),
         expected: {
           serviceName: "spring",
           method: "POST",
-          path: "/users/batch",
+          path: "/users/internal/batch",
           body: { ids: [1, 2] },
         },
       },
       {
-        name: "getUsersByName 按 /users/by-name 发起 GET 并透传 name",
+        name: "getUsersByName 按 /users/internal/by-name 发起 GET 并透传 name",
         invoke: (service) => service.getUsersByName("alice"),
         expected: {
           serviceName: "spring",
           method: "GET",
-          path: "/users/by-name",
+          path: "/users/internal/by-name",
           queryParams: { name: "alice" },
         },
       },
       {
-        name: "findOrCreateGithubUser 按 /users/github-user 发起 POST 并透传 dto",
+        name: "findOrCreateGithubUser 按 /users/internal/github-user 发起 POST 并透传 dto",
         invoke: (service) => service.findOrCreateGithubUser({ login: "alice" }),
         expected: {
           serviceName: "spring",
           method: "POST",
-          path: "/users/github-user",
+          path: "/users/internal/github-user",
           acceptedBusinessStatuses: [409],
           body: { login: "alice" },
         },
       },
       {
-        name: "isAdminUser 按 /users/is-admin/{id} 发起 GET",
+        name: "isAdminUser 按 /users/internal/is-admin/{id} 发起 GET",
         invoke: (service) => service.isAdminUser(7),
         expected: {
           serviceName: "spring",
           method: "GET",
-          path: "/users/is-admin/7",
+          path: "/users/internal/is-admin/7",
         },
       },
       {
-        name: "createTokenTicket 按 /users/github/token-ticket 发起 POST",
+        name: "createTokenTicket 按 /users/internal/github/token-ticket 发起 POST",
         invoke: (service) => service.createTokenTicket(7, "alice"),
         expected: {
           serviceName: "spring",
           method: "POST",
-          path: "/users/github/token-ticket",
+          path: "/users/internal/github/token-ticket",
           body: { user_id: 7, username: "alice" },
           headers: { "X-Username": "alice" },
         },
@@ -84,22 +84,22 @@ describe("SpringClientService", () => {
         expected: { serviceName: "spring", method: "GET", path: "/articles/3" },
       },
       {
-        name: "getArticleByIds 按 /articles/batch 发起 POST 并透传 ids",
+        name: "getArticleByIds 按 /articles/internal/batch 发起 POST 并透传 ids",
         invoke: (service) => service.getArticleByIds([3, 4]),
         expected: {
           serviceName: "spring",
           method: "POST",
-          path: "/articles/batch",
+          path: "/articles/internal/batch",
           body: { ids: [3, 4] },
         },
       },
       {
-        name: "getArticlesByTitle 按 /articles/by-title 发起 GET 并透传 title",
+        name: "getArticlesByTitle 按 /articles/internal/by-title 发起 GET 并透传 title",
         invoke: (service) => service.getArticlesByTitle("Go"),
         expected: {
           serviceName: "spring",
           method: "GET",
-          path: "/articles/by-title",
+          path: "/articles/internal/by-title",
           queryParams: { title: "Go" },
         },
       },
@@ -139,7 +139,7 @@ describe("SpringClientService", () => {
         expect(call).toHaveBeenCalledWith({
           serviceName: "spring",
           method: "POST",
-          path: "/users/github/token-ticket",
+          path: "/users/internal/github/token-ticket",
           body: { user_id: 7, username: testCase.username },
           headers: { "X-Username": testCase.wantHeader },
         });

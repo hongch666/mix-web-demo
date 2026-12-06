@@ -93,7 +93,7 @@ export class ApiLogController {
   /**
    * 游标同步API日志（供 FastAPI 数仓增量同步）
    */
-  @Get("sync")
+  @Get("internal/sync")
   @ApiOperation({
     summary: "游标同步API日志",
     description: "供 FastAPI 数仓按 MongoDB ID 游标增量同步API日志",
@@ -115,7 +115,7 @@ export class ApiLogController {
   /**
    * 获取所有接口的平均响应速度（供 FastAPI 内部远程调用）
    */
-  @Get("average-speed")
+  @Get("internal/average-speed")
   @ApiOperation({
     summary: "获取所有接口的平均响应速度",
     description: "获取所有接口的平均响应速度，供 FastAPI 内部远程调用",
@@ -131,7 +131,7 @@ export class ApiLogController {
   /**
    * 获取接口调用次数（供 FastAPI 内部远程调用）
    */
-  @Get("called-count")
+  @Get("internal/called-count")
   @ApiOperation({
     summary: "获取接口调用次数",
     description: "获取接口调用次数，供 FastAPI 内部远程调用",

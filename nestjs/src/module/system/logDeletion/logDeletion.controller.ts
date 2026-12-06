@@ -20,7 +20,7 @@ export class LogDeletionController {
   /**
    * 按 MongoDB ID 游标增量同步删除墓碑，供 FastAPI 数仓清除已删除日志
    */
-  @Get("sync")
+  @Get("internal/sync")
   @ApiOperation({
     summary: "游标同步日志删除墓碑",
     description:
