@@ -117,7 +117,7 @@ public class ArticleSyncAspect extends AbstractSyncAspect<ArticleSync> {
                         .content(ArticleLogMessage.Content.builder().id(articleId).build());
                 }
             }
-            case PUBLISH, VIEW, LIKE, UNLIKE, COLLECT, UNCOLLECT -> {
+            case PUBLISH, UNPUBLISH, VIEW, LIKE, UNLIKE, COLLECT, UNCOLLECT -> {
                 Long articleId = readArticleRelatedId(primaryParam);
                 builder.articleId(articleId)
                     .content(ArticleLogMessage.Content.builder().id(articleId).build());
