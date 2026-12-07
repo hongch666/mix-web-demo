@@ -197,7 +197,7 @@ class TokenServiceImplTest {
     void acceptsQueryTokenForWebSocketPath() {
         stubValidAccessToken(ACCESS_TOKEN);
 
-        StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/ws/chat?token=" + ACCESS_TOKEN))
+        StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/ws?token=" + ACCESS_TOKEN))
             .assertNext(identity -> {
                 org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId());
                 org.junit.jupiter.api.Assertions.assertEquals("alice", identity.getUsername());
@@ -214,7 +214,7 @@ class TokenServiceImplTest {
     void acceptsQueryTokenForSsePath() {
         stubValidAccessToken(ACCESS_TOKEN);
 
-        StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/sse/notice?token=" + ACCESS_TOKEN))
+        StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/sse?token=" + ACCESS_TOKEN))
             .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
@@ -252,7 +252,7 @@ class TokenServiceImplTest {
         stubValidAccessToken(ACCESS_TOKEN);
 
         StepVerifier
-            .create(tokenService.validateGatewayAccessToken(null, null, "/ws/chat?token=" + ACCESS_TOKEN + "#frag"))
+            .create(tokenService.validateGatewayAccessToken(null, null, "/ws?token=" + ACCESS_TOKEN + "#frag"))
             .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
@@ -283,7 +283,7 @@ class TokenServiceImplTest {
         stubValidAccessToken(headerToken);
 
         StepVerifier
-            .create(tokenService.validateGatewayAccessToken(null, headerToken, "/ws/chat?token=" + ACCESS_TOKEN))
+            .create(tokenService.validateGatewayAccessToken(null, headerToken, "/ws?token=" + ACCESS_TOKEN))
             .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
