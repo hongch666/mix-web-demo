@@ -2649,7 +2649,7 @@ APIFOX_PROJECT_ID=你的项目ID
 | `APIFOX_FOLDER_SPRING`<br/>`APIFOX_FOLDER_GOZERO`<br/>`APIFOX_FOLDER_NESTJS`<br/>`APIFOX_FOLDER_FASTAPI`                             | 否             | 空                                | 各服务的目标接口目录 ID（数字），留空则导入到项目根目录                                                                                                                                               |
 | `APIFOX_SCHEMA_FOLDER_SPRING`<br/>`APIFOX_SCHEMA_FOLDER_GOZERO`<br/>`APIFOX_SCHEMA_FOLDER_NESTJS`<br/>`APIFOX_SCHEMA_FOLDER_FASTAPI` | 全量对齐时必填 | 空                                | 各服务的数据模型目录 ID（数字）。**必须按服务分开**：模型都落到同一个目录时，每个服务的全量对齐都会删掉其它服务刚同步的模型，接口上的模型引用随即断链，Apifox「校验响应」报 `can't resolve reference` |
 | `APIFOX_SCHEMA_FOLDER_ID`                                                                                                            | 否             | 空                                | 数据模型目录的兜底值（各服务未单独配置时生效）                                                                                                                                                        |
-| `APIFOX_VERIFY_SCHEMA_REFS`                                                                                                          | 否             | `true`                            | 同步后导出项目快照，自检接口与数据模型的引用完整性；发现断链时对本轮服务按覆盖模式重导修复                                                                                                            |
+| `APIFOX_VERIFY_SCHEMA_REFS`                                                                                                          | 否             | `true`                            | 同步后导出项目快照，自检接口与数据模型的引用完整性；发现断链只报告，不做覆盖重导                                                                                                                      |
 | `APIFOX_BRANCH_ID` / `APIFOX_MODULE_ID`                                                                                              | 否             | 空                                | 目标分支 ID / 目标模块 ID                                                                                                                                                                             |
 | `APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR`                                                                                                 | 否             | `AUTO_MERGE`                      | 接口的覆盖策略，取值见下表                                                                                                                                                                            |
 | `APIFOX_SCHEMA_OVERWRITE_BEHAVIOR`                                                                                                   | 否             | `AUTO_MERGE`                      | 数据模型的覆盖策略，取值同上                                                                                                                                                                          |
@@ -2675,7 +2675,7 @@ APIFOX_PROJECT_ID=你的项目ID
 | 取值                 | 说明                                                                                            |
 | -------------------- | ----------------------------------------------------------------------------------------------- |
 | `AUTO_MERGE`         | 智能合并，保留 Apifox 侧手工维护的中文名、mock 规则、参数说明与返回示例，其余按文档更新（默认） |
-| `OVERWRITE_EXISTING` | 文档直接覆盖 Apifox 侧内容，适合以仓库为唯一事实来源的场景                                      |
+| `OVERWRITE_EXISTING` | **已被脚本禁止**：会用文档整体重写接口，清空前置/后置操作、Mock 与示例且无法恢复，配置后同步直接报错退出 |
 | `KEEP_EXISTING`      | 已有接口一律不动，只新增文档里有而 Apifox 里没有的接口                                          |
 | `CREATE_NEW`         | 新旧接口同时保留                                                                                |
 
@@ -2763,7 +2763,7 @@ gh variable set APIFOX_README_DOC_ID --body "<文档ID>"
 2. 令牌或项目 ID 缺失时工作流**直接失败**并给出 `::error::` 提示，不做静默跳过，避免门禁假绿
 3. `concurrency: apifox-sync` 全局串行：Apifox 同一项目不允许并发导入，连续推送时排队执行而不是并发覆盖
 4. 接口同步固定带 `--no-readme`：README 由独立步骤（`scripts/docs/apifox-readme-sync.sh --skip-if-unset`）负责，两边都改了就先后各跑一次，只改 README 时不会触发接口导入
-5. 同步成功后把 `.apifox/*.schemas.sha256` 数据模型指纹提交回当前分支（提交信息 `chore(apifox): 同步数据模型指纹基线`，用 `GITHUB_TOKEN` 推送不会再次触发工作流）。**这一步很关键**：指纹是「Apifox 项目已同步到哪个模型版本」的共享基线，不回写会让每次 CI 都误判为模型变更而走覆盖模式，冲掉手工维护的 Mock 与示例
+5. 同步成功后把 `.apifox/*.schemas.sha256` 数据模型指纹提交回当前分支（提交信息 `chore(apifox): 同步数据模型指纹基线`，用 `GITHUB_TOKEN` 推送不会再次触发工作流）。**这一步很关键**：指纹是「Apifox 项目已同步到哪个模型版本」的共享基线，不回写会让每次 CI 都误判为模型变更
    - `prod` 若开了分支保护（必须走 PR），`GITHUB_TOKEN` 直推会被拒，步骤只打 `::warning::` 不失败：此时下载本次运行的 `apifox-state` 制品，解压覆盖仓库里的 `.apifox/` 再提交即可（该制品用 `include-hidden-files: true` 上传，点开头的隐藏目录也能取到）
    - 不想让 CI 提交就删掉「回写数据模型基线」步骤，改由本地 `./mix apifox` 后提交指纹
 6. 只想跑单服务时用 `workflow_dispatch` 的 `services` 输入（空格分隔）；`main` 上的中间态提交不会推送，文档只在合并进 `prod` 后同步一次
@@ -2812,7 +2812,7 @@ gh run watch
 - 输出形如 `接口 207 个，数据模型 259 个`；有断链时逐条打印「目录 | 方法 路径 | 字段 -> 悬空引用」，退出码 1
 - 返回码：`0` 引用完整、`1` 存在断链、`2` 缺少 `.env` 配置 / Apifox CLI / python
 - 需要联网并读 `.env` 的 `APIFOX_ACCESS_TOKEN`、`APIFOX_PROJECT_ID`，因此**不并入离线的 `./mix lint`**
-- `./mix apifox` 结束时会自动跑同一项检查（底层为 `scripts/docs/apifox-schema-refs.py`），命中断链即按覆盖模式重导修复；单独执行本命令适合「不改代码、只确认远端状态」或排障前后对比
+- `./mix apifox` 结束时会自动跑同一项检查（底层为 `scripts/docs/apifox-schema-refs.py`），命中断链只报告、不做覆盖重导；单独执行本命令适合「不改代码、只确认远端状态」或排障前后对比
 - 断链的根治手段是按服务隔离数据模型目录（`APIFOX_SCHEMA_FOLDER_*`），否则任一服务的全量对齐都会删掉其它服务刚同步的模型
 
 #### README 同步到指定文档
