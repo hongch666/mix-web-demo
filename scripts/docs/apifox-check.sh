@@ -266,7 +266,8 @@ main() {
             print_error "  $line"
         fi
     done
-    print_info "修复：执行 ./mix apifox <service> 重新同步（末尾会自动按覆盖模式重导修好断链）"
+    print_info "修复：确认对应数据模型是否被删除或改名，再在 Apifox 里给相关接口重新绑定模型"
+    print_info "（./mix apifox <service> 只做增量合并，不会覆盖重导）"
     return 1
 }
 

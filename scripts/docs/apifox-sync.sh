@@ -24,8 +24,10 @@
 # 默认以文档为准做全量对齐：清理目标目录下文档里没有的接口与数据模型（置 APIFOX_DELETE_UNMATCHED_RESOURCES=false 回到只增量、不清理）
 #   数据模型目录必须按服务分开配置（APIFOX_SCHEMA_FOLDER_<服务>）：模型都落到同一个目录时，
 #   各服务的全量对齐会互相删除对方刚同步的模型，接口上的模型引用失效，Apifox「校验响应」报 can't resolve reference
-# 导入结束后会导出一次项目快照自检接口与数据模型的引用完整性，发现断链时对本轮服务按覆盖模式重导一次
-#   置 APIFOX_VERIFY_SCHEMA_REFS=false 可关闭该自检（关闭后断链只能靠人工在 Apifox 里重新导入修复）
+# 导入结束后会导出一次项目快照自检接口与数据模型的引用完整性，断链只报告不自动修复
+#   置 APIFOX_VERIFY_SCHEMA_REFS=false 可关闭该自检
+# 脚本层面禁止 OVERWRITE_EXISTING：覆盖导入会用文档整体重写接口，接口上的前置/后置操作、Mock 与示例
+#   都不在 OpenAPI 文档里，覆盖一次就无法恢复，因此配置里写了 OVERWRITE_EXISTING 会直接报错退出
 
 WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -40,6 +42,9 @@ DEFAULT_MAINTAINER_FORCE="false"
 # 接口以代码生成的文档为唯一事实来源：默认清理目标目录下文档里没有的接口与数据模型
 DEFAULT_DELETE_UNMATCHED_RESOURCES="true"
 DEFAULT_VERIFY_SCHEMA_REFS="true"
+# 禁止使用的覆盖策略：覆盖导入会用文档整体重写接口，接口上的前置/后置操作、Mock 与示例
+# 都不在文档里，覆盖一次就无法恢复（Apifox 不保留接口级脚本历史），所以脚本层面拒绝该取值
+FORBIDDEN_BEHAVIOR="OVERWRITE_EXISTING"
 RETRY_TIMES=3
 RETRY_INTERVAL_SECONDS=3
 REQUEST_TIMEOUT_SECONDS=180
@@ -47,8 +52,7 @@ REQUEST_TIMEOUT_SECONDS=180
 # 数据模型指纹状态目录（相对仓库根，随仓库提交）：
 # 记录每个服务上一次成功同步到共享 Apifox 项目时的 components.schemas 指纹，
 # 用于判断模型是否发生变更。它描述的是远端项目的同步基线而不是本机状态，
-# 必须提交：否则 A 机器同步后 B 机器没有基线，会把「无历史」误判成「模型有变」，
-# 从而用覆盖模式冲掉 A 侧保留的手工 Mock 与示例
+# 必须提交：否则 A 机器同步后 B 机器没有基线，会把「无历史」误判成「模型有变」
 SCHEMA_STATE_DIR="$WORKDIR/.apifox"
 
 TMP_DIR=""
@@ -221,18 +225,10 @@ assert_schema_folders_exist() {
     return 0
 }
 
-# ==================== 数据模型变更检测 ====================
+# ==================== 数据模型指纹记录 ====================
 
 schema_state_file() {
     printf '%s/%s.schemas.sha256' "$SCHEMA_STATE_DIR" "$1"
-}
-
-read_schema_state() {
-    local state_file
-    state_file=$(schema_state_file "$1")
-    if [ -f "$state_file" ]; then
-        tr -d ' \r\n' <"$state_file"
-    fi
 }
 
 write_schema_state() {
@@ -933,28 +929,24 @@ main() {
     endpoint_behavior=$(env_value APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR "$DEFAULT_OVERWRITE_BEHAVIOR" | tr '[:lower:]' '[:upper:]')
     if ! is_valid_behavior "$endpoint_behavior"; then
         print_error "APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR 取值非法: $endpoint_behavior"
-        print_error "可选值：OVERWRITE_EXISTING、AUTO_MERGE、KEEP_EXISTING、CREATE_NEW"
+        print_error "可选值：AUTO_MERGE、KEEP_EXISTING、CREATE_NEW（OVERWRITE_EXISTING 已被脚本禁止）"
         return 1
     fi
 
     schema_behavior=$(env_value APIFOX_SCHEMA_OVERWRITE_BEHAVIOR "$DEFAULT_OVERWRITE_BEHAVIOR" | tr '[:lower:]' '[:upper:]')
     if ! is_valid_behavior "$schema_behavior"; then
         print_error "APIFOX_SCHEMA_OVERWRITE_BEHAVIOR 取值非法: $schema_behavior"
-        print_error "可选值：OVERWRITE_EXISTING、AUTO_MERGE、KEEP_EXISTING、CREATE_NEW"
+        print_error "可选值：AUTO_MERGE、KEEP_EXISTING、CREATE_NEW（OVERWRITE_EXISTING 已被脚本禁止）"
         return 1
     fi
 
-    # 显式配置的覆盖策略优先：用户一旦直接指定，本轮就不再按数据模型指纹自动切换
-    local endpoint_behavior_explicit="false"
-    local schema_behavior_explicit="false"
-    if [ -n "$(env_value APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR "")" ]; then
-        endpoint_behavior_explicit="true"
+    # 覆盖导入会以文档整体重写接口，接口上的前置/后置操作、Mock 与示例不在文档里，
+    # 覆盖一次就无法恢复（Apifox 不保留接口级脚本历史），所以脚本层面直接拒绝该取值
+    if [ "$endpoint_behavior" = "$FORBIDDEN_BEHAVIOR" ] || [ "$schema_behavior" = "$FORBIDDEN_BEHAVIOR" ]; then
+        print_error "禁止使用 $FORBIDDEN_BEHAVIOR：覆盖会重写接口并清空前置/后置操作、Mock 与示例"
+        print_error "APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR / APIFOX_SCHEMA_OVERWRITE_BEHAVIOR 只允许 AUTO_MERGE、KEEP_EXISTING、CREATE_NEW"
+        return 1
     fi
-    if [ -n "$(env_value APIFOX_SCHEMA_OVERWRITE_BEHAVIOR "")" ]; then
-        schema_behavior_explicit="true"
-    fi
-    local resolved_endpoint_behavior="$endpoint_behavior"
-    local resolved_schema_behavior="$schema_behavior"
 
     delete_unmatched=$(env_flag APIFOX_DELETE_UNMATCHED_RESOURCES "$DEFAULT_DELETE_UNMATCHED_RESOURCES")
     update_folder_of_changed=$(env_flag APIFOX_UPDATE_FOLDER_OF_CHANGED_ENDPOINT "true")
@@ -1049,37 +1041,11 @@ main() {
             continue
         fi
 
-        # 数据模型变更检测：AUTO_MERGE 不重写已存在接口的响应绑定，而全量对齐会清理文档里
-        # 已不存在的模型；模型一旦重建或删除，接口上残留的 $ref 就指向不存在的 Apifox 内部
-        # 模型 ID，表现为「校验响应」报 can't resolve reference。因此指纹变化时本轮改用
-        # OVERWRITE_EXISTING 把绑定整体重写一次，指纹未变则继续走默认的 AUTO_MERGE
+        # 数据模型指纹只记录同步基线，不参与覆盖策略：覆盖导入会清空接口上的前置/后置操作，
+        # 这些内容不在 OpenAPI 文档里，丢一次就再也拿不回来
         local current_digest=""
-        local previous_digest=""
-        local models_changed="false"
         if [ -n "$python_bin" ]; then
             current_digest=$(schemas_digest "$python_bin" "$spec_file" 2>/dev/null || true)
-        fi
-        if [ -n "$current_digest" ]; then
-            previous_digest=$(read_schema_state "$service")
-            if [ "$current_digest" != "$previous_digest" ]; then
-                models_changed="true"
-            fi
-        fi
-
-        endpoint_behavior="$resolved_endpoint_behavior"
-        schema_behavior="$resolved_schema_behavior"
-        if [ "$models_changed" = "true" ]; then
-            if [ "$endpoint_behavior_explicit" = "false" ]; then
-                endpoint_behavior="OVERWRITE_EXISTING"
-            fi
-            if [ "$schema_behavior_explicit" = "false" ]; then
-                schema_behavior="OVERWRITE_EXISTING"
-            fi
-            if [ -z "$previous_digest" ]; then
-                print_info "[$service] 数据模型无历史指纹，本轮按覆盖模式同步以避免残留引用断链"
-            else
-                print_info "[$service] 检测到数据模型变更，本轮按覆盖模式同步以避免残留引用断链"
-            fi
         fi
 
         options_json=$(build_options_json "$service")
@@ -1175,18 +1141,18 @@ main() {
             fi
         fi
 
-        # 只有导入成功才记录指纹：失败时保留旧指纹，下次同步仍会按覆盖模式重试
+        # 只有导入成功才记录指纹：失败时不写，基线保持上一次成功同步的值
         if [ -n "$current_digest" ]; then
             if write_schema_state "$service" "$current_digest"; then
                 schema_state_updated="true"
             else
-                print_warn "[$service] 数据模型指纹写入失败，下次同步会再次按覆盖模式执行"
+                print_warn "[$service] 数据模型指纹写入失败，基线仍是上一次成功同步的值"
             fi
         fi
     done
 
     # 模型引用自检：全量对齐会删除未匹配的模型，接口上的模型引用不会自动回滚，
-    # 断链时 Apifox 的「校验响应」报 can't resolve reference，这里自检并自动重导修复
+    # 断链时 Apifox 的「校验响应」报 can't resolve reference；这里只报告，不自动覆盖重导
     if [ "$dry_run" != "true" ] && [ -z "$failed_services" ] \
         && [ -n "$python_bin" ] \
         && [ "$(env_flag APIFOX_VERIFY_SCHEMA_REFS "$DEFAULT_VERIFY_SCHEMA_REFS")" = "true" ]; then
@@ -1194,11 +1160,11 @@ main() {
         verify_schema_refs "$services" || failed_services="$failed_services 模型引用自检"
     fi
 
-    # 基线是共享的：只有提交之后其他机器才能据此判断「模型没变、无需覆盖」
+    # 基线是共享的：只有提交之后其他机器才能据此判断模型是否变更
     if [ "$schema_state_updated" = "true" ]; then
         echo ""
         print_info "数据模型同步基线已更新，请与 docs/ 产物一起提交 .apifox/"
-        print_info "（其他机器靠它判断模型是否变更，漏提交会让它们误判为模型有变并触发覆盖同步）"
+        print_info "（其他机器靠它判断模型是否变更，漏提交会让它们误判为模型有变）"
     fi
 
     if [ "$readme_enabled" = "true" ]; then
@@ -1256,7 +1222,7 @@ count_dangling_refs() {
     printf '%s' "$(printf '%s\n' "$output" | sed -n 's/^DANGLING=//p' | head -n 1)"
 }
 
-# 同步后自检接口与数据模型的引用完整性，断链时对本轮服务按覆盖模式重导修复
+# 同步后自检接口与数据模型的引用完整性，断链时只报告，不做覆盖重导
 verify_schema_refs() {
     local services="$1"
 
@@ -1285,28 +1251,10 @@ verify_schema_refs() {
     fi
 
     print_warn "模型引用自检发现 $dangling 处断链，Apifox「校验响应」会报 can't resolve reference"
-    print_info "按覆盖模式重导本轮服务，把接口重新绑定到现存数据模型..."
-
-    local service spec_path
-    for service in $services; do
-        spec_path=$(spec_path_for "$service")
-        if [ ! -f "$spec_path" ]; then
-            continue
-        fi
-        print_info "[$service] 覆盖重导：重新绑定接口与数据模型"
-        if ! import_openapi_doc "$service" "$spec_path" "OVERWRITE_EXISTING" "OVERWRITE_EXISTING" \
-            "repair" "$TMP_DIR/$service-repair-response.json"; then
-            print_warn "[$service] 覆盖重导失败，该服务的接口引用可能仍是断链"
-        fi
-    done
-
-    dangling=$(count_dangling_refs "$snapshot" "$models" "$checker")
-    if [ -n "$dangling" ] && [ "$dangling" != "0" ]; then
-        print_error "覆盖重导后仍有 $dangling 处断链，请在 Apifox 里对相关服务手工重新导入一次"
-        return 1
-    fi
-    print_info "模型引用已修复：接口与数据模型重新绑定完成"
-    return 0
+    print_warn "同步脚本不会覆盖重导（会清空接口的前置/后置操作、Mock 与示例），请按下面步骤手工处理"
+    print_warn "  1. 执行 ./mix apifox-check 定位断链接口，确认对应数据模型是否被删除或改名"
+    print_warn "  2. 在 Apifox 里对相关接口重新绑定现存模型，或手工导入对应服务的 docs/openapi.json"
+    return 1
 }
 
 cleanup() {
