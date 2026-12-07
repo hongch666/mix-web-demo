@@ -442,6 +442,35 @@ jobs:
           set_tag "__commit__" "$CONFIG_COMMIT"
           echo "::notice::部署完成: 新tag=$TAG 变更=[${CHANGED:-无}]"
 
+      # 部署成功后回收本仓库镜像前缀下不再被容器引用的旧版本
+      # 回滚走 workflow_dispatch 指定 image_tag，会自动重新 pull 对应版本，本地无需保留历史 tag
+      - name: 清理旧版本镜像
+        if: success() && steps.sync.outputs.tag && steps.plan.outputs.services != 'none'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          cd "${{ steps.sync.outputs.deploy_dir }}"
+          PREFIX="${{ vars.DOCKER_IMAGE_PREFIX }}"
+          [ -n "$PREFIX" ] || PREFIX="ghcr.io/${{ github.repository }}/"
+          # 按镜像 ID 比对：容器显示的镜像名在 tag 为 latest 时会省略后缀，按名字比会误删运行中的最新镜像
+          # 已停止的一次性 init 容器同样计入引用，避免删掉 compose 下次启动要用的镜像
+          keep_ids="$(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)"
+          removed=0
+          for img in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -F "${PREFIX}mix-"); do
+            img_id="$(docker image inspect --format '{{.Id}}' "$img" 2>/dev/null || true)"
+            [ -n "$img_id" ] || continue
+            printf '%s\n' "$keep_ids" | grep -qxF "$img_id" && continue
+            if docker rmi "$img" >/dev/null 2>&1; then
+              echo "已删除旧镜像 $img"
+              removed=$((removed + 1))
+            else
+              echo "跳过仍被引用的镜像 $img"
+            fi
+          done
+          echo "本次清理旧版本镜像 $removed 个"
+          # 悬空层顺带回收，部署机只 pull 不构建，不影响下次部署耗时
+          docker image prune -f >/dev/null 2>&1 || true
+
       - name: 配置文件变更时重启对应容器
         if: steps.sync.outputs.tag
         env:
