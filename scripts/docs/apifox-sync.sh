@@ -616,7 +616,7 @@ post_import_openapi() {
 }
 
 # ==================== WebSocket 接口同步 ====================
-# OpenAPI 规范表达不了 WebSocket：goctl 产物里的 /ws/chat 会被 fix.py 剔除，
+# OpenAPI 规范表达不了 WebSocket：goctl 产物里的 /ws 会被 fix.py 剔除，
 # 同时单独产出 docs/websocket.json。这里用 Apifox CLI 的 websocket 命令按 path 匹配后更新，
 # 与 HTTP 接口走的 import-openapi 是两条独立通道，互不影响
 # update 不是 JSON Patch，会把传入字段整体提交，所以先 get 完整资源、在完整结构上替换
@@ -637,8 +637,8 @@ resolve_python() {
 }
 
 # 从 websocket list 的结果里按 path 取接口 ID，不存在时输出空串
-# WS 路径（如 /ws/chat）不是文件路径，但 Git Bash（MSYS）会把传给原生程序、形如 POSIX 路径的
-# 参数与环境变量统一改写成 Windows 路径（/ws/chat -> C:/software/Git/ws/chat），按 path 匹配会
+# WS 路径（如 /ws）不是文件路径，但 Git Bash（MSYS）会把传给原生程序、形如 POSIX 路径的
+# 参数与环境变量统一改写成 Windows 路径（/ws -> C:/software/Git/ws），按 path 匹配会
 # 永远落空；所以路径改走标准输入（内容不会被改写），参数位只留需要转换的真实文件路径
 lookup_websocket_id() {
     local python_bin="$1"
