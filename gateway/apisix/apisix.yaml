@@ -254,7 +254,7 @@ routes:
     upstream_id: fastapi
     plugins: { proxy-rewrite: { uri: /openapi.json } }
   - id: gozero-websocket
-    uri: /ws/*
+    uris: [/ws, /ws/*]
     enable_websocket: true
     upstream_id: gozero-long
     plugins: &auth
@@ -288,7 +288,7 @@ routes:
           policy: local,
         }
   - id: gozero-sse
-    uri: /sse/*
+    uris: [/sse, /sse/*]
     upstream_id: gozero-long
     plugins: *auth
   - id: spring

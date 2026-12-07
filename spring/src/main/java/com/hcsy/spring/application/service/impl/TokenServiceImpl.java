@@ -34,8 +34,8 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public class TokenServiceImpl implements TokenService {
     private static final String BEARER_PREFIX = Defaults.BEARER_PREFIX;
-    /** 允许从 query 读取 token 的路径前缀：仅浏览器无法设置自定义请求头的 WebSocket / SSE 长连接 */
-    private static final List<String> QUERY_TOKEN_PATH_PREFIXES = List.of("/ws/", "/sse/");
+    /** 允许从 query 读取 token 的路径：仅浏览器无法设置自定义请求头的 WebSocket / SSE 长连接 */
+    private static final List<String> QUERY_TOKEN_PATHS = List.of("/ws", "/sse");
     /** 原子创建会话及其索引的脚本 */
     private static final RedisScript<Long> CREATE_SESSION_SCRIPT = RedisScript.of(Scripts.REDIS_CREATE_SESSION,
         Long.class);
@@ -350,7 +350,7 @@ public class TokenServiceImpl implements TokenService {
 
     /**
      * 依次从Authorization头、令牌参数及转发URI的token查询参数中提取并解码访问令牌
-     * query token 仅对 /ws/、/sse/ 长连接路径生效，其他路径必须携带请求头，否则返回 null 由调用方拒绝
+     * query token 仅对 /ws、/sse 长连接路径生效，其他路径必须携带请求头，否则返回 null 由调用方拒绝
      */
     private String extractGatewayAccessToken(String authorization, String accessToken, String forwardedUri) {
         if (authorization != null && !authorization.isBlank()) {
@@ -403,7 +403,7 @@ public class TokenServiceImpl implements TokenService {
      * 判断path是否属于允许从query读取token的长连接路径
      */
     private boolean allowsQueryToken(String path) {
-        return QUERY_TOKEN_PATH_PREFIXES.stream().anyMatch(path::startsWith);
+        return QUERY_TOKEN_PATHS.stream().anyMatch(allowed -> path.equals(allowed) || path.startsWith(allowed + "/"));
     }
 
     /**

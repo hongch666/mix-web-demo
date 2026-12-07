@@ -48,7 +48,7 @@ nginx_config:
   http_configuration_snippet: |
     proxy_buffering off;
     # WS/SSE 无法自定义请求头，token 只能走 query；访问日志里将 token 值脱敏，避免明文令牌落盘并进入 Loki
-    # 非贪婪匹配第一个 token 参数，覆盖 /ws/*、/sse/*、/chat/stream 等场景；无 token 的请求原样记录
+    # 非贪婪匹配第一个 token 参数，覆盖 /ws、/sse、/chat/stream 等场景；无 token 的请求原样记录
     map $request $masked_request {
         default $request;
         "~^(?<wechat_head>[A-Z]+ /wechat/qrcode/status)\?[^ ]*(?<wechat_tail> [^ ]+)$" "$wechat_head?***$wechat_tail";

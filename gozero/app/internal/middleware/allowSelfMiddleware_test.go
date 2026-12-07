@@ -78,7 +78,7 @@ func TestAllowSelfMiddleware(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/sse/chat?user_id="+test.targetID, nil)
+			request := httptest.NewRequest(http.MethodGet, "/sse?user_id="+test.targetID, nil)
 			request = request.WithContext(context.WithValue(request.Context(), keys.UserIDKey, test.currentID))
 			recorder := httptest.NewRecorder()
 			called := false
@@ -110,7 +110,7 @@ func TestResolveTargetUserID(t *testing.T) {
 		{
 			name: "查询参数用户",
 			request: func() *http.Request {
-				return httptest.NewRequest("GET", "/sse/chat?user_id=2", nil)
+				return httptest.NewRequest("GET", "/sse?user_id=2", nil)
 			},
 			want: 2,
 		},
@@ -146,7 +146,7 @@ func TestResolveTargetUserID(t *testing.T) {
 		{
 			name: "缺省时使用当前用户",
 			request: func() *http.Request {
-				return httptest.NewRequest("GET", "/ws/chat", nil)
+				return httptest.NewRequest("GET", "/ws", nil)
 			},
 			currentID: 6,
 			want:      6,
@@ -154,7 +154,7 @@ func TestResolveTargetUserID(t *testing.T) {
 		{
 			name: "非法用户ID",
 			request: func() *http.Request {
-				return httptest.NewRequest("GET", "/sse/chat?user_id=invalid", nil)
+				return httptest.NewRequest("GET", "/sse?user_id=invalid", nil)
 			},
 			wantErr: true,
 		},
