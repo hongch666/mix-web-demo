@@ -397,7 +397,7 @@
         }
       }
     },
-    "/sse/chat": {
+    "/sse": {
       "get": {
         "description": "建立SSE连接。成功时以 text/event-stream 持续推送数据帧，帧结构见响应模型；参数非法时返回统一 JSON 错误体",
         "tags": [
@@ -572,7 +572,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GozeroSseChatGet400Response"
+                  "$ref": "#/components/schemas/GozeroSseGet400Response"
                 }
               }
             }
@@ -1734,7 +1734,7 @@
           "data"
         ]
       },
-      "GozeroSseChatGet400Response": {
+      "GozeroSseGet400Response": {
         "type": "object",
         "description": "GoZero 统一响应",
         "properties": {

@@ -11,14 +11,14 @@ service App {
 		description: "建立SSE连接。成功时以 text/event-stream 持续推送数据帧，帧结构见响应模型；参数非法时返回统一 JSON 错误体"
 	)
 	@handler ChatSSEHandler
-	get /sse/chat (ChatSSEConnectReq) returns (ChatSSEMessage)
+	get /sse (ChatSSEConnectReq) returns (ChatSSEMessage)
 
 	@doc (
 		summary:     "WebSocket聊天连接"
 		description: "建立WebSocket连接，自动加入聊天队列。握手成功返回 101 升级协议，之后通过文本帧双向通信，帧结构见响应模型"
 	)
 	@handler ChatWebsocketHandler
-	get /ws/chat (ChatWsConnectReq) returns (ChatWsMessage)
+	get /ws (ChatWsConnectReq) returns (ChatWsMessage)
 }
 
 type (

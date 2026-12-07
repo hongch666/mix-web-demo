@@ -74,13 +74,13 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				{
 					// SSE消息通知连接
 					Method:  http.MethodGet,
-					Path:    "/sse/chat",
+					Path:    "/sse",
 					Handler: chat.ChatSSEHandler(serverCtx),
 				},
 				{
 					// WebSocket聊天连接
 					Method:  http.MethodGet,
-					Path:    "/ws/chat",
+					Path:    "/ws",
 					Handler: chat.ChatWebsocketHandler(serverCtx),
 				},
 			}...,

@@ -17,7 +17,7 @@ except ImportError:
 
 # WebSocket 路径：OpenAPI/Swagger 无法表达 WebSocket，Apifox 里它是独立资源类型，
 # 导入只会多出一条无法发起 WS 握手的 GET 接口，因此从产物中剔除，由 Apifox 侧手工维护
-WEBSOCKET_PATHS = ("/ws/chat",)
+WEBSOCKET_PATHS = ("/ws",)
 
 # goctl 写入的易变元信息：
 #   x-date           生成时刻，同一份 .api 每次生成都不同
@@ -62,7 +62,7 @@ COMMON_ERROR_RESPONSES = (
 # 这两类 403 来自路由中间件，.api 的 returns 推不出来，按前缀统一补
 AUTH_GUARDED_PREFIXES = (
     "/user-chat/",
-    "/sse/chat",
+    "/sse",
     "/search/history/",
     "/sql-tools/",
     "/task/",
@@ -698,7 +698,7 @@ def drop_volatile_fields(swagger_data):
 def fix_streaming_endpoints(swagger_data):
     """修正 SSE 长连接接口的响应声明
 
-    /sse/chat 成功响应是 text/event-stream 持续数据帧，不是单次 JSON 响应
+    /sse 成功响应是 text/event-stream 持续数据帧，不是单次 JSON 响应
     参数非法时返回统一 JSON 错误体，goctl 未生成该响应，此处补齐
 
     帧 schema 同时挂到 application/json 下：Apifox 不会渲染只声明 text/event-stream
@@ -712,7 +712,7 @@ def fix_streaming_endpoints(swagger_data):
     if not isinstance(paths, dict):
         return
 
-    sse_operation = paths.get("/sse/chat") or {}
+    sse_operation = paths.get("/sse") or {}
     sse_get = sse_operation.get("get") if isinstance(sse_operation, dict) else None
     if isinstance(sse_get, dict):
         responses = sse_get.setdefault("responses", {})
