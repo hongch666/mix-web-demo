@@ -5,9 +5,11 @@ name: Release Images
 #   push tag v*  → 追加 :vX.Y.Z（配合 GitHub Release）
 #   workflow_dispatch → 手工补建镜像，唯一绕开路径变更检测的入口（services=all 即四服务全量重建）
 #
-# 只改 observability/（观测组件配置）时也会跑一次：
-# 变更检测计为 0，不构建任何镜像，但 Release Images 的完成事件是 deploy.yml 的唯一自动触发源，
-# 少了这一次部署机就不会同步配置。这类运行会产出 deploy-plan=none，由部署侧走 CONFIG_ONLY。
+# 本工作流的完成事件是 deploy.yml 唯一自动触发源，因此每次运行都要明确产出 deploy-plan 的三种取值：
+#   有服务变更                  → 服务列表，构建对应镜像并由部署侧按服务更新
+#   无服务变更但有配置变更      → none，部署侧走 CONFIG_ONLY 同步 gateway/observability/compose/env 与生成器产物
+#   两者都没有（仅构建元信息等） → skip，部署侧直接跳过，避免用已部署版本无意义地重建全部容器
+# 配置变更的判定范围必须覆盖「会进配置仓库但不产生镜像」的路径，否则这类提交会被误判成 skip 而不上线
 #
 # 构建位置：GitHub 托管 runner（ACR 个人版公网端点可达）。
 # 若镜像仓库换成企业版 VPC 端点或内网 Harbor，把 runs-on 改为 [self-hosted, linux, x64, builder]。
@@ -15,6 +17,9 @@ on:
   push:
     branches: [prod]
     tags: ['v*']
+    # deploy-config.yml 的忽略清单必须是这里的子集（它只额外不忽略 scripts/），
+    # 因为本工作流一旦运行，Deploy 就会按 head_sha 反查它生成的清单：本链路多触发的路径要在那边同步放行，
+    # 否则改用白名单登记的路径漏一个（如各服务的 .dockerignore）就会让部署轮询超时
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -99,6 +104,16 @@ jobs:
               - 'fastapi/app/**'
               - 'fastapi/Dockerfile'
               - 'fastapi/.dockerignore'
+            # 不产生镜像但会被复刻进配置仓库的路径：命中即产出 deploy-plan=none，让部署侧走 CONFIG_ONLY
+            config:
+              - 'gateway/**'
+              - 'observability/**'
+              - 'docker-compose.yml'
+              - 'mix'
+              - 'scripts/tools/skeleton.sh'
+              - '.env.example'
+              - '**/.env.example'
+              - '**/.env.docker'
 
       - id: plan
         name: 计算本次需要构建的服务
@@ -110,6 +125,7 @@ jobs:
           CHANGED_GOZERO: ${{ steps.filter.outputs.gozero }}
           CHANGED_NESTJS: ${{ steps.filter.outputs.nestjs }}
           CHANGED_FASTAPI: ${{ steps.filter.outputs.fastapi }}
+          CHANGED_CONFIG: ${{ steps.filter.outputs.config }}
         run: |
           set -euo pipefail
           list=()
@@ -151,14 +167,19 @@ jobs:
           echo "services=$(printf '%s\n' "${list[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
           # 空格分隔的一份，供补写配置清单时作为 changed_services 使用
           echo "list=${list[*]-}" >> "$GITHUB_OUTPUT"
-          # 供 deploy.yml 读取的清单（每行一个服务名；无变更写 none，部署侧据此跳过容器更新）：
+          # 供 deploy.yml 读取的清单（每行一个服务名）：
           # 部署侧跨 run 下载这个工件来判定重建范围，手工全量重建时以它为准而不是配置仓库清单
+          # 无服务重建时再分两种情况：有配置变更写 none（CONFIG_ONLY），完全没有产出写 skip（不部署）
           if [ "$count" -eq 0 ]; then
-            echo none > "$RUNNER_TEMP/deploy-plan.txt"
+            if [ "$CHANGED_CONFIG" = "true" ]; then
+              echo none > "$RUNNER_TEMP/deploy-plan.txt"
+            else
+              echo skip > "$RUNNER_TEMP/deploy-plan.txt"
+            fi
           else
             printf '%s\n' "${list[@]}" > "$RUNNER_TEMP/deploy-plan.txt"
           fi
-          echo "::notice::本次构建服务: ${list[*]:-无}"
+          echo "::notice::本次构建服务: ${list[*]:-无}，配置变更: ${CHANGED_CONFIG:-false}"
 
       - uses: actions/upload-artifact@v4
         with:

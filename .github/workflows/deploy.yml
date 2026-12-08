@@ -13,8 +13,9 @@ name: Deploy
 #   3. workflow_dispatch：手工部署 / 回滚，image_tag 填短 sha 或 vX.Y.Z，config_commit 填配置仓库提交，
 #      services 可强制服务范围（all 或空格分隔），留空则按本次构建产物 / 配置清单
 #
-# 配置类变更（observability/、gateway/）不产生新镜像，清单里 changed_services 为空，
-# 走 CONFIG_ONLY：同步配置后只重启命中目录的观测/网关容器（见最后一步），业务服务不动
+# 配置类变更（observability/、gateway/、compose、生成器、env 示例）不产生新镜像，
+# 上游产出 deploy-plan=none，走 CONFIG_ONLY：同步配置后只重启命中目录的观测/网关容器（见最后一步），业务服务不动。
+# 上游既没重建镜像也没有配置变更时产出 deploy-plan=skip，本工作流在守卫处直接跳过（不发通知、不碰容器）
 #
 # 部署机要求（一次配置）：
 #   - 自托管 runner，labels 含 deploy（svc.sh 注册为 systemd 服务）
@@ -67,6 +68,8 @@ jobs:
       tag: ${{ steps.sync.outputs.tag }}
       commit: ${{ steps.sync.outputs.source_commit }}
       services: ${{ steps.plan.outputs.services }}
+      # 上游没有产出（无镜像且无配置变更）时跳过的标记，供通知 job 抑制「部署成功」邮件
+      skipped: ${{ steps.need.outputs.skip }}
     steps:
       - name: 上游结果检查
         id: guard
@@ -77,11 +80,41 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # 产物必须在守卫处就读取：上游只改了构建元信息（既无镜像也无配置变更）时提交不会产出任何东西，
+      # 这类运行要整段跳过，不能等到轮询配置清单再失败，也不能拿已部署版本无意义地重建全部容器
+      - name: 读取本次构建产物
+        if: github.event_name == 'workflow_run' && steps.guard.outputs.skip != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: deploy-plan
+          path: ${{ runner.temp }}/built-plan
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+
+      - name: 判定本次是否有需要部署的产物
+        id: need
+        if: github.event_name == 'workflow_run' && steps.guard.outputs.skip != 'true'
+        env:
+          BUILT_PLAN: ${{ runner.temp }}/built-plan/deploy-plan.txt
+        run: |
+          set -euo pipefail
+          # 工件缺失（上游未上传或已过期）时不在这里静默跳过，交回后续按配置清单部署
+          plan=""
+          if [ -f "$BUILT_PLAN" ]; then
+            plan="$(tr -d '\r' < "$BUILT_PLAN" | xargs)"
+          fi
+          if [ "$plan" = "skip" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::上游本次未重建镜像且无配置变更，跳过部署"
+          fi
+
       # 配置仓库由 Deploy Config 工作流在同一次 push 后生成并推送，
       # 两边的耗时不完全对齐，所以按源码提交轮询等待清单出现，避免部署到上一份配置
       - name: 同步配置仓库到目标版本
         id: sync
-        if: steps.guard.outputs.skip != 'true'
+        if: steps.guard.outputs.skip != 'true' && steps.need.outputs.skip != 'true'
         env:
           INPUT_TAG: ${{ inputs.image_tag }}
           INPUT_CONFIG: ${{ inputs.config_commit }}
@@ -207,21 +240,8 @@ jobs:
           fi
           bash scripts/deploy/nacos-config.sh status
 
-      # 手工触发 Release Images 做全量重建时，配置仓库里的清单仍是最近一次 push 算出的
-      # changed_services（常常是 none），只按清单部署会让刚重建的镜像被跳过。
-      # 这里直接取本次构建实际上传的 deploy-plan.txt，让「重建了什么就部署什么」
-      - name: 读取本次构建的实际服务清单（缺失时回退配置清单）
-        id: built
-        if: github.event_name == 'workflow_run' && steps.sync.outputs.tag
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: deploy-plan
-          path: ${{ runner.temp }}/built-plan
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-
+      # 解析部署范围时优先用上游实际上传的 deploy-plan.txt（已在守卫处读取）：
+      # 配置仓库清单在手工重建时仍是最近一次 push 算出的 changed_services，只按清单部署会跳过刚重建的镜像
       - name: 解析部署范围
         id: plan
         if: steps.sync.outputs.tag
@@ -536,7 +556,7 @@ jobs:
     name: 部署通知
     needs: deploy
     if: |
-      always() && !cancelled() && (
+      always() && !cancelled() && needs.deploy.outputs.skipped != 'true' && (
         needs.deploy.result == 'failure' ||
         (needs.deploy.result == 'success' &&
          (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'))
