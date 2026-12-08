@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ClientModule } from "src/module/common/client";
 import { NacosModule } from "src/module/common/nacos";
-import { OssModule } from "src/module/common/oss";
+import { OssModule } from "src/module/integration/oss";
 import { WordModule } from "src/module/common/word";
 import { DownloadController } from "./download.controller";
 import { DownloadService } from "./download.service";

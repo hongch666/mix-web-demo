@@ -17,7 +17,7 @@ import { BusinessException } from "src/common/exceptions";
 import type { ArticleExportMeta } from "src/common/interfaces";
 import { SpringClientService } from "src/module/common/client";
 import { LoggerService } from "src/module/common/logger";
-import { OssService } from "src/module/common/oss";
+import { OssService } from "src/module/integration/oss";
 import { WordService } from "src/module/common/word";
 
 /**

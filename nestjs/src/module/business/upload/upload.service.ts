@@ -7,7 +7,7 @@ import { ClsService } from "nestjs-cls";
 import { Defaults, Messages } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 import { LoggerService } from "src/module/common/logger";
-import { OssService } from "src/module/common/oss";
+import { OssService } from "src/module/integration/oss";
 import { pipeline, Readable } from "stream";
 import { promisify } from "util";
 import { OssObjectService } from "src/module/system/ossObject";

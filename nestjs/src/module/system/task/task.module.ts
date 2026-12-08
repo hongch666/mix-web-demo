@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { RedisModule } from "src/module/common/redis";
-import { ApiLogModule } from "src/module/system/apiLog";
+import { ApiLogModule } from "src/module/business/apiLog";
 import { OssObjectModule } from "src/module/system/ossObject";
 import { TaskController } from "./task.controller";
 import { TaskService } from "./task.service";
