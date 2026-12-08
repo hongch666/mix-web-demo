@@ -3,63 +3,39 @@ name: Deploy Config
 # 生成最小可运行目录并推送到独立的配置仓库 mix-web-demo-deploy
 #
 # 触发：
-#   push prod          仅下列路径变更时触发：进入镜像的服务源码、compose、网关与观测配置、生成器与部署脚本
+#   push prod          下列路径之外的变更都触发：进入镜像的服务源码、compose、网关与观测配置、生成器与部署脚本
 #   workflow_call      由 Release Images 手工重建（workflow_dispatch）调用，补写该源码提交的清单
 #   workflow_dispatch  手工重新生成（可指定 ref，排障时用）
 #
 # 产物：配置仓库根目录的 compose、网关与观测配置、部署脚本、deploy-manifest.txt
 # 真实运行配置不进这里：四个服务的 env 文件由部署机从 Nacos 导出，且在配置仓库 .gitignore 中排除
 # 镜像 tag 与变更服务写进 deploy-manifest.txt，供 deploy.yml 决定拉取哪些镜像
+#
+# 这里用忽略清单而不是白名单，且必须是 release.yml 忽略清单的子集（唯一差异是不忽略 scripts/，
+# 因为其中若干脚本会进配置仓库）。Deploy 由 Release Images 的完成事件触发，命中后按 head_sha 反查本工作流
+# 生成的清单，缺清单会轮询 5 分钟后失败，所以「Release Images 会运行的提交，本工作流必须也运行」。
+# 白名单做不到这条保证：新增的构建相关文件（如各服务的 .dockerignore）漏登记就会让部署失败
 on:
   push:
     branches: [prod]
-    paths:
-      # 生成器入口与主体，模板和 manifest 格式内嵌在脚本中
-      - 'mix'
-      - 'scripts/tools/skeleton.sh'
-      # 直接进入配置仓库：compose、网关与观测配置、部署脚本
-      - 'docker-compose.yml'
-      - 'gateway/**'
-      - 'observability/**'
-      - 'scripts/docker/docker-compose-up.sh'
-      - 'scripts/docker/docker-compose-down.sh'
-      - 'scripts/docker/prepull-images.sh'
-      - 'scripts/gateway/gateway-cleanup.sh'
-      - 'scripts/observability/loki-control.sh'
-      - 'scripts/deploy/nacos-config.sh'
-      # env 占位文件的来源：根目录作为变量源，服务目录作为容器 env 副本
-      - '.env.example'
-      - 'spring/.env.example'
-      - 'gozero/app/.env.example'
-      - 'nestjs/.env.example'
-      - 'fastapi/.env.example'
-      - 'spring/.env.docker'
-      - 'gozero/app/.env.docker'
-      - 'nestjs/.env.docker'
-      - 'fastapi/.env.docker'
-      # 与 release.yml 的镜像构建范围一致：manifest 的 tag 与 changed_services 依赖这些路径
-      - 'spring/pom.xml'
-      - 'spring/eclipse-formatter.xml'
-      - 'spring/settings-docker.xml'
-      - 'spring/Dockerfile'
-      - 'spring/src/main/**'
-      - 'gozero/Dockerfile'
-      - 'gozero/app/**'
-      - 'nestjs/Dockerfile'
-      - 'nestjs/nest-cli.json'
-      - 'nestjs/package*.json'
-      - 'nestjs/tsconfig*.json'
-      - 'nestjs/src/**'
-      - 'fastapi/Dockerfile'
-      - 'fastapi/main.py'
-      - 'fastapi/requirements.txt'
-      - 'fastapi/app/**'
-      # 工作流自身改动需要跑一次验证
-      - '.github/workflows/deploy-config.yml'
-      # 纯测试文件不进镜像，与 release.yml 的忽略项保持一致
-      - '!**/*_test.go'
-      - '!**/*.spec.ts'
-      - '!**/*-spec.ts'
+    paths-ignore:
+      # 文档、数据库脚本、技能文档、静态资源不改动运行产物
+      - '**.md'
+      - 'docs/**'
+      - 'db/**'
+      - 'skills/**'
+      - 'static/**'
+      # 工作流自身改动不影响产物，验证用 workflow_dispatch 手工触发
+      - '.github/**'
+      # 测试代码不进镜像，与 release.yml 的忽略项保持一致
+      - '**/*_test.go'
+      - '**/*.spec.ts'
+      - '**/*-spec.ts'
+      - 'fastapi/tests/**'
+      - 'gozero/api/**'
+      - 'gozero/template/**'
+      - 'gozero/script/**'
+      # scripts/ 刻意不在此忽略：docker-compose-up.sh、skeleton.sh 等会被复刻进配置仓库
   # 可重用入口：Release Images 手工重建镜像时不会经过 push 触发的本工作流，
   # 配置仓库里就缺这份源码提交的清单，Deploy 的 workflow_run 会一直轮询到超时失败
   workflow_call:
@@ -157,7 +133,7 @@ jobs:
 
           for f in $files; do
             case "$f" in
-              spring/pom.xml | spring/eclipse-formatter.xml | spring/settings-docker.xml | spring/Dockerfile)
+              spring/pom.xml | spring/eclipse-formatter.xml | spring/settings-docker.xml | spring/Dockerfile | spring/.dockerignore)
                 add_service spring
                 ;;
               spring/src/main/*)
@@ -166,16 +142,16 @@ jobs:
               gozero/app/.env.example)
                 # 示例配置不进镜像，与 release.yml 的构建过滤保持一致
                 ;;
-              gozero/app/* | gozero/Dockerfile)
+              gozero/app/* | gozero/Dockerfile | gozero/.dockerignore)
                 add_service gozero
                 ;;
-              nestjs/Dockerfile | nestjs/nest-cli.json | nestjs/tsconfig.json | nestjs/tsconfig.build.json | nestjs/package.json | nestjs/package-lock.json)
+              nestjs/Dockerfile | nestjs/nest-cli.json | nestjs/tsconfig.json | nestjs/tsconfig.build.json | nestjs/package.json | nestjs/package-lock.json | nestjs/.dockerignore)
                 add_service nestjs
                 ;;
               nestjs/src/*)
                 add_service nestjs
                 ;;
-              fastapi/Dockerfile | fastapi/main.py | fastapi/requirements.txt)
+              fastapi/Dockerfile | fastapi/main.py | fastapi/requirements.txt | fastapi/application.yaml | fastapi/.dockerignore)
                 add_service fastapi
                 ;;
               fastapi/app/*)
