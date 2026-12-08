@@ -268,12 +268,12 @@
 
 NestJS 模块按职责划分为四个顶层聚合：
 
-- `src/module/common/`：通用能力模块，由 `CommonModule` 集中实例化 Telemetry、Logger、Redis、Cache、Nacos、Client；`OssModule`、`WordModule` 和 `OAuth2Service` 保留在同目录，由消费方按需 import。
-- `src/module/integration/`：外部集成模块，由 `IntegrationModule` 聚合 GitHub、Google、邮件和短信。
-- `src/module/system/`：系统运维模块，由 `SystemModule` 聚合 API 日志、文章日志、日志删除、SQL/Mongo 工具、上传、OSS 对象账本、定时任务和测试接口。
-- `src/module/business/`：用户业务模块，由 `BusinessModule` 聚合文章导出下载和用户表格列配置。
+- `src/module/common/`：通用能力模块，由 `CommonModule` 集中实例化 Telemetry、Logger、Redis、Cache、Nacos、Client；`WordModule` 保留在同目录，由消费方按需 import。
+- `src/module/integration/`：外部集成模块，由 `IntegrationModule` 聚合 GitHub、Google、邮件、短信、微信与 OSS；`OAuth2Service` 作为 GitHub/Google 的公共基类放在同目录、不单独建模块。
+- `src/module/system/`：系统运维模块，由 `SystemModule` 聚合日志删除、SQL/Mongo 工具、OSS 对象账本、定时任务和测试接口。
+- `src/module/business/`：用户业务模块，由 `BusinessModule` 聚合 API 日志、文章日志、文件上传、文章导出下载和用户表格列配置。
 
-依赖方向固定为 `Business / System / Integration → Common`，公共层不反向依赖上层；四个聚合只做模块注册，不再新增二级子聚合模块。
+依赖方向为 `Business → System → Integration → Common`，公共层不反向依赖上层。**唯一允许的反向边是 `system/task → business/apiLog`**（定时与 `/task/*` 手动触发的过期日志清理复用 `ApiLogService.cleanupOldLogs`），这条边已评估并在文档中豁免，不再尝试拆分或引入端口/事件解耦；除此之外禁止 `system → business`。四个聚合只做模块注册，不再新增二级子聚合模块。
 
 #### FastAPI 服务（端口 8084）
 
@@ -2970,7 +2970,7 @@ gh workflow run smoke.yml
 
 - Spring：`web` 负责 HTTP 入口与横切，`application/service` 放业务接口与实现，`infra` 放远程调用和响应式数据访问；构造器注入，基础设施 Bean 在 `config` 装配
 - GoZero：`.api` 优先并用 goctl 生成，`handler` / `logic` / `model` 分层，`svc` 作组合根，禁止包级运行态单例
-- NestJS：`module/system` 放业务模块、`module/common` 放公共能力、`framework` 放全局横切；外部客户端由 Module Provider 注入
+- NestJS：`module/system` 放业务模块、`module/common` 放公共能力、`module/integration` 放外部系统对接与外部 SDK 封装、`framework` 放全局横切；外部客户端由 Module Provider 注入
 - FastAPI：`internal/` 下分 `api` / `services` / `crud` / `clients` / `cache` / `tasks` / `agents`，依赖在 `app/dependencies/` 集中装配，非请求任务显式传依赖
 
 #### 返回与字段命名
