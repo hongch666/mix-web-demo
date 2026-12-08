@@ -69,17 +69,20 @@ jobs:
           predicate-quantifier: some-with-excludes
           filters: |
             # 与 Dockerfile 的 COPY 范围对齐：只列真正进入镜像的文件，测试与非构建文件不触发构建
+            # .dockerignore 决定上下文里哪些文件能进入镜像，单独变更必须重建，否则新规则不生效
             spring:
               - 'spring/pom.xml'
               - 'spring/eclipse-formatter.xml'
               - 'spring/settings-docker.xml'
               - 'spring/src/main/**'
               - 'spring/Dockerfile'
+              - 'spring/.dockerignore'
             gozero:
               - 'gozero/app/**'
               - '!gozero/app/**/*_test.go'
               - '!gozero/app/.env.example'
               - 'gozero/Dockerfile'
+              - 'gozero/.dockerignore'
             nestjs:
               - 'nestjs/package*.json'
               - 'nestjs/tsconfig*.json'
@@ -88,12 +91,14 @@ jobs:
               - '!nestjs/src/**/*.spec.ts'
               - '!nestjs/src/**/*-spec.ts'
               - 'nestjs/Dockerfile'
+              - 'nestjs/.dockerignore'
             fastapi:
               - 'fastapi/requirements.txt'
               - 'fastapi/main.py'
               - 'fastapi/application.yaml'
               - 'fastapi/app/**'
               - 'fastapi/Dockerfile'
+              - 'fastapi/.dockerignore'
 
       - id: plan
         name: 计算本次需要构建的服务
