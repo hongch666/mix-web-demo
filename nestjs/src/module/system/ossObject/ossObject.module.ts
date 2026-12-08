@@ -3,7 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { ClientModule } from "src/module/common/client";
 import { NacosModule } from "src/module/common/nacos";
-import { OssModule } from "src/module/common/oss";
+import { OssModule } from "src/module/integration/oss";
 import { OssObject } from "./entities/ossObject.entity";
 import { OssObjectService } from "./ossObject.service";
 

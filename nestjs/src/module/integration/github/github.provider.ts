@@ -11,7 +11,7 @@ import type {
   OAuthIdentity,
   OAuthProvider,
   OAuthProviderResult,
-} from "src/module/common/oauth2";
+} from "src/module/integration/oauth2";
 import { SpringClientService } from "src/module/common/client";
 
 /** GitHub 用户资料端点返回的字段子集 */

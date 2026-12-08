@@ -872,6 +872,1102 @@
         ]
       }
     },
+    "/log-deletions/internal/sync": {
+      "get": {
+        "description": "供 FastAPI 数仓按 MongoDB ID 游标拉取被删除的 API 日志与文章日志墓碑，用于清除数仓中已删除的数据",
+        "operationId": "LogDeletionController_sync",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsLogDeletionsInternalSyncGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "游标同步日志删除墓碑",
+        "tags": [
+          "日志删除同步模块"
+        ]
+      }
+    },
+    "/mongo-tools/internal/collections": {
+      "get": {
+        "description": "列出白名单内日志集合及其基本信息，供 FastAPI 内部远程调用",
+        "operationId": "MongoToolsController_listCollections",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsMongoToolsInternalCollectionsGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "列出日志集合",
+        "tags": [
+          "MongoDB工具模块"
+        ]
+      }
+    },
+    "/mongo-tools/internal/query": {
+      "post": {
+        "description": "对白名单内的日志集合执行只读查询，供 FastAPI 内部远程调用",
+        "operationId": "MongoToolsController_query",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryMongoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsMongoToolsInternalQueryPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "查询日志文档",
+        "tags": [
+          "MongoDB工具模块"
+        ]
+      }
+    },
+    "/mongo-tools/internal/aggregate": {
+      "post": {
+        "description": "对白名单内的日志集合执行受限只读聚合管道，供 FastAPI 内部远程调用",
+        "operationId": "MongoToolsController_aggregate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AggregateMongoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsMongoToolsInternalAggregatePostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "聚合查询日志文档",
+        "tags": [
+          "MongoDB工具模块"
+        ]
+      }
+    },
+    "/sql-tools/internal/tables": {
+      "get": {
+        "description": "查询白名单内 MySQL 表的结构信息，不传表名时返回所有白名单表列表，供内部服务远程调用",
+        "operationId": "SqlToolsController_getTables",
+        "parameters": [
+          {
+            "name": "table",
+            "required": false,
+            "in": "query",
+            "description": "表名，为空则返回所有白名单表",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsSqlToolsInternalTablesGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "获取表结构信息",
+        "tags": [
+          "SQL工具"
+        ]
+      }
+    },
+    "/sql-tools/internal/query": {
+      "post": {
+        "description": "在白名单表范围内执行参数化只读 SQL 查询并返回结果，供内部服务远程调用",
+        "operationId": "SqlToolsController_executeQuery",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsSqlToolsInternalQueryPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "执行只读参数化SQL",
+        "tags": [
+          "SQL工具"
+        ]
+      }
+    },
+    "/task/apilog": {
+      "post": {
+        "description": "手动触发清理超过3个月的API日志任务",
+        "operationId": "TaskController_executeCleanupOldApiLogsTask",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsTaskApilogPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "手动执行清理API日志任务",
+        "tags": [
+          "定时任务模块"
+        ]
+      }
+    },
+    "/task/oss-cleanup": {
+      "post": {
+        "description": "手动触发无引用 OSS 对象清理任务",
+        "operationId": "TaskController_executeOssCleanupTask",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsTaskOssCleanupPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "手动执行 OSS 对象清理任务",
+        "tags": [
+          "定时任务模块"
+        ]
+      }
+    },
+    "/api-logs/list": {
+      "get": {
+        "description": "可根据用户ID、用户名、API路径等条件查询，支持 page 分页与 nextCursor 游标翻页，无过滤条件时 total 为集合估算值",
+        "operationId": "ApiLogController_findByFilter",
+        "parameters": [
+          {
+            "name": "user_id",
+            "required": false,
+            "in": "query",
+            "description": "用户ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "required": false,
+            "in": "query",
+            "description": "用户名（模糊搜索）",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "api_description",
+            "required": false,
+            "in": "query",
+            "description": "API描述（模糊搜索）",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "api_path",
+            "required": false,
+            "in": "query",
+            "description": "API路径（模糊搜索）",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "api_method",
+            "required": false,
+            "in": "query",
+            "description": "API方法",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE",
+                "PATCH",
+                "OPTIONS",
+                "HEAD"
+              ]
+            }
+          },
+          {
+            "name": "start_time",
+            "required": false,
+            "in": "query",
+            "description": "开始时间（格式：yyyy-MM-dd HH:mm:ss）",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "required": false,
+            "in": "query",
+            "description": "结束时间（格式：yyyy-MM-dd HH:mm:ss）",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "页码",
+            "schema": {
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "required": false,
+            "in": "query",
+            "description": "每页条数",
+            "schema": {
+              "example": "10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "翻页游标，传上一页返回的 nextCursor 时忽略 page 并按 createdAt + _id 顺序取下一页",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsApiLogsListGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "非管理员无权查询",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "查询API日志",
+        "tags": [
+          "API日志模块"
+        ]
+      }
+    },
+    "/api-logs/{id}": {
+      "delete": {
+        "description": "通过日志ID删除单条日志",
+        "operationId": "ApiLogController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsApiLogsByIdDeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "非管理员无权删除",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "日志 ID 不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "删除API日志",
+        "tags": [
+          "API日志模块"
+        ]
+      }
+    },
+    "/api-logs/batch/{ids}": {
+      "delete": {
+        "description": "通过日志ID路径参数批量删除，多个ID用英文逗号分隔",
+        "operationId": "ApiLogController_removeByIds",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsApiLogsBatchByIdsDeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "非管理员无权删除",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "存在不存在的日志 ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "批量删除API日志",
+        "tags": [
+          "API日志模块"
+        ]
+      }
+    },
+    "/api-logs/internal/sync": {
+      "get": {
+        "description": "供 FastAPI 数仓按 MongoDB ID 游标增量同步API日志",
+        "operationId": "ApiLogController_sync",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsApiLogsInternalSyncGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "游标同步API日志",
+        "tags": [
+          "API日志模块"
+        ]
+      }
+    },
+    "/api-logs/internal/average-speed": {
+      "get": {
+        "description": "获取所有接口的平均响应速度，供 FastAPI 内部远程调用",
+        "operationId": "ApiLogController_getApiAverageSpeed",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsApiLogsInternalAverageSpeedGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "获取所有接口的平均响应速度",
+        "tags": [
+          "API日志模块"
+        ]
+      }
+    },
+    "/api-logs/internal/called-count": {
+      "get": {
+        "description": "获取接口调用次数，供 FastAPI 内部远程调用",
+        "operationId": "ApiLogController_getCalledCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsApiLogsInternalCalledCountGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "获取接口调用次数",
+        "tags": [
+          "API日志模块"
+        ]
+      }
+    },
     "/article-logs/list": {
       "get": {
         "description": "可根据用户ID、文章ID、操作类型查询，支持 page 分页与 nextCursor 游标翻页，无过滤条件时 total 为集合估算值",
@@ -1493,1501 +2589,6 @@
         ]
       }
     },
-    "/log-deletions/internal/sync": {
-      "get": {
-        "description": "供 FastAPI 数仓按 MongoDB ID 游标拉取被删除的 API 日志与文章日志墓碑，用于清除数仓中已删除的数据",
-        "operationId": "LogDeletionController_sync",
-        "parameters": [
-          {
-            "name": "cursor",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsLogDeletionsInternalSyncGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "游标同步日志删除墓碑",
-        "tags": [
-          "日志删除同步模块"
-        ]
-      }
-    },
-    "/api-logs/list": {
-      "get": {
-        "description": "可根据用户ID、用户名、API路径等条件查询，支持 page 分页与 nextCursor 游标翻页，无过滤条件时 total 为集合估算值",
-        "operationId": "ApiLogController_findByFilter",
-        "parameters": [
-          {
-            "name": "user_id",
-            "required": false,
-            "in": "query",
-            "description": "用户ID",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "required": false,
-            "in": "query",
-            "description": "用户名（模糊搜索）",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "api_description",
-            "required": false,
-            "in": "query",
-            "description": "API描述（模糊搜索）",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "api_path",
-            "required": false,
-            "in": "query",
-            "description": "API路径（模糊搜索）",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "api_method",
-            "required": false,
-            "in": "query",
-            "description": "API方法",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "GET",
-                "POST",
-                "PUT",
-                "DELETE",
-                "PATCH",
-                "OPTIONS",
-                "HEAD"
-              ]
-            }
-          },
-          {
-            "name": "start_time",
-            "required": false,
-            "in": "query",
-            "description": "开始时间（格式：yyyy-MM-dd HH:mm:ss）",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "end_time",
-            "required": false,
-            "in": "query",
-            "description": "结束时间（格式：yyyy-MM-dd HH:mm:ss）",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "页码",
-            "schema": {
-              "example": "1",
-              "type": "string"
-            }
-          },
-          {
-            "name": "size",
-            "required": false,
-            "in": "query",
-            "description": "每页条数",
-            "schema": {
-              "example": "10",
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "description": "翻页游标，传上一页返回的 nextCursor 时忽略 page 并按 createdAt + _id 顺序取下一页",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsApiLogsListGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "非管理员无权查询",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "查询API日志",
-        "tags": [
-          "API日志模块"
-        ]
-      }
-    },
-    "/api-logs/{id}": {
-      "delete": {
-        "description": "通过日志ID删除单条日志",
-        "operationId": "ApiLogController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsApiLogsByIdDeleteResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "非管理员无权删除",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "日志 ID 不存在",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "删除API日志",
-        "tags": [
-          "API日志模块"
-        ]
-      }
-    },
-    "/api-logs/batch/{ids}": {
-      "delete": {
-        "description": "通过日志ID路径参数批量删除，多个ID用英文逗号分隔",
-        "operationId": "ApiLogController_removeByIds",
-        "parameters": [
-          {
-            "name": "ids",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsApiLogsBatchByIdsDeleteResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "非管理员无权删除",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "存在不存在的日志 ID",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "批量删除API日志",
-        "tags": [
-          "API日志模块"
-        ]
-      }
-    },
-    "/api-logs/internal/sync": {
-      "get": {
-        "description": "供 FastAPI 数仓按 MongoDB ID 游标增量同步API日志",
-        "operationId": "ApiLogController_sync",
-        "parameters": [
-          {
-            "name": "cursor",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsApiLogsInternalSyncGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "游标同步API日志",
-        "tags": [
-          "API日志模块"
-        ]
-      }
-    },
-    "/api-logs/internal/average-speed": {
-      "get": {
-        "description": "获取所有接口的平均响应速度，供 FastAPI 内部远程调用",
-        "operationId": "ApiLogController_getApiAverageSpeed",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsApiLogsInternalAverageSpeedGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "获取所有接口的平均响应速度",
-        "tags": [
-          "API日志模块"
-        ]
-      }
-    },
-    "/api-logs/internal/called-count": {
-      "get": {
-        "description": "获取接口调用次数，供 FastAPI 内部远程调用",
-        "operationId": "ApiLogController_getCalledCount",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsApiLogsInternalCalledCountGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "获取接口调用次数",
-        "tags": [
-          "API日志模块"
-        ]
-      }
-    },
-    "/mongo-tools/internal/collections": {
-      "get": {
-        "description": "列出白名单内日志集合及其基本信息，供 FastAPI 内部远程调用",
-        "operationId": "MongoToolsController_listCollections",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsMongoToolsInternalCollectionsGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "列出日志集合",
-        "tags": [
-          "MongoDB工具模块"
-        ]
-      }
-    },
-    "/mongo-tools/internal/query": {
-      "post": {
-        "description": "对白名单内的日志集合执行只读查询，供 FastAPI 内部远程调用",
-        "operationId": "MongoToolsController_query",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QueryMongoDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsMongoToolsInternalQueryPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "查询日志文档",
-        "tags": [
-          "MongoDB工具模块"
-        ]
-      }
-    },
-    "/mongo-tools/internal/aggregate": {
-      "post": {
-        "description": "对白名单内的日志集合执行受限只读聚合管道，供 FastAPI 内部远程调用",
-        "operationId": "MongoToolsController_aggregate",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AggregateMongoDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsMongoToolsInternalAggregatePostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "聚合查询日志文档",
-        "tags": [
-          "MongoDB工具模块"
-        ]
-      }
-    },
-    "/upload/internal": {
-      "post": {
-        "description": "通过本地文件路径上传文件到 OSS",
-        "operationId": "UploadController_uploadFile",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UploadDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsUploadInternalPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "上传本地文件到 OSS",
-        "tags": [
-          "文件上传"
-        ]
-      }
-    },
-    "/upload/image": {
-      "post": {
-        "description": "通过 multipart/form-data 上传图片到 OSS",
-        "operationId": "UploadController_uploadImage",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                },
-                "required": [
-                  "file"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsUploadImagePostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "请求体中没有带 filename 的文件分片",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "文件大小超过限制",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "文件对象无法读取",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "上传图片到 OSS",
-        "tags": [
-          "文件上传"
-        ]
-      }
-    },
-    "/upload/pdf": {
-      "post": {
-        "description": "通过 multipart/form-data 上传 PDF 到 OSS，仅管理员可用",
-        "operationId": "UploadController_uploadPdf",
-        "parameters": [
-          {
-            "name": "custom_filename",
-            "required": false,
-            "in": "query",
-            "description": "自定义文件名（不包含扩展名）",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                },
-                "required": [
-                  "file"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsUploadPdfPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "非管理员无权上传 PDF",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "请求体中没有带 filename 的文件分片",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "文件大小超过限制",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "扩展名不是 .pdf 或文件对象无法读取",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "上传 PDF 到 OSS（管理员）",
-        "tags": [
-          "文件上传"
-        ]
-      }
-    },
-    "/upload/public-image": {
-      "post": {
-        "description": "注册阶段使用的匿名图片上传接口，仅图片格式，由网关限流",
-        "operationId": "UploadController_uploadPublicImage",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                },
-                "required": [
-                  "file"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsUploadPublicImagePostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "请求体中没有带 filename 的文件分片",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "文件大小超过限制",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "文件对象无法读取",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "匿名上传图片到 OSS",
-        "tags": [
-          "文件上传"
-        ]
-      }
-    },
-    "/sql-tools/internal/tables": {
-      "get": {
-        "description": "查询白名单内 MySQL 表的结构信息，不传表名时返回所有白名单表列表，供内部服务远程调用",
-        "operationId": "SqlToolsController_getTables",
-        "parameters": [
-          {
-            "name": "table",
-            "required": false,
-            "in": "query",
-            "description": "表名，为空则返回所有白名单表",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsSqlToolsInternalTablesGetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "获取表结构信息",
-        "tags": [
-          "SQL工具"
-        ]
-      }
-    },
-    "/sql-tools/internal/query": {
-      "post": {
-        "description": "在白名单表范围内执行参数化只读 SQL 查询并返回结果，供内部服务远程调用",
-        "operationId": "SqlToolsController_executeQuery",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SqlQueryDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsSqlToolsInternalQueryPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "执行只读参数化SQL",
-        "tags": [
-          "SQL工具"
-        ]
-      }
-    },
-    "/task/apilog": {
-      "post": {
-        "description": "手动触发清理超过3个月的API日志任务",
-        "operationId": "TaskController_executeCleanupOldApiLogsTask",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsTaskApilogPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "手动执行清理API日志任务",
-        "tags": [
-          "定时任务模块"
-        ]
-      }
-    },
-    "/task/oss-cleanup": {
-      "post": {
-        "description": "手动触发无引用 OSS 对象清理任务",
-        "operationId": "TaskController_executeOssCleanupTask",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NestjsTaskOssCleanupPostResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "用户未登录或登录已失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "内部接口禁止外部访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务器内部错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "summary": "手动执行 OSS 对象清理任务",
-        "tags": [
-          "定时任务模块"
-        ]
-      }
-    },
     "/download/word/{id}": {
       "get": {
         "description": "通过id下载对应文章Word",
@@ -3498,6 +3099,405 @@
           "表格列设置"
         ]
       }
+    },
+    "/upload/internal": {
+      "post": {
+        "description": "通过本地文件路径上传文件到 OSS",
+        "operationId": "UploadController_uploadFile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsUploadInternalPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "上传本地文件到 OSS",
+        "tags": [
+          "文件上传"
+        ]
+      }
+    },
+    "/upload/image": {
+      "post": {
+        "description": "通过 multipart/form-data 上传图片到 OSS",
+        "operationId": "UploadController_uploadImage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsUploadImagePostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "请求体中没有带 filename 的文件分片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "文件大小超过限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "文件对象无法读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "上传图片到 OSS",
+        "tags": [
+          "文件上传"
+        ]
+      }
+    },
+    "/upload/pdf": {
+      "post": {
+        "description": "通过 multipart/form-data 上传 PDF 到 OSS，仅管理员可用",
+        "operationId": "UploadController_uploadPdf",
+        "parameters": [
+          {
+            "name": "custom_filename",
+            "required": false,
+            "in": "query",
+            "description": "自定义文件名（不包含扩展名）",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsUploadPdfPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "非管理员无权上传 PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "请求体中没有带 filename 的文件分片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "文件大小超过限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "扩展名不是 .pdf 或文件对象无法读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "上传 PDF 到 OSS（管理员）",
+        "tags": [
+          "文件上传"
+        ]
+      }
+    },
+    "/upload/public-image": {
+      "post": {
+        "description": "注册阶段使用的匿名图片上传接口，仅图片格式，由网关限流",
+        "operationId": "UploadController_uploadPublicImage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsUploadPublicImagePostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "请求体中没有带 filename 的文件分片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "文件大小超过限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "文件对象无法读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "匿名上传图片到 OSS",
+        "tags": [
+          "文件上传"
+        ]
+      }
     }
   },
   "info": {
@@ -3745,25 +3745,6 @@
           "pipeline"
         ]
       },
-      "UploadDto": {
-        "type": "object",
-        "properties": {
-          "local_file": {
-            "type": "string",
-            "description": "本地文件路径（必须是服务本地存在的文件）",
-            "example": "/tmp/test.docx"
-          },
-          "oss_file": {
-            "type": "string",
-            "description": "上传到 OSS 的目标路径（如 articles/test.docx）",
-            "example": "articles/test.docx"
-          }
-        },
-        "required": [
-          "local_file",
-          "oss_file"
-        ]
-      },
       "SqlQueryDto": {
         "type": "object",
         "properties": {
@@ -3896,6 +3877,25 @@
         },
         "required": [
           "columns"
+        ]
+      },
+      "UploadDto": {
+        "type": "object",
+        "properties": {
+          "local_file": {
+            "type": "string",
+            "description": "本地文件路径（必须是服务本地存在的文件）",
+            "example": "/tmp/test.docx"
+          },
+          "oss_file": {
+            "type": "string",
+            "description": "上传到 OSS 的目标路径（如 articles/test.docx）",
+            "example": "articles/test.docx"
+          }
+        },
+        "required": [
+          "local_file",
+          "oss_file"
         ]
       },
       "ErrorResponse": {
@@ -4266,6 +4266,660 @@
           "data"
         ]
       },
+      "NestjsLogDeletionsInternalSyncGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "日志删除墓碑增量同步结果",
+            "properties": {
+              "list": {
+                "type": "array",
+                "description": "墓碑列表",
+                "items": {
+                  "type": "object",
+                  "description": "日志删除墓碑记录",
+                  "properties": {
+                    "_id": {
+                      "type": "string",
+                      "description": "墓碑 ID"
+                    },
+                    "log_type": {
+                      "type": "string",
+                      "description": "日志类型，api 或 article"
+                    },
+                    "event_id": {
+                      "type": "string",
+                      "description": "被删除日志的 MongoDB 主键"
+                    },
+                    "log_created_at": {
+                      "type": "string",
+                      "description": "原日志产生时间"
+                    }
+                  }
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "description": "下一页游标"
+              }
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsMongoToolsInternalCollectionsGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "MongoDB 集合信息列表",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "集合名称"
+                },
+                "document_count": {
+                  "type": "number",
+                  "description": "文档数量"
+                },
+                "sample_fields": {
+                  "type": "array",
+                  "description": "示例字段名",
+                  "items": {
+                    "type": "string",
+                    "description": "字段名"
+                  }
+                }
+              },
+              "description": "列表项"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsMongoToolsInternalQueryPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "MongoDB 查询结果",
+            "items": {
+              "type": "object",
+              "description": "MongoDB 文档"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsMongoToolsInternalAggregatePostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "MongoDB 聚合结果，元素结构由聚合管道的 $project/$group 决定",
+            "items": {
+              "type": "object",
+              "description": "聚合结果文档"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsSqlToolsInternalTablesGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "数据表结构列表",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string",
+                  "description": "表名"
+                },
+                "row_count": {
+                  "type": "number",
+                  "description": "数据行数"
+                },
+                "columns": {
+                  "type": "array",
+                  "description": "列定义",
+                  "items": {
+                    "type": "object",
+                    "description": "列表项"
+                  }
+                }
+              },
+              "description": "列表项"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsSqlToolsInternalQueryPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "SQL 查询结果",
+            "properties": {
+              "columns": {
+                "type": "array",
+                "description": "列名",
+                "items": {
+                  "type": "string",
+                  "description": "列名"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "description": "行数据",
+                "items": {
+                  "type": "array",
+                  "description": "列表项"
+                }
+              },
+              "row_count": {
+                "type": "number",
+                "description": "行数"
+              }
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTaskApilogPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTaskOssCleanupPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsApiLogsListGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "API 日志分页结果",
+            "properties": {
+              "total": {
+                "type": "number",
+                "description": "日志总数"
+              },
+              "list": {
+                "type": "array",
+                "description": "日志列表",
+                "items": {
+                  "type": "object",
+                  "description": "API 日志记录",
+                  "properties": {
+                    "_id": {
+                      "type": "string",
+                      "description": "日志 ID"
+                    },
+                    "user_id": {
+                      "type": "number",
+                      "description": "用户 ID"
+                    },
+                    "username": {
+                      "type": "string",
+                      "description": "用户名"
+                    },
+                    "api_description": {
+                      "type": "string",
+                      "description": "接口描述"
+                    },
+                    "api_path": {
+                      "type": "string",
+                      "description": "接口路径"
+                    },
+                    "api_method": {
+                      "type": "string",
+                      "description": "请求方法"
+                    },
+                    "query_params": {
+                      "type": "object",
+                      "description": "查询参数"
+                    },
+                    "path_params": {
+                      "type": "object",
+                      "description": "路径参数"
+                    },
+                    "request_body": {
+                      "type": "object",
+                      "description": "请求体"
+                    },
+                    "response_time": {
+                      "type": "number",
+                      "description": "响应耗时（毫秒）"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "创建时间"
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "description": "更新时间"
+                    }
+                  }
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "description": "下一页游标，为空时表示没有更多数据"
+              }
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsApiLogsByIdDeleteResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsApiLogsBatchByIdsDeleteResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsApiLogsInternalSyncGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "API 日志增量同步结果",
+            "properties": {
+              "list": {
+                "type": "array",
+                "description": "日志列表",
+                "items": {
+                  "type": "object",
+                  "description": "API 日志记录",
+                  "properties": {
+                    "_id": {
+                      "type": "string",
+                      "description": "日志 ID"
+                    },
+                    "user_id": {
+                      "type": "number",
+                      "description": "用户 ID"
+                    },
+                    "username": {
+                      "type": "string",
+                      "description": "用户名"
+                    },
+                    "api_description": {
+                      "type": "string",
+                      "description": "接口描述"
+                    },
+                    "api_path": {
+                      "type": "string",
+                      "description": "接口路径"
+                    },
+                    "api_method": {
+                      "type": "string",
+                      "description": "请求方法"
+                    },
+                    "query_params": {
+                      "type": "object",
+                      "description": "查询参数"
+                    },
+                    "path_params": {
+                      "type": "object",
+                      "description": "路径参数"
+                    },
+                    "request_body": {
+                      "type": "object",
+                      "description": "请求体"
+                    },
+                    "response_time": {
+                      "type": "number",
+                      "description": "响应耗时（毫秒）"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "创建时间"
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "description": "更新时间"
+                    }
+                  }
+                }
+              },
+              "next_cursor": {
+                "type": "string",
+                "description": "下一页游标"
+              }
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsApiLogsInternalAverageSpeedGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "接口平均响应时间统计",
+            "items": {
+              "type": "object",
+              "properties": {
+                "api_path": {
+                  "type": "string",
+                  "description": "接口路径"
+                },
+                "api_method": {
+                  "type": "string",
+                  "description": "请求方法"
+                },
+                "api_description": {
+                  "type": "string",
+                  "description": "接口描述"
+                },
+                "avg_response_time": {
+                  "type": "number",
+                  "description": "平均响应时间（毫秒）"
+                },
+                "count": {
+                  "type": "number",
+                  "description": "调用次数"
+                }
+              },
+              "description": "列表项"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsApiLogsInternalCalledCountGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "array",
+            "description": "接口调用次数统计",
+            "items": {
+              "type": "object",
+              "properties": {
+                "api_path": {
+                  "type": "string",
+                  "description": "接口路径"
+                },
+                "api_method": {
+                  "type": "string",
+                  "description": "请求方法"
+                },
+                "api_description": {
+                  "type": "string",
+                  "description": "接口描述"
+                },
+                "call_count": {
+                  "type": "number",
+                  "description": "调用次数"
+                },
+                "avg_response_time": {
+                  "type": "number",
+                  "description": "平均响应时间（毫秒）"
+                }
+              },
+              "description": "列表项"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
       "NestjsArticleLogsListGetResponse": {
         "type": "object",
         "description": "统一接口响应体",
@@ -4616,821 +5270,6 @@
           "data"
         ]
       },
-      "NestjsLogDeletionsInternalSyncGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "日志删除墓碑增量同步结果",
-            "properties": {
-              "list": {
-                "type": "array",
-                "description": "墓碑列表",
-                "items": {
-                  "type": "object",
-                  "description": "日志删除墓碑记录",
-                  "properties": {
-                    "_id": {
-                      "type": "string",
-                      "description": "墓碑 ID"
-                    },
-                    "log_type": {
-                      "type": "string",
-                      "description": "日志类型，api 或 article"
-                    },
-                    "event_id": {
-                      "type": "string",
-                      "description": "被删除日志的 MongoDB 主键"
-                    },
-                    "log_created_at": {
-                      "type": "string",
-                      "description": "原日志产生时间"
-                    }
-                  }
-                }
-              },
-              "next_cursor": {
-                "type": "string",
-                "description": "下一页游标"
-              }
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsApiLogsListGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "API 日志分页结果",
-            "properties": {
-              "total": {
-                "type": "number",
-                "description": "日志总数"
-              },
-              "list": {
-                "type": "array",
-                "description": "日志列表",
-                "items": {
-                  "type": "object",
-                  "description": "API 日志记录",
-                  "properties": {
-                    "_id": {
-                      "type": "string",
-                      "description": "日志 ID"
-                    },
-                    "user_id": {
-                      "type": "number",
-                      "description": "用户 ID"
-                    },
-                    "username": {
-                      "type": "string",
-                      "description": "用户名"
-                    },
-                    "api_description": {
-                      "type": "string",
-                      "description": "接口描述"
-                    },
-                    "api_path": {
-                      "type": "string",
-                      "description": "接口路径"
-                    },
-                    "api_method": {
-                      "type": "string",
-                      "description": "请求方法"
-                    },
-                    "query_params": {
-                      "type": "object",
-                      "description": "查询参数"
-                    },
-                    "path_params": {
-                      "type": "object",
-                      "description": "路径参数"
-                    },
-                    "request_body": {
-                      "type": "object",
-                      "description": "请求体"
-                    },
-                    "response_time": {
-                      "type": "number",
-                      "description": "响应耗时（毫秒）"
-                    },
-                    "created_at": {
-                      "type": "string",
-                      "description": "创建时间"
-                    },
-                    "updated_at": {
-                      "type": "string",
-                      "description": "更新时间"
-                    }
-                  }
-                }
-              },
-              "next_cursor": {
-                "type": "string",
-                "description": "下一页游标，为空时表示没有更多数据"
-              }
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsApiLogsByIdDeleteResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "null",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsApiLogsBatchByIdsDeleteResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "null",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsApiLogsInternalSyncGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "API 日志增量同步结果",
-            "properties": {
-              "list": {
-                "type": "array",
-                "description": "日志列表",
-                "items": {
-                  "type": "object",
-                  "description": "API 日志记录",
-                  "properties": {
-                    "_id": {
-                      "type": "string",
-                      "description": "日志 ID"
-                    },
-                    "user_id": {
-                      "type": "number",
-                      "description": "用户 ID"
-                    },
-                    "username": {
-                      "type": "string",
-                      "description": "用户名"
-                    },
-                    "api_description": {
-                      "type": "string",
-                      "description": "接口描述"
-                    },
-                    "api_path": {
-                      "type": "string",
-                      "description": "接口路径"
-                    },
-                    "api_method": {
-                      "type": "string",
-                      "description": "请求方法"
-                    },
-                    "query_params": {
-                      "type": "object",
-                      "description": "查询参数"
-                    },
-                    "path_params": {
-                      "type": "object",
-                      "description": "路径参数"
-                    },
-                    "request_body": {
-                      "type": "object",
-                      "description": "请求体"
-                    },
-                    "response_time": {
-                      "type": "number",
-                      "description": "响应耗时（毫秒）"
-                    },
-                    "created_at": {
-                      "type": "string",
-                      "description": "创建时间"
-                    },
-                    "updated_at": {
-                      "type": "string",
-                      "description": "更新时间"
-                    }
-                  }
-                }
-              },
-              "next_cursor": {
-                "type": "string",
-                "description": "下一页游标"
-              }
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsApiLogsInternalAverageSpeedGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "接口平均响应时间统计",
-            "items": {
-              "type": "object",
-              "properties": {
-                "api_path": {
-                  "type": "string",
-                  "description": "接口路径"
-                },
-                "api_method": {
-                  "type": "string",
-                  "description": "请求方法"
-                },
-                "api_description": {
-                  "type": "string",
-                  "description": "接口描述"
-                },
-                "avg_response_time": {
-                  "type": "number",
-                  "description": "平均响应时间（毫秒）"
-                },
-                "count": {
-                  "type": "number",
-                  "description": "调用次数"
-                }
-              },
-              "description": "列表项"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsApiLogsInternalCalledCountGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "接口调用次数统计",
-            "items": {
-              "type": "object",
-              "properties": {
-                "api_path": {
-                  "type": "string",
-                  "description": "接口路径"
-                },
-                "api_method": {
-                  "type": "string",
-                  "description": "请求方法"
-                },
-                "api_description": {
-                  "type": "string",
-                  "description": "接口描述"
-                },
-                "call_count": {
-                  "type": "number",
-                  "description": "调用次数"
-                },
-                "avg_response_time": {
-                  "type": "number",
-                  "description": "平均响应时间（毫秒）"
-                }
-              },
-              "description": "列表项"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsMongoToolsInternalCollectionsGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "MongoDB 集合信息列表",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "集合名称"
-                },
-                "document_count": {
-                  "type": "number",
-                  "description": "文档数量"
-                },
-                "sample_fields": {
-                  "type": "array",
-                  "description": "示例字段名",
-                  "items": {
-                    "type": "string",
-                    "description": "字段名"
-                  }
-                }
-              },
-              "description": "列表项"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsMongoToolsInternalQueryPostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "MongoDB 查询结果",
-            "items": {
-              "type": "object",
-              "description": "MongoDB 文档"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsMongoToolsInternalAggregatePostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "MongoDB 聚合结果，元素结构由聚合管道的 $project/$group 决定",
-            "items": {
-              "type": "object",
-              "description": "聚合结果文档"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsUploadInternalPostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "string",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsUploadImagePostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "上传文件结果",
-            "properties": {
-              "original_filename": {
-                "type": "string",
-                "description": "原始文件名"
-              },
-              "oss_filename": {
-                "type": "string",
-                "description": "OSS 文件名"
-              },
-              "oss_url": {
-                "type": "string",
-                "description": "OSS 文件访问地址"
-              }
-            },
-            "required": [
-              "original_filename",
-              "oss_filename",
-              "oss_url"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsUploadPdfPostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "上传文件结果",
-            "properties": {
-              "original_filename": {
-                "type": "string",
-                "description": "原始文件名"
-              },
-              "oss_filename": {
-                "type": "string",
-                "description": "OSS 文件名"
-              },
-              "oss_url": {
-                "type": "string",
-                "description": "OSS 文件访问地址"
-              }
-            },
-            "required": [
-              "original_filename",
-              "oss_filename",
-              "oss_url"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsUploadPublicImagePostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "上传文件结果",
-            "properties": {
-              "original_filename": {
-                "type": "string",
-                "description": "原始文件名"
-              },
-              "oss_filename": {
-                "type": "string",
-                "description": "OSS 文件名"
-              },
-              "oss_url": {
-                "type": "string",
-                "description": "OSS 文件访问地址"
-              }
-            },
-            "required": [
-              "original_filename",
-              "oss_filename",
-              "oss_url"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsSqlToolsInternalTablesGetResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "array",
-            "description": "数据表结构列表",
-            "items": {
-              "type": "object",
-              "properties": {
-                "table": {
-                  "type": "string",
-                  "description": "表名"
-                },
-                "row_count": {
-                  "type": "number",
-                  "description": "数据行数"
-                },
-                "columns": {
-                  "type": "array",
-                  "description": "列定义",
-                  "items": {
-                    "type": "object",
-                    "description": "列表项"
-                  }
-                }
-              },
-              "description": "列表项"
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsSqlToolsInternalQueryPostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "object",
-            "description": "SQL 查询结果",
-            "properties": {
-              "columns": {
-                "type": "array",
-                "description": "列名",
-                "items": {
-                  "type": "string",
-                  "description": "列名"
-                }
-              },
-              "rows": {
-                "type": "array",
-                "description": "行数据",
-                "items": {
-                  "type": "array",
-                  "description": "列表项"
-                }
-              },
-              "row_count": {
-                "type": "number",
-                "description": "行数"
-              }
-            }
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsTaskApilogPostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "null",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
-      "NestjsTaskOssCleanupPostResponse": {
-        "type": "object",
-        "description": "统一接口响应体",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32",
-            "example": 200,
-            "description": "响应码，与 HTTP 状态码一致"
-          },
-          "msg": {
-            "type": "string",
-            "example": "success",
-            "description": "响应消息"
-          },
-          "data": {
-            "type": "null",
-            "description": "返回数据"
-          }
-        },
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ]
-      },
       "NestjsDownloadWordByIdGetResponse": {
         "type": "object",
         "description": "统一接口响应体",
@@ -5616,6 +5455,167 @@
           "data": {
             "type": "null",
             "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsUploadInternalPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "string",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsUploadImagePostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "上传文件结果",
+            "properties": {
+              "original_filename": {
+                "type": "string",
+                "description": "原始文件名"
+              },
+              "oss_filename": {
+                "type": "string",
+                "description": "OSS 文件名"
+              },
+              "oss_url": {
+                "type": "string",
+                "description": "OSS 文件访问地址"
+              }
+            },
+            "required": [
+              "original_filename",
+              "oss_filename",
+              "oss_url"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsUploadPdfPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "上传文件结果",
+            "properties": {
+              "original_filename": {
+                "type": "string",
+                "description": "原始文件名"
+              },
+              "oss_filename": {
+                "type": "string",
+                "description": "OSS 文件名"
+              },
+              "oss_url": {
+                "type": "string",
+                "description": "OSS 文件访问地址"
+              }
+            },
+            "required": [
+              "original_filename",
+              "oss_filename",
+              "oss_url"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsUploadPublicImagePostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "description": "上传文件结果",
+            "properties": {
+              "original_filename": {
+                "type": "string",
+                "description": "原始文件名"
+              },
+              "oss_filename": {
+                "type": "string",
+                "description": "OSS 文件名"
+              },
+              "oss_url": {
+                "type": "string",
+                "description": "OSS 文件访问地址"
+              }
+            },
+            "required": [
+              "original_filename",
+              "oss_filename",
+              "oss_url"
+            ]
           }
         },
         "required": [

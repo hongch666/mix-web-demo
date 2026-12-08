@@ -5,7 +5,7 @@ import { Defaults, Messages } from "src/common/constants";
 import { SpringClientService } from "src/module/common/client";
 import { LoggerService } from "src/module/common/logger";
 import { NacosService } from "src/module/common/nacos";
-import { OssObjectInfo, OssService } from "src/module/common/oss";
+import { OssObjectInfo, OssService } from "src/module/integration/oss";
 import { OssObject } from "./entities/ossObject.entity";
 
 /**

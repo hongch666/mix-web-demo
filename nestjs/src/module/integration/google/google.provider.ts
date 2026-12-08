@@ -9,7 +9,7 @@ import type {
   OAuthProvider,
   OAuthProviderConfig,
   OAuthProviderResult,
-} from "src/module/common/oauth2";
+} from "src/module/integration/oauth2";
 import { SpringClientService } from "src/module/common/client";
 
 /** Google UserInfo 端点返回的身份资料 */

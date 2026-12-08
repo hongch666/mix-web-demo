@@ -99,7 +99,7 @@ async def test_upload_file_uses_remote_call_config_for_retries_and_timeout(
     assert result == {"code": 200, "data": {"url": "https://oss.local/a.png"}}
     remote.assert_awaited_once_with(
         service_name="nestjs",
-        path="/upload",
+        path="/upload/internal",
         method="POST",
         json={"local_file": "local/a.png", "oss_file": "remote/a.png"},
         retries=5,

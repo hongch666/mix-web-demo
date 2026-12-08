@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ClsService } from "nestjs-cls";
 import { LoggerService } from "src/module/common/logger";
-import { OAuth2Service } from "src/module/common/oauth2";
+import { OAuth2Service } from "src/module/integration/oauth2";
 import { RedisService } from "src/module/common/redis";
 import { GithubOAuthProvider } from "./github.provider";
 

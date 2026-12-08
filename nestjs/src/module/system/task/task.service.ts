@@ -5,7 +5,7 @@ import { trace } from "@opentelemetry/api";
 import { Defaults, Messages, RedisKeys } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
 import { taskDuration, taskRuns } from "src/module/common/telemetry";
-import { ApiLogService } from "src/module/system/apiLog";
+import { ApiLogService } from "src/module/business/apiLog";
 import { RedisService } from "src/module/common/redis";
 import { OssObjectService } from "src/module/system/ossObject";
 

@@ -133,7 +133,7 @@ class NestjsClient:
         max_retries: int = int(remote_call_config.get("max_retries", 3))
         return await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path="/upload",
+            path="/upload/internal",
             method="POST",
             json={
                 "local_file": file_path,
