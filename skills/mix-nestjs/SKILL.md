@@ -15,15 +15,15 @@ common/constants  常量（Messages、HttpCode、Defaults、ErrorIds）
 common/exceptions 全局异常与错误结构
 common/utils      工具类（response、swaggerResponse 响应 Schema、snakeCase 命名转换原语）
 framework/        全局横切：decorators、guards、interceptors、filters、middleware
-module/common/    通用能力模块（nacos、logger、oss、redis、cache、client、telemetry、word、oauth2）
-module/integration/ 外部集成模块（github、google、mail、sms）
-module/system/    系统运维模块（apiLog、articleLog、sqlTools、task 等）
-module/business/  用户业务模块（download、tableSettings）
+module/common/    通用能力模块（nacos、logger、redis、cache、client、telemetry、word）
+module/integration/ 外部集成模块（github、google、mail、sms、wechat、oss、oauth2）
+module/system/    系统运维模块（logDeletion、mongoTools、ossObject、sqlTools、task、test）
+module/business/  用户业务模块（apiLog、articleLog、download、tableSettings、upload）
 ```
 
 ### 包导出与 import 约定
 
-- 聚合目录必须通过 `index.ts` 具名导出公开成员：`common/{exceptions,interfaces,utils}`、`framework/{decorators,explorer,filters,guards,interceptors,middleware}`、`module/common/{cache,client,logger,nacos,oss,oauth2,redis,telemetry,word}`、`module/integration/{github,google,mail,sms}`、`module/system/{apiLog,articleLog,logDeletion,mongoTools,ossObject,sqlTools,task,test,upload}`、`module/business/{download,tableSettings}`。新增实现文件时同步更新所属目录的 `index.ts`，禁止无意义地建空入口或用 `export *` 模糊公开边界
+- 聚合目录必须通过 `index.ts` 具名导出公开成员：`common/{exceptions,interfaces,utils}`、`framework/{decorators,explorer,filters,guards,interceptors,middleware}`、`module/common/{cache,client,logger,nacos,redis,telemetry,word}`、`module/integration/{github,google,mail,oauth2,oss,sms,wechat}`、`module/system/{logDeletion,mongoTools,ossObject,sqlTools,task,test}`、`module/business/{apiLog,articleLog,download,tableSettings,upload}`。新增实现文件时同步更新所属目录的 `index.ts`，禁止无意义地建空入口或用 `export *` 模糊公开边界
 - 跨目录引用一律从目录入口导入（`import { LoggerService } from "src/module/common/logger"`），禁止指向具体文件（`import { LoggerService } from "src/module/common/logger/logger.service"`）；同目录实现互引保留 `./xxx` 相对路径，`index.ts` 自身直接引用实现文件属于必要写法
 - 例外：`module/common/common.module.ts`、`module/integration/integration.module.ts`、`module/system/system.module.ts` 与 `module/business/business.module.ts` 是 Nest 顶层聚合点，不再套 `index.ts`；`app/index.ts` 是带遥测副作用的应用工厂，`config/index.ts` 是配置加载入口，两者都不是 barrel；`module/common/telemetry/instrumentation.ts` 必须保持直接副作用导入；导入方位于目标 `index.ts` 的导入链上时允许保留具体文件引用以避开循环依赖，例如 `framework/explorer/cache.explorer.ts` 直接引用 `cache.service`
 - 副作用导入（`import "xxx"`）、动态 `import()` 与 `.d.ts` 的三斜线引用不受上述约束
@@ -36,8 +36,10 @@ module/business/  用户业务模块（download、tableSettings）
 - **入参校验走全局 `ValidationPipe`（`app/index.ts` 注册，`transform` + `enableImplicitConversion`），DTO 用 class-validator 注解**；新增接口必须带校验（通用规则 13），每个 `@Body()` / `@Query()` / `@Param()` 都要有对应 DTO 与约束注解，直接用裸参数接请求等于没有校验。自定义 `exceptionFactory` 把错误包成 `BusinessException(400, PARAM_PARSE_FAILED)`，最终由 `AllExceptionsFilter` 输出统一结构。**当前未开 `whitelist` / `forbidNonWhitelisted`**，未声明字段既不剥离也不报错，不要依赖"多余字段会被拒"
 - 请求上下文用 nestjs-cls：`ClsMiddleware` 写入（userId/username/sessionId/token/internalToken），业务注入 `ClsService` 读取；gRPC 或脱离 HTTP 异步链的场景必须用 `ClsService.run` 手动开启上下文
   - **未登录语义注意**：`parseUserId` 要求 `Number.isInteger(userId) && userId > 0`，所以 ≤0 的值（含约定的系统调用 `-1`）在 CLS 里是 `undefined`；出站头由 `NacosService.call` 生成（`X-User-Id: String(userId || 0)`，内部令牌按 `userId > 0 ? userId : -1`）。需要区分"未登录 / 系统调用"时不要直接依赖 CLS 的值
-- 顶层聚合分四类：`module/common/common.module.ts` 的 `CommonModule` 只加载通用能力模块（Telemetry、Logger、Redis、Cache、Nacos、Client），让 Redis 客户端、缓存订阅与全量扫描、Nacos 注册、遥测停机钩子等生命周期逻辑只在一处触发；`exports` 导出 ClientModule 与 NacosModule，前者供根模块 `RequireAdminGuard`/`RequireSelfGuard` 注入 `SpringClientService`，后者供根模块 `InternalTokenGuard` 注入 `InternalTokenUtil`，缺一会导致 DI 解析失败。`module/integration/integration.module.ts` 的 `IntegrationModule` 聚合 Github、Google、Mail、Sms，`module/system/system.module.ts` 的 `SystemModule` 聚合日志、上传、对象账本、定时任务与数据库工具等系统模块，`module/business/business.module.ts` 的 `BusinessModule` 聚合 Download、TableSettings；业务聚合与系统聚合平级，不新增二级子聚合模块
-- 业务模块用到公共能力（oss、word、redis、nacos 等）仍由消费方**自行 import 对应模块**，依赖关系保持显式；CommonModule 的 `imports` 只负责实例化、不替业务模块中转 provider，禁止把它当成"全量中转池"（那会让模块边界形同虚设）；定时任务（TaskModule）属系统业务，放 `module/system/task`，不进 CommonModule；外部集成模块放 `module/integration`，用户业务模块放 `module/business`，避免 common 层反向依赖上层
+- 顶层聚合分四类：`module/common/common.module.ts` 的 `CommonModule` 只加载通用能力模块（Telemetry、Logger、Redis、Cache、Nacos、Client），让 Redis 客户端、缓存订阅与全量扫描、Nacos 注册、遥测停机钩子等生命周期逻辑只在一处触发；`exports` 导出 ClientModule 与 NacosModule，前者供根模块 `RequireAdminGuard`/`RequireSelfGuard` 注入 `SpringClientService`，后者供根模块 `InternalTokenGuard` 注入 `InternalTokenUtil`，缺一会导致 DI 解析失败。`module/integration/integration.module.ts` 的 `IntegrationModule` 聚合 Github、Google、Mail、Sms、Wechat、Oss，`module/system/system.module.ts` 的 `SystemModule` 聚合日志删除、对象账本、定时任务与数据库工具等系统模块，`module/business/business.module.ts` 的 `BusinessModule` 聚合 ApiLog、ArticleLog、Download、TableSettings、Upload；业务聚合与系统聚合平级，不新增二级子聚合模块
+- 业务模块用到公共能力（word、redis、nacos 等）或外部集成模块（oss 等）仍由消费方**自行 import 对应模块**，依赖关系保持显式；CommonModule 的 `imports` 只负责实例化、不替业务模块中转 provider，禁止把它当成"全量中转池"（那会让模块边界形同虚设）；定时任务（TaskModule）属系统业务，放 `module/system/task`，不进 CommonModule；**`module/integration` 只放带接口性质的外部服务封装（oss、mail、sms、github、google、wechat、oauth2），没有 controller 也算；纯第三方库封装（word 依赖的 docx）不算 SDK，留在 `module/common`**；**同时提供对外业务接口与内部接口、MQ 消费、定时加工的模块按业务算，整模块放 `module/business`（apiLog、articleLog 即此类）**；`module/system` 只放纯内部接口工具（sqlTools、mongoTools、test）与纯内部加工（logDeletion、ossObject、task），避免 common 层反向依赖上层
+
+- 依赖方向 `Business → System → Integration → Common`；**唯一豁免的反向边是 `system/task → business/apiLog`**（过期日志清理复用 `ApiLogService.cleanupOldLogs`），这是已评估的显式例外，**不要再改成 system 子模块、端口 token、ModuleRef 运行时查找或事件/MQ 解耦**；其余任何 `system → business` 依赖都不允许，新增时优先把被复用的能力下沉到 integration/common，或让消费方留在 business 侧
 - 外部客户端必须通过模块 Provider 注入：Mail 的 Nodemailer Transporter 使用 `MAIL_TRANSPORTER` Provider，OSS 的 ali-oss 客户端使用 `OSS_CLIENT` Provider；Service 构造函数只接收抽象依赖，禁止直接调用 `nodemailer.createTransport()` 或 `new ali-oss(...)`
 - `LoggerModule` 是 `@Global`，日志能力全模块可直接注入，无需 import
 - 用户可控字符串在拼接存储 key 前必须清洗（长度 + 字符白名单）：`upload` 模块的 `customFilename` 走 `@Query` 原样拼 OSS key，属需要加固的写法
