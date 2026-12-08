@@ -54,3 +54,9 @@ tests/
 docs/
 script/
 *.md
+
+# 构建元信息与示例配置
+# Dockerfile 与 .dockerignore 只在构建阶段有效，.env.example 只服务于本地初始化，运行期都读不到，排除后镜像内只留字节码与配置
+Dockerfile
+.dockerignore
+.env.example
