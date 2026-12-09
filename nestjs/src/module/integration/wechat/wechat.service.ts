@@ -356,7 +356,7 @@ export class WechatService {
     return createHash("sha256").update(ticket).digest("hex").slice(0, 32);
   }
 
-  /** 执行原子状态迁移 */
+  /** 执行原子状态迁移，当前时间由应用侧传入以保证脚本确定性 */
   private async transition(
     scene: string,
     action: string,
@@ -364,6 +364,7 @@ export class WechatService {
     value = "",
     ttl = 0,
   ): Promise<string | null> {
+    const now = Math.floor(Date.now() / 1000);
     return this.withRedis(
       `transition:${action}`,
       async (redis) =>
@@ -375,6 +376,7 @@ export class WechatService {
           token,
           value,
           ttl,
+          now,
         )) as string | null,
     );
   }
