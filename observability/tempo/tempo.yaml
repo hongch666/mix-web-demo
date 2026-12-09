@@ -1,3 +1,4 @@
+# Tempo 单机配置：本地文件存储，块保留期 168h，数据落 tempo-data 卷
 server:
   http_listen_port: 3200
 
