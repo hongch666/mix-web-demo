@@ -3,6 +3,7 @@ jest.mock("uuid", () => ({ v4: () => "unit-test-lock" }));
 import { ConfigService } from "@nestjs/config";
 import type { ClsService } from "nestjs-cls";
 import { SpringClientService } from "src/module/common/client";
+import { LoggerService } from "src/module/common/logger";
 import { RedisService } from "src/module/common/redis";
 import type { WechatMiniProgramClient } from "./wechat.client";
 import { WechatService } from "./wechat.service";
@@ -36,6 +37,7 @@ describe("WechatService", () => {
       spring as unknown as SpringClientService,
       client as unknown as WechatMiniProgramClient,
       cls as unknown as ClsService,
+      { error: jest.fn() } as unknown as LoggerService,
     );
     return { service, cache, spring, client, cls };
   };

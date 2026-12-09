@@ -446,3 +446,27 @@ export const SwaggerWechatSessionData: SchemaObject = {
     expires_in: { type: "number", description: "令牌有效期，单位秒" },
   },
 };
+
+/** Redis 自检响应数据 */
+export const SwaggerRedisDiagnosticData: SchemaObject = {
+  type: "object",
+  required: ["clientStatus", "ping", "evalBasic", "evalWechat"],
+  properties: {
+    clientStatus: {
+      type: "string",
+      description: "ioredis 客户端状态，ready 表示连接可用",
+    },
+    ping: {
+      type: "string",
+      description: "PING 命令结果，ok 表示命令通路正常，否则为原始错误",
+    },
+    evalBasic: {
+      type: "string",
+      description: "基础 EVAL 命令结果，权限不足时返回 NOPERM 等原始错误",
+    },
+    evalWechat: {
+      type: "string",
+      description: "微信扫码状态机脚本结果，脚本或权限异常时返回原始错误",
+    },
+  },
+};

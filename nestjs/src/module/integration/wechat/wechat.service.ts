@@ -12,6 +12,7 @@ import {
 } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 import { SpringClientService } from "src/module/common/client";
+import { LoggerService } from "src/module/common/logger";
 import { RedisService } from "src/module/common/redis";
 import type {
   WechatMiniProgramConfirmDto,
@@ -61,6 +62,7 @@ export class WechatService {
     private readonly spring: SpringClientService,
     private readonly client: WechatMiniProgramClient,
     private readonly cls: ClsService,
+    private readonly logger: LoggerService,
   ) {}
 
   /** 生成网页轮询凭证和独立的扫码场景值 */
@@ -70,7 +72,7 @@ export class WechatService {
   ): Promise<WechatQrcodeResult> {
     const userId = intent === "bind" ? this.requireLogin() : undefined;
     this.client.credentials();
-    await this.withRedis((redis) => redis.ping());
+    await this.withRedis("ping", (redis) => redis.ping());
     const ticket = randomBytes(16).toString("hex");
     const scene = this.sceneFor(ticket);
     const mode =
@@ -98,7 +100,7 @@ export class WechatService {
         : "/";
     const qrcode =
       mode === "release" ? await this.getQrcode(scene, envVersion) : null;
-    await this.withRedis((redis) =>
+    await this.withRedis("set-ticket", (redis) =>
       redis.set(
         RedisKeys.WECHAT_QRCODE_TICKET(scene),
         JSON.stringify({
@@ -136,7 +138,7 @@ export class WechatService {
   async createMiniProgramSession(
     dto: WechatMiniProgramLoginDto,
   ): Promise<WechatSessionResult> {
-    const raw = await this.withRedis((redis) =>
+    const raw = await this.withRedis("get-ticket", (redis) =>
       redis.get(RedisKeys.WECHAT_QRCODE_TICKET(dto.scene)),
     );
     const state = raw ? (JSON.parse(raw) as WechatSceneState) : null;
@@ -308,20 +310,23 @@ export class WechatService {
   private async getAccessToken(rejectedToken?: string): Promise<string> {
     const lockKey = RedisKeys.WECHAT_ACCESS_TOKEN_LOCK;
     for (let attempt = 0; attempt < 6; attempt++) {
-      const cached = await this.withRedis((redis) =>
+      const cached = await this.withRedis("get-access-token", (redis) =>
         redis.get(RedisKeys.WECHAT_ACCESS_TOKEN),
       );
       if (cached && cached !== rejectedToken) {
         return cached;
       }
-      const lock = await this.withRedis(() => this.redis.tryLock(lockKey, 15));
+      const lock = await this.withRedis("lock-access-token", () =>
+        this.redis.tryLock(lockKey, 15),
+      );
       if (!lock) {
         await delay(200);
         continue;
       }
       try {
-        const refreshed = await this.withRedis((redis) =>
-          redis.get(RedisKeys.WECHAT_ACCESS_TOKEN),
+        const refreshed = await this.withRedis(
+          "get-access-token-locked",
+          (redis) => redis.get(RedisKeys.WECHAT_ACCESS_TOKEN),
         );
         if (refreshed && refreshed !== rejectedToken) {
           return refreshed;
@@ -333,12 +338,14 @@ export class WechatService {
           1,
           expiresIn - Defaults.WECHAT_ACCESS_TOKEN_SAFETY_SECONDS,
         );
-        await this.withRedis((redis) =>
+        await this.withRedis("set-access-token", (redis) =>
           redis.set(RedisKeys.WECHAT_ACCESS_TOKEN, accessToken, "EX", ttl),
         );
         return accessToken;
       } finally {
-        await this.withRedis(() => this.redis.unlock(lockKey, lock));
+        await this.withRedis("unlock-access-token", () =>
+          this.redis.unlock(lockKey, lock),
+        );
       }
     }
     throw BusinessException.badGateway(Messages.WECHAT_ACCESS_TOKEN_FAILED);
@@ -358,6 +365,7 @@ export class WechatService {
     ttl = 0,
   ): Promise<string | null> {
     return this.withRedis(
+      `transition:${action}`,
       async (redis) =>
         (await redis.eval(
           WECHAT_TRANSITION,
@@ -384,8 +392,9 @@ export class WechatService {
     return value;
   }
 
-  /** 统一将 Redis 连接和命令错误转换为服务不可用 */
+  /** 统一将 Redis 连接和命令错误转换为服务不可用，并把原始错误写入日志便于定位 */
   private async withRedis<T>(
+    label: string,
     action: (
       redis: NonNullable<ReturnType<RedisService["getClient"]>>,
     ) => Promise<T>,
@@ -394,12 +403,22 @@ export class WechatService {
     if (redis?.status === "ready") {
       try {
         return await action(redis);
-      } catch {
+      } catch (error: unknown) {
+        this.logger.error(
+          Messages.WECHAT_REDIS_COMMAND_FAILED(
+            label,
+            redis.status,
+            error instanceof Error ? error.message : String(error),
+          ),
+        );
         throw BusinessException.serviceUnavailable(
           Messages.WECHAT_REDIS_UNAVAILABLE,
         );
       }
     }
+    this.logger.error(
+      Messages.WECHAT_REDIS_CLIENT_UNAVAILABLE(label, redis?.status ?? "null"),
+    );
     throw BusinessException.serviceUnavailable(
       Messages.WECHAT_REDIS_UNAVAILABLE,
     );
