@@ -6,9 +6,13 @@ export interface WechatSceneState {
   openId?: string;
 }
 
-/** 原子校验并推进扫码会话，保留创建时的过期时间 */
+/**
+ * 原子校验并推进扫码会话，保留创建时的过期时间
+ *
+ * 不调用 redis.replicate_commands：Redis 7 起默认按效果复制，该函数在部分新版与兼容实现中已被移除，
+ * 调用会直接抛 attempt to call field 'replicate_commands' (a nil value)
+ */
 export const WECHAT_TRANSITION = `
-redis.replicate_commands()
 local raw = redis.call('GET', KEYS[1])
 if not raw then return nil end
 local remaining = redis.call('PTTL', KEYS[1])
