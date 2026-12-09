@@ -872,6 +872,59 @@
         ]
       }
     },
+    "/test/redis": {
+      "get": {
+        "description": "无需登录令牌，返回客户端状态与各项命令结果，命令失败时原样返回 Redis 的错误信息，用于定位扫码登录等依赖 Redis 的故障",
+        "operationId": "TestController_diagnoseRedis",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsTestRedisGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Redis 连通性自检",
+        "tags": [
+          "测试模块"
+        ]
+      }
+    },
     "/log-deletions/internal/sync": {
       "get": {
         "description": "供 FastAPI 数仓按 MongoDB ID 游标拉取被删除的 API 日志与文章日志墓碑，用于清除数仓中已删除的数据",
@@ -4257,6 +4310,56 @@
           },
           "data": {
             "type": "string",
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsTestRedisGetResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "client_status",
+              "ping",
+              "eval_basic",
+              "eval_wechat"
+            ],
+            "properties": {
+              "client_status": {
+                "type": "string",
+                "description": "ioredis 客户端状态，ready 表示连接可用"
+              },
+              "ping": {
+                "type": "string",
+                "description": "PING 命令结果，ok 表示命令通路正常，否则为原始错误"
+              },
+              "eval_basic": {
+                "type": "string",
+                "description": "基础 EVAL 命令结果，权限不足时返回 NOPERM 等原始错误"
+              },
+              "eval_wechat": {
+                "type": "string",
+                "description": "微信扫码状态机脚本结果，脚本或权限异常时返回原始错误"
+              }
+            },
             "description": "返回数据"
           }
         },

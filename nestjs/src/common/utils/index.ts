@@ -46,3 +46,4 @@ export {
   SwaggerWechatSessionData,
   SwaggerWechatStatusData,
 } from "./swaggerResponse";
+export { SwaggerRedisDiagnosticData } from "./swaggerResponse";

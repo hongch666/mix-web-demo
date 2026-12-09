@@ -133,4 +133,6 @@ export class Defaults {
   static readonly WECHAT_CONFIRM_TOKEN_TTL_SECONDS = 120;
   /** 微信全局凭证缓存的提前刷新时间 */
   static readonly WECHAT_ACCESS_TOKEN_SAFETY_SECONDS = 300;
+  /** Redis 自检执行扫码状态机脚本时使用的场景值，与真实票据无关 */
+  static readonly WECHAT_DIAGNOSTIC_SCENE = "diagnostic";
 }

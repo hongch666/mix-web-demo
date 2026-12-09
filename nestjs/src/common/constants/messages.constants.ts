@@ -38,6 +38,22 @@ export class Messages {
     detail: string,
   ): string => `GitHub 用户资料请求失败: ${detail}`;
 
+  // ===== 微信扫码日志 =====
+
+  /** 构造微信扫码 Redis 命令失败的日志消息，附带操作名、客户端状态与原始错误 */
+  static readonly WECHAT_REDIS_COMMAND_FAILED = (
+    label: string,
+    status: string,
+    message: string,
+  ): string =>
+    `微信扫码 Redis 命令失败 - 操作: ${label}, 状态: ${status}, 原因: ${message}`;
+
+  /** 构造微信扫码 Redis 连接不可用的日志消息，用于区分命令报错与连接未就绪 */
+  static readonly WECHAT_REDIS_CLIENT_UNAVAILABLE = (
+    label: string,
+    status: string,
+  ): string => `微信扫码 Redis 连接不可用 - 操作: ${label}, 状态: ${status}`;
+
   // ===== 启动信息 =====
 
   /** 构造运行模式的启动提示 */
@@ -1337,6 +1353,14 @@ export class Messages {
   static readonly WECHAT_CONFIRM_TOKEN_INVALID = "确认令牌已失效，请重新扫码";
   /** 签发微信登录票据失败时的提示 */
   static readonly WECHAT_SPRING_TICKET_FAILED = "签发微信登录票据失败";
+
+  // ===== Redis 诊断 =====
+
+  /** Redis 客户端未就绪导致自检命令被跳过的提示 */
+  static readonly REDIS_DIAGNOSTIC_CLIENT_NOT_READY =
+    "Redis 客户端未就绪，自检命令已跳过";
+  /** Redis 自检命令执行成功时的结果标记 */
+  static readonly REDIS_DIAGNOSTIC_OK = "ok";
 
   // ===== 微信小程序绑定 =====
 
