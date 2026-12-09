@@ -132,7 +132,11 @@ describe("WechatService", () => {
       result.confirmToken,
       "test-openid",
       120,
+      expect.any(Number),
     );
+    // 当前时间由应用侧传入，避免脚本调用非确定性的 TIME
+    const passedNow = cache.eval.mock.calls[0][7] as number;
+    expect(Math.abs(passedNow - Math.floor(Date.now() / 1000))).toBeLessThan(5);
     expect(spring.findOrCreateWechatUser).not.toHaveBeenCalled();
   });
 

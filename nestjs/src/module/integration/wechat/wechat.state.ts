@@ -9,8 +9,7 @@ export interface WechatSceneState {
 /**
  * 原子校验并推进扫码会话，保留创建时的过期时间
  *
- * 不调用 redis.replicate_commands：Redis 7 起默认按效果复制，该函数在部分新版与兼容实现中已被移除，
- * 调用会直接抛 attempt to call field 'replicate_commands' (a nil value)
+ * 不使用 redis.replicate_commands 与 redis.call('TIME')：部分服务端已移除前者的函数，且把 TIME 视为非确定性命令后禁止其后的写命令，报 Write commands not allowed after non deterministic commands，因此当前时间统一由调用方通过 ARGV[5] 传入，脚本保持确定性
  */
 export const WECHAT_TRANSITION = `
 local raw = redis.call('GET', KEYS[1])
@@ -21,6 +20,7 @@ local state = cjson.decode(raw)
 local action = ARGV[1]
 local token = ARGV[2]
 local value = ARGV[3]
+local now = tonumber(ARGV[5]) or 0
 
 if action == 'poll' then
   if state.status == 'confirmed' then
@@ -34,18 +34,18 @@ end
 if action == 'scan' then
   if state.status ~= 'pending' and state.status ~= 'scanned' then return nil end
   local ttl = math.min(tonumber(ARGV[4]), math.floor(remaining / 1000))
-  if ttl <= 0 then return nil end
+  if ttl <= 0 or now <= 0 then return nil end
   state.status = 'scanned'
   state.token = token
   state.openId = value
-  state.confirmUntil = tonumber(redis.call('TIME')[1]) + ttl
+  state.confirmUntil = now + ttl
   redis.call('SET', KEYS[1], cjson.encode(state), 'PX', remaining)
   return tostring(ttl)
 end
 
 if state.token ~= token then return nil end
 if action == 'confirm' or action == 'cancel' then
-  if state.status ~= 'scanned' or state.confirmUntil <= tonumber(redis.call('TIME')[1]) then
+  if state.status ~= 'scanned' or state.confirmUntil <= now then
     return nil
   end
   if action == 'cancel' then
