@@ -166,13 +166,23 @@
     - [密码摘要处理](#密码摘要处理)
     - [OAuth2 登录流程](#oauth2-登录流程)
     - [前置条件](#前置条件)
+    - [令牌与会话管理](#令牌与会话管理)
+    - [图形验证码](#图形验证码)
+    - [微信登录流程](#微信登录流程)
+    - [邮箱验证码登录流程](#邮箱验证码登录流程)
+    - [手机号验证码登录流程](#手机号验证码登录流程)
+  - [邮箱说明](#邮箱说明)
+  - [微信注意事项](#微信注意事项)
+  - [手机号验证码注意事项](#手机号验证码注意事项)
   - [词云图说明](#词云图说明)
   - [下载说明](#下载说明)
   - [AI 说明](#ai-说明)
   - [LangSmith 可观测性说明](#langsmith-可观测性说明)
   - [AI 用户说明](#ai-用户说明)
   - [分库分表说明](#分库分表说明)
-  - [邮箱说明](#邮箱说明)
+  - [接口日志管道说明](#接口日志管道说明)
+  - [数据同步与最终一致](#数据同步与最终一致)
+  - [两级缓存说明](#两级缓存说明)
   - [Fresh 热启动工具说明](#fresh-热启动工具说明)
   - [搜索算法公式说明](#搜索算法公式说明)
     - [1. ES 候选综合评分](#1-es-候选综合评分)
@@ -209,19 +219,24 @@
 9. 基于 GoZero 和 sqlx 实现文章相关数据获取和同步
 10. 基于 GoZero 和 WebSocket/SSE 实现用户实时聊天功能和消息通知
 11. 基于 NestJS 和 Mongoose 进行文章操作日志和 API 日志的查看和分析
-12. 基于 NestJS 和 TypeORM 实现文章下载的文章和用户数据获取
-13. 基于 NestJS 和 Spring 实现 **GitHub OAuth 登录/注册**，NestJS 处理 GitHub 授权回调并创建/关联用户，Spring 生成站内登录票据，支持首次 GitHub 登录自动注册，前端通过一次性 ticket 换取 JWT
-14. 基于 FastAPI、ClickHouse 和 SQLAlchemy ORM（clickhouse-sqlalchemy + asynch 异步驱动）实现系统数据的相关分析
-15. 基于 FastAPI 和 SQLAlchemy 进行文章相关数据的获取和同步
-16. 基于 FastAPI 和 LangChain 实现 RAG 文章检索增强和 Tools 调用 SQL、MongoDB、Neo4j 及 MCP 外部扩展工具，支持 **GPT/Gemini/GLM/DeepSeek/Claude/Qwen** 进行多模型选择
-17. 基于 FastAPI、Neo4j 和 NeoModel（异步 OGM）实现文章、用户、分类、标签、点赞、收藏、评论、关注等实体关系图谱，用于关系查询和图谱推荐
-18. 基于 FastAPI 和 LangSmith 实现 LLM 链路可观测性，对 AI 聊天、RAG 检索、Agent Tools 调用和向量同步任务进行全链路 Trace，支持采样率控制与敏感数据脱敏
-19. 基于 FastAPI 的上下文预算与用户级记忆摘要实现 Agent 上下文压缩
-20. 基于 OpenTelemetry 实现网关与四个服务的全链路追踪
-21. 基于 Prometheus 采集四个业务的运行指标
-22. 基于 OpenAPI 3.1 统一四个服务的接口文档
-23. 基于 GitHub Actions 和 GHCR 实现 CI/CD
-24. 基于 Docker Compose 一键拉起四个服务、APISIX 网关与基础中间件，并内置 Prometheus、Grafana、Loki、Tempo 可观测栈
+12. 基于 NestJS、RabbitMQ 和 MongoDB 实现接口日志攒批落库，并由 FastAPI 同步至 ClickHouse 数仓分层表
+13. 基于 NestJS 和 TypeORM 实现文章下载的文章和用户数据获取
+14. 基于 NestJS 和 Spring 实现 **GitHub OAuth 登录/注册**，NestJS 处理 GitHub 授权回调并创建/关联用户，Spring 生成站内登录票据，支持首次 GitHub 登录自动注册，前端通过一次性 ticket 换取 JWT
+15. 基于 NestJS 微信小程序 SDK 和 Spring 实现扫码登录与账号绑定，扫码状态由 Redis Lua 原子流转，票据一次性兑换站内 JWT
+16. 基于 Spring、NestJS 邮件服务和阿里云号码认证服务实现邮箱与短信验证码登录，配合图形验证码、令牌刷新和多设备会话管理
+17. 基于 FastAPI、ClickHouse 和 SQLAlchemy ORM（clickhouse-sqlalchemy + asynch 异步驱动）实现系统数据的相关分析
+18. 基于 FastAPI 和 SQLAlchemy 进行文章相关数据的获取和同步
+19. 基于 Spring AOP 精确触发与 GoZero、FastAPI 定时任务兜底实现 ES、向量、图谱和 ClickHouse 数仓的最终一致
+20. 基于 FastAPI 和 LangChain 实现 RAG 文章检索增强和 Tools 调用 SQL、MongoDB、Neo4j 及 MCP 外部扩展工具，支持 **GPT/Gemini/GLM/DeepSeek/Claude/Qwen** 进行多模型选择
+21. 基于 FastAPI、Neo4j 和 NeoModel（异步 OGM）实现文章、用户、分类、标签、点赞、收藏、评论、关注等实体关系图谱，用于关系查询和图谱推荐
+22. 基于 FastAPI 和 LangSmith 实现 LLM 链路可观测性，对 AI 聊天、RAG 检索、Agent Tools 调用和向量同步任务进行全链路 Trace，支持采样率控制与敏感数据脱敏
+23. 基于 FastAPI 的上下文预算与用户级记忆摘要实现 Agent 上下文压缩
+24. 基于四个服务的两级缓存（本地缓存加 Redis）与 Redis Pub/Sub 实现跨实例失效，并通过 `TASK_ENABLED` 控制本地定时任务
+25. 基于 OpenTelemetry 实现网关与四个服务的全链路追踪
+26. 基于 Prometheus 采集四个业务的运行指标
+27. 基于 OpenAPI 3.1 统一四个服务的接口文档
+28. 基于 GitHub Actions 和 GHCR 实现 CI/CD
+29. 基于 Docker Compose 一键拉起四个服务、APISIX 网关与基础中间件，并内置 Prometheus、Grafana、Loki、Tempo 可观测栈
 
 ### 服务说明
 
@@ -289,19 +304,19 @@ NestJS 模块按职责划分为四个顶层聚合：
 
 #### Apache APISIX 网关（端口 8080）
 
-| 项目     | 说明                                                                                                          |
-| -------- | ------------------------------------------------------------------------------------------------------------- |
-| 框架     | Apache APISIX 3.11（Docker Compose）                                                                          |
-| 服务发现 | Nacos，按 `spring`、`gozero`、`nestjs`、`fastapi` 服务名发现上游实例                                          |
+| 项目     | 说明                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| 框架     | Apache APISIX 3.11（Docker Compose）                                                                 |
+| 服务发现 | Nacos，按 `spring`、`gozero`、`nestjs`、`fastapi` 服务名发现上游实例                                 |
 | 认证     | `forward-auth` 调用 Spring 的 `/users/auth/validate`，透传 `X-User-Id`、`X-Username`、`X-Session-Id` |
-| 限流     | APISIX `limit-req`，`policy: local` 进程内计数，不依赖 Redis                                                  |
-| 主要功能 | 统一入口、路径路由、公开路由、认证、限流、CORS、WebSocket/SSE、Swagger 聚合                                   |
-| 配置位置 | `gateway/apisix/config.yaml`、`gateway/apisix/apisix.yaml`                                                    |
+| 限流     | APISIX `limit-req`，`policy: local` 进程内计数，不依赖 Redis                                         |
+| 主要功能 | 统一入口、路径路由、公开路由、认证、限流、CORS、WebSocket/SSE、Swagger 聚合                          |
+| 配置位置 | `gateway/apisix/config.yaml`、`gateway/apisix/apisix.yaml`                                           |
 
 网关的几条关键约束：
 
 1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
-2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，覆盖 `/articles/list`、`/comments/batch`、`/task/*`、`/log-deletions/*`、`/logs`、`/ai_history`、`/upload`、`/users/github/token-ticket`、`/email/send-code`。该路由的 `uri` 按精确匹配处理（只有以 `*` 结尾才是前缀匹配），新增内部接口时要确认黑名单条目能覆盖实际访问路径。
+2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，按 `/<资源>/internal/*` 资源前缀整体拦截，覆盖 articles、users、comments、category、likes、collects、focus、warehouse、sql-tools、mongo-tools、api-logs、article-logs、log-deletions、email、sms、upload、oss、analyze 等资源，并保留 `/task/*`、`/logs`、`/ai_history` 等历史专用路径。新增内部接口应使用统一路径格式，不要把 `internal` 加在某段路径的第三段；准确清单以 `gateway/apisix/apisix.yaml` 为准。
 3. **长连接**：`/ws`、`/sse` 与 `/chat/stream` 使用独立 upstream，读超时放宽到 3600 秒。
 4. **业务服务端口收敛**：根 `docker-compose.yml` 只给网关映射宿主机端口，四个业务服务只在容器网络内可达。
 5. **限流不依赖 Redis**：`limit-req` 用 `policy: local`，与 `nginx_config.worker_processes: 1` 配套，进程内计数即全局配额；扩多 worker 或多副本时配额会按实例数放大，须改回 `policy: redis` 并补齐 `redis_*` 与密码配置。
@@ -1115,6 +1130,8 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 
 - Spring Boot WebFlux：Java 响应式后端框架，支撑系统核心业务
 - Spring Data R2DBC：关系型数据库响应式访问框架
+- Resilience4j：Spring 侧远程调用熔断与重试
+- Caffeine：Spring 本地一级缓存
 - GoZero：Golang 后端框架，支撑系统高并发设计
 - NestJS：Node.js 后端框架，支撑系统日志处理和第三方服务
 - FastAPI：Python 后端服务，支撑系统数据分析和 Agent 服务
@@ -1127,6 +1144,7 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 - Neo4j：图数据库，存储文章、用户、分类、标签等实体关系，FastAPI 侧通过 NeoModel 异步 OGM 访问
 - ElasticSearch：搜索引擎，系统搜索优化
 - Redis：缓存服务和状态管理，Spring 服务使用响应式 Redis 客户端
+- Redis Pub/Sub：跨实例缓存失效广播与实时聊天消息分发
 - RabbitMQ：异步消息队列
 - ClickHouse：大数据存储与分析，FastAPI 侧通过 SQLAlchemy ORM 访问数仓分层表
 - WebSocket：用户实时聊天
@@ -1145,7 +1163,12 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 - [阿里云百炼平台](https://bailian.console.aliyun.com/)
 - [Close AI](https://platform.closeai-asia.com/dashboard)
 - [阿里云 OSS](https://oss.console.aliyun.com/overview)
+- [阿里云号码认证服务](https://help.aliyun.com/zh/dypnsapi/)（短信验证码生成与发送）
+- [QQ 邮箱 SMTP](https://service.mail.qq.com/)（验证码邮件发送）
 - [GitHub OAuth](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)（GitHub 第三方登录/注册）
+- [Google OAuth](https://developers.google.com/identity/protocols/oauth2)（Google 第三方登录/注册）
+- [微信小程序](https://developers.weixin.qq.com/miniprogram/)（小程序登录、扫码登录与小程序码）
+- [微信开放平台](https://open.weixin.qq.com/)（UnionID 与多端账号打通）
 - [LangSmith](https://smith.langchain.com/)（LLM 链路可观测性平台）
 
 ## 环境准备与部署
@@ -1986,8 +2009,8 @@ Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 Powe
 
 | 脚本                        | 位置                   | 功能                                                                                              | 适用系统            |
 | --------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------- |
-| `mix`                       | 项目根目录             | 便捷启动器，用于快速调用 scripts/ 下的脚本，含 `skeleton` 最小目录生成命令                       | Linux/macOS         |
-| `skeleton.sh`               | scripts/tools/         | 生成仅含编排配置与四个服务 `.env.docker` 的最小可运行目录，不含源码与 yaml                       | Linux/macOS         |
+| `mix`                       | 项目根目录             | 便捷启动器，用于快速调用 scripts/ 下的脚本，含 `skeleton` 最小目录生成命令                        | Linux/macOS         |
+| `skeleton.sh`               | scripts/tools/         | 生成仅含编排配置与四个服务 `.env.docker` 的最小可运行目录，不含源码与 yaml                        | Linux/macOS         |
 | `run_multi.sh`              | scripts/dev/           | 使用 tmux 多窗格布局启动所有服务（推荐）                                                          | Linux/macOS         |
 | `run.sh`                    | scripts/dev/           | 使用 tmux 顺序窗口模式启动所有服务                                                                | Linux/macOS         |
 | `stop.sh`                   | scripts/dev/           | 停止所有 tmux 服务                                                                                | Linux/macOS         |
@@ -2672,12 +2695,12 @@ APIFOX_PROJECT_ID=你的项目ID
 
 覆盖策略取值：
 
-| 取值                 | 说明                                                                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------- |
-| `AUTO_MERGE`         | 智能合并，保留 Apifox 侧手工维护的中文名、mock 规则、参数说明与返回示例，其余按文档更新（默认） |
+| 取值                 | 说明                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `AUTO_MERGE`         | 智能合并，保留 Apifox 侧手工维护的中文名、mock 规则、参数说明与返回示例，其余按文档更新（默认）          |
 | `OVERWRITE_EXISTING` | **已被脚本禁止**：会用文档整体重写接口，清空前置/后置操作、Mock 与示例且无法恢复，配置后同步直接报错退出 |
-| `KEEP_EXISTING`      | 已有接口一律不动，只新增文档里有而 Apifox 里没有的接口                                          |
-| `CREATE_NEW`         | 新旧接口同时保留                                                                                |
+| `KEEP_EXISTING`      | 已有接口一律不动，只新增文档里有而 Apifox 里没有的接口                                                   |
+| `CREATE_NEW`         | 新旧接口同时保留                                                                                         |
 
 #### 使用方式
 
@@ -2885,27 +2908,27 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 
 #### 分支与触发
 
-| 事件                     | 触发的工作流                          | 说明                                                                                         |
-| ------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `pull_request` → `prod`  | `CI`                                  | 合并前质量门禁，必须全绿                                                                     |
-| `push` → `prod`          | `Release Images`、`Apifox Sync`       | 镜像构建（仅改观测配置时不构建，只触发配置部署）；文档/README 变更时同步 Apifox               |
-| `push` → `main`          | 无                                    | `main` 是开发分支，不触发任何 CI/CD                                                          |
-| tag `vX.Y.Z`             | `Release Images`、`Deploy`            | 追加 `X.Y.Z` 版本号镜像，并按 tag 部署                                                       |
-| 手动 `workflow_dispatch` | 全部                                  | 单服务门禁、全量或指定服务重建镜像、手工部署/回滚、Apifox 干跑                               |
+| 事件                     | 触发的工作流                    | 说明                                                                            |
+| ------------------------ | ------------------------------- | ------------------------------------------------------------------------------- |
+| `pull_request` → `prod`  | `CI`                            | 合并前质量门禁，必须全绿                                                        |
+| `push` → `prod`          | `Release Images`、`Apifox Sync` | 镜像构建（仅改观测配置时不构建，只触发配置部署）；文档/README 变更时同步 Apifox |
+| `push` → `main`          | 无                              | `main` 是开发分支，不触发任何 CI/CD                                             |
+| tag `vX.Y.Z`             | `Release Images`、`Deploy`      | 追加 `X.Y.Z` 版本号镜像，并按 tag 部署                                          |
+| 手动 `workflow_dispatch` | 全部                            | 单服务门禁、全量或指定服务重建镜像、手工部署/回滚、Apifox 干跑                  |
 
 `CI` 只在 PR 上跑：`prod` 禁止直推，PR 门禁校验的就是即将合入的代码，合并后重跑同一份 lint/compile/test 没有额外校验价值；合入后的问题由 `Release Images` 构建失败与 `Deploy` 部署失败的邮件兜住。需要补跑时用 `gh workflow run ci.yml -f services="spring gozero"`。
 
 #### 工作流清单
 
-| 文件              | 作用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`          | 按 `dorny/paths-filter` 计算受影响服务，复用本地 `scripts/quality/lint.sh` / `scripts/quality/compile.sh` / `scripts/quality/test.sh`；filter 覆盖生产源码与测试代码，测试代码变更照常触发对应服务门禁，`gozero` 的 `.api`/模板/脚本也保留以校验格式与生成一致性；未变更的服务秒级快速通过（保证 4 个 required check 恒定产出）；`CI_STRICT=1` 把「工具缺失就跳过」升级为失败，避免门禁假绿；另设 `docs-consistency` job 调 `./mix swag-check` 校验静态 OpenAPI 产物与代码一致，防止改了接口未重新生成文档 |
-| `release.yml`     | 构建并推送 `mix-<service>` 镜像到 GHCR（短 sha / `latest` / semver），用 registry 缓存跨 run 复用；filter 与 Dockerfile 的 COPY 范围对齐，测试代码与不进镜像的源文件（`gozero` 的 `.api`/模板/脚本等）变更不触发构建，并由 `paths-ignore` 让这类 push 连流水线都不启动；导出 `deploy-plan.txt` 供部署侧按服务精准更新；Trivy 扫描结果上传 Security 页（只报告不阻断）                                                                                                                                      |
-| `deploy.yml`      | 自托管 runner（`[self-hosted, linux, x64, deploy]`）把部署目录切到目标 commit，只重建本次变更的服务，失败按服务回滚到上一版本；`gateway/`、`observability/` 有变更时按文件重启命中的容器（不重建业务服务）；部署范围优先级为「手工 `services` 输入 → 上游构建的 `deploy-plan` 工件 → 配置仓库清单」                                                                                                                                                                    |
-| `deploy-config.yml` | 生成最小可运行目录并推送到配置仓库 `mix-web-demo-deploy`，`deploy-manifest.txt` 记录镜像 tag 与重建服务；`push prod` 命中生成范围时跑，另提供 `workflow_call` 供 `release.yml` 手工重建后补写同一源码提交的清单（否则 `Deploy` 反查不到清单会等到超时失败）                                                                                                                                                                                                                |
-| `smoke.yml`       | 手动冒烟：验证 runner 连通、docker/compose 可用、部署目录与 `.env` 就绪                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `apifox-sync.yml` | `openapi.json` / `openapi.yaml` 与 `README.md` 变更后分别同步接口与 README 到 Apifox，详见 [Apifox 文档同步](#apifox-文档同步)                                                                                                                                                                                                                                                                                                                                                                             |
-| `notify.yml`      | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_SERVER` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                            |
+| 文件                | 作用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`            | 按 `dorny/paths-filter` 计算受影响服务，复用本地 `scripts/quality/lint.sh` / `scripts/quality/compile.sh` / `scripts/quality/test.sh`；filter 覆盖生产源码与测试代码，测试代码变更照常触发对应服务门禁，`gozero` 的 `.api`/模板/脚本也保留以校验格式与生成一致性；未变更的服务秒级快速通过（保证 4 个 required check 恒定产出）；`CI_STRICT=1` 把「工具缺失就跳过」升级为失败，避免门禁假绿；另设 `docs-consistency` job 调 `./mix swag-check` 校验静态 OpenAPI 产物与代码一致，防止改了接口未重新生成文档 |
+| `release.yml`       | 构建并推送 `mix-<service>` 镜像到 GHCR（短 sha / `latest` / semver），用 registry 缓存跨 run 复用；filter 与 Dockerfile 的 COPY 范围对齐，测试代码与不进镜像的源文件（`gozero` 的 `.api`/模板/脚本等）变更不触发构建，并由 `paths-ignore` 让这类 push 连流水线都不启动；导出 `deploy-plan.txt` 供部署侧按服务精准更新；Trivy 扫描结果上传 Security 页（只报告不阻断）                                                                                                                                      |
+| `deploy.yml`        | 自托管 runner（`[self-hosted, linux, x64, deploy]`）把部署目录切到目标 commit，只重建本次变更的服务，失败按服务回滚到上一版本；`gateway/`、`observability/` 有变更时按文件重启命中的容器（不重建业务服务）；部署范围优先级为「手工 `services` 输入 → 上游构建的 `deploy-plan` 工件 → 配置仓库清单」                                                                                                                                                                                                        |
+| `deploy-config.yml` | 生成最小可运行目录并推送到配置仓库 `mix-web-demo-deploy`，`deploy-manifest.txt` 记录镜像 tag 与重建服务；`push prod` 命中生成范围时跑，另提供 `workflow_call` 供 `release.yml` 手工重建后补写同一源码提交的清单（否则 `Deploy` 反查不到清单会等到超时失败）                                                                                                                                                                                                                                                |
+| `smoke.yml`         | 手动冒烟：验证 runner 连通、docker/compose 可用、部署目录与 `.env` 就绪                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `apifox-sync.yml`   | `openapi.json` / `openapi.yaml` 与 `README.md` 变更后分别同步接口与 README 到 Apifox，详见 [Apifox 文档同步](#apifox-文档同步)                                                                                                                                                                                                                                                                                                                                                                             |
+| `notify.yml`        | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_SERVER` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                                                                                                         |
 
 #### 需要的仓库配置
 
@@ -2920,7 +2943,7 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | `MAIL_SECURE`                      | Variable          | 是否隐式 SSL，465 填 `true`；留空时按端口自动判断（465 走 SSL，其它端口走 STARTTLS）    |
 | `MAIL_FROM` / `MAIL_FROM_NAME`     | Variable          | 发件地址与发件人显示名；多数邮箱要求发件地址与登录账号一致                              |
 | `MAIL_TO`                          | Variable          | 收件地址，多个用逗号分隔；留空即关闭全部邮件通知                                        |
-| `MAIL_USERNAME` / `MAIL_PASSWORD`  | Secret            | SMTP 登录账号与授权码（授权码不是登录密码），仅 `notify.yml` 使用                      |
+| `MAIL_USERNAME` / `MAIL_PASSWORD`  | Secret            | SMTP 登录账号与授权码（授权码不是登录密码），仅 `notify.yml` 使用                       |
 
 #### 常用操作
 
@@ -2980,6 +3003,8 @@ gh workflow run smoke.yml
 #### 定时任务
 
 统一使用 Cron 表达式，复杂逻辑放 `logic`，需要分布式锁时 Key 用 `lock:task:<业务>:<动作>`。同步类任务走「AOP 精确触发 + 定时全量兜底」两条路径，共用同一套下游接口，按入参是否携带变更事件分流。
+
+四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
 
 #### Agent 技能包（skills/mix-\*）
 
@@ -3696,8 +3721,13 @@ token 估算不使用各家分词器，按字符类别保守折算（`app/core/c
 
 ```js
 async function sha256Hex(password) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(password),
+  );
+  return [...new Uint8Array(buf)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 ```
 
@@ -3705,13 +3735,13 @@ async function sha256Hex(password) {
 
 需要传摘要的接口：
 
-| 方法   | 路径                        | 字段         | 是否必填                     |
-| ------ | --------------------------- | ------------ | ---------------------------- |
-| POST   | `/users/login`              | `password`   | 必填                         |
-| POST   | `/users/register`           | `password`   | 必填                         |
-| POST   | `/users/email/reset-password` | `new_password` | 必填                       |
-| POST   | `/users`                    | `password`   | 可选，不传用配置中的默认密码 |
-| PUT    | `/users`                    | `password`   | 仅管理员可选填写，不传则保留原密码 |
+| 方法 | 路径                          | 字段           | 是否必填                           |
+| ---- | ----------------------------- | -------------- | ---------------------------------- |
+| POST | `/users/login`                | `password`     | 必填                               |
+| POST | `/users/register`             | `password`     | 必填                               |
+| POST | `/users/email/reset-password` | `new_password` | 必填                               |
+| POST | `/users`                      | `password`     | 可选，不传用配置中的默认密码       |
+| PUT  | `/users`                      | `password`     | 仅管理员可选填写，不传则保留原密码 |
 
 管理员重置接口 `POST /users/admin/reset-password/{user_id}` 与 `POST /users/admin/reset-all-passwords` 的请求体支持可选 `password` 摘要：传了就重置为该摘要对应的密码，不传或空请求体则用 `USER_DEFAULT_PASSWORD` 配置的默认密码。
 
@@ -3750,6 +3780,186 @@ GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号
 2. 在 Google Auth Platform 创建 Web 应用客户端，登记网关的 `/google/callback` 地址，并按项目的受众配置测试账号。
 3. 将两个平台的 Client ID、Client Secret 和回跳地址注入 NestJS。环境变量名见 [NestJS 配置模板](nestjs/.env.example)。本地开发使用 `nestjs/.env`，仓库内 Compose 部署使用 `nestjs/.env.docker`。
 4. 存量环境在维护窗口按 [OAuth2 存量迁移说明](docs/oauth2-migration.md) 回填 GitHub 绑定，并重建用户 ODS。
+
+#### 令牌与会话管理
+
+所有登录方式最终都由 Spring 签发 JWT 访问令牌与刷新令牌，并把会话写入 Redis。访问令牌默认 1 小时（`JWT_ACCESS_EXPIRATION=3600000` 毫秒），刷新令牌默认 7 天（`JWT_REFRESH_EXPIRATION=604800000` 毫秒）。`POST /users/token/refresh` 用刷新令牌轮换出新的访问令牌与刷新令牌，旧刷新令牌随即失效；轮换过程用 Redis 锁 `lock:token:refresh:{refreshToken}` 防止并发重复刷新。
+
+会话按 `user:session:{userId}:{sessionId}` 存储，刷新令牌索引为 `user:refresh:{refreshToken}`，用户的会话集合为 `user:sessions:{userId}`。`POST /users/logout` 只清除当前访问令牌对应的会话，`POST /users/kick-other-devices` 保留当前设备并踢出其余设备，管理员可用 `POST /users/force-logout/{user_id}` 强制下线指定用户的全部会话。定时任务每分钟扫描过期令牌，通过 Redis 分布式锁保证多实例只执行一次清理。
+
+`GET /users/me/authorizations` 返回当前账号的第三方绑定列表。跨服务调用使用另一套短时效内部令牌 `X-Internal-Token`（默认 60 秒），由各服务客户端自行签发并透传，与用户登录 JWT 互不相同；网关 `forward-auth` 校验的是用户 JWT，业务服务上的 `@RequireInternalToken` 校验的是内部令牌。
+
+#### 图形验证码
+
+`GET /users/captcha` 返回验证码 ID 与 base64 图片，验证码为 4 位、图片 130×40，答案存 Redis 并在 5 分钟后过期。校验使用 `captchaId` 与 `captchaText`，成功后立即删除，错误或过期返回 401；同一个验证码不能重复使用。
+
+图形验证码是所有登录入口的第一层校验：密码登录单独校验它，邮箱验证码登录与手机号验证码登录则通过 `Mono.zip` 并行校验图形验证码和邮箱/短信验证码，任一失败即拒绝登录，全部通过后才删除图形验证码并建立会话。前者用于拦截自动化脚本，后者用于验证用户持有邮箱或手机号，二者不能互相替代。
+
+#### 微信登录流程
+
+登录链路分布在 NestJS（小程序码、扫码状态、换取 openid、签发票据）与 Spring（查找或创建用户、签发站内 JWT）两侧，相关实现位于 `nestjs/src/module/integration/wechat/`、`spring/src/main/java/com/hcsy/spring/web/controller/UserController.java`。
+
+```mermaid
+sequenceDiagram
+    participant 网页 as 浏览器
+    participant NestJS as NestJS
+    participant 微信 as 微信接口
+    participant 小程序 as 微信小程序
+    participant Spring as Spring
+
+    网页->>NestJS: GET /wechat/qrcode?redirect=/profile
+    NestJS->>NestJS: 生成 ticket 与 32 位 scene，Redis 写入 pending
+    NestJS->>微信: getUnlimitedQRCode(scene, pages/login/confirm)
+    微信-->>NestJS: 小程序码图片
+    NestJS-->>网页: ticket、qrcode、expiresIn
+    loop 前端轮询
+      网页->>NestJS: GET /wechat/qrcode/status?ticket=
+      NestJS-->>网页: pending / scanned / confirmed / bound / failed
+    end
+    小程序->>小程序: 扫码进入 pages/login/confirm
+    小程序->>微信: wx.login 获取一次性 code
+    小程序->>NestJS: POST /wechat/miniprogram/login {code, scene}
+    NestJS->>微信: code2Session(code) 换取 openid
+    NestJS->>NestJS: Lua 原子迁移 pending 到 scanned，签发 confirmToken
+    NestJS-->>小程序: confirmToken
+    小程序->>NestJS: POST /wechat/miniprogram/confirm {scene, confirmToken, action}
+    NestJS->>Spring: POST /users/internal/wechat-miniprogram-user
+    NestJS->>Spring: POST /users/internal/wechat-miniprogram/token-ticket
+    Spring-->>NestJS: 一次性票据（60 秒）
+    NestJS->>NestJS: Lua 迁移 scanned 到 confirmed，写入票据
+    网页->>Spring: POST /users/wechat-miniprogram/token {ticket}
+    Spring-->>网页: 访问令牌与刷新令牌
+```
+
+`intent=bind` 走同一套扫码流程，但出码接口要求已登录：确认阶段改为调用 `POST /users/internal/wechat-miniprogram/bind` 绑定当前账号，轮询终态为 `bound` 或 `failed`（`conflict` / `oauth_failed`）；解绑使用 `POST /users/wechat-miniprogram/unbind`。`action=cancel` 终止本次扫码，终态为 `cancelled`。
+
+| 接口                                    | 网关鉴权                       | 作用                                                   |
+| --------------------------------------- | ------------------------------ | ------------------------------------------------------ |
+| `GET /wechat/qrcode`                    | 公开，`intent=bind` 时要求登录 | 生成扫码会话与小程序码                                 |
+| `GET /wechat/qrcode/status`             | 公开                           | 轮询扫码状态，确认态返回一次性票据                     |
+| `POST /wechat/miniprogram/login`        | 公开                           | 用 `code` 与 `scene` 换 `confirmToken`，此时不创建账号 |
+| `POST /wechat/miniprogram/confirm`      | 公开，凭 `confirmToken`        | 确认或取消登录、绑定                                   |
+| `POST /users/wechat-miniprogram/token`  | 公开，凭票据                   | 换取站内 JWT，落 Redis 多设备会话                      |
+| `POST /users/wechat-miniprogram/unbind` | 要求登录                       | 解绑当前账号的微信身份                                 |
+
+#### 邮箱验证码登录流程
+
+实现位于 `spring/src/main/java/com/hcsy/spring/application/service/impl/EmailVerificationServiceImpl.java` 与 `nestjs/src/module/integration/mail/`。验证码由 Spring 生成，NestJS 只负责通过 SMTP 发送邮件。
+
+`POST /users/email/send` 生成 6 位验证码后写入 Redis key `email:verify:{type}:{email}`（10 分钟），再经内部接口 `POST /email/internal/send-code` 交给 NestJS 异步发信，邮件主题与模板按 `type` 区分。`POST /users/email-login` 并行校验图形验证码与邮箱验证码，通过后再按邮箱查找用户并创建会话；邮箱不存在时直接返回 404，**不会自动注册**。
+
+```mermaid
+sequenceDiagram
+    participant 前端 as 前端
+    participant Spring as Spring
+    participant Redis as Redis
+    participant Mail as NestJS 邮件服务
+    participant SMTP as SMTP 服务器
+    participant MySQL as MySQL
+
+    前端->>Spring: GET /users/captcha 获取图形验证码
+    前端->>Spring: POST /users/email/send {email, type=login}
+    Spring->>Spring: SecureRandom 生成 6 位验证码
+    Spring->>Redis: SET email:verify:login:{email}，TTL 600 秒
+    Spring->>Mail: POST /email/internal/send-code（内部令牌）
+    Mail->>SMTP: sendMail 异步发信
+    Mail-->>Spring: 受理成功
+    Spring-->>前端: 发送受理成功
+    前端->>Spring: POST /users/email-login {email, verificationCode, captchaId, captchaText}
+    par 图形验证码校验
+        Spring->>Redis: 校验 captchaId 与 captchaText
+    and 邮箱验证码校验
+        Spring->>Redis: compareAndDelete email:verify:login:{email}
+    end
+    Spring->>MySQL: findByEmail，不存在返回 404
+    Spring->>Redis: 删除图形验证码并创建登录会话
+    Spring-->>前端: UserLoginVO（访问令牌与刷新令牌）
+```
+
+| 接口                               | 用途                                                           |
+| ---------------------------------- | -------------------------------------------------------------- |
+| `POST /users/email/send`           | 发送验证码，支持 `register`、`login`、`reset`、`bind` 四种场景 |
+| `POST /users/email-login`          | 邮箱加图形验证码加邮箱验证码登录，要求邮箱已注册               |
+| `POST /users/email/bind`           | 已登录用户绑定或更换邮箱                                       |
+| `POST /users/email/reset-password` | 已绑定邮箱的用户重置密码                                       |
+
+注册场景使用 `register` 类型验证码并同时标记邮箱已验证，标记保留 24 小时；绑定与重置密码分别使用 `bind` 与 `reset` 类型验证码， Redis key 按 `type` 隔离。
+
+#### 手机号验证码登录流程
+
+实现位于 `nestjs/src/module/integration/sms/` 与 `spring/src/main/java/com/hcsy/spring/application/service/impl/SmsVerificationServiceImpl.java`。验证码由阿里云号码认证服务生成，Spring 保存并校验。
+
+`POST /users/sms/send` 校验手机号与 `type`（`login`、`reset`、`bind`）后异步受理，经内部接口 `POST /sms/internal/send-code` 调用 NestJS，NestJS 调阿里云 `SendSmsVerifyCode` 并在响应中取回 `verifyCode`，回传 Spring 写入 Redis key `sms:verify:{type}:{phone}`。`POST /users/sms-login` 同样并行校验图形验证码与短信验证码，通过后按手机号查找或创建用户，再创建会话返回 JWT。
+
+```mermaid
+sequenceDiagram
+    participant 前端 as 前端
+    participant Spring as Spring
+    participant Redis as Redis
+    participant NestJS as NestJS
+    participant 阿里云 as 阿里云号码认证
+    participant MySQL as MySQL
+
+    前端->>Spring: GET /users/captcha 获取图形验证码
+    前端->>Spring: POST /users/sms/send {phone, type=login}
+    Spring->>Spring: 异步受理发送任务
+    Spring->>NestJS: POST /sms/internal/send-code（内部令牌）
+    NestJS->>阿里云: SendSmsVerifyCode（固定签名与模板，returnVerifyCode=true）
+    阿里云-->>NestJS: verifyCode
+    NestJS-->>Spring: code
+    Spring->>Redis: SET sms:verify:login:{phone}，TTL 300 秒
+    Spring-->>前端: 发送受理成功
+    前端->>Spring: POST /users/sms-login {phone, verificationCode, captchaId, captchaText}
+    par 图形验证码校验
+        Spring->>Redis: 校验 captchaId 与 captchaText
+    and 短信验证码校验
+        Spring->>Redis: compareAndDelete sms:verify:login:{phone}
+    end
+    Spring->>MySQL: findOrCreatePhoneUser，未注册时建号
+    Spring->>Redis: 删除图形验证码并创建登录会话
+    Spring-->>前端: UserLoginVO（访问令牌与刷新令牌）
+```
+
+| 接口                             | 用途                                                     |
+| -------------------------------- | -------------------------------------------------------- |
+| `POST /users/sms/send`           | 发送验证码，支持 `login`、`reset`、`bind` 三种场景       |
+| `POST /users/sms-login`          | 手机号加图形验证码加短信验证码登录，未注册时自动创建账号 |
+| `POST /users/sms/bind`           | 已登录用户绑定或更换手机号                               |
+| `POST /users/sms/reset-password` | 已绑定手机号的用户重置密码                               |
+
+### 邮箱说明
+
+NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ 邮箱授权码，以下为发送与校验环节的注意事项。
+
+1. 验证码由 Spring 使用 `SecureRandom` 生成并存 Redis，NestJS 不保存验证码；邮件发送是异步的，发信失败只记录日志，接口返回成功不代表邮件已送达。
+2. `Defaults.EMAIL_CODE_TTL_MINUTES`（默认 10）会传给邮件模板用于展示有效期，必须与 `EMAIL_CODE_TTL_SECONDS`（默认 600 秒）保持一致。
+3. `POST /users/email-login` 同时校验图形验证码与邮箱验证码，任一失败即返回 401；图形验证码校验通过后立即删除，防止复用。
+4. 邮箱验证码登录**不会自动创建账号**，未注册的邮箱返回 404；手机号验证码登录则会在未注册时自动建号，两者行为不同。
+5. 校验成功后立即从 Redis 删除验证码，防止重放；`type` 不匹配时校验不通过，不能用注册验证码完成登录。
+6. SMTP 配置位于 `nestjs/src/config/application.yaml` 的 `mail` 段，默认使用 QQ 邮箱 `smtp.qq.com:465` 加 SSL；`MAIL_USERNAME`、`MAIL_PASSWORD`、`MAIL_FROM` 留空时不创建传输器，调用发信接口会返回服务端错误。
+7. 邮件服务日志中的邮箱按前三后两位规则脱敏，验证码不打印明文；业务接口的 `@ApiLog` 对验证码字段做了排除。
+
+### 微信注意事项
+
+1. **认证与出码**：`mode=preview` 时只返回 `scene` 不请求微信出码；`mode=release` 才调用 `getUnlimitedQRCode`。微信侧要求小程序具备对应的接口权限，权限不足时返回 `85412`，对应提示为「小程序主体未通过微信认证，暂时无法生成小程序码」。正式版出码还会校验 `pages/login/confirm` 是否已发布，未发布返回 `41030 page not exist`；联调可先把 `WECHAT_MINIPROGRAM_ENV_VERSION` 设为 `trial` 或 `develop`。
+2. **配置位置**：`nestjs/src/config/application.yaml` 的 `wechat.miniprogram` 段，环境变量为 `WECHAT_MINIPROGRAM_APP_ID`、`WECHAT_MINIPROGRAM_APP_SECRET`、`WECHAT_MINIPROGRAM_MODE`、`WECHAT_MINIPROGRAM_ENV_VERSION`，另有票据与确认令牌有效期配置。本地开发用 `nestjs/.env`，容器部署用 `nestjs/.env.docker`，改 `MODE=release` 时两处模板要同步。
+3. **凭证复用**：`access_token` 使用微信稳定版接口获取，缓存在 Redis 并由分布式锁保证多实例只有一个实例刷新；凭证被微信拒绝时强制刷新后重试一次。不要在每个请求里直接向微信申请凭证。
+4. **时效与原子性**：`wx.login` 的 `code` 一次性有效（`40029` / `40163` 表示已失效）；扫码票据默认 300 秒，确认令牌默认 120 秒。状态流转全部走 Redis Lua 原子脚本，票据只对第一次轮询可见，读取后立刻转为 `consumed`，防止重复兑换。
+5. **身份数据边界**：当前只使用 `openid` 作为第三方唯一标识，`unionid` 固定写为 `null`，昵称是 `微信用户xxxxxx` 形式的占位值。要打通公众号、APP 等多个端，需要先绑定微信开放平台账号并扩展 `authorization` 表与身份构造逻辑。
+6. **日志脱敏**：`code`、`scene`、`confirmToken`、`ticket` 在 `@ApiLog` 的 `excludeFields` 中排除，不会随接口日志进入 `api-log-queue`；排查时只能从服务端日志与 Redis 状态定位。
+7. **权限申请位置**：小程序后台「开发 → 开发管理 → 接口设置」列出需要单独申请的接口（位置、手机号、直播、音视频等）。认证只解决「高级接口可用」，不替代主体类型要求，也不替代小程序备案。
+8. **主体限制**：已认证的个人主体可用小程序码、`code2Session`、订阅消息、内容安全、客服消息；微信支付普通商户号、手机号快速验证组件、后台持续定位、直播与 NFC 交通卡仍要求企业或特定行业资质。个人主体的虚拟支付需服务类目含「工具」且完成认证与备案，月支付限额 10 万元。
+9. **位置类能力**：若后续开通 `chooseLocation`、`getLocation`、`getFuzzyLocation` 等，需要在小程序 `app.json` 的 `requiredPrivateInfos` 中声明，并在后台用户隐私保护指引中补充用途；用户拒绝授权时要降级到模糊定位或手动选择城市。
+
+### 手机号验证码注意事项
+
+1. 签名与模板使用阿里云号码认证服务赠送的**固定配套值**，在控制台「快速测试」页查看，不能自行替换为普通短信服务的自定义签名或模板。模板变量为 `code`，模板带有效期变量时再用 `SMS_TEMPLATE_MIN_VAR` 指定变量名。
+2. 请求固定使用 `returnVerifyCode=true`，让阿里云在响应中回传验证码；模板参数必须与实际模板完全一致，多传或漏传都会被判为模板变量非法。有效期分钟数由 `valid_time_seconds` 换算后填入模板变量。
+3. `SMS_VALID_TIME_SECONDS` 必须与 Spring 的 `Defaults.SMS_CODE_TTL_SECONDS` 保持一致（默认 300 秒）；发送间隔默认 60 秒，验证码位数默认 6 位。
+4. 阿里云凭证（`SMS_ACCESS_KEY_ID` / `SMS_ACCESS_KEY_SECRET`）留空时不会创建短信客户端，调用发送接口返回服务端错误，日志会提示配置不完整。
+5. `POST /users/sms/send` 是异步受理，返回成功不代表短信已送达；验证码校验成功后立即从 Redis 删除，防止重放。
+6. `POST /users/sms-login` 同时校验图形验证码与短信验证码，任一失败即返回 401；未注册手机号会自动建号，与邮箱登录行为不同。
+7. 手机号与验证码在 `@ApiLog` 的 `excludeFields` 中排除，日志中的手机号固定脱敏为前三后四位；发送失败返回 `502`，需按日志中的阿里云错误码排查。
 
 ### 词云图说明
 
@@ -3809,9 +4019,34 @@ GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号
 
 > 各服务通过独立的数据库连接配置指向各自的库，DDL 脚本已按服务划分到 `db/mysql/<service>/` 子目录，拆分后只需修改各服务的数据库连接配置即可。
 
-### 邮箱说明
+### 接口日志管道说明
 
-1. NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ 邮箱授权码。
+四个服务用各自封装的日志标注记录接口调用，并异步投递到 RabbitMQ：Spring 用 `@ApiLog` 加 `ApiLogAspect`，GoZero 用 `ApplyApiLog` / `ApplyApiLogSkipMq` 中间件，NestJS 用 `@ApiLog` 加全局 `ApiLogInterceptor`，FastAPI 用 `log` / `logWithConfig` 装饰器。API 日志进入 `api-log-queue`，文章操作日志进入 `article-log-queue`，队列投递失败只记录本地错误，不影响业务响应。
+
+NestJS 的 `ApiLogConsumerService` 消费队列后经 `BatchBuffer` 攒批写入 MongoDB：每批 100 条或每 1 秒刷新一次，缓冲上限 5000 条，失败最多重试 3 次，关闭时刷新余量。日志落在 `apilogs` 与 `articlelogs` 集合，删除操作先写 `logdeletions` 墓碑再删正文。FastAPI 的 `warehouse-sync` 任务每 10 分钟以 MongoDB ObjectId 为游标从 NestJS 内部接口拉取日志，写入 ClickHouse `ods_api_log`，水位保存在 `sync_watermark`。
+
+MongoDB 与 ClickHouse 存的是可查询的业务日志，Loki 存的是运行日志，两者用途不同。测试接口、内部令牌接口和 `/task/*` 通道使用 `skip_mq` 开关跳过投递，避免探活与服务间调用淹没日志；密码、验证码、令牌等字段必须通过 `excludeFields` 排除，各服务在投递前还会递归脱敏。
+
+### 数据同步与最终一致
+
+MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 ClickHouse 都是派生读模型。Spring 写入成功后由 `@DataSync` / `@ArticleSync` 切面在响应成功时异步触发同步，失败不影响主流程：`AsyncSyncServiceImpl` 并行调用 GoZero 的 ES 同步与 FastAPI 的向量同步，同时投递数仓同步与 Neo4j 同步事件，重试与熔断由各服务统一客户端负责。
+
+定时任务提供全量兜底：GoZero 每小时执行 MySQL 到 ES 的同步，FastAPI 每 24 小时增量同步向量与 Neo4j、每 7 天做一次 Neo4j 全量清理、每 10 分钟同步数仓。向量同步用 Redis 中文章标题、内容与标签的 MD5 判断是否需要重建；增量数据用时间戳水位，日志表用 Mongo ObjectId 游标，水位统一落 ClickHouse `sync_watermark`。
+
+删除传播走墓碑机制：NestJS 删除日志前先写 `logdeletions`（`eventId + logType` 唯一，90 天 TTL），FastAPI 按游标拉取墓碑，清理 ClickHouse ODS 中的已删记录并重建受影响的 DWS/ADS 分区。业务数据的删除通过同步事件下发，因此读模型在同步完成前可能短暂滞后，属于最终一致而非事务一致。
+
+### 两级缓存说明
+
+四个服务普遍采用 L1 本地缓存加 L2 Redis 缓存，未命中时回源，部分服务配合 singleFlight 或分布式锁收敛击穿：
+
+| 服务    | L1 本地缓存          | L2 Redis                  | 跨实例失效                                                                  |
+| ------- | -------------------- | ------------------------- | --------------------------------------------------------------------------- |
+| Spring  | Caffeine             | Redis                     | `CacheUtil` 广播 `cache:invalidation:category` 与 `cache:invalidation:user` |
+| NestJS  | 300 秒，最多 1000 条 | 86400 秒                  | `cache:invalidate:nestjs`                                                   |
+| FastAPI | 300 秒               | 86400 秒，AI 用户 3600 秒 | `cache:invalidate:fastapi`                                                  |
+| GoZero  | 默认 1 分钟          | 默认 5 分钟               | 以 TTL 为主，实时聊天另走 `realtime:chat`                                   |
+
+本地缓存只在当前进程内生效，跨实例失效依赖 Redis Pub/Sub 广播。缓存 key 与 TTL 集中在各服务常量类中，新增缓存沿用现有封装，不要另建直连 Redis 的旁路客户端。
 
 ### Fresh 热启动工具说明
 
