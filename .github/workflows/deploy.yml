@@ -437,10 +437,13 @@ jobs:
             fi
           done
 
-          # 统一走「全栈 up」：compose 只会重建 tag 发生变化的容器（已实测），
-          # 未变更的服务保持 Running，缺失的服务（如被误删的可观测组件）会被重新创建。
-          # 这样既不会牵连无关服务，也不会漏掉整套栈。
-          if ! dc up -d --wait --wait-timeout 300; then
+          # 等待范围收敛到本次变更的服务：compose 只会重建 tag 发生变化的容器（已实测），
+          # 未变更的容器（从未重建的 gateway 与观测组件）健康信号异常时不应阻断整条发布链，也不应让回滚整体失效。
+          # 纯配置变更时没有变更服务，退化为等待四个业务服务。
+          WAIT_SVCS="$CHANGED"
+          [ -n "$WAIT_SVCS" ] || WAIT_SVCS="$BUSINESS"
+
+          if ! dc up -d --wait --wait-timeout 300 $WAIT_SVCS; then
             echo "::error::部署失败（新 tag=$TAG）"
             for svc in $CHANGED; do
               [ "$svc" = "gateway" ] && continue
@@ -449,11 +452,15 @@ jobs:
               echo "回滚 $svc → $prev"
               set_t "$svc" "$prev"
               dc pull "$svc" || true
-              dc up -d --wait --wait-timeout 300 \
-                || echo "::warning::$svc 回滚失败，需要人工介入"
+              # 回滚同样只等被回滚的服务，否则未变更组件不健康会让每次回滚都判定失败
+              dc up -d --wait --wait-timeout 300 "$svc" \
+                || echo "::warning::$svc 回滚失败，需人工介入"
             done
             exit 1
           fi
+
+          # 全栈补齐：缺失的容器（如被误删的观测组件）与配置变更由这一步兜住，不再因健康信号失败整体中止
+          dc up -d || echo "::warning::全栈补齐时部分容器启动失败，需人工确认"
 
           for svc in $CHANGED; do
             [ "$svc" = "gateway" ] && continue

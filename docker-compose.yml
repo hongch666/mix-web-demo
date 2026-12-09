@@ -265,14 +265,12 @@ services:
           cpus: "0.5"
           memory: 512M
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "test -s /usr/local/apisix/logs/nginx.pid && kill -0 $(cat /usr/local/apisix/logs/nginx.pid)",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      # 端口探测代替 pid 文件判断：nginx.pid 落在宿主共享目录，容器重建或重启后残留旧 PID 会让检查永远失败
+      # apisix 镜像基于 debian，bash 一定存在；9080 是 nginx 实际监听端口，连不上即判定未就绪
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 9
       start_period: 60s
 
   # 业务服务镜像引用支持远程仓库前缀：DOCKER_IMAGE_PREFIX（根目录 .env，取值以 / 结尾，例如 docker.io/yourname/）
