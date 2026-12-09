@@ -1354,14 +1354,6 @@ export class Messages {
   /** 签发微信登录票据失败时的提示 */
   static readonly WECHAT_SPRING_TICKET_FAILED = "签发微信登录票据失败";
 
-  // ===== Redis 诊断 =====
-
-  /** Redis 客户端未就绪导致自检命令被跳过的提示 */
-  static readonly REDIS_DIAGNOSTIC_CLIENT_NOT_READY =
-    "Redis 客户端未就绪，自检命令已跳过";
-  /** Redis 自检命令执行成功时的结果标记 */
-  static readonly REDIS_DIAGNOSTIC_OK = "ok";
-
   // ===== 微信小程序绑定 =====
 
   /** 微信身份已归属其他站内账号时的提示 */

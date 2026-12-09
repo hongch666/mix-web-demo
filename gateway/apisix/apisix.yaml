@@ -211,18 +211,6 @@ routes:
     uri: /users/google/token
     upstream_id: spring
     plugins: *login_limit
-  # Redis 自检接口公开访问：只读探测 PING 与 EVAL，不触碰业务数据，
-  # 用于登录链路本身故障（如扫码登录 503）时无需令牌即可定位 Redis 层原因
-  - id: auth-public-nestjs-redis-diagnostic
-    uri: /test/redis
-    methods: [GET]
-    priority: 10
-    upstream_id: nestjs
-    plugins:
-      <<: *login_limit
-      proxy-rewrite:
-        headers:
-          remove: [X-User-Id, X-Username, X-Session-Id]
   # 注册阶段匿名图片上传专用路由，不挂认证；限流比登录接口更严格
   # 定义 &public_upload_limit 锚点供同类匿名上传路由复用（须定义在使用之前）
   - id: auth-public-upload-image
