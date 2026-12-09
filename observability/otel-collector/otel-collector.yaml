@@ -1,3 +1,4 @@
+# Collector 配置：接收 OTLP 并导出到 Tempo，导出前删除授权与内部令牌请求头
 receivers:
   otlp:
     protocols:

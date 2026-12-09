@@ -1,3 +1,4 @@
+# Prometheus 抓取配置：按服务名直连各服务指标端口，规则文件挂载在 /etc/prometheus/rules
 global:
   scrape_interval: 15s
   evaluation_interval: 15s

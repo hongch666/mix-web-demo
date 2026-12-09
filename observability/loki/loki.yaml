@@ -1,3 +1,4 @@
+# 单机 Loki 配置：文件系统存储，数据落 loki-data 卷，保留期由 limits_config 控制
 auth_enabled: false
 server:
   http_listen_port: 3100

@@ -1,3 +1,4 @@
+# Promtail 配置：采集 /app/logs 下的服务日志，采集位点持久化到 promtail-data 卷
 server:
   http_listen_port: 9080
   grpc_listen_port: 0
