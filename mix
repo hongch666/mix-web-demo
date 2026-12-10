@@ -95,6 +95,7 @@ show_help() {
     echo "  swag [services...]       - Generate static OpenAPI docs into each service docs/ (offline)"
     echo "  swag-check [services...] - Verify generated OpenAPI docs match source (read-only, no file changes)"
     echo "  check-error-codes [services...] - Report source error codes missing from OpenAPI docs"
+    echo "  client-contracts        - Verify internal Client routes against downstream OpenAPI docs"
     echo "  apifox [services...]     - Sync service docs + README to Apifox (offline, needs .env)"
     echo "  apifox-check             - Check Apifox endpoint/model reference integrity (read-only, needs .env)"
     echo "  apifox-readme            - Sync README.md into an Apifox Markdown doc (needs .env)"
@@ -117,6 +118,7 @@ show_help() {
     echo ""
     echo "Code Style Commands (代码检查与格式化):"
     echo "  lint [services...]       - Check code style (default: all services)"
+    echo "  client-contracts        - Check all internal Client routes against downstream OpenAPI docs"
     echo "  format [services...]     - Format code (default: all services)"
     echo "  test [services...]       - Run unit tests (default: all services)"
     echo "  compile [services...]    - Verify compilation without packaging (default: all services)"
@@ -164,6 +166,7 @@ show_help() {
     echo "  ./mix apifox-readme --create   # Create the doc first when no doc ID is configured"
     echo "  ./mix goctl-api                # Generate GoZero API code"
     echo "  ./mix goctl-orm                # Generate GoZero ORM code"
+    echo "  ./mix client-contracts        # Verify internal Client routes against OpenAPI"
     echo "  ./mix token                    # 随机挑一个服务生成令牌，写入 Apifox 全局变量 internal_token 并打印"
     echo "  ./mix token spring             # 指定用 spring 服务的令牌"
     echo "  ./mix token --ttl 7d --header  # 有效期 7 天，输出 X-Internal-Token 请求头"
@@ -343,6 +346,17 @@ case $COMMAND in
     check-error-codes)
         echo "Checking OpenAPI error status codes against source..."
         bash "$SCRIPTS_DIR/quality/check-error-codes.sh" "${@:2}"
+        ;;
+    client-contracts)
+        echo "Checking internal Client routes against downstream OpenAPI docs..."
+        if command -v python >/dev/null 2>&1; then
+            python "$SCRIPTS_DIR/quality/internal-client-contracts.py" --check
+        elif command -v python3 >/dev/null 2>&1; then
+            python3 "$SCRIPTS_DIR/quality/internal-client-contracts.py" --check
+        else
+            echo "Error: Python is required for internal Client contract checks"
+            exit 2
+        fi
         ;;
     apifox)
         echo "Syncing OpenAPI documentation to Apifox..."

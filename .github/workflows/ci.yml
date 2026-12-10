@@ -153,7 +153,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
           cache: maven
           cache-dependency-path: spring/pom.xml
 
@@ -187,7 +187,7 @@ jobs:
       - if: steps.gate.outputs.run == 'true' && matrix.service == 'nestjs'
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
           cache: npm
           cache-dependency-path: nestjs/package-lock.json
 
@@ -200,7 +200,7 @@ jobs:
       - if: steps.gate.outputs.run == 'true' && matrix.service == 'fastapi'
         uses: astral-sh/setup-uv@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: fastapi/uv.lock
 
@@ -281,7 +281,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
           cache: maven
           cache-dependency-path: spring/pom.xml
 
@@ -298,7 +298,7 @@ jobs:
         id: setup-py
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
 
       - if: contains(steps.gate.outputs.services, 'gozero')
         name: 安装 goctl 与文档后处理依赖
@@ -321,7 +321,7 @@ jobs:
       - if: contains(steps.gate.outputs.services, 'nestjs')
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
           cache: npm
           cache-dependency-path: nestjs/package-lock.json
 
@@ -337,7 +337,7 @@ jobs:
       - if: contains(steps.gate.outputs.services, 'fastapi')
         uses: astral-sh/setup-uv@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: fastapi/uv.lock
 
@@ -377,6 +377,10 @@ jobs:
           export SWAGGER_PYTHON
           echo "执行: ./mix swag-check $SERVICES"
           bash scripts/docs/swag-check.sh $SERVICES
+
+      - name: 校验内部 Client 与下游 OpenAPI 契约
+        if: steps.gate.outputs.services != ''
+        run: ./mix client-contracts
 
   # ---------------------------------------------------------------------------
   # 失败通知：门禁或文档一致性任一失败时发自定义邮件（替代 GitHub 自带的失败邮件）

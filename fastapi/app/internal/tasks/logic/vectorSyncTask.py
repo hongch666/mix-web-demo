@@ -163,18 +163,6 @@ async def _get_changed_articles(
     if last_sync_time is None:
         # 首次同步，返回所有已发布文章
         Logger.info(Messages.FIRST_TIME_SYNC_MESSAGE)
-        # 同时为这些文章保存 hash 值
-        for article in published_articles:
-            article_id = _get_article_field(article, "id", 0)
-            if article_id:
-                current_hash: str = _compute_article_hash(article)
-                if current_hash:
-                    if legacy_mode:
-                        await _save_article_content_hash(article_id, current_hash)
-                    else:
-                        await _save_article_content_hash(
-                            article_id, current_hash, redis_client
-                        )
         return published_articles
 
     changed_articles: list[Any] = []
@@ -203,14 +191,6 @@ async def _get_changed_articles(
             # 缓存中没有（可能是新文章），视为有变化
             Logger.info(Messages.VECTOR_ARTICLE_NEW_FOUND(article_id))
             changed_articles.append(article)
-            # 保存当前 hash
-            if current_hash:
-                if legacy_mode:
-                    await _save_article_content_hash(article_id, current_hash)
-                else:
-                    await _save_article_content_hash(
-                        article_id, current_hash, redis_client
-                    )
         elif cached_hash != current_hash:
             # hash 不相同，说明内容有变化
             Logger.info(
@@ -219,14 +199,6 @@ async def _get_changed_articles(
                 )
             )
             changed_articles.append(article)
-            # 更新 hash 值
-            if current_hash:
-                if legacy_mode:
-                    await _save_article_content_hash(article_id, current_hash)
-                else:
-                    await _save_article_content_hash(
-                        article_id, current_hash, redis_client
-                    )
         else:
             # hash 相同，内容未变化
             Logger.debug(Messages.VECTOR_ARTICLE_UNCHANGED(article_id))
@@ -436,13 +408,10 @@ async def _export_article_vectors_to_postgres(
                 while retry_count < max_retries and not batch_success:
                     try:
                         # 先删除旧向量再插入新向量，避免同一篇文章的历史分块长期残留
-                        try:
-                            await vector_mapper.delete_by_article_ids(article_ids)
-                            Logger.debug(
-                                Messages.VECTOR_DELETED_OLD_VECTORS(str(article_ids))
-                            )
-                        except Exception as e:
-                            Logger.warning(Messages.VECTOR_DELETE_OLD_FAILED(e))
+                        await vector_mapper.delete_by_article_ids(article_ids)
+                        Logger.debug(
+                            Messages.VECTOR_DELETED_OLD_VECTORS(str(article_ids))
+                        )
 
                         # 写入向量，失败会抛出异常并由外层重试分支接管
                         written: int = await vector_mapper.upsert_articles(
@@ -451,6 +420,15 @@ async def _export_article_vectors_to_postgres(
                             contents=contents,
                             metadata_list=metadata_list,
                         )
+
+                        # 只有向量写入成功后才推进 hash，失败批次会在下次定时任务中重新入选
+                        for article in batch:
+                            article_id = _get_article_field(article, "id", 0)
+                            content_hash = _compute_article_hash(article)
+                            if article_id and content_hash:
+                                await _save_article_content_hash(
+                                    article_id, content_hash, redis_client
+                                )
 
                         total_synced += len(batch)
                         batch_success = True

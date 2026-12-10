@@ -2,10 +2,13 @@ package logic
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"app/internal/svc"
 	"app/model/search"
+
+	"github.com/olivere/elastic/v7"
 )
 
 // 验证该测试场景的预期行为
@@ -71,6 +74,42 @@ func TestHashArticleESIsStableAndChangesWithDocument(t *testing.T) {
 	}
 	if one == three {
 		t.Fatal("different documents should produce different hashes")
+	}
+}
+
+func TestNonIdempotentESBulkFailuresIgnoresMissingDelete(t *testing.T) {
+	tests := []struct {
+		name         string
+		response     *elastic.BulkResponse
+		wantFailures int
+	}{
+		{
+			name: "already deleted document is successful",
+			response: &elastic.BulkResponse{
+				Items: []map[string]*elastic.BulkResponseItem{{
+					"delete": {Status: http.StatusNotFound, Result: "not_found"},
+				}},
+			},
+		},
+		{
+			name: "other failures remain errors",
+			response: &elastic.BulkResponse{
+				Items: []map[string]*elastic.BulkResponseItem{
+					{"delete": {Status: http.StatusNotFound, Result: "not_found"}},
+					{"index": {Status: http.StatusInternalServerError}},
+				},
+			},
+			wantFailures: 1,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			failures := nonIdempotentESBulkFailures(test.response)
+			if len(failures) != test.wantFailures {
+				t.Fatalf("got %d failures, want %d", len(failures), test.wantFailures)
+			}
+		})
 	}
 }
 

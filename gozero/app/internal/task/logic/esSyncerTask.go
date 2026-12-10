@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"app/common/client"
@@ -463,7 +464,11 @@ func executeESBulk(ctx context.Context, svcCtx *svc.ServiceContext, bulkRequest 
 		return nil
 	}
 
-	for _, item := range resp.Failed() {
+	failedItems := nonIdempotentESBulkFailures(resp)
+	if len(failedItems) == 0 {
+		return nil
+	}
+	for _, item := range failedItems {
 		if svcCtx.Logger != nil {
 			logger.Error(fmt.Sprintf(constants.ES_SYNC_FAILURE_DETAILS_MESSAGE, item.Error))
 		}
@@ -472,6 +477,19 @@ func executeESBulk(ctx context.Context, svcCtx *svc.ServiceContext, bulkRequest 
 		logger.Error(constants.ES_SYNC_HAS_FAILURES_MESSAGE)
 	}
 	return fmt.Errorf("%s", constants.ES_SYNC_HAS_FAILURES_MESSAGE)
+}
+
+// nonIdempotentESBulkFailures 过滤可安全忽略的重复删除结果，保留其余 ES Bulk 失败项
+func nonIdempotentESBulkFailures(response *elastic.BulkResponse) []*elastic.BulkResponseItem {
+	failedItems := response.Failed()
+	remaining := make([]*elastic.BulkResponseItem, 0, len(failedItems))
+	for _, item := range failedItems {
+		if item.Status == http.StatusNotFound && item.Result == "not_found" && item.Error == nil {
+			continue
+		}
+		remaining = append(remaining, item)
+	}
+	return remaining
 }
 
 // SyncArticleESChanges 按主键精确同步文章到 ElasticSearch，delete 直接删除文档，insert、update 拉取快照后按内容 hash 决定是否写入
