@@ -171,9 +171,17 @@ public class UserController {
     @ApiErrorCode(code = "404", description = "用户不存在")
     @ApiLog("查询用户")
     public Mono<Result<UserVO>> getUserById(@PathVariable Long id) {
-        return userService.getUserDetail(id)
-            .map(Result::success)
-            .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_USER)));
+        return findUserDetail(id);
+    }
+
+    /** 供内部服务查询用户详情 */
+    @GetMapping("/internal/{id}")
+    @Operation(summary = "查询用户（内部）", description = "根据ID查询用户信息及其登录状态和设备数")
+    @ApiErrorCode(code = "404", description = "用户不存在")
+    @RequireInternalToken
+    @ApiLog(value = "内部查询用户", skipMq = true)
+    public Mono<Result<UserVO>> getInternalUserById(@PathVariable Long id) {
+        return findUserDetail(id);
     }
 
     /** 根据更新DTO修改用户信息，需管理员或本人权限 */
@@ -607,6 +615,15 @@ public class UserController {
         return userService.exchangeOAuthTokenTicket("wechat_miniprogram", dto).map(Result::success);
     }
 
+    /** 供内部服务兑换微信小程序登录票据 */
+    @PostMapping("/internal/wechat-miniprogram/token")
+    @Operation(summary = "获取微信小程序登录 Token（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取微信小程序登录 Token", skipMq = true, excludeFields = { "ticket" })
+    public Mono<Result<UserLoginVO>> exchangeInternalWechatToken(@Valid @RequestBody GithubTokenExchangeDTO dto) {
+        return userService.exchangeOAuthTokenTicket("wechat_miniprogram", dto).map(Result::success);
+    }
+
     /** 把已认证的微信小程序身份绑定到指定账号 */
     @PostMapping("/internal/wechat-miniprogram/bind")
     @Operation(summary = "绑定微信小程序账号（内部）")
@@ -656,6 +673,11 @@ public class UserController {
     public Mono<Result<List<UserSyncVO>>> getNeo4jSyncUsers(
         @RequestParam(required = false) String updatedAfter) {
         return userService.getNeo4jSyncUsers(updatedAfter).map(Result::success);
+    }
+    private Mono<Result<UserVO>> findUserDetail(Long id) {
+        return userService.getUserDetail(id)
+            .map(Result::success)
+            .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_USER)));
     }
 
 }

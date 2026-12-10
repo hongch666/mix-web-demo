@@ -111,9 +111,20 @@ public class ArticleController {
         paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
     @ApiLog("获取文章详情")
     public Mono<Result<ArticleWithCategoryVO>> getArticleById(@PathVariable Long id) {
-        return articleService.getArticleDetail(id)
-            .map(Result::success)
-            .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_ARTICLE)));
+        return findArticleDetail(id);
+    }
+
+    /** 供内部服务按当前用户的文章可见性权限查询详情 */
+    @GetMapping("/internal/{id}")
+    @Operation(summary = "获取文章详情（内部）", description = "根据当前用户的文章可见性权限查询文章详情")
+    @ApiErrorCode(code = "403", description = "未发布文章无权查看")
+    @ApiErrorCode(code = "404", description = "文章不存在")
+    @RequireInternalToken
+    @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
+        paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
+    @ApiLog(value = "内部获取文章详情", skipMq = true)
+    public Mono<Result<ArticleWithCategoryVO>> getInternalArticleById(@PathVariable Long id) {
+        return findArticleDetail(id);
     }
 
     /** 根据更新DTO修改文章内容，需管理员或作者本人权限，非管理员不允许修改发布状态 */
@@ -314,6 +325,11 @@ public class ArticleController {
     public Mono<Result<List<ArticleSyncVO>>> getNeo4jSyncArticles(
         @RequestParam(required = false) String updatedAfter) {
         return articleService.getNeo4jSyncArticles(updatedAfter).map(Result::success);
+    }
+    private Mono<Result<ArticleWithCategoryVO>> findArticleDetail(Long id) {
+        return articleService.getArticleDetail(id)
+            .map(Result::success)
+            .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_ARTICLE)));
     }
 
 }
