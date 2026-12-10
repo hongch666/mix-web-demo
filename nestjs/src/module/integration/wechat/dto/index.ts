@@ -1,5 +1,6 @@
 export {
   WechatMiniProgramConfirmDto,
+  WechatMiniProgramDirectLoginDto,
   WechatMiniProgramLoginDto,
   WechatQrcodeQueryDto,
   WechatQrcodeStatusQueryDto,

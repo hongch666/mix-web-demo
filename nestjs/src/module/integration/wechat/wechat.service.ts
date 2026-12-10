@@ -52,6 +52,19 @@ export interface WechatSessionResult {
   expiresIn: number;
 }
 
+/** Spring 签发的站内登录会话 */
+export interface WechatLoginResult {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+  refresh_expires_in: number;
+  user_id: number;
+  username: string;
+  session_id: string;
+  online_device_count: number;
+}
+
 /** 协调微信扫码、Redis 状态流转与 Spring 登录票据 */
 @Injectable()
 export class WechatService {
@@ -132,6 +145,18 @@ export class WechatService {
     return result
       ? (JSON.parse(result) as WechatStatusResult)
       : { status: "expired" };
+  }
+
+  /** 校验微信 code 并通过 Spring 建立站内登录会话 */
+  async directLogin(code: string): Promise<WechatLoginResult> {
+    const { openid, unionid } = await this.client.exchangeIdentity(code);
+    const ticket = await this.issueTicket(openid, unionid);
+    const response = await this.spring.exchangeWechatToken(ticket);
+    const login = SpringClientService.extractData<WechatLoginResult>(response);
+    if (!login?.access_token || !login.refresh_token) {
+      throw BusinessException.badGateway(Messages.WECHAT_SPRING_TICKET_FAILED);
+    }
+    return login;
   }
 
   /** 校验微信 code 后更新待确认身份 */
@@ -252,19 +277,24 @@ export class WechatService {
   }
 
   /** 构造提交给 Spring 的微信身份资料 */
-  private buildWechatIdentity(openId: string): Record<string, unknown> {
+  private buildWechatIdentity(
+    openId: string,
+    unionId?: string,
+  ): Record<string, unknown> {
     return {
       provider_user_id: openId,
       provider_login: `wechat_${openId.slice(-8)}`,
       provider_name: `微信用户${openId.slice(-6)}`,
-      provider_data: JSON.stringify({ unionid: null }),
+      ...(unionId
+        ? { provider_data: JSON.stringify({ unionid: unionId }) }
+        : {}),
     };
   }
 
   /** 用微信身份查找或创建用户并向 Spring 申请兑换票据 */
-  private async issueTicket(openId: string): Promise<string> {
+  private async issueTicket(openId: string, unionId?: string): Promise<string> {
     const response = await this.spring.findOrCreateWechatUser(
-      this.buildWechatIdentity(openId),
+      this.buildWechatIdentity(openId, unionId),
     );
     const user = SpringClientService.extractData<{ id: number; name: string }>(
       response,

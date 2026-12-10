@@ -201,6 +201,16 @@ routes:
     priority: 10
     upstream_id: nestjs
     plugins: *login_limit
+  - id: auth-public-wechat-miniprogram-direct-login
+    uri: /wechat/miniprogram/direct-login
+    methods: [POST]
+    priority: 10
+    upstream_id: nestjs
+    plugins:
+      <<: *login_limit
+      proxy-rewrite:
+        headers:
+          remove: [X-User-Id, X-Username, X-Session-Id]
   - id: auth-public-wechat-token
     uri: /users/wechat-miniprogram/token
     methods: [POST]

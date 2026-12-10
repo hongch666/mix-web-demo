@@ -673,6 +673,69 @@
         ]
       }
     },
+    "/wechat/miniprogram/direct-login": {
+      "post": {
+        "description": "使用 wx.login 的 code 换取本站访问令牌与刷新令牌",
+        "operationId": "WechatController_directLogin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatMiniProgramDirectLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestjsWechatMiniprogramDirectLoginPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "微信小程序独立登录",
+        "tags": [
+          "微信小程序登录模块"
+        ]
+      }
+    },
     "/wechat/miniprogram/login": {
       "post": {
         "description": "小程序用 wx.login 的 code 与 scene 换取确认令牌，此时不创建账号",
@@ -3618,6 +3681,18 @@
           "type"
         ]
       },
+      "WechatMiniProgramDirectLoginDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "wx.login 返回的临时登录凭证"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
       "WechatMiniProgramLoginDto": {
         "type": "object",
         "properties": {
@@ -4154,6 +4229,81 @@
                   "conflict",
                   "oauth_failed"
                 ]
+              }
+            },
+            "description": "返回数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "NestjsWechatMiniprogramDirectLoginPostResponse": {
+        "type": "object",
+        "description": "统一接口响应体",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "example": 200,
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "access_token",
+              "refresh_token",
+              "token_type",
+              "expires_in",
+              "refresh_expires_in",
+              "user_id",
+              "username",
+              "session_id",
+              "online_device_count"
+            ],
+            "properties": {
+              "access_token": {
+                "type": "string",
+                "description": "访问令牌"
+              },
+              "refresh_token": {
+                "type": "string",
+                "description": "刷新令牌"
+              },
+              "token_type": {
+                "type": "string",
+                "description": "令牌类型"
+              },
+              "expires_in": {
+                "type": "number",
+                "description": "访问令牌有效期，单位秒"
+              },
+              "refresh_expires_in": {
+                "type": "number",
+                "description": "刷新令牌有效期，单位秒"
+              },
+              "user_id": {
+                "type": "integer",
+                "description": "用户ID"
+              },
+              "username": {
+                "type": "string",
+                "description": "用户名"
+              },
+              "session_id": {
+                "type": "string",
+                "description": "会话ID"
+              },
+              "online_device_count": {
+                "type": "integer",
+                "description": "在线设备数"
               }
             },
             "description": "返回数据"

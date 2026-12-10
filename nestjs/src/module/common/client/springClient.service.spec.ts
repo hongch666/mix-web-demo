@@ -23,9 +23,13 @@ describe("SpringClientService", () => {
       expected: Record<string, unknown>;
     }[] = [
       {
-        name: "getUserById 按 /users/{id} 发起 GET",
+        name: "getUserById 按 /users/internal/{id} 发起 GET",
         invoke: (service) => service.getUserById(7),
-        expected: { serviceName: "spring", method: "GET", path: "/users/7" },
+        expected: {
+          serviceName: "spring",
+          method: "GET",
+          path: "/users/internal/7",
+        },
       },
       {
         name: "getUserByIds 按 /users/internal/batch 发起 POST 并透传 ids",
@@ -79,9 +83,23 @@ describe("SpringClientService", () => {
         },
       },
       {
-        name: "getArticleById 按 /articles/{id} 发起 GET",
+        name: "getArticleById 按 /articles/internal/{id} 发起 GET",
         invoke: (service) => service.getArticleById(3),
-        expected: { serviceName: "spring", method: "GET", path: "/articles/3" },
+        expected: {
+          serviceName: "spring",
+          method: "GET",
+          path: "/articles/internal/3",
+        },
+      },
+      {
+        name: "exchangeWechatToken 使用内部接口兑换微信登录票据",
+        invoke: (service) => service.exchangeWechatToken("test-ticket"),
+        expected: {
+          serviceName: "spring",
+          method: "POST",
+          path: "/users/internal/wechat-miniprogram/token",
+          body: { ticket: "test-ticket" },
+        },
       },
       {
         name: "getArticleByIds 按 /articles/internal/batch 发起 POST 并透传 ids",

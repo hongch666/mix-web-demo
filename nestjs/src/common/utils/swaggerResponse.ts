@@ -446,3 +446,33 @@ export const SwaggerWechatSessionData: SchemaObject = {
     expires_in: { type: "number", description: "令牌有效期，单位秒" },
   },
 };
+
+/** 微信小程序独立登录响应 */
+export const SwaggerWechatLoginData: SchemaObject = {
+  type: "object",
+  required: [
+    "access_token",
+    "refresh_token",
+    "token_type",
+    "expires_in",
+    "refresh_expires_in",
+    "user_id",
+    "username",
+    "session_id",
+    "online_device_count",
+  ],
+  properties: {
+    access_token: { type: "string", description: "访问令牌" },
+    refresh_token: { type: "string", description: "刷新令牌" },
+    token_type: { type: "string", description: "令牌类型" },
+    expires_in: { type: "number", description: "访问令牌有效期，单位秒" },
+    refresh_expires_in: {
+      type: "number",
+      description: "刷新令牌有效期，单位秒",
+    },
+    user_id: { type: "integer", description: "用户ID" },
+    username: { type: "string", description: "用户名" },
+    session_id: { type: "string", description: "会话ID" },
+    online_device_count: { type: "integer", description: "在线设备数" },
+  },
+};

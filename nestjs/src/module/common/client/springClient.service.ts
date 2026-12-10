@@ -20,13 +20,13 @@ export class SpringClientService {
   // ==================== 用户相关 ====================
 
   /**
-   * 根据ID查询用户（复用已有 GET /users/{id} 接口）
+   * 根据ID查询用户
    */
   async getUserById(id: number): Promise<Record<string, unknown>> {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "GET",
-      path: `/users/${id}`,
+      path: `/users/internal/${id}`,
     });
   }
 
@@ -139,6 +139,16 @@ export class SpringClientService {
     });
   }
 
+  /** 兑换一次性微信登录票据 */
+  async exchangeWechatToken(ticket: string): Promise<Record<string, unknown>> {
+    return this.nacosService.call({
+      serviceName: Defaults.SPRING_SERVICE_NAME,
+      method: "POST",
+      path: "/users/internal/wechat-miniprogram/token",
+      body: { ticket },
+    });
+  }
+
   /** 申请 Google 登录票据 */
   async createGoogleTokenTicket(
     userId: number,
@@ -199,13 +209,13 @@ export class SpringClientService {
   // ==================== 文章相关 ====================
 
   /**
-   * 根据ID查询文章（复用已有 GET /articles/{id} 接口）
+   * 根据ID查询文章
    */
   async getArticleById(id: number): Promise<Record<string, unknown>> {
     return await this.nacosService.call({
       serviceName: Defaults.SPRING_SERVICE_NAME,
       method: "GET",
-      path: `/articles/${id}`,
+      path: `/articles/internal/${id}`,
     });
   }
 

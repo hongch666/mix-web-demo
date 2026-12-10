@@ -19,11 +19,13 @@ import {
   SwaggerNullData,
   SwaggerWechatQrcodeData,
   SwaggerWechatSessionData,
+  SwaggerWechatLoginData,
   SwaggerWechatStatusData,
 } from "src/common/utils";
 import { ApiLog } from "src/framework/decorators";
 import {
   WechatMiniProgramConfirmDto,
+  WechatMiniProgramDirectLoginDto,
   WechatMiniProgramLoginDto,
   WechatQrcodeQueryDto,
   WechatQrcodeStatusQueryDto,
@@ -74,6 +76,23 @@ export class WechatController {
   @ApiResponseModel({ data: SwaggerWechatStatusData })
   async getQrcodeStatus(@Query() query: WechatQrcodeStatusQueryDto) {
     return success(await this.wechatService.getQrcodeStatus(query.ticket));
+  }
+
+  /** 小程序使用微信凭证建立本站登录会话 */
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Post("miniprogram/direct-login")
+  @ApiOperation({
+    summary: "微信小程序独立登录",
+    description: "使用 wx.login 的 code 换取本站访问令牌与刷新令牌",
+  })
+  @ApiLog({
+    message: "微信小程序独立登录",
+    excludeFields: ["code", "access_token", "refresh_token"],
+  })
+  @ApiResponseModel({ data: SwaggerWechatLoginData })
+  async directLogin(@Body() dto: WechatMiniProgramDirectLoginDto) {
+    return success(await this.wechatService.directLogin(dto.code));
   }
 
   /** 小程序扫码后换取确认令牌 */

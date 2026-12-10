@@ -1006,7 +1006,8 @@ public class UserServiceImpl implements UserService {
     /** 写入第三方资料，身份变化时刷新绑定时间 */
     private Mono<Authorization> saveAuthorization(Authorization binding, OAuthIdentityDTO identity) {
         LocalDateTime now = LocalDateTime.now();
-        if (!identity.providerUserId().equals(binding.getProviderUserId())) {
+        boolean sameIdentity = identity.providerUserId().equals(binding.getProviderUserId());
+        if (!sameIdentity) {
             binding.setBoundAt(now);
         }
         binding.setProviderUserId(identity.providerUserId());
@@ -1015,7 +1016,10 @@ public class UserServiceImpl implements UserService {
         binding.setProviderUrl(identity.providerUrl());
         binding.setAvatarUrl(identity.avatarUrl());
         binding.setEmail(identity.email());
-        binding.setProviderData(identity.providerData());
+        // 微信可能只返回 openid，同一绑定保留此前获取的 unionid
+        if (!sameIdentity || !"wechat_miniprogram".equals(binding.getProvider()) || identity.providerData() != null) {
+            binding.setProviderData(identity.providerData());
+        }
         binding.setUpdateAt(now);
         return authorizationRepository.save(binding);
     }
