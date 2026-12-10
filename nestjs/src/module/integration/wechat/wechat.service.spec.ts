@@ -25,10 +25,17 @@ describe("WechatService", () => {
       createWechatTokenTicket: jest
         .fn()
         .mockResolvedValue({ data: { ticket: "exchange-ticket" } }),
+      exchangeWechatToken: jest.fn().mockResolvedValue({
+        data: { access_token: "test-access", refresh_token: "test-refresh" },
+      }),
     };
     const client = {
       credentials: jest.fn(),
       code2Session: jest.fn().mockResolvedValue("test-openid"),
+      exchangeIdentity: jest.fn().mockResolvedValue({
+        openid: "test-openid",
+        unionid: "test-unionid",
+      }),
     };
     const cls = { get: jest.fn() };
     const service = new WechatService(
@@ -57,6 +64,32 @@ describe("WechatService", () => {
     openId: "test-openid",
     intent: "bind",
     userId: 12,
+  });
+
+  it("独立登录提交微信身份并返回 Spring JWT，无需扫码状态", async () => {
+    const { service, cache, spring, client } = makeService();
+    await expect(service.directLogin("wx-code")).resolves.toEqual({
+      access_token: "test-access",
+      refresh_token: "test-refresh",
+    });
+    expect(client.exchangeIdentity).toHaveBeenCalledWith("wx-code");
+    expect(spring.findOrCreateWechatUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider_user_id: "test-openid",
+        provider_data: '{"unionid":"test-unionid"}',
+      }),
+    );
+    expect(spring.exchangeWechatToken).toHaveBeenCalledWith("exchange-ticket");
+    expect(cache.eval).not.toHaveBeenCalled();
+  });
+
+  it("微信拒绝 code 时不创建本站会话", async () => {
+    const { service, spring, client } = makeService();
+    const error = new Error("微信凭证已失效");
+    client.exchangeIdentity.mockRejectedValueOnce(error);
+    await expect(service.directLogin("expired-code")).rejects.toBe(error);
+    expect(spring.findOrCreateWechatUser).not.toHaveBeenCalled();
+    expect(spring.exchangeWechatToken).not.toHaveBeenCalled();
   });
 
   it("绑定出码缺少登录会话时返回 401", async () => {

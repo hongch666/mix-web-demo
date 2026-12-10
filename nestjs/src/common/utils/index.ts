@@ -44,5 +44,6 @@ export { applySwaggerSnakeCase } from "./swaggerSnakeCase";
 export {
   SwaggerWechatQrcodeData,
   SwaggerWechatSessionData,
+  SwaggerWechatLoginData,
   SwaggerWechatStatusData,
 } from "./swaggerResponse";

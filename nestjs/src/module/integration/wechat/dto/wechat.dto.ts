@@ -41,15 +41,18 @@ export class WechatQrcodeStatusQueryDto {
   ticket!: string;
 }
 
-/** 小程序换取扫码会话的参数 */
-export class WechatMiniProgramLoginDto {
+/** 小程序独立登录的参数 */
+export class WechatMiniProgramDirectLoginDto {
   /** wx.login 返回的一次性 code */
   @ApiProperty({ description: "wx.login 返回的临时登录凭证" })
   @IsString()
   @IsNotEmpty()
   @MaxLength(128)
   code!: string;
+}
 
+/** 小程序换取扫码会话的参数 */
+export class WechatMiniProgramLoginDto extends WechatMiniProgramDirectLoginDto {
   /** 扫到的小程序码 scene，即扫码会话标识 */
   @ApiProperty({ description: "小程序码 scene 值" })
   @IsString()

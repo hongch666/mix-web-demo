@@ -69,11 +69,18 @@ export class WechatMiniProgramClient {
 
   /** 换取小程序用户标识 */
   async code2Session(code: string): Promise<string> {
+    return (await this.exchangeIdentity(code)).openid;
+  }
+
+  /** 获取微信身份，丢弃会话密钥 */
+  async exchangeIdentity(
+    code: string,
+  ): Promise<{ openid: string; unionid?: string }> {
     const sdk = await this.getSdk();
     try {
-      const { openid } = await sdk.auth.code2Session(code);
+      const { openid, unionid } = await sdk.auth.code2Session(code);
       if (openid) {
-        return openid;
+        return { openid, unionid };
       }
     } catch (error) {
       this.logger.error(
