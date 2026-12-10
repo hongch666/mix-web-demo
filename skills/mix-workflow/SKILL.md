@@ -35,7 +35,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 | Spring  | `GET /users/by-github-id/{githubId}`（连带 `UserService.findByGithubId` 接口+实现）、`GET /focus/statistics/monthly-trend/{userId}`（连带 `FocusService.getMonthlyFollowTrend`、`FocusRepository.countMonthlyByUserIdGroupByDate`） | —                                                                                                                                                  |
 | FastAPI | `POST /ai_history`、`GET/PUT/DELETE /ai_history/internal/{id}`（连带 `AiHistoryService`/`AiHistoryMapper` 各 3 个方法与 `CreateHistoryDTO`/`UpdateHistoryDTO`/`DeletedResponse`）                                                   | `POST /chat/send`：去掉 `@requireInternalToken` 作为普通聊天接口，补 `tests/internal/api/chat/chatRouter_test.py` 固化「聊天接口不带内部令牌」契约 |
 | NestJS  | `POST /article-logs`、`POST /api-logs`（连带两个 Service 的 `create`）                                                                                                                                                              | —                                                                                                                                                  |
-| GoZero  | 无（`/task/syncer`、`/sql-tools/internal/tables`、`/sql-tools/internal/query` 均有生产调用方）                                                                                                                                                        | —                                                                                                                                                  |
+| GoZero  | 无（`/task/syncer`、`/sql-tools/internal/tables`、`/sql-tools/internal/query` 均有生产调用方）                                                                                                                                      | —                                                                                                                                                  |
 
 ### 必须保留的接口（勿当死代码清理）
 
@@ -55,6 +55,15 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 新增、修改或删除对外接口后，除了本服务的格式化、lint 与构建校验，还要走完「重新生成静态文档 → 同步 Apifox」两步，文档产物与服务代码在同一次提交里。
 
+### 服务间 Client 契约检查
+
+新增、修改或删除服务端路由，或修改项目内服务调用 Client 时，必须确认调用方与下游接口同步：
+
+- 执行 `python3 scripts/quality/internal-client-contracts.py --check`，检查四种语言的项目内 Client 调用路径和 HTTP 方法是否存在于目标服务提交的 `docs/openapi.json`
+- 该检查已接入 `./mix lint <service>`，并由 CI 的质量门禁与 `docs-consistency` job 执行；客户端引用了不存在的路由、HTTP 方法不匹配、OpenAPI 文档缺失或调用形式无法解析时均失败，不允许静默跳过
+- 此检查验证路由与方法，不验证请求/响应字段 schema；字段结构仍需具名 DTO、OpenAPI 文档一致性和对应业务测试共同保证
+- 新增或修改动态路径写法时，扩展检查器的解析规则并为该写法补测试，不要添加绕过规则的忽略清单
+
 ### 第一步：生成静态 OpenAPI 文档（必做）
 
 ```bash
@@ -73,12 +82,12 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 产物落在各服务自己的 `docs/` 目录，每个服务输出 `openapi.json` 与 `openapi.yaml` 两份等价文档：
 
-| 服务    | 产物                           | 生成方式                                                | 前置工具  |
-| ------- | ------------------------------ | ------------------------------------------------------- | --------- |
-| Spring  | `spring/docs/openapi.json`     | `OpenApiDocGenerator` 隔离 Web 层上下文 + 依赖自动 Mock | Maven     |
+| 服务    | 产物                           | 生成方式                                                | 前置工具                                                                                                                                                                                                                                     |
+| ------- | ------------------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring  | `spring/docs/openapi.json`     | `OpenApiDocGenerator` 隔离 Web 层上下文 + 依赖自动 Mock | Maven                                                                                                                                                                                                                                        |
 | GoZero  | `gozero/app/docs/openapi.json` | `goctl api swagger` → `swagger2openapi` → `fix.py`      | goctl、PyYAML（`fix.py` 派生 YAML 必需）；CI 里 `setup-uv` 会把根目录 `.venv/bin` 注入 PATH 且该环境无 PyYAML，`genSwagger.sh` 的自动探测会误选它，故支持 `SWAGGER_PYTHON` 环境变量显式指定解释器，CI 校验步骤会解析装了 PyYAML 的解释器传入 |
-| NestJS  | `nestjs/docs/openapi.json`     | `NestFactory.create(..., { preview: true })`            | Bun       |
-| FastAPI | `fastapi/docs/openapi.json`    | 导入`create_app()` 后取 `app.openapi()`                 | uv/Python |
+| NestJS  | `nestjs/docs/openapi.json`     | `NestFactory.create(..., { preview: true })`            | Bun                                                                                                                                                                                                                                          |
+| FastAPI | `fastapi/docs/openapi.json`    | 导入`create_app()` 后取 `app.openapi()`                 | uv/Python                                                                                                                                                                                                                                    |
 
 四个服务都是**离线生成**：不启动 HTTP 服务，不连 Nacos / MySQL / Redis / RabbitMQ，也不需要各服务的 `.env`（Spring 的 Nacos 配置拉取由 `spring/src/test/resources/bootstrap.yaml` 覆盖关闭）。对应工具未安装时该服务跳过并提示，其余服务继续生成；`gateway` 为配置驱动，无 OpenAPI 产物。
 
