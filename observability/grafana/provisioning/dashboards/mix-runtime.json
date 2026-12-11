@@ -9,11 +9,11 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Spring Netty 事件循环待处理任务",
+      "title": "Spring JVM 线程数",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "sum(reactor_netty_eventloop_pending_tasks{service=\"spring\"})", "legendFormat": "待处理任务", "refId": "A" }
+        { "expr": "sum(jvm_threads_live_threads{service=\"spring\"})", "legendFormat": "活动线程数", "refId": "A" }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
