@@ -2,36 +2,62 @@
   "uid": "mix-runtime",
   "title": "Mix Web Demo 运行时",
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "refresh": "30s",
   "time": { "from": "now-1h", "to": "now" },
   "panels": [
     {
       "id": 1,
       "type": "timeseries",
-      "title": "服务线程与异步运行时",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 0 },
+      "title": "Spring Netty 事件循环待处理任务",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "sum(reactor_netty_eventloop_pending_tasks{service=\"spring\"})", "legendFormat": "Spring Netty pending tasks", "refId": "A" },
-        { "expr": "go_goroutines{service=\"gozero\"}", "legendFormat": "GoZero goroutines", "refId": "B" },
-        { "expr": "nodejs_eventloop_lag_seconds{service=\"nestjs\"}", "legendFormat": "NestJS event loop lag", "refId": "C" },
-        { "expr": "mix_asyncio_tasks{service=\"fastapi\"}", "legendFormat": "FastAPI asyncio tasks", "refId": "D" },
-        { "expr": "histogram_quantile(0.95, sum by (le) (rate(mix_asyncio_event_loop_lag_seconds_bucket{service=\"fastapi\"}[5m])))", "legendFormat": "FastAPI event loop lag P95", "refId": "E" },
-        { "expr": "mix_http_requests_in_flight{service=\"fastapi\"}", "legendFormat": "FastAPI in-flight requests", "refId": "F" }
+        { "expr": "sum(reactor_netty_eventloop_pending_tasks{service=\"spring\"})", "legendFormat": "待处理任务", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "GoZero Goroutine 数",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "go_goroutines{service=\"gozero\"}", "legendFormat": "Goroutine", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "NestJS 事件循环延迟",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "nodejs_eventloop_lag_seconds{service=\"nestjs\"}", "legendFormat": "事件循环延迟", "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "FastAPI asyncio 运行时",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "mix_asyncio_tasks{service=\"fastapi\"}", "legendFormat": "Asyncio Tasks", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(mix_asyncio_event_loop_lag_seconds_bucket{service=\"fastapi\"}[5m])))", "legendFormat": "事件循环延迟 P95", "refId": "B" },
+        { "expr": "mix_http_requests_in_flight{service=\"fastapi\"}", "legendFormat": "在途 HTTP 请求", "refId": "C" }
       ],
       "fieldConfig": {
         "defaults": { "unit": "short" },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "NestJS event loop lag" },
-            "properties": [
-              { "id": "unit", "value": "s" },
-              { "id": "custom.axisPlacement", "value": "right" }
-            ]
-          },
-          {
-            "matcher": { "id": "byName", "options": "FastAPI event loop lag P95" },
+            "matcher": { "id": "byName", "options": "事件循环延迟 P95" },
             "properties": [
               { "id": "unit", "value": "s" },
               { "id": "custom.axisPlacement", "value": "right" }
@@ -42,10 +68,10 @@
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
     },
     {
-      "id": 2,
+      "id": 5,
       "type": "timeseries",
       "title": "服务内存使用",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 10 },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         { "expr": "sum(jvm_memory_used_bytes{service=\"spring\",area=\"heap\"})", "legendFormat": "Spring JVM heap", "refId": "A" },
