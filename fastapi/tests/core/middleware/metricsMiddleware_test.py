@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request, Response
 from prometheus_client import REGISTRY
 
 from app.core.constants import MetricNames
-from app.core.middleware.metricsMiddleware import MetricsMiddleware
+from app.core.middleware import MetricsMiddleware
 
 
 def _in_flight_value() -> float:
