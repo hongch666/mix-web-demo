@@ -1,7 +1,18 @@
-from prometheus_client import Counter, Histogram
+import asyncio
+from typing import Any
+
+from prometheus_client import Counter, Gauge, Histogram
 
 from app.core.constants import MetricNames
 
+asyncio_tasks = Gauge(
+    MetricNames.ASYNCIO_TASKS,
+    "FastAPI 事件循环中未完成的 asyncio task 数量",
+)
+asyncio_event_loop_lag = Histogram(
+    MetricNames.ASYNCIO_EVENT_LOOP_LAG,
+    "FastAPI 事件循环的调度延迟",
+)
 client_requests = Counter(
     MetricNames.CLIENT_REQUESTS,
     "下游服务调用次数",
@@ -27,8 +38,39 @@ http_requests = Counter(
     "HTTP 请求次数",
     ["method", "route", "status"],
 )
+http_requests_in_flight = Gauge(
+    MetricNames.HTTP_REQUESTS_IN_FLIGHT,
+    "当前正在处理的 HTTP 请求数量",
+)
 http_duration = Histogram(
     MetricNames.HTTP_DURATION,
     "HTTP 请求耗时",
     ["method", "route"],
 )
+
+
+def record_asyncio_task_count() -> None:
+    """记录当前事件循环中未完成的 task 数量，并排除执行采样的当前 task"""
+    current_task: asyncio.Task[Any] | None = asyncio.current_task()
+    task_count: int = len(asyncio.all_tasks())
+    if current_task is not None:
+        task_count -= 1
+    asyncio_tasks.set(task_count)
+
+
+async def monitor_asyncio_tasks() -> None:
+    """每秒采样当前事件循环 task 数量并记录调度延迟"""
+    loop: asyncio.AbstractEventLoop = asyncio.get_running_loop()
+    interval_seconds: float = 1.0
+    while True:
+        expected_wake_time: float = loop.time() + interval_seconds
+        record_asyncio_task_count()
+        await asyncio.sleep(interval_seconds)
+        record_asyncio_event_loop_lag(expected_wake_time, loop.time())
+
+
+def record_asyncio_event_loop_lag(
+    expected_wake_time: float, actual_wake_time: float
+) -> None:
+    """记录事件循环实际唤醒时间超过计划时间的延迟"""
+    asyncio_event_loop_lag.observe(max(0.0, actual_wake_time - expected_wake_time))

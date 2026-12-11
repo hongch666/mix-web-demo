@@ -1,3 +1,7 @@
+import asyncio
+from contextlib import suppress
+
+import pytest
 from prometheus_client import REGISTRY
 
 from app.core.constants import MetricNames
@@ -6,6 +10,8 @@ from app.core.telemetry.metrics import (
     client_requests,
     http_duration,
     http_requests,
+    record_asyncio_event_loop_lag,
+    record_asyncio_task_count,
     task_duration,
     task_runs,
 )
@@ -73,3 +79,38 @@ def test_http_metrics_record_request_label_positions() -> None:
     assert _sample_value(MetricNames.HTTP_DURATION + "_count", duration_labels) == (
         before_duration + 1
     )
+
+
+@pytest.mark.anyio
+async def test_asyncio_task_metric_counts_pending_tasks() -> None:
+    """验证异步任务 Gauge 统计新增的未完成任务"""
+    blocker: asyncio.Event = asyncio.Event()
+    record_asyncio_task_count()
+    before: float = _sample_value(MetricNames.ASYNCIO_TASKS, {})
+    pending_task: asyncio.Task[bool] = asyncio.create_task(blocker.wait())
+
+    try:
+        record_asyncio_task_count()
+
+        assert _sample_value(MetricNames.ASYNCIO_TASKS, {}) == before + 1
+    finally:
+        pending_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await pending_task
+
+
+def test_asyncio_event_loop_lag_records_non_negative_delay() -> None:
+    """验证事件循环延迟直方图记录实际调度延迟"""
+    before_count: float = _sample_value(
+        MetricNames.ASYNCIO_EVENT_LOOP_LAG + "_count", {}
+    )
+    before_sum: float = _sample_value(MetricNames.ASYNCIO_EVENT_LOOP_LAG + "_sum", {})
+
+    record_asyncio_event_loop_lag(10.0, 10.025)
+
+    assert _sample_value(MetricNames.ASYNCIO_EVENT_LOOP_LAG + "_count", {}) == (
+        before_count + 1
+    )
+    assert _sample_value(
+        MetricNames.ASYNCIO_EVENT_LOOP_LAG + "_sum", {}
+    ) == pytest.approx(before_sum + 0.025)
