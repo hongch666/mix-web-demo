@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any, Optional
 
 import httpx
@@ -25,7 +25,7 @@ from app.core.db import (
     get_rabbitmq_client,
     init_databases_async,
 )
-from app.core.telemetry import shutdown_telemetry
+from app.core.telemetry import monitor_asyncio_tasks, shutdown_telemetry
 from app.dependencies import resolve_analyze_service
 from app.internal.agents import (
     init_langsmith,
@@ -63,6 +63,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
 
     # 定时任务调度器
     scheduler: Optional[AsyncIOScheduler] = None
+    asyncio_task_monitor: Optional[asyncio.Task[None]] = None
 
     # LangSmith 初始化（追踪关闭或失败时均不阻断业务启动）
     langsmith_config = load_langsmith_config()
@@ -125,6 +126,10 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     set_shared_http_client(shared_http_client)
     Logger.info(Messages.HTTP_CLIENT_POOL_INITIALIZED)
 
+    # 指标端点启用时定期采集当前事件循环中的 asyncio task 数量
+    if load_config("telemetry")["enabled"]:
+        asyncio_task_monitor = asyncio.create_task(monitor_asyncio_tasks())
+
     # 应用启动日志
     Logger.info(Messages.STARTUP_MESSAGE)
     Logger.info(Messages.STARTUP_SERVER_MODE(SERVER_MODE))
@@ -133,6 +138,12 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     Logger.info(Messages.STARTUP_REDOC_ADDRESS(IP, PORT))
 
     yield
+
+    # 停止 asyncio task 指标采集器
+    if asyncio_task_monitor is not None:
+        asyncio_task_monitor.cancel()
+        with suppress(asyncio.CancelledError):
+            await asyncio_task_monitor
 
     # 定时任务调度器关闭
     if scheduler:
