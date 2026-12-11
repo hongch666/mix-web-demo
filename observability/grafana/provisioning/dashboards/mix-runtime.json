@@ -50,8 +50,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         { "expr": "mix_asyncio_tasks{service=\"fastapi\"}", "legendFormat": "Asyncio Tasks", "refId": "A" },
-        { "expr": "histogram_quantile(0.95, sum by (le) (rate(mix_asyncio_event_loop_lag_seconds_bucket{service=\"fastapi\"}[5m])))", "legendFormat": "事件循环延迟 P95", "refId": "B" },
-        { "expr": "mix_http_requests_in_flight{service=\"fastapi\"}", "legendFormat": "在途 HTTP 请求", "refId": "C" }
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(mix_asyncio_event_loop_lag_seconds_bucket{service=\"fastapi\"}[5m])))", "legendFormat": "事件循环延迟 P95", "refId": "B" }
       ],
       "fieldConfig": {
         "defaults": { "unit": "short" },
