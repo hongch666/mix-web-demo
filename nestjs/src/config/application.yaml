@@ -93,7 +93,10 @@ sms:
   access_key_secret: ${SMS_ACCESS_KEY_SECRET:}
   # 系统赠送签名与模板必须配套使用，可在号码认证控制台「快速测试」页查看
   sign_name: ${SMS_SIGN_NAME:}
-  template_code: ${SMS_TEMPLATE_CODE:}
+  template_codes:
+    login: ${SMS_TEMPLATE_CODE_LOGIN:}
+    reset: ${SMS_TEMPLATE_CODE_RESET:}
+    bind: ${SMS_TEMPLATE_CODE_BIND:}
   template_code_var: ${SMS_TEMPLATE_CODE_VAR:code} # 验证码变量名，需与模板一致
   # 模板含有效期变量（如 ${min}）时填变量名，值取 valid_time_seconds 换算的分钟数；留空表示模板没有该变量
   template_min_var: ${SMS_TEMPLATE_MIN_VAR:}
@@ -102,8 +105,8 @@ sms:
   interval_seconds: ${SMS_INTERVAL_SECONDS:60}
   valid_time_seconds: ${SMS_VALID_TIME_SECONDS:300}
   endpoint: ${SMS_ENDPOINT:dypnsapi.aliyuncs.com}
-  connect_timeout: ${SMS_CONNECT_TIMEOUT:5000} # 连接超时（毫秒）
-  read_timeout: ${SMS_READ_TIMEOUT:10000} # 读取超时（毫秒）
+  connect_timeout: 5000 # 连接超时（毫秒）
+  read_timeout: 10000 # 读取超时（毫秒）
 
 # 阿里云 OSS
 oss:

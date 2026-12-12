@@ -47,8 +47,9 @@ export class SmsService {
 
     const signName: string =
       this.configService.get<string>("sms.sign_name") ?? "";
-    const templateCode: string =
-      this.configService.get<string>("sms.template_code") ?? "";
+    const templateCode: string | undefined = this.configService.get<string>(
+      `sms.template_codes.${type}`,
+    );
     if (!signName || !templateCode) {
       throw new BusinessException(
         Messages.SMS_SERVICE_CONFIG_INCORRECT,
