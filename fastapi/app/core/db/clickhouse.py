@@ -3,6 +3,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Any, Optional
 from urllib.parse import quote_plus
 
+from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -117,7 +118,7 @@ async def execute_clickhouse_query(
 
 
 async def create_warehouse_tables_async() -> None:
-    """根据数仓 ORM 元数据创建缺失的 ClickHouse 表"""
+    """根据数仓 ORM 元数据创建缺失的 ClickHouse 表，新建表同时同步跳数索引与 TTL"""
 
     # lazy-import: app.internal.models 反向依赖 app.core.db，延迟导入打破导入环
     from app.internal.models import (  # noqa: F401
@@ -157,21 +158,40 @@ async def create_warehouse_tables_async() -> None:
         configure_warehouse_engines(ClickHouseBase.metadata)
         # ClickHouse 不支持事务提交，DDL 通过独立连接执行即可
         async with clickhouse_async_engine.connect() as connection:
+            existing_tables: set[str] = await connection.run_sync(
+                _existing_warehouse_tables
+            )
             await connection.run_sync(ClickHouseBase.metadata.create_all)
+        created_tables: set[str] = {
+            table.name
+            for table in ClickHouseBase.metadata.sorted_tables
+            if table.name not in existing_tables
+        }
+        # 跳数索引与 TTL 只在本次新建的表上创建，已有表由人工 DDL 维护
+        await _apply_warehouse_indexes_async(created_tables)
         Logger.info(Messages.WAREHOUSE_SCHEMA_READY)
     except Exception as error:
         Logger.error(Messages.WAREHOUSE_SCHEMA_CREATION_FAILED(error))
 
 
-async def create_warehouse_indexes_async() -> None:
-    """为已存在的数仓表补齐跳数索引与 TTL
+def _existing_warehouse_tables(sync_connection: Any) -> set[str]:
+    """读取数仓已有表名，供建表前判断哪些表需要同步索引与 TTL"""
 
-    建表仍由 ORM 元数据负责，这里只做增量维护：
-    跳数索引用 ADD INDEX IF NOT EXISTS、TTL 用 MODIFY TTL，均可重复执行；
-    单表失败只记警告，不影响其他表的补建
+    return set(inspect(sync_connection).get_table_names(schema="warehouse"))
+
+
+async def _apply_warehouse_indexes_async(created_tables: set[str]) -> None:
+    """为本次新建的数仓表创建跳数索引与 TTL，已有表不做变更
+
+    跳数索引用 ADD INDEX IF NOT EXISTS、TTL 用 MODIFY TTL；单表失败只记警告，不影响其他表
     """
 
+    if not created_tables:
+        return
+
     for table, index_name, expression, index_type in ClickHouseIndexes.DATA_SKIPPING:
+        if table not in created_tables:
+            continue
         try:
             await execute_clickhouse_sql(
                 f"ALTER TABLE warehouse.{table} "
@@ -179,21 +199,17 @@ async def create_warehouse_indexes_async() -> None:
                 f"TYPE {index_type} GRANULARITY 4"
             )
         except Exception as error:
-            Logger.warning(
-                Messages.CLICKHOUSE_INDEX_INITIALIZATION_FAILED(table, error)
-            )
+            Logger.warning(Messages.CLICKHOUSE_INDEX_CREATION_FAILED(table, error))
 
     for table, ttl_expression in ClickHouseIndexes.TTL:
+        if table not in created_tables:
+            continue
         try:
             await execute_clickhouse_sql(
                 f"ALTER TABLE warehouse.{table} MODIFY TTL {ttl_expression}"
             )
         except Exception as error:
-            Logger.warning(
-                Messages.CLICKHOUSE_INDEX_INITIALIZATION_FAILED(table, error)
-            )
-
-    Logger.info(Messages.CLICKHOUSE_INDEX_INITIALIZATION_SUCCESS)
+            Logger.warning(Messages.CLICKHOUSE_INDEX_CREATION_FAILED(table, error))
 
 
 # 与项目现有 Clickhouse 命名风格保持兼容

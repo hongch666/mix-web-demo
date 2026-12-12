@@ -23,7 +23,7 @@ module/business/  用户业务模块（apiLog、articleLog、download、tableSet
 
 ### 包导出与 import 约定
 
-- 聚合目录必须通过 `index.ts` 具名导出公开成员：`common/{exceptions,interfaces,utils}`、`framework/{decorators,explorer,filters,guards,interceptors,middleware}`、`module/common/{cache,client,logger,nacos,redis,telemetry,word}`、`module/integration/{github,google,mail,oauth2,oss,sms,wechat}`、`module/system/{logDeletion,mongoTools,ossObject,sqlTools,task,test}`、`module/business/{apiLog,articleLog,download,tableSettings,upload}`。新增实现文件时同步更新所属目录的 `index.ts`，禁止无意义地建空入口或用 `export *` 模糊公开边界
+- 聚合目录必须通过 `index.ts` 具名导出公开成员：`common/{exceptions,interfaces,utils}`、`framework/{decorators,explorer,filters,guards,interceptors,middleware}`、`module/common/{cache,client,database,logger,nacos,redis,telemetry,word}`、`module/integration/{github,google,mail,oauth2,oss,sms,wechat}`、`module/system/{logDeletion,mongoTools,ossObject,sqlTools,task,test}`、`module/business/{apiLog,articleLog,download,tableSettings,upload}`。新增实现文件时同步更新所属目录的 `index.ts`，禁止无意义地建空入口或用 `export *` 模糊公开边界
 - 跨目录引用一律从目录入口导入（`import { LoggerService } from "src/module/common/logger"`），禁止指向具体文件（`import { LoggerService } from "src/module/common/logger/logger.service"`）；同目录实现互引保留 `./xxx` 相对路径，`index.ts` 自身直接引用实现文件属于必要写法
 - 例外：`module/common/common.module.ts`、`module/integration/integration.module.ts`、`module/system/system.module.ts` 与 `module/business/business.module.ts` 是 Nest 顶层聚合点，不再套 `index.ts`；`app/index.ts` 是带遥测副作用的应用工厂，`config/index.ts` 是配置加载入口，两者都不是 barrel；`module/common/telemetry/instrumentation.ts` 必须保持直接副作用导入；导入方位于目标 `index.ts` 的导入链上时允许保留具体文件引用以避开循环依赖，例如 `framework/explorer/cache.explorer.ts` 直接引用 `cache.service`
 - 副作用导入（`import "xxx"`）、动态 `import()` 与 `.d.ts` 的三斜线引用不受上述约束
@@ -33,6 +33,7 @@ module/business/  用户业务模块（apiLog、articleLog、download、tableSet
 
 - 每个业务模块：`xxx.module.ts` + `xxx.controller.ts` + `xxx.service.ts`，辅以 `dto/` 与 `schema/`（Mongoose）或 `entities/`（TypeORM）
 - ORM 按模块现状选择：日志类用 Mongoose（`@Schema` + `SchemaFactory`，`@InjectModel`）；结构化表用 TypeORM（`@InjectRepository`）。新模块先参考同类模块，禁止凭空引入新 ORM
+- **MySQL 与 MongoDB 结构只增不改**：`synchronize` 保持 `false`、`autoIndex` / `autoCreate` 保持 `false`，`module/common/database` 的 `DatabaseService` 启动时只补建缺失的 MySQL 表与 MongoDB 集合（索引随首次创建一并创建），已有表与集合的列、索引、约束一律不动；结构演进与新增索引走人工 DDL，并同步 `db/mysql/nestjs/*.sql` 与 `db/mongodb/*.js` 镜像脚本
 - **入参校验走全局 `ValidationPipe`（`app/index.ts` 注册，`transform` + `enableImplicitConversion`），DTO 用 class-validator 注解**；新增接口必须带校验（通用规则 13），每个 `@Body()` / `@Query()` / `@Param()` 都要有对应 DTO 与约束注解，直接用裸参数接请求等于没有校验。自定义 `exceptionFactory` 把错误包成 `BusinessException(400, PARAM_PARSE_FAILED)`，最终由 `AllExceptionsFilter` 输出统一结构。**当前未开 `whitelist` / `forbidNonWhitelisted`**，未声明字段既不剥离也不报错，不要依赖"多余字段会被拒"
 - 请求上下文用 nestjs-cls：`ClsMiddleware` 写入（userId/username/sessionId/token/internalToken），业务注入 `ClsService` 读取；gRPC 或脱离 HTTP 异步链的场景必须用 `ClsService.run` 手动开启上下文
   - **未登录语义注意**：`parseUserId` 要求 `Number.isInteger(userId) && userId > 0`，所以 ≤0 的值（含约定的系统调用 `-1`）在 CLS 里是 `undefined`；出站头由 `NacosService.call` 生成（`X-User-Id: String(userId || 0)`，内部令牌按 `userId > 0 ? userId : -1`）。需要区分"未登录 / 系统调用"时不要直接依赖 CLS 的值

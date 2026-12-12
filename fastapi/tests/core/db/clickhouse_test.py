@@ -17,13 +17,20 @@ class _FakeResult:
 
 
 class _FakeConnection:
-    """替代 ClickHouse 连接边界，记录驱动 SQL 与参数"""
+    """替代 ClickHouse 连接边界，记录驱动 SQL 与参数
+
+    existing_tables 为 None 时表示数仓全部模型表都已存在，传空集合表示全部是本次新建表
+    """
 
     def __init__(
-        self, rows: list[Any] | None = None, error: Exception | None = None
+        self,
+        rows: list[Any] | None = None,
+        error: Exception | None = None,
+        existing_tables: set[str] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.ran: list[Any] = []
+        self.existing_tables = existing_tables
         self._rows: list[Any] = rows or []
         self._error = error
 
@@ -35,8 +42,16 @@ class _FakeConnection:
             raise self._error
         return _FakeResult(self._rows)
 
-    async def run_sync(self, fn: Any) -> None:
+    async def run_sync(self, fn: Any) -> Any:
         self.ran.append(fn)
+        if fn is clickhouse_module._existing_warehouse_tables:
+            if self.existing_tables is None:
+                return {
+                    table.name
+                    for table in clickhouse_module.ClickHouseBase.metadata.sorted_tables
+                }
+            return self.existing_tables
+        return None
 
 
 class _FakeConnect:
@@ -193,7 +208,7 @@ async def test_dispose_clickhouse_async_engine_disposes_pool(
     assert engine.disposed == 1
 
 
-# 数仓建表把 ORM 元数据的 create_all 交给连接执行
+# 数仓建表把 ORM 元数据的 create_all 交给连接执行，表已存在时不再补索引与 TTL
 @pytest.mark.anyio
 async def test_create_warehouse_tables_async_runs_create_all(
     monkeypatch: pytest.MonkeyPatch,
@@ -206,9 +221,33 @@ async def test_create_warehouse_tables_async_runs_create_all(
     await clickhouse_module.create_warehouse_tables_async()
 
     assert engine.connection.ran == [
-        clickhouse_module.ClickHouseBase.metadata.create_all
+        clickhouse_module._existing_warehouse_tables,
+        clickhouse_module.ClickHouseBase.metadata.create_all,
     ]
+    assert engine.connection.calls == []
     assert logged
+
+
+# 新建的数仓表在建表后同步跳数索引与 TTL，已有表不受影响
+@pytest.mark.anyio
+async def test_create_warehouse_tables_async_syncs_indexes_for_new_tables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = _FakeEngine(_FakeConnection(existing_tables=set()))
+    monkeypatch.setattr(clickhouse_module, "clickhouse_async_engine", engine)
+    monkeypatch.setattr(clickhouse_module.Logger, "info", lambda _message: None)
+
+    await clickhouse_module.create_warehouse_tables_async()
+
+    statements = [sql for sql, _parameters in engine.connection.calls]
+    assert any(
+        "ALTER TABLE warehouse.dwd_user_action ADD INDEX IF NOT EXISTS idx_action_type"
+        in sql
+        for sql in statements
+    )
+    assert any(
+        "ALTER TABLE warehouse.ods_api_log MODIFY TTL" in sql for sql in statements
+    )
 
 
 # 数仓建表失败只记录错误，不阻断服务启动

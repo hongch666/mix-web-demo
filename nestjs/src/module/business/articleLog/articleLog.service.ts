@@ -7,7 +7,6 @@ import utc from "dayjs/plugin/utc";
 import { DeleteResult, Model, Types } from "mongoose";
 import { Defaults, LogTypes, Messages, RedisKeys } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
-import type { MongoIndexInfo } from "src/common/interfaces";
 import type { CreatedAtCursor } from "src/common/utils";
 import {
   CREATED_AT_CURSOR_INDEX,
@@ -17,7 +16,6 @@ import {
   parseCreatedAtCursor,
 } from "src/common/utils";
 import { Cacheable } from "src/framework/decorators";
-import { LoggerService } from "src/module/common/logger";
 import { SpringClientService } from "src/module/common/client";
 import { LogDeletionService } from "src/module/system/logDeletion";
 import {
@@ -91,79 +89,7 @@ export class ArticleLogService {
     private readonly logModel: Model<ArticleLogDocument>,
     private readonly springClient: SpringClientService,
     private readonly logDeletionService: LogDeletionService,
-    private readonly logger: LoggerService,
-  ) {
-    // 索引初始化属于启动期尽力而为的操作，失败只记录日志，不阻塞服务启动
-    void this.ensureIndexes().catch((error: unknown) => {
-      this.logger.error(
-        Messages.ARTICLE_LOG_INDEX_INIT_FAILED(
-          error instanceof Error ? error.message : String(error),
-        ),
-      );
-    });
-  }
-
-  /**
-   * 确保数据库中存在必要的索引
-   * 如果索引不存在则自动创建
-   */
-  private async ensureIndexes(): Promise<void> {
-    const collection = this.logModel.collection;
-    const existingIndexes: Record<string, MongoIndexInfo> =
-      (await collection.getIndexes()) as Record<string, MongoIndexInfo>;
-
-    // 定义需要的索引
-    const requiredIndexes: Array<{
-      spec: Record<string, 1 | -1>;
-      options: { name: string };
-    }> = [
-      { spec: { createdAt: -1 }, options: { name: "createdAt_-1" } },
-      {
-        spec: { userId: 1, createdAt: -1 },
-        options: { name: "userId_1_createdAt_-1" },
-      },
-      {
-        spec: { articleId: 1, createdAt: -1 },
-        options: { name: "articleId_1_createdAt_-1" },
-      },
-      {
-        spec: { action: 1, createdAt: -1 },
-        options: { name: "action_1_createdAt_-1" },
-      },
-      {
-        spec: { userId: 1, action: 1, createdAt: -1 },
-        options: { name: "userId_1_action_1_createdAt_-1" },
-      },
-      {
-        spec: { userId: 1, articleId: 1, createdAt: -1 },
-        options: { name: "userId_1_articleId_1_createdAt_-1" },
-      },
-      {
-        spec: { createdAt: -1, _id: -1 },
-        options: { name: CREATED_AT_CURSOR_INDEX },
-      },
-    ];
-
-    // 检查并创建缺失的索引（并行批量创建，避免启动期串行等待）
-    const missingIndexes = requiredIndexes.filter(
-      (indexConfig) =>
-        !Object.values(existingIndexes).some(
-          (index: MongoIndexInfo) => index.name === indexConfig.options.name,
-        ),
-    );
-    if (missingIndexes.length > 0) {
-      await Promise.all(
-        missingIndexes.map((indexConfig) =>
-          collection.createIndex(indexConfig.spec, indexConfig.options),
-        ),
-      );
-      missingIndexes.forEach((indexConfig) => {
-        this.logger.info(
-          Messages.ARTICLE_LOG_INDEX_CREATED(indexConfig.options.name),
-        );
-      });
-    }
-  }
+  ) {}
 
   /**
    * 批量创建文章操作日志（攒批写入）
