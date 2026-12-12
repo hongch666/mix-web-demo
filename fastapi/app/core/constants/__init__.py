@@ -3,7 +3,7 @@ from .defaults import Defaults
 from .errorCodes import ErrorCodes
 from .headerNames import HeaderNames
 from .httpCode import HttpCode
-from .indexes import ClickHouseIndexes, MySQLIndexes, PostgreSQLIndexes
+from .indexes import ClickHouseIndexes, PostgreSQLExtension
 from .intent import IntentConstants, IntentExpression, IntentResolution, IntentType
 from .messages import Messages
 from .metricNames import MetricNames
@@ -28,8 +28,7 @@ __all__ = [
     "SwaggerConfig",
     "HttpCode",
     "HeaderNames",
-    "MySQLIndexes",
-    "PostgreSQLIndexes",
+    "PostgreSQLExtension",
     "ClickHouseIndexes",
     "TelemetryConstants",
     "WarehouseScripts",

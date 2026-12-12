@@ -626,19 +626,14 @@ class Messages:
         return f"数据库表创建失败: {error}"
 
     @staticmethod
-    def MYSQL_INDEX_INITIALIZATION_FAILED(error: Exception) -> str:
-        """构造 MySQL 索引补齐失败的错误消息"""
-        return f"MySQL 索引补齐失败: {error}"
+    def CLICKHOUSE_INDEX_CREATION_FAILED(table: str, error: Exception) -> str:
+        """构造 ClickHouse 建表期同步索引或 TTL 失败的错误消息"""
+        return f"ClickHouse 建表期同步索引失败({table}): {error}"
 
     @staticmethod
-    def CLICKHOUSE_INDEX_INITIALIZATION_FAILED(table: str, error: Exception) -> str:
-        """构造 ClickHouse 索引或 TTL 补齐失败的错误消息"""
-        return f"ClickHouse 索引补齐失败({table}): {error}"
-
-    @staticmethod
-    def PGVECTOR_INDEX_INITIALIZATION_FAILED(error: Exception) -> str:
-        """构造 pgvector 索引初始化失败的错误消息"""
-        return f"pgvector 索引初始化失败: {error}"
+    def PGVECTOR_EXTENSION_INITIALIZATION_FAILED(error: Exception) -> str:
+        """构造 pgvector 扩展启用失败的错误消息"""
+        return f"pgvector 扩展启用失败: {error}"
 
     @staticmethod
     def NEO4J_CONFIG_INITIALIZED(uri: str) -> str:
@@ -1849,11 +1844,6 @@ class Messages:
         """构造初始化文章 hash 缓存失败的错误消息"""
         return f"初始化文章 hash 缓存失败: {error}"
 
-    @staticmethod
-    def PGVECTOR_DIMENSIONS_ASSIGNED(dims: int) -> str:
-        """构造向量列维度补齐的日志消息"""
-        return f"pgvector 向量列已指定维度: {dims}，正在重建索引"
-
     # ===== Neo4j 同步任务模块 =====
 
     @staticmethod
@@ -2518,23 +2508,8 @@ class Messages:
     DATABASE_TABLE_INITIALIZATION_SUCCESS: str = "数据库表结构初始化完成"
     """数据库表结构初始化完成的日志消息"""
 
-    MYSQL_INDEX_INITIALIZATION_SUCCESS: str = "MySQL 索引检查完成"
-    """MySQL 索引补齐完成的日志消息"""
-
-    CLICKHOUSE_INDEX_INITIALIZATION_SUCCESS: str = "ClickHouse 索引与 TTL 检查完成"
-    """ClickHouse 跳数索引与 TTL 补齐完成的日志消息"""
-
-    PGVECTOR_INDEX_INITIALIZATION_SUCCESS: str = "pgvector 索引检查完成"
-    """pgvector 向量索引初始化完成的日志消息"""
-
-    PGVECTOR_EMBEDDING_TABLE_MISSING: str = "pgvector 向量表尚未创建，跳过索引初始化"
-    """向量表在首次写入前不存在时的提示消息"""
-
-    PGVECTOR_HNSW_UNSUPPORTED: str = "pgvector 不支持 HNSW，降级使用 IVFFlat 索引"
-    """pgvector 版本低于 0.5 时的降级提示消息"""
-
-    PGVECTOR_EMBEDDING_EMPTY: str = "pgvector 向量表为空，跳过向量索引初始化"
-    """向量表尚无数据、无法推断维度时的提示消息"""
+    PGVECTOR_EXTENSION_INITIALIZATION_SUCCESS: str = "pgvector 扩展检查完成"
+    """pgvector 扩展启用完成的日志消息"""
 
     WAREHOUSE_REFRESH_SUCCESS: str = "ClickHouse 数仓同步与汇总刷新完成"
     """ClickHouse 数仓同步与刷新成功的日志消息"""
