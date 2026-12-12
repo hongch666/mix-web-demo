@@ -1,12 +1,12 @@
-import { Injectable } from "@nestjs/common";
 import type { OnApplicationBootstrap } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/mongoose";
 import { InjectDataSource } from "@nestjs/typeorm";
-import { Connection } from "mongoose";
-import { DataSource, Table } from "typeorm";
-import type { EntityMetadata } from "typeorm";
+import type { Connection } from "mongoose";
 import { Messages } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
+import type { EntityMetadata } from "typeorm";
+import { DataSource, Table } from "typeorm";
 
 /**
  * 数据库服务，启动时只为缺失的表与集合创建结构，已存在的对象不做任何变更
