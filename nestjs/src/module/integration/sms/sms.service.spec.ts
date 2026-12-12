@@ -44,7 +44,7 @@ describe("SmsService", () => {
     const service = new SmsService(
       configStub({
         "sms.sign_name": "恒信众联",
-        "sms.template_code": "100001",
+        "sms.template_codes.login": "100001",
       }) as never,
       logger as never,
       client,
@@ -63,7 +63,7 @@ describe("SmsService", () => {
     const service = new SmsService(
       configStub({
         "sms.sign_name": "恒信众联",
-        "sms.template_code": "100001",
+        "sms.template_codes.login": "100001",
       }) as never,
       logger as never,
       client,
@@ -74,8 +74,53 @@ describe("SmsService", () => {
     ).rejects.toThrow();
   });
 
-  // 验证发送成功时把签名与模板传给客户端、返回平台验证码，且日志里手机号已脱敏
-  it("验证发送成功时回传验证码并脱敏手机号", async () => {
+  // 验证按场景选择模板，绑定场景也可使用登录模板 ID
+  it.each([
+    ["login", "100004", "100001"],
+    ["reset", "100004", "100003"],
+    ["bind", "100004", "100004"],
+    ["bind", "100001", "100001"],
+  ])(
+    "验证 %s 场景在绑定模板为 %s 时使用 %s",
+    async (type, bindTemplate, expected) => {
+      const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
+      const { client, sendVerificationCode } = clientStub({
+        success: true,
+        code: "OK",
+        message: "OK",
+        verifyCode: "654321",
+      });
+      const service = new SmsService(
+        configStub({
+          "sms.sign_name": "恒信众联",
+          "sms.template_codes.login": "100001",
+          "sms.template_codes.reset": "100003",
+          "sms.template_codes.bind": bindTemplate,
+        }) as never,
+        logger as never,
+        client,
+      );
+
+      const code: string = await service.sendVerificationCode({
+        phone: "13800138000",
+        type,
+      });
+
+      expect(code).toBe("654321");
+      expect(sendVerificationCode).toHaveBeenCalledWith({
+        phone: "13800138000",
+        signName: "恒信众联",
+        templateCode: expected,
+      });
+      const loggedText: string = logger.info.mock.calls
+        .map((call: unknown[]): string => String(call[0]))
+        .join("\n");
+      expect(loggedText).toContain("138****8000");
+      expect(loggedText).not.toContain("654321");
+    },
+  );
+
+  it("验证绑定场景缺少模板时拒绝发码", async () => {
     const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
     const { client, sendVerificationCode } = clientStub({
       success: true,
@@ -86,27 +131,16 @@ describe("SmsService", () => {
     const service = new SmsService(
       configStub({
         "sms.sign_name": "恒信众联",
-        "sms.template_code": "100001",
+        "sms.template_codes.login": "100001",
+        "sms.template_codes.bind": "",
       }) as never,
       logger as never,
       client,
     );
 
-    const code: string = await service.sendVerificationCode({
-      phone: "13800138000",
-      type: "login",
-    });
-
-    expect(code).toBe("654321");
-    expect(sendVerificationCode).toHaveBeenCalledWith({
-      phone: "13800138000",
-      signName: "恒信众联",
-      templateCode: "100001",
-    });
-    const loggedText: string = logger.info.mock.calls
-      .map((call: unknown[]): string => String(call[0]))
-      .join("\n");
-    expect(loggedText).toContain("138****8000");
-    expect(loggedText).not.toContain("654321");
+    await expect(
+      service.sendVerificationCode({ phone: "13800138000", type: "bind" }),
+    ).rejects.toThrow();
+    expect(sendVerificationCode).not.toHaveBeenCalled();
   });
 });
