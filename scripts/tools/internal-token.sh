@@ -18,20 +18,20 @@
 #   --json                    以 JSON 输出令牌与 Apifox 写入结果
 #   --quiet                   只输出裸令牌
 #   --no-apifox               不写 Apifox 变量
-#   --variable-name NAME      写入的 Apifox 变量名（默认 internal_token）
+#   --variable-name NAME      写入的 Apifox 变量名（默认 internalToken）
 #   --variable-scope SCOPE    global（默认，写项目全局变量）或 environment（写指定环境的环境变量）
 #   --apifox-env NAME|ID      scope=environment 时的目标环境，默认取根目录 .env 的 APIFOX_ENVIRONMENT_NAME，否则「单服务环境」
 #   --dry-run                 只预览将写入 Apifox 的内容，不实际写入
 #
-# Apifox 侧用法：环境管理的「全局参数」里配 X-Internal-Token = Bearer {{internal_token}}，
-# 本脚本负责把 internal_token 刷新成新令牌；值本身不含 Bearer 前缀，前缀写在全局参数里
+# Apifox 侧用法：环境管理的「全局参数」里配 X-Internal-Token = Bearer {{internalToken}}，
+# 本脚本负责把 internalToken 刷新成新令牌；值本身不含 Bearer 前缀，前缀写在全局参数里
 # 请求头格式：X-Internal-Token: Bearer <token>，四个服务都会剥掉 Bearer 前缀再校验
 # 返回码约定：0 表示成功；1 表示参数或签发失败、或 Apifox 已配置但写入失败；2 表示未找到可用的 Python 解释器
 
 WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 ALL_SERVICES=(spring gozero nestjs fastapi)
-DEFAULT_VARIABLE_NAME="internal_token"
+DEFAULT_VARIABLE_NAME="internalToken"
 DEFAULT_ENVIRONMENT_NAME="单服务环境"
 
 # 颜色输出
