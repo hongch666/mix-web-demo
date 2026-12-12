@@ -9,7 +9,7 @@ description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 My
 
 **新增表、新增或修改查询时，必须在同一次改动里给出索引方案**：索引按真实的 `WHERE` / `JOIN` / `ORDER BY` / `GROUP BY` 设计，等值过滤列在前、范围与排序列在后，能覆盖查询时优先覆盖索引；没有查询依据的索引不建。已有复合索引左前缀能覆盖的单列索引要一并删除，避免重复写入开销。
 
-索引写在哪里取决于建表方式，两类存储的约定不同。
+索引写在哪里取决于建表方式，两类存储的约定不同；两者的共同前提是**启动只建缺失的表，已有表的结构与索引一律不再自动变更**，索引调整走人工 DDL。
 
 ### 手写 DDL（索引内联，服务启动不补索引）
 
@@ -22,14 +22,15 @@ description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 My
 - 索引直接写在 `CREATE TABLE` 里（`KEY` / `INDEX` / 跳数 `INDEX`），**不要再写启动期 `ALTER TABLE ADD INDEX` 逻辑**：项目已刻意移除该逻辑，表已存在时启动不会修改索引，索引不一致由运维处理
 - 改了索引必须同步 `db/mysql/**` / `db/clickhouse/**` 里对应的脚本，这是同一份 DDL 的第二处来源
 
-### 框架建表（索引单独登记与创建）
+### 框架建表（索引只在建表时同步）
 
-| 存储               | 登记位置                                                                             | 说明                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| FastAPI MySQL      | `fastapi/app/core/constants/indexes.py` → `MySQLIndexes`                             | SQLAlchemy `create_all` 不建业务索引，启动由 `create_mysql_indexes_async()` 按 `information_schema` 补齐            |
-| FastAPI ClickHouse | 同文件 → `ClickHouseIndexes`                                                         | 跳数索引与 TTL 只能 `ALTER`；改 `ORDER BY` / `PARTITION BY` 要同步 `warehouse/base.py` 的 `WAREHOUSE_ENGINE_CONFIG` |
-| FastAPI pgvector   | 同文件 → `PostgreSQLIndexes`                                                         | 表由 LangChain 创建；ANN 索引要求 `embedding` 列声明维度                                                            |
-| NestJS MongoDB     | `*.schema.ts` 的 `Schema.index()` + service 的 `requiredIndexes` + `db/mongodb/*.js` | 三处必须同名同列，否则出现重复索引或 `IndexOptionsConflict`                                                         |
+| 存储               | 登记位置                                                                              | 说明                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| NestJS MySQL       | 实体上的 `@Index` / `@Unique`（随建表创建）+ `db/mysql/nestjs/*.sql` 镜像脚本          | `synchronize` 已关闭，`module/common/database` 的 `DatabaseService` 只补建缺失表；已有表的新增索引走人工 DDL                             |
+| FastAPI MySQL      | `fastapi/app/internal/models/mysql/*.py` 的 `__table_args__` 里 `Index(...)`            | `create_all` 只建缺失表，索引随建表创建；已有表的新增索引走人工 DDL                                                 |
+| FastAPI ClickHouse | `fastapi/app/core/constants/indexes.py` → `ClickHouseIndexes`                          | 只在本次新建表时同步跳数索引与 TTL；改 `ORDER BY` / `PARTITION BY` 要同步 `warehouse/base.py` 的 `WAREHOUSE_ENGINE_CONFIG` |
+| FastAPI pgvector   | 无启动期入口，仅由 `PostgreSQLExtension` 启用扩展                                      | 表由 LangChain 创建，ANN 与表达式索引走人工 DDL                                                                     |
+| NestJS MongoDB     | `*.schema.ts` 的 `Schema.index()` 声明 + `db/mongodb/*.js` 镜像脚本                   | `autoIndex` / `autoCreate` 已关闭，`DatabaseService` 只对不存在的集合建集合与索引；已有集合的索引走人工 DDL          |
 | GoZero ES          | `db/es/init.es` 与 `gozero/app/common/constants/scripts.go` 的 `ES_INDEX_MAPPING`    | 两处保持一致；字段类型不可原地修改，变更需重建索引                                                                  |
 
 ### 各存储的设计约束
