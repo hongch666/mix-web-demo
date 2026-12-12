@@ -48,7 +48,8 @@ import { ClsMiddleware } from "src/framework/middleware";
           username: db.username,
           password: db.password,
           database: db.database,
-          synchronize: true,
+          // 关闭全量同步：已有表绝不改结构，缺失的表由 DatabaseService 启动时补建
+          synchronize: false,
           logging: db.logging,
           autoLoadEntities: true,
         };
@@ -84,7 +85,9 @@ import { ClsMiddleware } from "src/framework/middleware";
         return {
           uri,
           dbName,
-          autoCreate: true,
+          // 集合与索引只在首次创建时由 DatabaseService 同步，Mongoose 自身不再自动建集合与索引
+          autoCreate: false,
+          autoIndex: false,
         };
       },
       inject: [ConfigService, LoggerService],

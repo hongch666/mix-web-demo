@@ -72,6 +72,25 @@ export class Messages {
     port: number,
   ): string => `Swagger文档地址: http://${ip}:${port}/api-docs`;
 
+  // ===== 数据表初始化 =====
+
+  /** 构造补建缺失数据表的日志消息 */
+  static readonly DATABASE_TABLE_CREATED = (tableName: string): string =>
+    `已创建缺失的数据表: ${tableName}`;
+
+  /** 构造数据表结构引导失败的错误消息 */
+  static readonly DATABASE_TABLE_BOOTSTRAP_FAILED = (message: string): string =>
+    `数据表结构初始化失败: ${message}`;
+
+  /** 构造创建缺失 MongoDB 集合与索引的日志消息 */
+  static readonly MONGO_COLLECTION_CREATED = (collectionName: string): string =>
+    `已创建缺失的 MongoDB 集合: ${collectionName}`;
+
+  /** 构造 MongoDB 集合结构引导失败的错误消息 */
+  static readonly MONGO_COLLECTION_BOOTSTRAP_FAILED = (
+    message: string,
+  ): string => `MongoDB 集合结构初始化失败: ${message}`;
+
   // ===== 文章日志消息 =====
 
   /** 构造处理文章日志失败的错误消息 */
@@ -96,30 +115,6 @@ export class Messages {
   /** 构造处理 API 日志失败的错误消息 */
   static readonly API_LOG_PROCESS_FAILED = (message: string): string =>
     `处理 ApiLog 消息失败: ${message}`;
-
-  /** 构造 API 日志索引创建成功的日志消息 */
-  static readonly API_LOG_INDEX_CREATED = (indexName: string): string =>
-    `ApiLog 索引已创建: ${indexName}`;
-
-  /** 构造 API 日志索引初始化失败的错误消息 */
-  static readonly API_LOG_INDEX_INIT_FAILED = (message: string): string =>
-    `ApiLog 索引初始化失败: ${message}`;
-
-  /** 构造文章日志索引创建成功的日志消息 */
-  static readonly ARTICLE_LOG_INDEX_CREATED = (indexName: string): string =>
-    `索引已创建: ${indexName}`;
-
-  /** 构造文章日志索引初始化失败的错误消息 */
-  static readonly ARTICLE_LOG_INDEX_INIT_FAILED = (message: string): string =>
-    `文章日志索引初始化失败: ${message}`;
-
-  /** 构造日志删除墓碑索引创建成功的日志消息 */
-  static readonly LOG_DELETION_INDEX_CREATED = (indexName: string): string =>
-    `日志删除墓碑索引已创建: ${indexName}`;
-
-  /** 构造日志删除墓碑索引初始化失败的错误消息 */
-  static readonly LOG_DELETION_INDEX_INIT_FAILED = (message: string): string =>
-    `日志删除墓碑索引初始化失败: ${message}`;
 
   // ===== 异常与请求日志 =====
 

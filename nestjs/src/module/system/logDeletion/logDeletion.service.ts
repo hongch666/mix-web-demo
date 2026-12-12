@@ -4,9 +4,7 @@ import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import { Model, Types } from "mongoose";
-import { Defaults, Messages } from "src/common/constants";
-import type { MongoIndexInfo } from "src/common/interfaces";
-import { LoggerService } from "src/module/common/logger";
+import { Defaults } from "src/common/constants";
 import { LogDeletion, LogDeletionDocument } from "./schema/logDeletion.schema";
 
 dayjs.extend(utc);
@@ -48,63 +46,7 @@ export class LogDeletionService {
   constructor(
     @InjectModel(LogDeletion.name)
     private readonly logDeletionModel: Model<LogDeletionDocument>,
-    private readonly logger: LoggerService,
-  ) {
-    // 索引初始化属于启动期尽力而为的操作，失败只记录日志，不阻塞服务启动
-    void this.ensureIndexes().catch((error: unknown) => {
-      this.logger.error(
-        Messages.LOG_DELETION_INDEX_INIT_FAILED(
-          error instanceof Error ? error.message : String(error),
-        ),
-      );
-    });
-  }
-
-  /**
-   * 确保删除墓碑集合存在幂等唯一索引与 TTL 索引
-   */
-  private async ensureIndexes(): Promise<void> {
-    const collection = this.logDeletionModel.collection;
-    const existingIndexes: Record<string, MongoIndexInfo> =
-      (await collection.getIndexes()) as Record<string, MongoIndexInfo>;
-
-    const requiredIndexes: Array<{
-      spec: Record<string, 1 | -1>;
-      options: { name: string; unique?: boolean; expireAfterSeconds?: number };
-    }> = [
-      {
-        spec: { eventId: 1, logType: 1 },
-        options: { name: "eventId_1_logType_1", unique: true },
-      },
-      {
-        spec: { createdAt: 1 },
-        options: {
-          name: "createdAt_ttl",
-          expireAfterSeconds: Defaults.LOG_DELETION_TTL_SECONDS,
-        },
-      },
-    ];
-
-    // 检查并创建缺失的索引（并行批量创建，避免启动期串行等待）
-    const missingIndexes = requiredIndexes.filter(
-      (indexConfig) =>
-        !Object.values(existingIndexes).some(
-          (index: MongoIndexInfo) => index.name === indexConfig.options.name,
-        ),
-    );
-    if (missingIndexes.length > 0) {
-      await Promise.all(
-        missingIndexes.map((indexConfig) =>
-          collection.createIndex(indexConfig.spec, indexConfig.options),
-        ),
-      );
-      missingIndexes.forEach((indexConfig) => {
-        this.logger.info(
-          Messages.LOG_DELETION_INDEX_CREATED(indexConfig.options.name),
-        );
-      });
-    }
-  }
+  ) {}
 
   /**
    * 记录一批被删除日志的墓碑，必须在真正删除日志之前调用，重复记录按主键幂等忽略

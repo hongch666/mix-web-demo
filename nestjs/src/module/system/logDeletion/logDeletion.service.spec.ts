@@ -20,18 +20,10 @@ function createService(findResult: Array<Record<string, unknown>> = []): {
     }),
   });
   const logDeletionModel = {
-    collection: {
-      getIndexes: jest.fn().mockResolvedValue([]),
-      createIndex: jest.fn().mockResolvedValue("created"),
-    },
     insertMany,
     find,
   };
-  const logger = { info: jest.fn(), error: jest.fn(), warning: jest.fn() };
-  const service = new LogDeletionService(
-    logDeletionModel as never,
-    logger as never,
-  );
+  const service = new LogDeletionService(logDeletionModel as never);
   return { service, insertMany, find };
 }
 
