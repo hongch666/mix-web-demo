@@ -16,6 +16,11 @@ class RedisKeys:
         """文章内容 hash 的完整 key"""
         return f"{RedisKeys.ARTICLE_CONTENT_HASH_PREFIX}{article_id}"
 
+    @staticmethod
+    def article_deleted(article_id: int) -> str:
+        """生成文章删除墓碑的完整 key"""
+        return f"{RedisKeys.ARTICLE_DELETED_PREFIX}{article_id}"
+
     ARTICLE_TOP10: str = "article:top10"
     """文章阅读量前十榜单的缓存 key"""
 
@@ -120,11 +125,6 @@ class RedisKeys:
 
     ARTICLE_DELETED_TTL_SECONDS: int = 3600
     """文章删除墓碑有效期，覆盖异步同步任务乱序窗口"""
-
-    @staticmethod
-    def article_deleted(article_id: int) -> str:
-        """生成文章删除墓碑的完整 key"""
-        return f"{RedisKeys.ARTICLE_DELETED_PREFIX}{article_id}"
 
     # ===== 分布式锁 key 及其过期时间（集中于此，消除 messages/defaults 重复定义）=====
 
