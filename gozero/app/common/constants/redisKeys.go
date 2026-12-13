@@ -1,5 +1,7 @@
 package constants
 
+import "fmt"
+
 const (
 	// ===== 实时广播频道 =====
 
@@ -26,4 +28,14 @@ const (
 
 	// 搜索结果多级缓存的 key 前缀，运行时拼接用户与全部查询条件的稳定摘要
 	SEARCH_RESULT_CACHE_PREFIX = "cache:search:result:"
+
+	// ===== 文章删除墓碑 Key =====
+
+	// 文章删除墓碑 key 前缀，与 Spring 删除切面写入的 key 保持一致
+	ARTICLE_DELETED_PREFIX = "article:deleted:"
 )
+
+// ArticleDeletedKey 生成文章删除墓碑的 Redis key
+func ArticleDeletedKey(articleID int64) string {
+	return fmt.Sprintf("%s%d", ARTICLE_DELETED_PREFIX, articleID)
+}
