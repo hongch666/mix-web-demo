@@ -155,5 +155,8 @@ async def task_sync_warehouse(
     携带资源名时只同步对应源表，否则全表同步
     """
 
-    task_service.trigger_warehouse_sync(background_tasks, resources=payload.resources)
+    events = [event.model_dump() for event in payload.events]
+    task_service.trigger_warehouse_sync(
+        background_tasks, resources=payload.resources, events=events
+    )
     return success()

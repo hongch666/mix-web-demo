@@ -82,16 +82,18 @@ class TaskService:
         self,
         background_tasks: BackgroundTasks,
         resources: Optional[list[str]] = None,
+        events: Optional[list[dict]] = None,
     ) -> None:
         """手动触发 ClickHouse 数仓同步任务，投递到后台执行
 
-        携带资源名时只同步对应源表，否则全表同步
+        携带资源名时只同步对应源表，删除事件按资源名与主键清理快照，否则全表同步
         """
         background_tasks.add_task(
             sync_warehouse_async,
             spring_client=self._spring_client,
             nestjs_client=self._nestjs_client,
             resources=resources,
+            events=events,
         )
 
 

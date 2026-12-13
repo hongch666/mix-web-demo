@@ -2,6 +2,7 @@ package com.hcsy.spring.application.service.impl;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,28 +52,28 @@ class AsyncSyncServiceImplTest {
         ChangeEvent event = changeEvent();
         when(goZeroClient.syncES(event)).thenReturn(okResult());
         when(fastAPIClient.syncVector(event)).thenReturn(okResult());
-        when(fastAPIClient.syncWarehouse(Set.of("articles"))).thenReturn(okResult());
+        when(fastAPIClient.syncWarehouse(eq(Set.of("articles")), any())).thenReturn(okResult());
 
         StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, true, true, event))
             .verifyComplete();
 
         verify(goZeroClient).syncES(event);
         verify(fastAPIClient).syncVector(event);
-        verify(fastAPIClient).syncWarehouse(Set.of("articles"));
+        verify(fastAPIClient).syncWarehouse(eq(Set.of("articles")), any());
     }
 
     @Test
     @DisplayName("文章变更关闭 ES 与向量同步时只刷新数仓")
     void syncArticleOnlyRefreshesWarehouseWhenTargetsDisabled() {
         ChangeEvent event = changeEvent();
-        when(fastAPIClient.syncWarehouse(Set.of("articles"))).thenReturn(okResult());
+        when(fastAPIClient.syncWarehouse(eq(Set.of("articles")), any())).thenReturn(okResult());
 
         StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, false, false, event))
             .verifyComplete();
 
         verify(goZeroClient, never()).syncES(any());
         verify(fastAPIClient, never()).syncVector(any());
-        verify(fastAPIClient).syncWarehouse(Set.of("articles"));
+        verify(fastAPIClient).syncWarehouse(eq(Set.of("articles")), any());
     }
 
     @Test
@@ -80,7 +81,7 @@ class AsyncSyncServiceImplTest {
     void syncArticleFailsWhenDownstreamReturnsErrorCode() {
         ChangeEvent event = changeEvent();
         when(goZeroClient.syncES(event)).thenReturn(failedResult("es boom"));
-        when(fastAPIClient.syncWarehouse(Set.of("articles"))).thenReturn(okResult());
+        when(fastAPIClient.syncWarehouse(eq(Set.of("articles")), any())).thenReturn(okResult());
 
         StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, true, false, event))
             .expectErrorMatches(error -> error instanceof IllegalStateException
@@ -92,11 +93,11 @@ class AsyncSyncServiceImplTest {
     @DisplayName("数仓同步按传入资源集合触发下游")
     void syncWarehouseForwardsResourceSet() {
         Set<String> resources = Set.of("likes", "focus");
-        when(fastAPIClient.syncWarehouse(resources)).thenReturn(okResult());
+        when(fastAPIClient.syncWarehouse(eq(resources), any())).thenReturn(okResult());
 
         StepVerifier.create(asyncSyncService.syncWarehouseAsync(USER_ID, USERNAME, resources)).verifyComplete();
 
-        verify(fastAPIClient).syncWarehouse(resources);
+        verify(fastAPIClient).syncWarehouse(eq(resources), any());
     }
 
     @Test

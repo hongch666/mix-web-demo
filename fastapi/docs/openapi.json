@@ -4859,11 +4859,19 @@
             "type": "array",
             "title": "Resources",
             "description": "本次变更涉及的源表资源名，为空时全表同步"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeEventDTO"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "变更事件列表，删除时按资源名与主键清理数仓快照"
           }
         },
         "type": "object",
         "title": "WarehouseSyncDTO",
-        "description": "数仓同步请求，按资源名精确定位需要刷新的源表"
+        "description": "数仓同步请求，按资源名与变更事件定位需要刷新或删除的数据"
       },
       "ErrorResponse": {
         "type": "object",

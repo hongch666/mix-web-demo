@@ -48,7 +48,7 @@ class DataSyncAspectTest {
         aspect = new DataSyncAspect(asyncSyncService);
         lenient().when(asyncSyncService.syncNeo4jAsync(anyString(), anyString(), any()))
             .thenReturn(Mono.empty());
-        lenient().when(asyncSyncService.syncWarehouseAsync(any(), any(), any()))
+        lenient().when(asyncSyncService.syncWarehouseAsync(any(), any(), any(), any()))
             .thenReturn(Mono.empty());
     }
 
@@ -60,7 +60,7 @@ class DataSyncAspectTest {
         StepVerifier.create(result).expectNextCount(1).verifyComplete();
 
         verify(asyncSyncService).syncNeo4jAsync(anyString(), anyString(), any());
-        verify(asyncSyncService).syncWarehouseAsync(any(), any(), any());
+        verify(asyncSyncService).syncWarehouseAsync(any(), any(), any(), any());
     }
 
     @Test
@@ -71,7 +71,7 @@ class DataSyncAspectTest {
         StepVerifier.create(result).expectNextCount(1).verifyComplete();
 
         verify(asyncSyncService, never()).syncNeo4jAsync(anyString(), anyString(), any());
-        verify(asyncSyncService, never()).syncWarehouseAsync(any(), any(), any());
+        verify(asyncSyncService, never()).syncWarehouseAsync(any(), any(), any(), any());
     }
 
     @Test
@@ -82,7 +82,7 @@ class DataSyncAspectTest {
         StepVerifier.create(result).expectNextCount(1).verifyComplete();
 
         verify(asyncSyncService, never()).syncNeo4jAsync(anyString(), anyString(), any());
-        verify(asyncSyncService, never()).syncWarehouseAsync(any(), any(), any());
+        verify(asyncSyncService, never()).syncWarehouseAsync(any(), any(), any(), any());
     }
 
     @Test
@@ -93,7 +93,7 @@ class DataSyncAspectTest {
         StepVerifier.create(result).expectError(IllegalStateException.class).verify();
 
         verify(asyncSyncService, never()).syncNeo4jAsync(anyString(), anyString(), any());
-        verify(asyncSyncService, never()).syncWarehouseAsync(any(), any(), any());
+        verify(asyncSyncService, never()).syncWarehouseAsync(any(), any(), any(), any());
     }
 
     @Test
@@ -104,7 +104,7 @@ class DataSyncAspectTest {
         StepVerifier.create(result).expectNextCount(1).verifyComplete();
 
         ArgumentCaptor<Set<String>> captor = ArgumentCaptor.forClass(Set.class);
-        verify(asyncSyncService).syncWarehouseAsync(any(), any(), captor.capture());
+        verify(asyncSyncService).syncWarehouseAsync(any(), any(), captor.capture(), any());
         assertEquals(Set.of(SyncResource.COMMENTS), captor.getValue());
     }
 

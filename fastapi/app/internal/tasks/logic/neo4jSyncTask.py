@@ -45,6 +45,30 @@ async def invalidate_graph_signal_cache_for_users(user_ids: list[int]) -> None:
     Logger.info(Messages.GRAPH_SIGNAL_CACHE_INVALIDATED)
 
 
+async def mark_tombstoned_article_ids(ids: list[int]) -> None:
+    """在当前服务的 Redis DB 中写入文章删除墓碑"""
+    redis_client = get_redis_client()
+    for article_id in ids:
+        await redis_client.set(
+            RedisKeys.article_deleted(article_id),
+            "1",
+            ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+        )
+
+
+async def filter_tombstoned_article_ids(ids: list[int]) -> tuple[list[int], list[int]]:
+    """按 Redis 删除墓碑拆分可写文章与已删文章，避免乱序任务把已删文章写回图谱"""
+    redis_client = get_redis_client()
+    active_ids: list[int] = []
+    deleted_ids: list[int] = []
+    for article_id in ids:
+        if await redis_client.exists(RedisKeys.article_deleted(article_id)):
+            deleted_ids.append(article_id)
+        else:
+            active_ids.append(article_id)
+    return active_ids, deleted_ids
+
+
 class KnowledgeGraphSyncService:
     """知识图谱同步服务：将 MySQL 业务数据同步到 Neo4j"""
 
@@ -940,6 +964,11 @@ class KnowledgeGraphSyncService:
         """按变更事件同步文章节点及其子分类、作者、标签关系，删除时按 ID 清理"""
         upsert_ids, delete_ids, _, _ = self._split_change_items(items)
         result: dict[str, int] = {}
+        if delete_ids:
+            await mark_tombstoned_article_ids(delete_ids)
+        if upsert_ids:
+            upsert_ids, tombstoned_ids = await filter_tombstoned_article_ids(upsert_ids)
+            delete_ids = sorted(set(delete_ids) | set(tombstoned_ids))
         if upsert_ids:
             rows = await self.spring_client.get_articles_by_ids(upsert_ids)
             articles = self._normalize_articles(rows)

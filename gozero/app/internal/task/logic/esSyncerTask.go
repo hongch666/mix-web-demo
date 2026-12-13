@@ -29,6 +29,8 @@ const (
 	esSyncBatchSize = 500
 	// esChangeTypeDelete 表示删除变更，其余类型统一按写入处理
 	esChangeTypeDelete = constants.SYNC_CHANGE_TYPE_DELETE
+	// articleDeletedTombstoneTTL 本地 Redis 删除墓碑有效期，覆盖异步同步乱序窗口
+	articleDeletedTombstoneTTL = time.Hour
 )
 
 // 统计一次 ES 同步过程中新增、更新、删除的文章数量
@@ -515,6 +517,7 @@ func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, chang
 		logger.Info(fmt.Sprintf(constants.ES_EXACT_SYNC_STARTED_MESSAGE, changeType, ids))
 	}
 	if changeType == esChangeTypeDelete {
+		markDeletedArticleIDs(ctx, svcCtx, ids)
 		if err := deleteESArticlesByIDs(ctx, svcCtx, ids); err != nil {
 			return err
 		}
@@ -529,12 +532,55 @@ func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, chang
 	return nil
 }
 
+// markDeletedArticleIDs 在当前服务的 Redis DB 中写入文章删除墓碑
+func markDeletedArticleIDs(ctx context.Context, svcCtx *svc.ServiceContext, ids []int64) {
+	if svcCtx.RedisClient == nil || len(ids) == 0 {
+		return
+	}
+	for _, id := range ids {
+		if err := svcCtx.RedisClient.Set(ctx, constants.ArticleDeletedKey(id), "1", articleDeletedTombstoneTTL).Err(); err != nil {
+			if svcCtx.Logger != nil {
+				svcCtx.Logger.Warningf("写入文章删除墓碑失败，articleId=%d: %v", id, err)
+			}
+		}
+	}
+}
+
+// filterDeletedArticleIDs 过滤已写入 Redis 删除墓碑的文章，避免乱序的发布同步把已删文章写回 ES
+func filterDeletedArticleIDs(ctx context.Context, svcCtx *svc.ServiceContext, ids []int64) []int64 {
+	if svcCtx.RedisClient == nil || len(ids) == 0 {
+		return ids
+	}
+	keys := make([]string, 0, len(ids))
+	for _, id := range ids {
+		keys = append(keys, constants.ArticleDeletedKey(id))
+	}
+	values, err := svcCtx.RedisClient.MGet(ctx, keys...).Result()
+	if err != nil {
+		if svcCtx.Logger != nil {
+			svcCtx.Logger.Warningf("读取文章删除墓碑失败，按原ID继续同步: %v", err)
+		}
+		return ids
+	}
+	active := make([]int64, 0, len(ids))
+	for index, value := range values {
+		if value == nil {
+			active = append(active, ids[index])
+		}
+	}
+	return active
+}
+
 // upsertESArticlesByIDs 按主键拉取文章快照并写入 ES
 func upsertESArticlesByIDs(ctx context.Context, svcCtx *svc.ServiceContext, ids []int64) error {
 	// 从执行上下文派生 logger，保证日志带上当前请求或任务的 trace_id，Logger 未注入时保持 nil，由各日志点自行判空跳过
 	var logger *utils.ZeroLogger
 	if svcCtx.Logger != nil {
 		logger = svcCtx.Logger.WithContext(ctx)
+	}
+	ids = filterDeletedArticleIDs(ctx, svcCtx, ids)
+	if len(ids) == 0 {
+		return nil
 	}
 	result, err := svcCtx.SpringClient.GetArticlesByIDs(ctx, ids)
 	if err != nil {

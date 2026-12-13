@@ -16,6 +16,7 @@ class FakeRedisClient:
         self.try_lock = AsyncMock(return_value=lock_value)
         self.unlock = AsyncMock(return_value=True)
         self.get = AsyncMock(return_value=None)
+        self.exists = AsyncMock(return_value=0)
         self.set = AsyncMock()
 
 
@@ -952,3 +953,22 @@ async def test_sync_neo4j_changes_runs_and_releases_lock(
     redis_client.unlock.assert_awaited_once_with(
         RedisKeys.LOCK_TASK_NEO4J_SYNC, "lock-value"
     )
+
+
+# 图谱删除墓碑必须写在当前服务的 Redis DB，且写文章前优先过滤墓碑
+@pytest.mark.anyio
+async def test_neo4j_delete_tombstone_helpers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    redis_client = FakeRedisClient()
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+
+    await task.mark_tombstoned_article_ids([12])
+    redis_client.set.assert_awaited_once_with(
+        RedisKeys.article_deleted(12), "1", ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS
+    )
+
+    redis_client.exists = AsyncMock(side_effect=[1, 0])
+    active, deleted = await task.filter_tombstoned_article_ids([12, 13])
+    assert active == [13]
+    assert deleted == [12]

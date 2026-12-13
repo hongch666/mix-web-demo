@@ -58,7 +58,7 @@ public class DataSyncAspect extends AbstractSyncAspect<DataSync> {
         Set<String> resources = resource.isBlank() ? Set.of() : Set.of(resource);
         return Mono.whenDelayError(
             asyncSyncService.syncNeo4jAsync(joinPoint.getSignature().toShortString(), dataSync.description(), event),
-            asyncSyncService.syncWarehouseAsync(userId, username, resources))
+            asyncSyncService.syncWarehouseAsync(userId, username, resources, event))
             .onErrorResume(error -> Mono.empty());
     }
 }
