@@ -45,7 +45,7 @@ public class AsyncSyncServiceImpl implements AsyncSyncService {
         if (syncVector) {
             tasks.add(reactiveCall(() -> fastAPIClient.syncVector(event), Messages.SYNC_VECTOR_SUCCESS));
         }
-        tasks.add(warehouseTask(Set.of(event.getResource())));
+        tasks.add(warehouseTask(Set.of(event.getResource()), event));
 
         return execute(userId, username, buildSyncTargets(syncES, syncVector), Mono.when(tasks));
     }
@@ -55,7 +55,15 @@ public class AsyncSyncServiceImpl implements AsyncSyncService {
      */
     @Override
     public Mono<Void> syncWarehouseAsync(Long userId, String username, Set<String> resources) {
-        return execute(userId, username, Messages.SYNC_TARGET_WAREHOUSE, warehouseTask(resources));
+        return syncWarehouseAsync(userId, username, resources, null);
+    }
+
+    /**
+     * 实现携带变更事件的数仓同步，删除操作按资源名与主键清理数仓快照
+     */
+    @Override
+    public Mono<Void> syncWarehouseAsync(Long userId, String username, Set<String> resources, ChangeEvent event) {
+        return execute(userId, username, Messages.SYNC_TARGET_WAREHOUSE, warehouseTask(resources, event));
     }
 
     /**
@@ -74,8 +82,8 @@ public class AsyncSyncServiceImpl implements AsyncSyncService {
     /**
      * 构造数仓同步任务，响应码非成功时转为错误
      */
-    private Mono<Void> warehouseTask(Set<String> resources) {
-        return reactiveCall(() -> fastAPIClient.syncWarehouse(resources), Messages.WAREHOUSE_SYNC_SUCCESS);
+    private Mono<Void> warehouseTask(Set<String> resources, ChangeEvent event) {
+        return reactiveCall(() -> fastAPIClient.syncWarehouse(resources, event), Messages.WAREHOUSE_SYNC_SUCCESS);
     }
 
     /**

@@ -35,9 +35,18 @@ public class FastAPIClient {
      * 调用 FastAPI 服务的数仓同步接口，按资源名集合触发数仓数据同步
      */
     public Mono<Result<?>> syncWarehouse(Set<String> resources) {
+        return syncWarehouse(resources, null);
+    }
+
+    /**
+     * 调用 FastAPI 服务的数仓同步接口，携带资源名与变更事件，删除时按资源名和主键清理数仓快照
+     */
+    public Mono<Result<?>> syncWarehouse(Set<String> resources, ChangeEvent event) {
         return serviceWebClient.request(HttpMethod.POST, "fastapi", "/task/sync-warehouse",
             ServiceRequestOptions.builder()
-                .body(Map.of("resources", resources == null ? List.of() : List.copyOf(resources)))
+                .body(Map.of(
+                    "resources", resources == null ? List.of() : List.copyOf(resources),
+                    "events", event == null ? List.of() : List.of(event)))
                 .build(),
             Messages.WAREHOUSE_SYNC_SERVICE_UNAVAILABLE);
     }

@@ -44,6 +44,20 @@ public interface AsyncSyncService {
     Mono<Void> syncWarehouseAsync(Long userId, String username, Set<String> resources);
 
     /**
+     * 异步同步 ClickHouse 数仓，携带本次变更事件以支持按资源名和主键删除快照
+     *
+     * @param userId
+     *                      触发同步的用户ID（用于日志记录）
+     * @param username
+     *                      触发同步的用户名（用于日志记录）
+     * @param resources
+     *                      本次变更涉及的源表资源名集合
+     * @param event
+     *                      变更事件，删除时携带资源名与受影响主键
+     */
+    Mono<Void> syncWarehouseAsync(Long userId, String username, Set<String> resources, ChangeEvent event);
+
+    /**
      * 异步同步 Neo4j 知识图谱
      * 此方法会在后台线程池中执行，不阻塞主流程，失败只记日志
      *
