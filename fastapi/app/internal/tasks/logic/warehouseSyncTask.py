@@ -338,6 +338,41 @@ async def _sync_article_logs(nestjs_client: NestjsClient) -> tuple[bool, set[str
     return total > 0, dirty_partitions
 
 
+def _snapshot_tables_by_resource() -> dict[str, set[str]]:
+    """构造资源名到当前态快照表的映射，文章额外包含 DWD 事件表"""
+    mapping: dict[str, set[str]] = {}
+    for table_name, resource, _ in WarehouseScripts.REMOTE_SOURCES:
+        mapping.setdefault(resource, set()).add(table_name)
+    mapping.setdefault("articles", set()).add("dwd_article_event")
+    return mapping
+
+
+async def _purge_deleted_resources(events: Optional[list[dict[str, Any]]]) -> set[str]:
+    """按变更事件中的 resource 与 ids 清理数仓当前态快照，保留行为日志与聚合统计"""
+    deleted_ids: dict[str, set[int]] = {}
+    for event in events or []:
+        if str(event.get("change_type") or "") != "delete":
+            continue
+        resource = str(event.get("resource") or "")
+        ids = {int(item) for item in event.get("ids") or [] if item is not None}
+        if resource and ids:
+            deleted_ids.setdefault(resource, set()).update(ids)
+    if not deleted_ids:
+        return set()
+
+    mapping = _snapshot_tables_by_resource()
+    changed: set[str] = set()
+    for resource, ids in deleted_ids.items():
+        for table_name in mapping.get(resource, set()):
+            await execute_clickhouse_sql(
+                f"ALTER TABLE warehouse.{table_name} "
+                f"{WarehouseScripts.SNAPSHOT_DELETE_BY_IDS}",
+                {"ids": tuple(sorted(ids))},
+            )
+            changed.add(table_name)
+    return changed
+
+
 async def _existing_log_partitions(table_name: str) -> set[str]:
     """查询指定数仓表当前存在的分区编号"""
     rows = await execute_clickhouse_query(
@@ -564,6 +599,7 @@ async def _sync_warehouse(
     spring_client: SpringClient,
     nestjs_client: Optional[NestjsClient] = None,
     resources: Optional[set[str]] = None,
+    events: Optional[list[dict[str, Any]]] = None,
 ) -> None:
     """执行数仓全链路同步：并发拉取 ODS 源表、同步日志表并刷新快照表与脏分区"""
     await create_warehouse_tables_async()
@@ -585,6 +621,9 @@ async def _sync_warehouse(
             changed_sources.add(table_name)
         dirty_partitions |= partitions
     try:
+        purged_resources = await _purge_deleted_resources(events)
+        if purged_resources:
+            changed_sources |= purged_resources
         if nestjs_client and _should_sync_log_sources(resources):
             article_log_result, api_log_result = await asyncio.gather(
                 _sync_article_logs(nestjs_client),
@@ -628,6 +667,7 @@ async def sync_warehouse_async(
     spring_client: Optional[SpringClient] = None,
     nestjs_client: Optional[NestjsClient] = None,
     resources: Optional[list[str]] = None,
+    events: Optional[list[dict[str, Any]]] = None,
 ) -> None:
     """通过 Spring/Nest 内部接口同步 ODS 并刷新数仓，可按资源名精确到表"""
     if spring_client is None:
@@ -641,6 +681,6 @@ async def sync_warehouse_async(
         Logger.info(Messages.WAREHOUSE_LOCK_NOT_ACQUIRED)
         return
     try:
-        await _sync_warehouse(spring_client, nestjs_client, resource_set)
+        await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
     finally:
         await redis_client.unlock(RedisKeys.LOCK_TASK_WAREHOUSE, lock_value)

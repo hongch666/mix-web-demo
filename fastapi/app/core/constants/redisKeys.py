@@ -113,6 +113,19 @@ class RedisKeys:
     ARTICLE_CONTENT_HASH_PREFIX: str = "article_content_hash:"
     """文章内容 hash 的 key 前缀，运行时拼接 article_id"""
 
+    # ===== 文章删除墓碑 =====
+
+    ARTICLE_DELETED_PREFIX: str = "article:deleted:"
+    """文章删除墓碑的 key 前缀，各服务写入自己的 Redis DB"""
+
+    ARTICLE_DELETED_TTL_SECONDS: int = 3600
+    """文章删除墓碑有效期，覆盖异步同步任务乱序窗口"""
+
+    @staticmethod
+    def article_deleted(article_id: int) -> str:
+        """生成文章删除墓碑的完整 key"""
+        return f"{RedisKeys.ARTICLE_DELETED_PREFIX}{article_id}"
+
     # ===== 分布式锁 key 及其过期时间（集中于此，消除 messages/defaults 重复定义）=====
 
     LOCK_TASK_ANALYZE_CACHE: str = "lock:task:analyze:cache"

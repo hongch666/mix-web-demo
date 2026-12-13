@@ -632,6 +632,30 @@ async def initialize_article_content_hash_cache_async(
     )
 
 
+async def _filter_tombstoned_article_ids(
+    ids: list[int], redis_client: Any
+) -> tuple[list[int], list[int]]:
+    """按 Redis 删除墓碑拆分可写文章与已删文章，避免乱序任务把已删文章写回向量库"""
+    active_ids: list[int] = []
+    deleted_ids: list[int] = []
+    for article_id in ids:
+        if await redis_client.exists(RedisKeys.article_deleted(article_id)):
+            deleted_ids.append(article_id)
+        else:
+            active_ids.append(article_id)
+    return active_ids, deleted_ids
+
+
+async def _mark_tombstoned_article_ids(ids: list[int], redis_client: Any) -> None:
+    """在当前服务的 Redis DB 中写入文章删除墓碑"""
+    for article_id in ids:
+        await redis_client.set(
+            RedisKeys.article_deleted(article_id),
+            "1",
+            ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+        )
+
+
 async def _sync_changed_articles(
     dependencies: VectorSyncDependencies,
     change_type: str,
@@ -649,12 +673,19 @@ async def _sync_changed_articles(
     redis_client: Any = dependencies.redis_client
 
     if change_type == "delete":
+        await _mark_tombstoned_article_ids(ids, redis_client)
         deleted: int = await vector_mapper.delete_by_article_ids(ids)
         await redis_client.delete(
             *[RedisKeys.article_content_hash(article_id) for article_id in ids]
         )
         Logger.info(f"{Messages.SYNC_VECTOR_EXACT_DELETED}: {deleted}")
         await invalidate_vector_query_cache()
+        return
+
+    ids, tombstoned_ids = await _filter_tombstoned_article_ids(ids, redis_client)
+    if tombstoned_ids:
+        await vector_mapper.delete_by_article_ids(tombstoned_ids)
+    if not ids:
         return
 
     articles: list[Any] = await dependencies.spring_client.get_articles_by_ids(ids)

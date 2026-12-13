@@ -831,3 +831,29 @@ async def test_apply_log_deletions_skips_missing_partition(
     assert changed == set()
     assert partitions == set()
     execute.assert_not_awaited()
+
+
+# 删除事件必须按资源名与主键清理数仓当前态快照
+@pytest.mark.anyio
+async def test_purge_deleted_resources_uses_event_resource_and_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    execute = AsyncMock()
+    monkeypatch.setattr(task, "execute_clickhouse_sql", execute)
+
+    changed = await task._purge_deleted_resources(
+        [
+            {"resource": "articles", "change_type": "delete", "ids": [101, 102]},
+            {"resource": "category", "change_type": "delete", "ids": [7]},
+            {"resource": "likes", "change_type": "insert", "ids": [9]},
+        ]
+    )
+
+    assert changed == {"ods_articles", "dwd_article_event", "ods_category"}
+    calls = [call.args[0] for call in execute.await_args_list]
+    assert any("warehouse.ods_articles" in sql for sql in calls)
+    assert any("warehouse.dwd_article_event" in sql for sql in calls)
+    assert any("warehouse.ods_category" in sql for sql in calls)
+    assert all(
+        call.args[1]["ids"] in ((101, 102), (7,)) for call in execute.await_args_list
+    )

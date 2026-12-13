@@ -39,8 +39,12 @@ class Neo4jSyncDTO(BaseModel):
 
 
 class WarehouseSyncDTO(BaseModel):
-    """数仓同步请求，按资源名精确定位需要刷新的源表"""
+    """数仓同步请求，按资源名与变更事件定位需要刷新或删除的数据"""
 
     resources: list[str] = Field(
         default_factory=list, description="本次变更涉及的源表资源名，为空时全表同步"
+    )
+    events: list[ChangeEventDTO] = Field(
+        default_factory=list,
+        description="变更事件列表，删除时按资源名与主键清理数仓快照",
     )

@@ -16,6 +16,7 @@ class FakeRedisClient:
         self.try_lock = AsyncMock(return_value=lock_value)
         self.unlock = AsyncMock(return_value=True)
         self.get = AsyncMock(return_value=None)
+        self.exists = AsyncMock(return_value=0)
         self.set = AsyncMock()
         self.delete = AsyncMock()
 
@@ -725,3 +726,21 @@ async def test_exact_vector_upsert_skips_unchanged_content(
     vector_mapper.upsert_articles.assert_not_awaited()
     # 内容未变化时向量没被改写，不需要失效检索缓存
     fake_vector_cache_invalidation.assert_not_awaited()
+
+
+# 删除墓碑必须写在当前服务的 Redis DB，且写文章前优先过滤墓碑
+@pytest.mark.anyio
+async def test_vector_delete_tombstone_helpers() -> None:
+    redis_client = FakeRedisClient()
+    await task._mark_tombstoned_article_ids([9], redis_client)
+
+    redis_client.set.assert_awaited_once_with(
+        RedisKeys.article_deleted(9), "1", ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS
+    )
+
+    redis_client.exists = AsyncMock(side_effect=[True, False])
+    active, tombstoned = await task._filter_tombstoned_article_ids(
+        [9, 10], redis_client
+    )
+    assert active == [10]
+    assert tombstoned == [9]
