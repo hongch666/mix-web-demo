@@ -3,15 +3,6 @@ class Scripts:
     脚本类 — SQL 语句、Cypher 语句、安全规则（SQL / 数据脱敏）
     """
 
-    # ===== 增量同步 SQL 拼接 =====
-
-    @staticmethod
-    def NEO4J_SQL_INCREMENTAL_SUFFIX_FORMAT(
-        base_sql: str, timestamp_column: str, sync_time_text: str
-    ) -> str:
-        """按时间戳列为增量同步 SQL 拼接 WHERE 与 ORDER BY 后缀"""
-        return f"{base_sql} WHERE {timestamp_column} >= '{sync_time_text}' ORDER BY {timestamp_column} ASC"
-
     # ===== ClickHouse SQL 模板 =====
 
     @staticmethod
@@ -23,102 +14,6 @@ class Scripts:
             "ifNull(max(toUnixTimestamp(stat_time)), 0) AS max_stat_ts "
             f"FROM {table}"
         )
-
-    # ===== Neo4j 同步 SQL =====
-
-    NEO4J_SQL_SELECT_USERS: str = (
-        "SELECT id, name, email, role, img, signature, create_at, update_at FROM user"
-    )
-    """增量同步使用的用户取数 SQL"""
-
-    NEO4J_SQL_SELECT_CATEGORIES: str = "SELECT id, name, update_time FROM category"
-    """增量同步使用的分类取数 SQL"""
-
-    NEO4J_SQL_SELECT_SUB_CATEGORIES: str = (
-        "SELECT id, name, category_id, update_time FROM sub_category"
-    )
-    """增量同步使用的子分类取数 SQL"""
-
-    NEO4J_SQL_SELECT_ARTICLES: str = "SELECT id, title, tags, status, views, user_id, sub_category_id, create_at, update_at, content FROM articles"
-    """增量同步使用的文章取数 SQL"""
-
-    NEO4J_SQL_SELECT_LIKES: str = "SELECT user_id, article_id, created_time FROM likes"
-    """增量同步使用的点赞取数 SQL"""
-
-    NEO4J_SQL_SELECT_COLLECTS: str = (
-        "SELECT user_id, article_id, created_time FROM collects"
-    )
-    """增量同步使用的收藏取数 SQL"""
-
-    NEO4J_SQL_SELECT_COMMENTS: str = (
-        "SELECT id, user_id, article_id, create_time, update_time FROM comments"
-    )
-    """增量同步使用的评论取数 SQL"""
-
-    NEO4J_SQL_SELECT_FOCUS: str = "SELECT user_id, focus_id, created_time FROM focus"
-    """增量同步使用的关注取数 SQL"""
-
-    # ===== SQL 安全规则 =====
-
-    SQL_QUERY_PREFIX: str = "SELECT"
-    """只读查询语句的统一前缀"""
-
-    SQL_READONLY_ALLOWED_PREFIXES: list[str] = [
-        "SELECT",
-        "WITH",
-        "SHOW",
-        "DESC",
-        "DESCRIBE",
-        "EXPLAIN",
-    ]
-    """只读语句前缀白名单"""
-
-    SQL_DANGEROUS_KEYWORDS: list[str] = [
-        "INSERT",
-        "UPDATE",
-        "DELETE",
-        "DROP",
-        "ALTER",
-        "TRUNCATE",
-        "CREATE",
-        "REPLACE",
-        "MERGE",
-        "CALL",
-        "GRANT",
-        "REVOKE",
-        "COMMIT",
-        "ROLLBACK",
-        "SET",
-        "USE",
-        "RENAME",
-        "LOCK",
-        "UNLOCK",
-        "HANDLER",
-        "LOAD",
-        "ANALYZE",
-        "OPTIMIZE",
-        "REPAIR",
-        "KILL",
-    ]
-    """危险 SQL 关键字清单"""
-
-    SQL_DANGEROUS_PATTERNS: list[str] = [
-        "INTO OUTFILE",
-        "INTO DUMPFILE",
-        "FOR UPDATE",
-        "LOCK IN SHARE MODE",
-    ]
-    """危险 SQL 语句正则"""
-
-    DANGEROUS_SQL_REQUEST_PATTERNS: list[str] = [
-        r"\b(update|delete|insert|drop|alter|truncate|create|replace|merge)\b",
-    ]
-    """识别请求文本中写库意图的正则"""
-
-    SAFE_SQL_QUERY_REQUEST_PATTERNS: list[str] = [
-        r"^(查询|查看|统计|列出|展示|获取|分析).*(最近|最新|已)?(更新|新增)的",
-    ]
-    """识别请求文本中只读查询意图的正则"""
 
     # ===== 数据脱敏规则 =====
 

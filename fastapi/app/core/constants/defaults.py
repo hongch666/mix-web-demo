@@ -52,10 +52,6 @@ class Defaults:
 
     SYSTEM_USER_ID: int = -1
     """无登录用户时的系统调用身份，与内部令牌 userId=-1 的语义一致"""
-    ROLE_ADMIN: str = "admin"
-    """管理员角色标识"""
-    ROLE_USER: str = "user"
-    """普通用户角色标识"""
 
     # ===== 图谱搜索权重配置 =====
 
