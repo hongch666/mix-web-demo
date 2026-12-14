@@ -2,4 +2,3 @@
 export { LogDeletionController } from "./logDeletion.controller";
 export { LogDeletionModule } from "./logDeletion.module";
 export { LogDeletionService } from "./logDeletion.service";
-export type { LogDeletionSource } from "./logDeletion.service";

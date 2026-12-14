@@ -7,6 +7,7 @@ import utc from "dayjs/plugin/utc";
 import { Model, Types } from "mongoose";
 import { Defaults, LogTypes, Messages } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
+import type { CursorPage, CursorSyncPage } from "src/common/interfaces";
 import type { CreatedAtCursor } from "src/common/utils";
 import {
   CREATED_AT_CURSOR_INDEX,
@@ -17,6 +18,13 @@ import {
 } from "src/common/utils";
 import { LogDeletionService } from "src/module/system/logDeletion";
 import { CreateApiLogDto, QueryApiLogDto } from "./dto/apiLog.dto";
+import type {
+  ApiCallCountStat,
+  ApiLogListItem,
+  ApiLogSyncItem,
+  ApiResponseTimeStat,
+  LeanApiLog,
+} from "./apiLog.interface";
 import { ApiLog, ApiLogDocument } from "./schema/apiLog.schema";
 
 dayjs.extend(utc);
@@ -30,50 +38,6 @@ const TIMEZONE = "Asia/Shanghai";
  */
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * API 日志分页列表项数据结构，时间为格式化后的字符串
- */
-interface ApiLogListItem {
-  _id: unknown;
-  userId: number;
-  username: string;
-  apiDescription: string;
-  apiPath: string;
-  apiMethod: string;
-  queryParams: Record<string, unknown>;
-  pathParams: Record<string, unknown>;
-  requestBody: Record<string, unknown>;
-  responseTime: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-/**
- * API 日志分页查询结果，含总数、列表与下一页游标
- */
-interface ApiLogPageResult {
-  total: number;
-  list: ApiLogListItem[];
-  nextCursor: string | null;
-}
-
-/** lean 查询返回的纯对象结构，_id 直接透传给前端 */
-type LeanApiLog = ApiLog & { _id: Types.ObjectId };
-
-/**
- * API 日志游标同步返回的单条数据结构
- */
-interface ApiLogSyncItem {
-  _id: unknown;
-  userId: number;
-  username: string;
-  apiDescription: string;
-  apiPath: string;
-  apiMethod: string;
-  responseTime: number;
-  createdAt?: string;
-}
 
 /**
  * API 日志服务，负责日志的攒批写入、条件分页查询、删除及接口耗时与调用次数的聚合统计
@@ -145,7 +109,9 @@ export class ApiLogService {
    * 根据条件查询日志（分页）
    * @param query 查询条件
    */
-  async findByFilter(query: QueryApiLogDto): Promise<ApiLogPageResult> {
+  async findByFilter(
+    query: QueryApiLogDto,
+  ): Promise<CursorPage<ApiLogListItem>> {
     const {
       userId,
       username,
@@ -336,7 +302,7 @@ export class ApiLogService {
   async findByCursor(
     cursor: string | null,
     limit: number,
-  ): Promise<{ list: ApiLogSyncItem[]; nextCursor: string | null }> {
+  ): Promise<CursorSyncPage<ApiLogSyncItem>> {
     const safeLimit: number = Math.min(Math.max(limit || 1000, 1), 5000);
     const filter =
       cursor && Types.ObjectId.isValid(cursor)
@@ -374,7 +340,7 @@ export class ApiLogService {
    * 获取所有接口的平均响应速度（供 FastAPI 内部远程调用）
    * 按接口路径、方法和描述分组，求平均响应时间
    */
-  async getApiAverageResponseTime(): Promise<unknown[]> {
+  async getApiAverageResponseTime(): Promise<ApiResponseTimeStat[]> {
     return this.apiLogModel
       .aggregate([
         {
@@ -407,7 +373,7 @@ export class ApiLogService {
    * 获取接口调用次数（供 FastAPI 内部远程调用）
    * 按接口路径、方法和描述分组，统计调用次数
    */
-  async getCalledCount(): Promise<unknown[]> {
+  async getCalledCount(): Promise<ApiCallCountStat[]> {
     return this.apiLogModel
       .aggregate([
         {

@@ -5,38 +5,17 @@ import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import { Model, Types } from "mongoose";
 import { Defaults } from "src/common/constants";
+import type { CursorSyncPage } from "src/common/interfaces";
+import type {
+  LogDeletionSource,
+  LogDeletionSyncItem,
+} from "./logDeletion.interface";
 import { LogDeletion, LogDeletionDocument } from "./schema/logDeletion.schema";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const TIMEZONE = "Asia/Shanghai";
-
-/**
- * 待记录墓碑的日志来源，按被删日志的主键与原产生时间描述
- */
-export interface LogDeletionSource {
-  id: string;
-  createdAt?: Date;
-}
-
-/**
- * 墓碑游标同步返回的单条数据结构，时间为格式化后的字符串
- */
-interface LogDeletionSyncItem {
-  _id: unknown;
-  logType: string;
-  eventId: string;
-  logCreatedAt?: string;
-}
-
-/**
- * 墓碑游标同步的分页结果，含列表与下一页游标
- */
-interface LogDeletionSyncPage {
-  list: LogDeletionSyncItem[];
-  nextCursor: string | null;
-}
 
 /**
  * 日志删除墓碑服务，负责记录被删除日志并在数仓同步时按游标下发
@@ -95,7 +74,7 @@ export class LogDeletionService {
   async findByCursor(
     cursor: string | null,
     limit: number,
-  ): Promise<LogDeletionSyncPage> {
+  ): Promise<CursorSyncPage<LogDeletionSyncItem>> {
     const safeLimit: number = Math.min(
       Math.max(limit || 1000, 1),
       Defaults.LOG_DELETION_SYNC_MAX_LIMIT,

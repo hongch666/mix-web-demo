@@ -17,8 +17,8 @@ import (
 var (
 	chatMessagesFieldNames          = builder.RawFieldNames(&ChatMessages{})
 	chatMessagesRows                = strings.Join(chatMessagesFieldNames, ",")
-	chatMessagesRowsExpectAutoSet   = strings.Join(stringx.Remove(chatMessagesFieldNames, "`id`", "`create_at`", "`create_time`", "`created_at`", "`update_at`", "`update_time`", "`updated_at`"), ",")
-	chatMessagesRowsWithPlaceHolder = strings.Join(stringx.Remove(chatMessagesFieldNames, "`id`", "`create_at`", "`create_time`", "`created_at`", "`update_at`", "`update_time`", "`updated_at`"), "=?,") + "=?"
+	chatMessagesRowsExpectAutoSet   = strings.Join(stringx.Remove(chatMessagesFieldNames, "`id`", "`conversation_high`", "`conversation_low`", "`create_at`", "`create_time`", "`created_at`", "`update_at`", "`update_time`", "`updated_at`"), ",")
+	chatMessagesRowsWithPlaceHolder = strings.Join(stringx.Remove(chatMessagesFieldNames, "`id`", "`conversation_high`", "`conversation_low`", "`create_at`", "`create_time`", "`created_at`", "`update_at`", "`update_time`", "`updated_at`"), "=?,") + "=?"
 )
 
 type (
@@ -74,14 +74,14 @@ func (m *defaultChatMessagesModel) FindOne(ctx context.Context, id uint64) (*Cha
 }
 
 func (m *defaultChatMessagesModel) Insert(ctx context.Context, data *ChatMessages) (sql.Result, error) {
-	query := fmt.Sprintf("insert into %s (%s) values (?, ?, ?, ?, ?, ?)", m.table, chatMessagesRowsExpectAutoSet)
-	ret, err := m.conn.ExecCtx(ctx, query, data.SenderId, data.ReceiverId, data.Content, data.IsRead, data.ConversationLow, data.ConversationHigh)
+	query := fmt.Sprintf("insert into %s (%s) values (?, ?, ?, ?)", m.table, chatMessagesRowsExpectAutoSet)
+	ret, err := m.conn.ExecCtx(ctx, query, data.SenderId, data.ReceiverId, data.Content, data.IsRead)
 	return ret, err
 }
 
 func (m *defaultChatMessagesModel) Update(ctx context.Context, data *ChatMessages) error {
 	query := fmt.Sprintf("update %s set %s where `id` = ?", m.table, chatMessagesRowsWithPlaceHolder)
-	_, err := m.conn.ExecCtx(ctx, query, data.SenderId, data.ReceiverId, data.Content, data.IsRead, data.ConversationLow, data.ConversationHigh, data.Id)
+	_, err := m.conn.ExecCtx(ctx, query, data.SenderId, data.ReceiverId, data.Content, data.IsRead, data.Id)
 	return err
 }
 

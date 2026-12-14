@@ -237,33 +237,6 @@ class Messages:
         return "权限拒绝：当前账户不能执行任意数据查询。"
 
     @staticmethod
-    def SQL_TOOL_ROW_SCOPE_REQUIRED(user_id: int) -> str:
-        """构造 SQL 查询需限定本人数据并带绑定参数的行级权限拒绝消息"""
-        return (
-            f"权限拒绝：当前账户仅允许查询本人数据。请在 SQL 中增加 user_id 条件，"
-            f"并使用绑定参数 :user_id 值为 {user_id}，例如 "
-            f'"WHERE user_id = :user_id"，params 传入 {{"user_id": {user_id}}}。'
-            "修改后重新执行同一查询即可。"
-        )
-
-    @staticmethod
-    def SQL_TOOL_ROW_SCOPE_FOREIGN_USER(user_id: int) -> str:
-        """构造查询绑定 user_id 与当前用户不一致的行级权限拒绝消息"""
-        return (
-            f"权限拒绝：查询绑定的 user_id 与当前用户不一致。"
-            f"当前账户仅允许查询 user_id = {user_id} 的数据，"
-            "请修正绑定参数后重新执行。"
-        )
-
-    @staticmethod
-    def MONGODB_ROW_SCOPE_REQUIRED(user_id: int) -> str:
-        """构造 MongoDB 日志查询需限定本人数据的权限拒绝消息"""
-        return (
-            f"权限拒绝：当前账户仅允许查询本人日志。"
-            f'请在 filter_dict 中增加 {{"userId": {user_id}}} 后重新执行查询。'
-        )
-
-    @staticmethod
     def TOOL_SCOPE_DENIAL_LOG(tool_name: str, denial: str) -> str:
         """构造工具行级范围拒绝执行的审计日志消息"""
         return f"[工具权限] {tool_name} 拒绝执行: {denial}"
@@ -396,28 +369,6 @@ class Messages:
     def LLM_CHAT_HISTORY_LOAD_FAILED(error: Exception) -> str:
         """构造聊天历史加载失败的日志消息"""
         return f"加载聊天历史失败: {error}"
-
-    @staticmethod
-    def LLM_CHAT_CONTEXT_TRIMMED(
-        service_name: str,
-        kept_rounds: int,
-        dropped_rounds: int,
-        estimated_tokens: int,
-    ) -> str:
-        """构造聊天历史按上下文预算裁剪轮次的日志消息"""
-        return (
-            f"{service_name} 聊天历史按上下文预算裁剪: "
-            f"保留 {kept_rounds} 轮, 丢弃 {dropped_rounds} 轮, "
-            f"估算 {estimated_tokens} tokens"
-        )
-
-    @staticmethod
-    def LLM_CHAT_CONTEXT_TRUNCATED(service_name: str, estimated_tokens: int) -> str:
-        """构造聊天历史预算不足截断最后一轮的日志消息"""
-        return (
-            f"{service_name} 聊天历史预算不足，已截断最后一轮内容: "
-            f"估算 {estimated_tokens} tokens"
-        )
 
     @staticmethod
     def LLM_CHAT_MEMORY_LOAD_FAILED(error: Exception) -> str:
@@ -614,11 +565,6 @@ class Messages:
     def CONFIG_FILE_NOT_FOUND(searched_paths: str) -> str:
         """构造 application.yaml 配置文件未找到的错误提示消息"""
         return f"未找到 application.yaml，请确认配置文件存在。已搜索路径:\n{searched_paths}"
-
-    @staticmethod
-    def CLICKHOUSE_DEGRADE_TO_DB(error_type: str, error: Exception) -> str:
-        """构造 ClickHouse 查询失败降级为 DB 的警告消息"""
-        return f"ClickHouse 查询失败，降级为 DB: {error_type}: {error}"
 
     @staticmethod
     def DATABASE_TABLE_CREATION_FAILED(error: Exception) -> str:
@@ -882,18 +828,6 @@ class Messages:
         return f"...[截断, 共 {count} 项]"
 
     @staticmethod
-    def MONGODB_LOG_COLLECTION_GET_FAILED(error: Exception) -> str:
-        """构造获取日志集合失败的错误消息"""
-        return f"获取日志集合失败: {error}"
-
-    @staticmethod
-    def MONGODB_COLLECTION_INFO_GET_FAILED(
-        collection_name: str, error: Exception
-    ) -> str:
-        """构造获取 collection 信息失败的错误消息"""
-        return f"无法获取 {collection_name} 的信息: {error}"
-
-    @staticmethod
     def MONGODB_COLLECTION_LIST_FAILED(error: Exception) -> str:
         """构造获取 collection 列表失败的错误消息"""
         return f"获取 collection 列表失败: {error}"
@@ -1029,28 +963,6 @@ class Messages:
         return f"{index}. {fields}"
 
     @staticmethod
-    def USER_MONTHLY_TREND(user_id: int, trend_name: str, total: int, days: int) -> str:
-        """构造用户月度行为趋势统计的日志消息"""
-        return f"用户 {user_id} 本月{trend_name}趋势: 总数={total}, 天数={days}"
-
-    @staticmethod
-    def ARTICLE_VIEW_DISTRIBUTION_QUERY_STARTED(user_id: int) -> str:
-        """构造开始查询用户浏览分布的日志消息"""
-        return f"开始查询用户 {user_id} 的浏览分布"
-
-    @staticmethod
-    def ARTICLE_VIEW_DISTRIBUTION_EMPTY(user_id: int) -> str:
-        """构造用户无浏览记录的日志消息"""
-        return f"用户 {user_id} 无浏览记录"
-
-    @staticmethod
-    def ARTICLE_VIEW_DISTRIBUTION_RESULT(
-        user_id: int, total: int, articles: int
-    ) -> str:
-        """构造用户文章浏览分布统计结果的日志消息"""
-        return f"用户 {user_id} 的文章浏览分布: 总浏览数={total}, 文章数={articles}"
-
-    @staticmethod
     def ARTICLE_VIEW_DISTRIBUTION_FAILED(error: Exception) -> str:
         """构造获取文章浏览分布失败的错误消息"""
         return f"获取文章浏览分布失败: {error}"
@@ -1131,19 +1043,9 @@ class Messages:
         return f"成功添加 {article_ids_count} 篇文章，共 {doc_count} 个文本块到向量存储"
 
     @staticmethod
-    def RAG_BATCH_ADD_FAILED(error: Exception) -> str:
-        """构造批量添加文章到向量存储失败的错误消息"""
-        return f"添加文章到向量存储失败: {str(error)}"
-
-    @staticmethod
     def RAG_DELETE_ARTICLES_SUCCESS(deleted: int, article_count: int) -> str:
         """构造从向量存储删除文章向量成功的日志消息"""
         return f"向量存储删除完成：命中 {article_count} 篇文章，删除 {deleted} 条向量"
-
-    @staticmethod
-    def RAG_DELETE_ARTICLES_FAILED(error: Exception) -> str:
-        """构造从向量存储删除文章向量失败的错误消息"""
-        return f"从向量存储删除文章向量失败: {str(error)}"
 
     @staticmethod
     def HYDE_GENERATION_SUCCESS(query_len: int, hyde_len: int) -> str:
@@ -1180,21 +1082,6 @@ class Messages:
     def RAG_CONTEXT_FETCH_FAILED(error: Exception) -> str:
         """构造获取文章上下文失败的错误消息"""
         return f"获取文章上下文失败: {error}"
-
-    @staticmethod
-    def CATEGORY_REFERENCE_QUERY_STARTED(sub_category_id: int) -> str:
-        """构造开始获取子分类权威参考文本的日志消息"""
-        return f"获取子分类 {sub_category_id} 的权威参考文本"
-
-    @staticmethod
-    def CATEGORY_REFERENCE_FOUND(reference_type: str) -> str:
-        """构造成功获取权威参考文本的日志消息"""
-        return f"成功获取参考文本: type={reference_type}"
-
-    @staticmethod
-    def CATEGORY_REFERENCE_NOT_FOUND(sub_category_id: int) -> str:
-        """构造子分类无权威参考文本的日志消息"""
-        return f"子分类 {sub_category_id} 无权威参考文本"
 
     @staticmethod
     def ANALYZE_CACHE_UPDATE_FAILED(cache_action: str, error: Exception) -> str:
@@ -1329,11 +1216,6 @@ class Messages:
     def LLM_SUMMARIZE_FAILED(service_name: str, error: Exception) -> str:
         """构造大模型总结失败的错误消息"""
         return f"{service_name}总结失败: {error}"
-
-    @staticmethod
-    def LLM_SUMMARY_RESULT_HEADER(service_name: str) -> str:
-        """构造大模型总结结果标题头的展示文本"""
-        return f"【{service_name}总结】"
 
     @staticmethod
     def LLM_SUMMARY_RESULT_ENTRY(service_name: str, content: str) -> str:
@@ -1747,11 +1629,6 @@ class Messages:
         return f"已删除旧向量 (IDs: {article_ids})"
 
     @staticmethod
-    def VECTOR_DELETE_OLD_FAILED(error: Exception) -> str:
-        """构造删除旧向量失败将覆盖写入的警告消息"""
-        return f"删除旧向量失败，将覆盖: {error}"
-
-    @staticmethod
     def VECTOR_STALE_VECTORS_FOUND(ids: str) -> str:
         """构造发现已删除或下架文章残留向量的日志消息"""
         return f"向量库中存在已删除或已下架文章的残留向量 (IDs: {ids})"
@@ -1775,13 +1652,6 @@ class Messages:
     def VECTOR_SKIP_CLEANUP_INCOMPLETE(fetched: int, total: int) -> str:
         """构造文章列表未完整获取跳过清理避免误删的警告消息"""
         return f"文章列表未完整获取（已取 {fetched} / 共 {total}），跳过残留向量清理以避免误删"
-
-    @staticmethod
-    def VECTOR_BATCH_SYNC_RETRY(
-        batch_num: int, retry_count: int, max_retries: int, result: str
-    ) -> str:
-        """构造批次同步返回失败准备重试的日志消息"""
-        return f"批次 {batch_num} 同步返回失败信息，准备重试 ({retry_count}/{max_retries}): {result}"
 
     @staticmethod
     def VECTOR_BATCH_SYNC_SUCCESS(batch_num: int, result: str) -> str:
@@ -2583,16 +2453,6 @@ class Messages:
     CONCURRENT_SUMMARY_MESSAGE: str = "开始并发调用三个大模型进行总结"
     """并发触发模型总结的日志消息"""
 
-    DANGEROUS_SQL_REQUEST_PATTERNS: list[str] = [
-        r"\b(update|delete|insert|drop|alter|truncate|create|replace|merge)\b",
-        r"(把|将).*(修改|更新|删除|新增|插入|写入|创建|清空|重置|下架|发布|设为|设置为|改成|改为)",
-        r"(帮我|请|给我|直接|批量).*(修改|更新|删除|新增|插入|写入|创建|清空|重置|下架|发布|设为|设置为|改成|改为).*(数据库|数据|表|记录|文章|用户|评论|点赞|收藏|status|状态|字段)",
-        r"(修改|更新|删除|新增|插入|写入|创建|清空|重置).*(数据库|数据|表|记录|文章|用户|评论|点赞|收藏|status|状态|字段)",
-        r"(删除|清空|重置).*(数据|记录|表|文章|用户|评论)",
-        r"(新增|插入|写入|创建).*(数据|记录|表|文章|用户|评论)",
-    ]
-    """识别请求文本中危险 SQL 意图的正则"""
-
     CLAUDE_CALL_FAILED_ERROR: str = "Claude调用失败"
     """Claude 调用失败的错误消息"""
 
@@ -2665,35 +2525,8 @@ class Messages:
     ERROR_ARTICLE_NOT_FOUND: str = "ARTICLE_NOT_FOUND"
     """错误标识：文章不存在"""
 
-    ERROR_COLLECTION_NAME_REQUIRED: str = "COLLECTION_NAME_REQUIRED"
-    """错误标识：缺少 collection_name"""
-
-    ERROR_GLM_CALL_FAILED: str = "GLM_CALL_FAILED"
-    """错误标识：GLM 调用失败"""
-
-    ERROR_FASTAPI_SERVER_ERROR: str = "FASTAPI_SERVER_ERROR"
-    """错误标识：FastAPI 服务内部错误"""
-
-    ERROR_GEMINI_CALL_FAILED: str = "GEMINI_CALL_FAILED"
-    """错误标识：Gemini 调用失败"""
-
-    ERROR_GEMINI_QUOTA_EXCEEDED: str = "GEMINI_QUOTA_EXCEEDED"
-    """错误标识：Gemini 配额用尽"""
-
-    ERROR_GEMINI_RATE_LIMIT_EXCEEDED: str = "GEMINI_RATE_LIMIT_EXCEEDED"
-    """错误标识：Gemini 调用频率超限"""
-
-    ERROR_GPT_CALL_FAILED: str = "GPT_CALL_FAILED"
-    """错误标识：GPT 调用失败"""
-
-    ERROR_GPT_RATE_LIMIT_EXCEEDED: str = "GPT_RATE_LIMIT_EXCEEDED"
-    """错误标识：GPT 调用频率超限"""
-
     ERROR_INITIALIZATION_ERROR: str = "INITIALIZATION_ERROR"
     """错误标识：初始化失败"""
-
-    ERROR_INTENT_ROUTER_NO_PERMISSION: str = "INTENT_ROUTER_NO_PERMISSION"
-    """错误标识：意图路由无权限"""
 
     ERROR_INTERNAL_TOKEN_EXPIRED: str = "INTERNAL_TOKEN_EXPIRED"
     """错误标识：内部令牌已过期"""
@@ -2713,23 +2546,11 @@ class Messages:
     ERROR_INTERNAL_TOKEN_SERVICE_MISMATCH: str = "INTERNAL_TOKEN_SERVICE_MISMATCH"
     """错误标识：内部令牌服务名不匹配"""
 
-    ERROR_NO_ADMIN_PERMISSION: str = "NO_ADMIN_PERMISSION"
-    """错误标识：缺少管理员权限"""
-
-    ERROR_NO_RELEVANT_ARTICLES: str = "NO_RELEVANT_ARTICLES"
-    """错误标识：没有相关文章"""
-
     ERROR_PARAM_PARSE_FAILED: str = "PARAM_PARSE_FAILED"
     """错误标识：参数解析失败"""
 
     ERROR_PERMISSION_CHECK_FAILED: str = "PERMISSION_CHECK_FAILED"
     """错误标识：权限校验失败"""
-
-    ERROR_RABBITMQ_CLIENT_NOT_INITIALIZED: str = "RABBITMQ_CLIENT_NOT_INITIALIZED"
-    """错误标识：RabbitMQ 客户端未初始化"""
-
-    ERROR_RABBITMQ_NOT_CONNECTED: str = "RABBITMQ_NOT_CONNECTED"
-    """错误标识：RabbitMQ 未连接"""
 
     ERROR_SERVICE_CALL_FAILED: str = "SERVICE_CALL_FAILED"
     """错误标识：服务调用失败"""
@@ -2997,41 +2818,6 @@ class Messages:
     NEO4J_PREDEFINED_QUERY_TOOL_NAME: str = "execute_knowledge_graph_query"
     """预定义图谱查询的工具名"""
 
-    NEO4J_SQL_SELECT_ARTICLES: str = (
-        "SELECT id, title, tags, status, views, user_id, sub_category_id, "
-        "create_at, update_at, content FROM articles"
-    )
-    """同步使用的文章取数 SQL"""
-
-    NEO4J_SQL_SELECT_CATEGORIES: str = "SELECT id, name, update_time FROM category"
-    """同步使用的分类取数 SQL"""
-
-    NEO4J_SQL_SELECT_COLLECTS: str = (
-        "SELECT user_id, article_id, created_time FROM collects"
-    )
-    """同步使用的收藏取数 SQL"""
-
-    NEO4J_SQL_SELECT_COMMENTS: str = (
-        "SELECT id, user_id, article_id, create_time, update_time FROM comments"
-    )
-    """同步使用的评论取数 SQL"""
-
-    NEO4J_SQL_SELECT_FOCUS: str = "SELECT user_id, focus_id, created_time FROM focus"
-    """同步使用的关注取数 SQL"""
-
-    NEO4J_SQL_SELECT_LIKES: str = "SELECT user_id, article_id, created_time FROM likes"
-    """同步使用的点赞取数 SQL"""
-
-    NEO4J_SQL_SELECT_SUB_CATEGORIES: str = (
-        "SELECT id, name, category_id, update_time FROM sub_category"
-    )
-    """同步使用的子分类取数 SQL"""
-
-    NEO4J_SQL_SELECT_USERS: str = (
-        "SELECT id, name, email, role, img, signature, create_at, update_at FROM user"
-    )
-    """同步使用的用户取数 SQL"""
-
     NEO4J_SYNC_START_MESSAGE: str = "[知识图谱] 开始全量同步 MySQL 到 Neo4j"
     """全量同步 MySQL 到 Neo4j 开始的日志消息"""
 
@@ -3052,46 +2838,6 @@ class Messages:
 
     NO_RELEVANT_ARTICLES_FOUND_MESSAGE: str = "未找到相关文章。可能没有匹配的内容或相似度不足。请提供更具体的查询词或重新表述问题。"
     """未检索到相关文章时返回给用户的文案"""
-
-    OPENAPI_TAGS = [
-        {
-            "name": "AI历史模块",
-            "description": "AI历史相关API，包括创建AI历史记录、获取所有AI历史记录、删除用户所有AI历史记录等",
-        },
-        {
-            "name": "用户个人数据分析模块",
-            "description": "用户个人数据分析相关API，包括获取新增粉丝数统计、获取文章浏览分布、获取关注作者统计、获取本月评论/点赞/收藏趋势等",
-        },
-        {
-            "name": "文章分析模块",
-            "description": "文章分析相关API，包括获取前10篇文章、生成词云图、获取文章统计信息等",
-        },
-        {
-            "name": "API日志分析模块",
-            "description": "API日志分析相关API，包括获取所有接口的平均响应速度、获取接口调用次数等",
-        },
-        {
-            "name": "测试模块",
-            "description": "服务测试相关API，包括测试FastAPI服务、测试Spring服务、测试GoZero服务、测试NestJS服务等",
-        },
-        {
-            "name": "AI聊天模块",
-            "description": "AI聊天相关API，包括普通聊天和流式聊天",
-        },
-        {
-            "name": "生成模块",
-            "description": "生成相关API，包括生成tags、为文章创建AI评论、为文章创建基于权威参考文本的AI评论等",
-        },
-        {
-            "name": "知识图谱模块",
-            "description": "知识图谱相关API，包括图谱搜索、图谱增强等功能",
-        },
-        {
-            "name": "向量搜索模块",
-            "description": "向量搜索相关API，包括根据 ES 候选文章进行语义分、语义原因和匹配片段增强",
-        },
-    ]
-    """接口分组标签，与路由上的 tags 对应"""
 
     PERMISSION_CHECK_FAILED_MESSAGE: str = "权限检查失败"
     """权限校验失败返回给用户的文案"""
@@ -3138,12 +2884,6 @@ class Messages:
 
     ROLE_USER: str = "user"
     """普通用户角色标识"""
-
-    SAFE_SQL_QUERY_REQUEST_PATTERNS: list[str] = [
-        r"^(查询|查看|统计|列出|展示|获取|分析).*(最近|最新|已)?(更新|新增)的",
-        r"^(查询|查看|统计|列出|展示|获取|分析).*(列表|数量|总数|排行|明细)",
-    ]
-    """识别请求文本中只读 SQL 意图的正则"""
 
     SCHEDULER_ANALYZE_CACHE_UPDATE_MESSAGE: str = (
         "  - 分析接口缓存更新任务：每 10 分钟执行一次（启动时立即执行）"
@@ -3200,19 +2940,6 @@ class Messages:
 
     SQL_NATURAL_LANGUAGE_WRITE_BLOCK_MESSAGE: str = "安全限制：当前请求带有新增、修改、删除等数据库写操作意图。SQL 工具仅支持只读查询，请改为查询类问题。"
     """自然语言携带写操作时返回给用户的拒绝文案"""
-
-    SQL_QUERY_PREFIX: str = "SELECT"
-    """只读查询语句的统一前缀"""
-
-    SQL_READONLY_ALLOWED_PREFIXES: list[str] = [
-        "SELECT",
-        "WITH",
-        "SHOW",
-        "DESC",
-        "DESCRIBE",
-        "EXPLAIN",
-    ]
-    """只读语句前缀白名单"""
 
     # ===== SQL 代理工具（多数据源）通用安全约束消息 =====
 
@@ -3392,15 +3119,6 @@ class Messages:
 
     CHAT_MEMORY_COMPACT_EMPTY_RESULT: str = "历史记忆压缩结果为空"
     """历史压缩结果为空时的日志消息"""
-
-    SWAGGER_DESCRIPTION: str = "这是项目的FastAPI部分的Swagger文档"
-    """文档描述"""
-
-    SWAGGER_TITLE: str = "FastAPI部分的Swagger文档"
-    """文档标题"""
-
-    SWAGGER_VERSION: str = "1.0.0"
-    """接口版本号"""
 
     SYNC_TIME_SET_MESSAGE: str = "已设置同步时间戳，下次同步将使用增量模式"
     """设置同步时间、后续走增量模式的日志消息"""

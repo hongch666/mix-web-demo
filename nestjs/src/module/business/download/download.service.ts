@@ -19,32 +19,7 @@ import { SpringClientService } from "src/module/common/client";
 import { LoggerService } from "src/module/common/logger";
 import { OssService } from "src/module/integration/oss";
 import { WordService } from "src/module/common/word";
-
-/**
- * 远程返回的文章数据结构
- */
-interface RemoteArticle {
-  id: number;
-  title: string;
-  content: string;
-  user_id: number;
-  username: string;
-  tags: string;
-  status: number;
-  views: number;
-  category_name: string | null;
-  sub_category_name: string | null;
-  create_at: string | null;
-  update_at: string | null;
-}
-
-/**
- * 远程返回的用户数据结构
- */
-interface RemoteUser {
-  id: number;
-  name: string;
-}
+import type { RemoteArticle, RemoteUser } from "./download.interface";
 
 /**
  * 导出中间文件目录：文档生成后立即上传 OSS 并删除，落在系统临时目录，不依赖静态目录的写权限

@@ -104,6 +104,7 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
      - 成员按用途分类摆放，每个分类以单行分类注释开头：Java / NestJS / GoZero 用 `// ===== 分类名 =====`，FastAPI 用 `# ===== 分类名 =====`；分类注释与下方的成员注释之间空一行，分类内部不再拆散不相干的常量，Go 的 `const` / `var` 块把分类注释写在 `const (` 上方或块内首行均可
      - 注释内容说明该常量的用途、取值来源或与其它服务的对齐关系（如「需与 GoZero 侧 `SEARCH_GRAPH_CANDIDATE_LIMIT` 保持一致」），不复述常量名与字面值；结尾不加中文句号（见通用规则 13）
      - 该约定由 `./mix lint` 里的 `scripts/quality/constants.py` 检查：缺少成员注释、成员未归入任何分类都会报错并打印文件与行号
+   - **常量成员必须被服务代码引用**：未被引用的常量、枚举常量、静态方法或常量包内顶层声明属于死代码，`./mix lint` 里的 `scripts/quality/unused-constants.py` 会按服务源码与测试代码统计引用并报错；`./mix format` 会自动删除未引用成员（连同其注释、Javadoc/JSDoc、文档串与注解）并清理随之产生的空分类注释、空 Go const/var 块与未使用导入，确需保留的常量应改为在业务代码中真实引用而不是绕过检查
    - 注解 / 装饰器的字符串参数**不抽常量**，直接写字面量：这类字符串只在声明处使用一次，抽到常量类后需跳转查看，反而降低可读性
      - Spring：`@Operation(summary, description)`、`@Tag`、`@ApiLog("操作描述")`
      - NestJS：`@ApiOperation({ summary, description })`、`@ApiTags`、`@ApiLog("操作描述")`

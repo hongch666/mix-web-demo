@@ -111,8 +111,6 @@ public class Defaults {
 
     /** 手机验证码在 Redis 中的有效期秒数，需与短信模板文案及 NestJS 侧 valid_time 保持一致 */
     public static final long SMS_CODE_TTL_SECONDS = 5 * 60L;
-    /** 传给 NestJS 短信服务的验证码有效期分钟数，需与 SMS_CODE_TTL_SECONDS 保持一致 */
-    public static final int SMS_CODE_TTL_MINUTES = 5;
     /** 手机号格式，需与 NestJS 侧 PHONE_PATTERN 保持一致 */
     public static final String PHONE_PATTERN = "^1[3-9]\\d{9}$";
     /** 手机号自动注册时生成的用户名前缀，后接完整手机号保证唯一 */

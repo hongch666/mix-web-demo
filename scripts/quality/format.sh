@@ -95,6 +95,20 @@ format_method_order() {
     return 0
 }
 
+# 未使用常量清理（四个服务共用）：删除服务代码中未被引用的常量成员，python 缺失时跳过
+format_unused_constants() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/unused-constants.py" --fix "$1"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/unused-constants.py" --fix "$1"
+        return
+    fi
+    print_warn "未检测到 python，跳过未使用常量清理"
+    return 0
+}
+
 # API 文件格式化（gozero）：与 genApi.sh 生成流程使用同一命令，goctl 缺失时跳过
 format_api_files() {
     if command -v goctl >/dev/null 2>&1; then
@@ -118,6 +132,8 @@ fi
 format_spring() {
     print_info "整理 Spring 方法可见性顺序（private 方法移到 public/protected 之后）..."
     format_method_order "$WORKDIR/spring/src/main/java" || return 1
+    print_info "清理 Spring 未使用常量..."
+    format_unused_constants "$WORKDIR/spring/src/main/java/com/hcsy/spring/common/constants" || return 1
     command -v mvn >/dev/null 2>&1 || return 2
     print_info "格式化 Spring 代码（Spotless）..."
     (cd "$WORKDIR/spring" && mvn -q spotless:apply) || return 1
@@ -125,6 +141,8 @@ format_spring() {
 
 format_gozero() {
     command -v golangci-lint >/dev/null 2>&1 || return 2
+    print_info "清理 GoZero 未使用常量..."
+    format_unused_constants "$WORKDIR/gozero/app/common/constants" || return 1
     print_info "格式化 GoZero 代码（golangci-lint fmt）..."
     (cd "$WORKDIR/gozero/app" && golangci-lint fmt) || return 1
     print_info "格式化 GoZero API 文件（goctl api format）..."
@@ -133,6 +151,8 @@ format_gozero() {
 
 format_nestjs() {
     command -v npm >/dev/null 2>&1 || return 2
+    print_info "清理 NestJS 未使用常量..."
+    format_unused_constants "$WORKDIR/nestjs/src/common/constants" || return 1
     print_info "格式化 NestJS 代码（Prettier + ESLint --fix）..."
     # 先由 Prettier 统一排版，再用 ESLint --fix 修复可自动处理的问题
     (cd "$WORKDIR/nestjs" && npm run format && npm run lint:fix) || return 1
@@ -142,6 +162,8 @@ format_nestjs() {
 
 format_fastapi() {
     command -v ruff >/dev/null 2>&1 || return 2
+    print_info "清理 FastAPI 未使用常量..."
+    format_unused_constants "$WORKDIR/fastapi/app/core/constants" || return 1
     # 先上移函数体内的导入，再交给 ruff 统一排版与修复
     print_info "整理 FastAPI 模块级导入（提升到文件顶部）..."
     format_local_imports "$WORKDIR/fastapi/app" "$WORKDIR/fastapi/main.py" || return 1

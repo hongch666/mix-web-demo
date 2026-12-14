@@ -461,8 +461,6 @@ export class Messages {
 
   // ===== 日志攒批 =====
 
-  // ===== 日志攒批 =====
-
   /** 构造攒批缓冲区初始化的日志消息 */
   static readonly BATCH_INITIALIZED = (
     name: string,
@@ -530,10 +528,6 @@ export class Messages {
   static readonly NACOS_DEREGISTER_FAILED = (errorMessage: string): string =>
     `从 nacos 注销实例失败: ${errorMessage}`;
 
-  // ===== GitHub OAuth =====
-
-  // ===== 熔断器 =====
-
   // ===== 熔断与重试 =====
 
   /** 构造熔断器打开的日志消息 */
@@ -564,8 +558,6 @@ export class Messages {
     retryCount: number,
     message: string,
   ): string => `请求 ${url} 第 ${retryCount} 次重试，原因: ${message}`;
-
-  // ===== OpenTelemetry =====
 
   // ===== 链路追踪 =====
 
@@ -658,8 +650,6 @@ export class Messages {
     key: string,
     message: string,
   ): string => `删除 Redis 缓存失败 - key: ${key}, 原因: ${message}`;
-
-  // ===== MongoDB 工具消息 =====
 
   // ===== MongoDB 与 SQL 代理 =====
 
@@ -755,10 +745,6 @@ export class Messages {
   static readonly OSS_CLEANUP_BACKFILLED = (count: number): string =>
     `OSS 清理补录历史对象 ${count} 个`;
 
-  /** OSS 清理任务删除数统计 */
-  static readonly OSS_CLEANUP_DELETED = (count: number): string =>
-    `OSS 清理删除无引用对象 ${count} 个`;
-
   /** OSS 清理任务完成的日志 */
   static readonly OSS_CLEANUP_COMPLETED = (
     scanned: number,
@@ -831,10 +817,6 @@ export class Messages {
   /** 内部令牌服务名不匹配的错误消息 */
   static readonly SERVICE_NAME_MISMATCH = "服务名称不匹配";
 
-  // ===== RabbitMQ =====
-
-  // ===== 消息消费 =====
-
   // ===== 通用与兜底文案 =====
 
   /** 未传入文件路径的错误消息 */
@@ -906,8 +888,6 @@ export class Messages {
   /** 部分或全部 API 日志记录不存在的提示 */
   static readonly API_LOG_PARTIAL_NOT_FOUND = "部分或全部API日志记录不存在";
 
-  // ===== Nacos =====
-
   // ===== Nacos 注册消息 =====
 
   /** 注册到 Nacos 成功的日志消息 */
@@ -937,9 +917,6 @@ export class Messages {
   /** GitHub 授权回调参数缺失的错误消息 */
   static readonly GITHUB_AUTH_PARAMS_MISSING = "GitHub 授权参数缺失";
 
-  /** GitHub 授权取消或失败的错误消息 */
-  static readonly GITHUB_AUTH_CANCELLED_OR_FAILED = "GitHub 授权已取消或失败";
-
   /** GitHub OAuth 配置不完整日志的固定前缀 */
   static readonly GITHUB_OAUTH_CONFIG_INCOMPLETE_PREFIX =
     "GitHub OAuth 配置不完整，缺少 ";
@@ -958,9 +935,6 @@ export class Messages {
   /** GitHub 访问令牌获取失败的提示 */
   static readonly GITHUB_ACCESS_TOKEN_FAILED = "GitHub 访问令牌获取失败";
 
-  /** GitHub 用户资料获取失败的提示 */
-  static readonly GITHUB_USER_PROFILE_FAILED = "GitHub 用户资料获取失败";
-
   /** GitHub 用户资料不完整的提示 */
   static readonly GITHUB_USER_PROFILE_INVALID = "GitHub 用户资料不完整";
 
@@ -972,8 +946,6 @@ export class Messages {
   static readonly GITHUB_SPRING_TOKEN_TICKET_MISSING =
     "Spring 未返回 GitHub 登录票据";
 
-  // ===== 启动/测试 =====
-
   // ===== 启动与自检 =====
 
   /** 服务连通性测试返回的欢迎语 */
@@ -984,8 +956,6 @@ export class Messages {
 
   /** 服务启动失败的日志消息 */
   static readonly SERVER_START_FAILED = "NestJS 服务启动失败";
-
-  // ===== OSS =====
 
   // ===== OSS 与文件 =====
 
@@ -1048,8 +1018,6 @@ export class Messages {
   /** 未找到文件分片的错误消息 */
   static readonly FILE_PART_NOT_FOUND = "未找到文件部分";
 
-  // ===== 邮件 =====
-
   // ===== 邮件与验证码 =====
 
   /** 通用邮箱验证码邮件主题 */
@@ -1101,8 +1069,6 @@ export class Messages {
   static readonly DTO_SMS_VERIFICATION_CODE_TYPE_INVALID =
     "不支持的类型，请使用 login、reset 或 bind";
 
-  // ===== Redis 分布式锁消息 =====
-
   // ===== Redis 分布式锁 =====
 
   /** 分布式锁获取成功的日志消息 */
@@ -1117,8 +1083,6 @@ export class Messages {
 
   /** 分布式锁释放失败的日志消息 */
   static readonly REDIS_LOCK_RELEASE_FAIL = "释放分布式锁失败，key: %s";
-
-  // ===== SQL 代理工具消息 =====
 
   // ===== SQL 代理校验 =====
 

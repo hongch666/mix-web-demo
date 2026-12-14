@@ -1,7 +1,6 @@
 package constants
 
 import (
-	"fmt"
 	"regexp"
 )
 
@@ -37,24 +36,6 @@ var SqlToolsWhitespaceRegex = regexp.MustCompile(`\s+`)
 
 // SqlToolsMaxLimit SQL 查询最大返回行数（LIMIT 上限）
 const SqlToolsMaxLimit = 100
-
-// SqlToolsMaxQueryLength SQL 查询语句最大字符数
-const SqlToolsMaxQueryLength = 8000
-
-// SqlToolsMaxTableNameLength 表名最大字符数
-const SqlToolsMaxTableNameLength = 64
-
-// ===== SQL 模板函数 =====
-
-// SqlToolsCountRowsSQL 统计表行数 SQL 模板（表名来自白名单，使用反引号包裹避免保留字冲突）
-func SqlToolsCountRowsSQL(tableName string) string {
-	return fmt.Sprintf("SELECT COUNT(*) AS cnt FROM `%s` LIMIT 1", tableName)
-}
-
-// SqlToolsShowColumnsSQL 获取表结构 SQL 模板（表名来自白名单，使用反引号包裹避免保留字冲突）
-func SqlToolsShowColumnsSQL(tableName string) string {
-	return fmt.Sprintf("SHOW COLUMNS FROM `%s`", tableName)
-}
 
 // ===== 预定义表结构信息 =====
 
