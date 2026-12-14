@@ -1,7 +1,5 @@
 package com.hcsy.spring.application.task;
 
-import java.util.concurrent.Semaphore;
-
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,11 +17,10 @@ import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Scope;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
 /**
  * 过期Token定时清理任务，每分钟通过 Redis 分布式锁防止多实例重复执行，并记录任务成功失败状态与耗时指标
- * 手动触发路径由 TaskService 订阅本任务的清理流程完成后台执行，不走分布式锁而是进程内排队等待
+ * 手动触发路径由 TaskService 订阅本任务的清理流程完成后台执行，使用同一把 Redis 分布式锁等待前一个任务完成
  */
 @Component
 @RequiredArgsConstructor
@@ -33,7 +30,6 @@ public class TokenCleanupTask {
     private final SimpleLogger logger;
     private final RedisDistributedLock distributedLock;
     private final MetricsRecorder metricsRecorder;
-    private final Semaphore serialSemaphore = new Semaphore(1);
 
     /**
      * 每分钟定时清理过期登录Token，通过Redis分布式锁防止多实例重复执行，并记录任务成功失败状态与耗时指标
@@ -49,7 +45,7 @@ public class TokenCleanupTask {
             .switchIfEmpty(Mono.fromRunnable(
                 () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey))))
             .doOnNext(ignored -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey)))
-            .flatMap(lockValue -> runSerial(executeCleanup(span))
+            .flatMap(lockValue -> executeCleanup(span)
                 .then(distributedLock.unlock(lockKey, lockValue))
                 .doOnNext(released -> {
                     if (released) {
@@ -63,28 +59,24 @@ public class TokenCleanupTask {
     }
 
     /**
-     * 手动触发清理过期登录Token，不使用Redis分布式锁，在进程内排队等待前一个清理任务完成
+     * 手动触发清理过期登录Token，使用 Redis 分布式锁等待前一个清理任务完成
      */
     public Mono<Void> cleanupExpiredTokensManually() {
+        String lockKey = RedisKeys.lockTaskTokenCleanup();
         Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
         Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
-        return runSerial(executeCleanup(span)).doFinally(signalType -> span.end());
-    }
-
-    /**
-     * 按进程内信号量串行执行清理任务，前一个未完成时等待且不阻塞事件循环线程
-     */
-    private Mono<Void> runSerial(Mono<Void> task) {
-        Mono<Semaphore> acquire = Mono.fromCallable(() -> {
-            serialSemaphore.acquire();
-            return serialSemaphore;
-        }).subscribeOn(Schedulers.boundedElastic());
-        return Mono.usingWhen(
-            acquire,
-            ignored -> task,
-            ignored -> Mono.fromRunnable(serialSemaphore::release),
-            (ignored, error) -> Mono.fromRunnable(serialSemaphore::release),
-            ignored -> Mono.fromRunnable(serialSemaphore::release));
+        return distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE)
+            .flatMap(lockValue -> executeCleanup(span)
+                .then(distributedLock.unlock(lockKey, lockValue))
+                .doOnNext(released -> {
+                    if (released) {
+                        logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
+                    } else {
+                        logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
+                    }
+                })
+                .then())
+            .doFinally(signalType -> span.end());
     }
 
     /**

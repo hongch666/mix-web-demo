@@ -1,9 +1,11 @@
 package com.hcsy.spring.application.service.impl;
 
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +26,9 @@ class TaskServiceImplTest {
     void triggerTokenCleanupRunsCleanupInBackground() {
         TokenService service = mock(TokenService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(service.cleanupExpiredTokens()).thenReturn(Mono.empty());
+        when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
 
         TaskServiceImpl taskService = new TaskServiceImpl(
             new TokenCleanupTask(service, mock(SimpleLogger.class), lock, mock(MetricsRecorder.class)),
@@ -34,6 +38,7 @@ class TaskServiceImplTest {
             .verifyComplete();
 
         verify(service, timeout(1000)).cleanupExpiredTokens();
-        verifyNoInteractions(lock);
+        verify(lock).acquireLock(anyString(), anyLong());
+        verify(lock).unlock(anyString(), eq("lock"));
     }
 }

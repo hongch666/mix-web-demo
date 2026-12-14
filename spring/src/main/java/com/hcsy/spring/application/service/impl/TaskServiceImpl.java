@@ -21,7 +21,7 @@ public class TaskServiceImpl implements TaskService {
     private final SimpleLogger logger;
 
     /**
-     * 手动触发一次过期Token清理任务，订阅手动清理流程使其在后台异步执行，不走分布式锁，错误仅记录日志不向上传播
+     * 手动触发一次过期Token清理任务，订阅手动清理流程使其在后台异步执行，通过 Redis 分布式锁等待前一个任务完成，错误仅记录日志不向上传播
      */
     @Override
     public Mono<Void> triggerTokenCleanup() {
