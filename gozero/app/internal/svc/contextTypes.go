@@ -3,6 +3,7 @@ package svc
 import (
 	"context"
 	"database/sql"
+	"sync"
 
 	"app/common/cache"
 	"app/common/mq"
@@ -32,6 +33,8 @@ type RuntimeContext struct {
 	Config  config.Config
 	// TaskScheduler 定时任务调度器，随 ServiceContext 生命周期启停
 	TaskScheduler *cron.Cron
+	// ESSyncMutex ES 同步任务进程内串行锁，手动触发与定时任务共享，保证前一个同步完成后才执行下一个
+	ESSyncMutex sync.Mutex
 }
 
 // InfrastructureContext 保存数据库、消息队列和服务发现等基础设施依赖

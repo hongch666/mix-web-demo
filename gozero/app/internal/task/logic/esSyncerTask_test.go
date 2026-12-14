@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"app/internal/svc"
 	"app/model/search"
@@ -110,6 +111,47 @@ func TestNonIdempotentESBulkFailuresIgnoresMissingDelete(t *testing.T) {
 				t.Fatalf("got %d failures, want %d", len(failures), test.wantFailures)
 			}
 		})
+	}
+}
+
+// 验证同一服务实例上的 ES 同步串行执行，前一个未释放时后一个等待
+func TestAcquireESSyncLockWaitsForPreviousTask(t *testing.T) {
+	svcCtx := &svc.ServiceContext{
+		RuntimeContext: &svc.RuntimeContext{Context: context.Background()},
+		LoggerContext:  &svc.LoggerContext{},
+	}
+	firstLocked := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	firstDone := make(chan struct{})
+	secondDone := make(chan struct{})
+
+	go func() {
+		unlock := acquireESSyncLock(context.Background(), svcCtx)
+		close(firstLocked)
+		<-releaseFirst
+		unlock()
+		close(firstDone)
+	}()
+	<-firstLocked
+
+	go func() {
+		unlock := acquireESSyncLock(context.Background(), svcCtx)
+		unlock()
+		close(secondDone)
+	}()
+
+	select {
+	case <-secondDone:
+		t.Fatal("第一个同步未完成时第二个同步不应直接执行")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	close(releaseFirst)
+	<-firstDone
+	select {
+	case <-secondDone:
+	case <-time.After(time.Second):
+		t.Fatal("第一个同步完成后第二个同步应继续执行")
 	}
 }
 

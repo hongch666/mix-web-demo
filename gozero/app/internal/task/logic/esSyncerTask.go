@@ -67,8 +67,31 @@ func toESDatePtr(raw string) *string {
 	return &formatted
 }
 
-// SyncArticlesToES 增量同步文章到 ElasticSearch
+// acquireESSyncLock 获取 ES 同步的进程内串行锁，前一个同步未完成时等待，返回释放函数
+func acquireESSyncLock(ctx context.Context, svcCtx *svc.ServiceContext) func() {
+	if svcCtx == nil || svcCtx.RuntimeContext == nil {
+		return func() {}
+	}
+	mutex := &svcCtx.RuntimeContext.ESSyncMutex
+	if mutex.TryLock() {
+		return mutex.Unlock
+	}
+	if svcCtx.Logger != nil {
+		svcCtx.Logger.WithContext(ctx).Info(constants.ES_SYNC_WAITING_PREVIOUS_MESSAGE)
+	}
+	mutex.Lock()
+	return mutex.Unlock
+}
+
+// SyncArticlesToES 增量同步文章到 ElasticSearch，进程内串行执行，前一个同步未完成时等待
 func SyncArticlesToES(ctx context.Context, svcCtx *svc.ServiceContext) error {
+	unlock := acquireESSyncLock(ctx, svcCtx)
+	defer unlock()
+	return syncArticlesToES(ctx, svcCtx)
+}
+
+// syncArticlesToES 执行文章到 ElasticSearch 的增量同步主体
+func syncArticlesToES(ctx context.Context, svcCtx *svc.ServiceContext) error {
 	// 从执行上下文派生 logger，保证日志带上当前请求或任务的 trace_id，Logger 未注入时保持 nil，由各日志点自行判空跳过
 	var logger *utils.ZeroLogger
 	if svcCtx.Logger != nil {
@@ -496,6 +519,13 @@ func nonIdempotentESBulkFailures(response *elastic.BulkResponse) []*elastic.Bulk
 
 // SyncArticleESChanges 按主键精确同步文章到 ElasticSearch，delete 直接删除文档，insert、update 拉取快照后按内容 hash 决定是否写入
 func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, changeType string, ids []int64) error {
+	unlock := acquireESSyncLock(ctx, svcCtx)
+	defer unlock()
+	return syncArticleESChanges(ctx, svcCtx, changeType, ids)
+}
+
+// syncArticleESChanges 执行 ES 精确同步主体，主键为空时退化为增量全量同步
+func syncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, changeType string, ids []int64) error {
 	// 从执行上下文派生 logger，保证日志带上当前请求或任务的 trace_id，Logger 未注入时保持 nil，由各日志点自行判空跳过
 	var logger *utils.ZeroLogger
 	if svcCtx.Logger != nil {
@@ -508,7 +538,7 @@ func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, chang
 		return fmt.Errorf("%s", constants.ES_CLIENT_NOT_INITIALIZED_MESSAGE)
 	}
 	if len(ids) == 0 {
-		return SyncArticlesToES(ctx, svcCtx)
+		return syncArticlesToES(ctx, svcCtx)
 	}
 	if err := ensureArticlesIndex(ctx, svcCtx); err != nil {
 		return err
