@@ -1,3 +1,4 @@
+-- goctl:ignore-columns conversation_low,conversation_high
 CREATE TABLE `chat_messages` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '消息ID，主键',
     `sender_id` BIGINT NOT NULL COMMENT '发送者ID',
