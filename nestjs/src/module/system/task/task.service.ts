@@ -14,8 +14,6 @@ import { OssObjectService } from "src/module/system/ossObject";
  */
 @Injectable()
 export class TaskService {
-  private readonly serialTails: Map<string, Promise<void>> = new Map();
-
   constructor(
     private readonly apiLogService: ApiLogService,
     private readonly redisService: RedisService,
@@ -75,26 +73,28 @@ export class TaskService {
    */
   private async runOssCleanupWithLock(): Promise<void> {
     const lockKey = RedisKeys.LOCK_TASK_OSS_CLEANUP;
-    const lockExpire = Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE;
-    const lockValue = await this.redisService.tryLock(lockKey, lockExpire);
-    if (lockValue === null) {
-      this.logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey));
-      return;
-    }
-    this.logger.info(
-      Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+    await this.redisService.runWithLock(
+      lockKey,
+      Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
+      () => this.executeOssCleanup(),
+      {
+        wait: false,
+        onLocked: () =>
+          this.logger.info(
+            Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+          ),
+        onSkipped: () =>
+          this.logger.info(
+            Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey),
+          ),
+        onReleased: (released: boolean) =>
+          this.logger.info(
+            released
+              ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
+              : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+          ),
+      },
     );
-
-    try {
-      await this.runSerial(lockKey, () => this.executeOssCleanup());
-    } finally {
-      const released = await this.redisService.unlock(lockKey, lockValue);
-      this.logger.info(
-        released
-          ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
-          : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-      );
-    }
   }
 
   /**
@@ -122,22 +122,6 @@ export class TaskService {
   }
 
   /**
-   * 按任务 key 在进程内串行执行，前一个任务未完成时等待，确保手动与定时触发不并发
-   */
-  private async runSerial(
-    key: string,
-    task: () => Promise<void>,
-  ): Promise<void> {
-    const previous = this.serialTails.get(key) ?? Promise.resolve();
-    const current = previous.then(task, task);
-    this.serialTails.set(
-      key,
-      current.catch(() => undefined),
-    );
-    await current;
-  }
-
-  /**
    * 读取 OSS 清理 dry-run 开关，缺省为 true，仅显式配置为 false 才执行真实删除
    */
   private isOssCleanupDryRun(): boolean {
@@ -155,35 +139,28 @@ export class TaskService {
    */
   private async runCleanupWithLock(): Promise<void> {
     const lockKey = RedisKeys.LOCK_TASK_API_LOG_CLEANUP;
-    const lockExpire = Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE;
-
-    // 尝试获取分布式锁
-    const lockValue = await this.redisService.tryLock(lockKey, lockExpire);
-    if (lockValue === null) {
-      // 获取锁失败，其他实例正在执行
-      this.logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey));
-      return;
-    }
-    this.logger.info(
-      Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+    await this.redisService.runWithLock(
+      lockKey,
+      Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
+      () => this.executeApiLogCleanupWithMetrics(),
+      {
+        wait: false,
+        onLocked: () =>
+          this.logger.info(
+            Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+          ),
+        onSkipped: () =>
+          this.logger.info(
+            Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey),
+          ),
+        onReleased: (released: boolean) =>
+          this.logger.info(
+            released
+              ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
+              : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+          ),
+      },
     );
-
-    try {
-      await this.runSerial(lockKey, () =>
-        this.executeApiLogCleanupWithMetrics(),
-      );
-    } finally {
-      const released = await this.redisService.unlock(lockKey, lockValue);
-      if (released) {
-        this.logger.info(
-          Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey),
-        );
-      } else {
-        this.logger.info(
-          Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-        );
-      }
-    }
   }
 
   /**
@@ -210,30 +187,76 @@ export class TaskService {
 
   /**
    * 手动触发一次 API 日志清理任务，供控制器调用
-   * 手动场景不使用分布式锁，在进程内排队等待前一个任务完成，后台异步执行不等待
+   * 手动场景通过 Redis 分布式锁等待前一个任务完成，后台异步执行不等待
    */
   async triggerApiLogCleanup(): Promise<void> {
-    void this.runSerial(RedisKeys.LOCK_TASK_API_LOG_CLEANUP, () =>
-      this.executeApiLogCleanupWithMetrics(),
-    ).catch((error: unknown) => {
-      const errorMessage: string =
-        error instanceof Error ? error.message : String(error);
-      this.logger.error(Messages.API_LOG_CLEANUP_FAILED(errorMessage));
-    });
+    const lockKey = RedisKeys.LOCK_TASK_API_LOG_CLEANUP;
+    void this.redisService
+      .runWithLock(
+        lockKey,
+        Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
+        () => this.executeApiLogCleanupWithMetrics(),
+        {
+          wait: true,
+          retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+          onLocked: () =>
+            this.logger.info(
+              Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+            ),
+          onSkipped: () =>
+            this.logger.info(
+              Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey),
+            ),
+          onReleased: (released: boolean) =>
+            this.logger.info(
+              released
+                ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
+                : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+            ),
+        },
+      )
+      .catch((error: unknown) => {
+        const errorMessage: string =
+          error instanceof Error ? error.message : String(error);
+        this.logger.error(Messages.API_LOG_CLEANUP_FAILED(errorMessage));
+      });
   }
 
   /**
    * 手动触发一次 OSS 对象清理任务，供控制器调用
-   * 手动场景不使用分布式锁，在进程内排队等待前一个任务完成，后台异步执行不等待
+   * 手动场景通过 Redis 分布式锁等待前一个任务完成，后台异步执行不等待
    */
   async triggerOssCleanup(): Promise<void> {
-    void this.runSerial(RedisKeys.LOCK_TASK_OSS_CLEANUP, () =>
-      this.executeOssCleanup(),
-    ).catch((error: unknown) => {
-      const errorMessage: string =
-        error instanceof Error ? error.message : String(error);
-      this.logger.error(Messages.OSS_CLEANUP_FAILED(errorMessage));
-    });
+    const lockKey = RedisKeys.LOCK_TASK_OSS_CLEANUP;
+    void this.redisService
+      .runWithLock(
+        lockKey,
+        Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
+        () => this.executeOssCleanup(),
+        {
+          wait: true,
+          retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+          onLocked: () =>
+            this.logger.info(
+              Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+            ),
+          onSkipped: () =>
+            this.logger.info(
+              Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey),
+            ),
+          onReleased: (released: boolean) =>
+            this.logger.info(
+              released
+                ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
+                : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+            ),
+        },
+      )
+      .catch((error: unknown) => {
+        const errorMessage: string =
+          error instanceof Error ? error.message : String(error);
+        this.logger.error(Messages.OSS_CLEANUP_FAILED(errorMessage));
+      });
   }
 
   /**

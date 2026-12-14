@@ -123,4 +123,59 @@ describe("RedisService", () => {
 
     expect(onError).toHaveBeenCalledTimes(1);
   });
+
+  // Redis 未配置时等待式获取锁直接返回 null，避免无限等待
+  it("未配置 Redis 时 acquireLock 返回 null", async () => {
+    const service = new RedisService(null);
+
+    await expect(service.acquireLock("key", 10, 0)).resolves.toBeNull();
+  });
+
+  // 等待式获取锁在锁被占用时重试，获取后执行任务并释放
+  it("runWithLock 等待锁释放后执行任务并释放", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("OK"),
+      eval: jest.fn().mockResolvedValue(1),
+    } as any;
+    const service = new RedisService(redis);
+    const task = jest.fn().mockResolvedValue(undefined);
+    const onLocked = jest.fn();
+    const onSkipped = jest.fn();
+    const onReleased = jest.fn();
+
+    const result = await service.runWithLock("key", 10, task, {
+      wait: true,
+      retryIntervalMs: 0,
+      onLocked,
+      onSkipped,
+      onReleased,
+    });
+
+    expect(redis.set).toHaveBeenCalledTimes(2);
+    expect(task).toHaveBeenCalledTimes(1);
+    expect(onSkipped).not.toHaveBeenCalled();
+    expect(onLocked).toHaveBeenCalledTimes(1);
+    expect(onReleased).toHaveBeenCalledWith(true);
+    expect(result).toEqual({ acquired: true, released: true });
+  });
+
+  // 不等待模式锁被占用时直接跳过，不执行任务
+  it("runWithLock 不等待模式锁竞争时跳过", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValue(null),
+      eval: jest.fn(),
+    } as any;
+    const service = new RedisService(redis);
+    const task = jest.fn();
+    const onSkipped = jest.fn();
+
+    const result = await service.runWithLock("key", 10, task, {
+      wait: false,
+      onSkipped,
+    });
+
+    expect(task).not.toHaveBeenCalled();
+    expect(onSkipped).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ acquired: false, released: null });
+  });
 });
