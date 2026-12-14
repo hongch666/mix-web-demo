@@ -4,7 +4,7 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
 
-from app.core.base import Logger
+from app.core.base import Logger, task_serial_locks
 from app.core.constants import Messages, RedisKeys, Scripts
 from app.core.db import Neo4jClient, get_neo4j_client, get_redis_client
 from app.internal.cache import get_graph_candidate_cache, get_graph_signal_cache
@@ -1050,6 +1050,11 @@ class KnowledgeGraphSyncService:
             await self.client.run_write_query(
                 Scripts.NEO4J_DELETE_CATEGORIES_BY_IDS_CYPHER, {"ids": delete_ids}
             )
+            # 删除分类会级联删除其子分类，子分类节点需按 categoryId 一并删除，避免残留孤立节点
+            await self.client.run_write_query(
+                Scripts.NEO4J_DELETE_SUB_CATEGORIES_BY_CATEGORY_IDS_CYPHER,
+                {"categoryIds": delete_ids},
+            )
             result["categories_deleted"] = len(delete_ids)
         return result
 
@@ -1201,36 +1206,34 @@ def get_knowledge_graph_sync_service() -> KnowledgeGraphSyncService:
     return KnowledgeGraphSyncService(get_neo4j_client(), get_spring_client())
 
 
-async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
-    """按变更事件精确同步 Neo4j，使用 Redis 分布式锁避免多实例重复执行"""
-    if not events:
-        return
-    lock_key: str = RedisKeys.LOCK_TASK_NEO4J_SYNC
-    lock_expire: int = RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE
-    redis_client = get_redis_client()
-    lock_value: Optional[str] = await redis_client.try_lock(lock_key, lock_expire)
-    if lock_value is None:
-        Logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL_MESSAGE(lock_key))
-        return
+async def _sync_neo4j_changes(events: list[dict[str, Any]]) -> None:
+    """执行 Neo4j 精确同步并记录结果与异常"""
     try:
         service = get_knowledge_graph_sync_service()
         result = await service.sync_changes(events)
         Logger.info(f"{Messages.SYNC_NEO4J_EXACT_COMPLETED}: {result}")
     except Exception as e:
         Logger.error(Messages.NEO4J_MYSQL_SYNC_FAILED(e))
-    finally:
-        await redis_client.unlock(lock_key, lock_value)
+
+
+async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
+    """按变更事件精确同步 Neo4j，手动场景不使用分布式锁并在进程内等待上一个任务完成"""
+    if not events:
+        return
+    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_NEO4J_SYNC):
+        await _sync_neo4j_changes(events)
 
 
 async def sync_neo4j_manually_async(
     events: list[dict[str, Any]], force_full: bool
 ) -> None:
-    """根据手动触发请求选择精确同步或常规同步"""
+    """根据手动触发请求选择精确同步或常规同步，手动场景不使用分布式锁并在进程内顺序等待"""
     if events and not force_full:
         await sync_neo4j_changes_async(events)
         return
 
-    await sync_mysql_to_neo4j_async(force_full=force_full)
+    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_NEO4J_SYNC):
+        await _sync_mysql_to_neo4j(force_full=force_full)
 
 
 async def _save_sync_time(sync_time: datetime) -> None:
@@ -1298,7 +1301,8 @@ async def sync_mysql_to_neo4j_async(force_full: bool = False) -> None:
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        await _sync_mysql_to_neo4j(force_full=force_full)
+        async with task_serial_locks.locked(lock_key):
+            await _sync_mysql_to_neo4j(force_full=force_full)
     finally:
         released = await redis_client.unlock(lock_key, lock_value)
         if released:

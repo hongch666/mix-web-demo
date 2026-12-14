@@ -4,7 +4,7 @@ from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.base import Logger
+from app.core.base import Logger, task_serial_locks
 from app.core.constants import Messages, RedisKeys
 from app.core.db import get_redis_client
 
@@ -12,8 +12,9 @@ from app.core.db import get_redis_client
 async def update_analyze_caches_manually_async(
     analyze_service: Any, db_factory: Callable[[], AsyncSession]
 ) -> None:
-    """使用请求注入的分析服务执行手动缓存更新"""
-    await update_analyze_caches_async(analyze_service, db_factory)
+    """使用请求注入的分析服务执行手动缓存更新，手动场景不使用分布式锁并在进程内顺序等待"""
+    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_ANALYZE_CACHE):
+        await _update_analyze_caches_async(analyze_service, db_factory)
 
 
 async def _update_analyze_caches_async(
@@ -148,7 +149,8 @@ async def update_analyze_caches_async(
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        await _update_analyze_caches_async(analyze_service, db_factory)
+        async with task_serial_locks.locked(lock_key):
+            await _update_analyze_caches_async(analyze_service, db_factory)
     finally:
         released: bool = await redis_client.unlock(lock_key, lock_value)
         if released:

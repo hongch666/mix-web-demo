@@ -12,6 +12,7 @@ from .logger import (
     write_log,
 )
 from .response import ApiResponse, error, success
+from .serialLock import KeyedAsyncLock, task_serial_locks
 from .sliceCollapse import collapse_top_slices
 from .streamFrame import (
     StreamFrameContext,
@@ -32,6 +33,8 @@ __all__: list[str] = [
     "ListResponse",
     "Alias",
     "to_snake",
+    "KeyedAsyncLock",
+    "task_serial_locks",
     "collapse_top_slices",
     "write_log",
     "log_info",

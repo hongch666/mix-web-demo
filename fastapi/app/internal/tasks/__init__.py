@@ -14,7 +14,7 @@ from .logic.vectorSyncTask import (
     initialize_article_content_hash_cache_async,
     sync_article_vectors_manually_async,
 )
-from .logic.warehouseSyncTask import sync_warehouse_async
+from .logic.warehouseSyncTask import sync_warehouse_async, sync_warehouse_manually_async
 from .scheduler import resolve_task_enabled, start_scheduler
 
 __all__: list[str] = [
@@ -31,4 +31,5 @@ __all__: list[str] = [
     "resolve_task_enabled",
     "start_scheduler",
     "sync_warehouse_async",
+    "sync_warehouse_manually_async",
 ]

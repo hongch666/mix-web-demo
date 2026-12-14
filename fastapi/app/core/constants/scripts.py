@@ -182,6 +182,12 @@ class Scripts:
         DETACH DELETE n
     """
     """按 ID 删除子分类节点的 Cypher"""
+    NEO4J_DELETE_SUB_CATEGORIES_BY_CATEGORY_IDS_CYPHER: str = """
+        UNWIND $categoryIds AS categoryId
+        MATCH (n:SubCategory {categoryId: categoryId})
+        DETACH DELETE n
+    """
+    """按父分类 ID 删除级联子分类节点的 Cypher"""
     NEO4J_DELETE_LIKES_RELATIONS_CYPHER: str = """
         UNWIND $rows AS row
         MATCH (u:User {id: row.userId})-[r:LIKES]->(a:Article {id: row.articleId})

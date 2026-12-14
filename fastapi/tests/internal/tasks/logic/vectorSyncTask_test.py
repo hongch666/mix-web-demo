@@ -67,14 +67,16 @@ async def test_manual_vector_sync_selects_exact_sync_when_ids_present(
 ) -> None:
     exact = AsyncMock()
     regular = AsyncMock()
-    monkeypatch.setattr(task, "export_article_vectors_by_changes_async", exact)
-    monkeypatch.setattr(task, "export_article_vectors_to_postgres_async", regular)
-    dependencies = _fake_dependencies()
+    redis_client = FakeRedisClient(None)
+    monkeypatch.setattr(task, "_sync_changed_articles", exact)
+    monkeypatch.setattr(task, "_export_article_vectors_to_postgres", regular)
+    dependencies = _fake_dependencies(redis_client=redis_client)
 
     await task.sync_article_vectors_manually_async("update", [3], dependencies)
 
-    exact.assert_awaited_once_with("update", [3], dependencies)
+    exact.assert_awaited_once_with(dependencies, "update", [3])
     regular.assert_not_awaited()
+    redis_client.try_lock.assert_not_awaited()
 
 
 @pytest.mark.anyio
@@ -83,14 +85,16 @@ async def test_manual_vector_sync_selects_regular_sync_without_ids(
 ) -> None:
     exact = AsyncMock()
     regular = AsyncMock()
-    monkeypatch.setattr(task, "export_article_vectors_by_changes_async", exact)
-    monkeypatch.setattr(task, "export_article_vectors_to_postgres_async", regular)
-    dependencies = _fake_dependencies()
+    redis_client = FakeRedisClient(None)
+    monkeypatch.setattr(task, "_sync_changed_articles", exact)
+    monkeypatch.setattr(task, "_export_article_vectors_to_postgres", regular)
+    dependencies = _fake_dependencies(redis_client=redis_client)
 
     await task.sync_article_vectors_manually_async("", [], dependencies)
 
     regular.assert_awaited_once_with(dependencies=dependencies)
     exact.assert_not_awaited()
+    redis_client.try_lock.assert_not_awaited()
 
 
 def _patch_sources(
@@ -664,6 +668,8 @@ async def test_exact_vector_delete_removes_vectors_and_hashes(
 
     vector_mapper.delete_by_article_ids.assert_awaited_once_with([11, 12])
     redis_client.delete.assert_awaited_once()
+    redis_client.try_lock.assert_not_awaited()
+    redis_client.unlock.assert_not_awaited()
     spring_client.get_articles_by_ids.assert_not_awaited()
     fake_vector_cache_invalidation.assert_awaited_once_with()
 

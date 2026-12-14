@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 from sqlalchemy import desc, insert, select
 
-from app.core.base import Logger
+from app.core.base import Logger, task_serial_locks
 from app.core.constants import Messages, RedisKeys, WarehouseScripts
 from app.core.db import (
     clickhouse_async_engine,
@@ -370,6 +370,14 @@ async def _purge_deleted_resources(events: Optional[list[dict[str, Any]]]) -> se
                 {"ids": tuple(sorted(ids))},
             )
             changed.add(table_name)
+        # 删除分类会级联删除其子分类，子分类行需按 category_id 一并清理，避免 dim_category 残留
+        if resource == "category":
+            await execute_clickhouse_sql(
+                "ALTER TABLE warehouse.ods_sub_category "
+                f"{WarehouseScripts.SNAPSHOT_DELETE_BY_CATEGORY_IDS}",
+                {"category_ids": tuple(sorted(ids))},
+            )
+            changed.add("ods_sub_category")
     return changed
 
 
@@ -681,6 +689,21 @@ async def sync_warehouse_async(
         Logger.info(Messages.WAREHOUSE_LOCK_NOT_ACQUIRED)
         return
     try:
-        await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
+        async with task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE):
+            await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
     finally:
         await redis_client.unlock(RedisKeys.LOCK_TASK_WAREHOUSE, lock_value)
+
+
+async def sync_warehouse_manually_async(
+    spring_client: Optional[SpringClient] = None,
+    nestjs_client: Optional[NestjsClient] = None,
+    resources: Optional[list[str]] = None,
+    events: Optional[list[dict[str, Any]]] = None,
+) -> None:
+    """手动触发数仓同步，不使用分布式锁并在进程内等待上一个任务完成"""
+    if spring_client is None:
+        return
+    resource_set: Optional[set[str]] = set(resources) if resources else None
+    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE):
+        await _sync_warehouse(spring_client, nestjs_client, resource_set, events)

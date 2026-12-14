@@ -12,7 +12,7 @@ from app.internal.tasks import (
     initialize_article_content_hash_cache_async,
     sync_article_vectors_manually_async,
     sync_neo4j_manually_async,
-    sync_warehouse_async,
+    sync_warehouse_manually_async,
     update_analyze_caches_manually_async,
 )
 
@@ -89,7 +89,7 @@ class TaskService:
         携带资源名时只同步对应源表，删除事件按资源名与主键清理快照，否则全表同步
         """
         background_tasks.add_task(
-            sync_warehouse_async,
+            sync_warehouse_manually_async,
             spring_client=self._spring_client,
             nestjs_client=self._nestjs_client,
             resources=resources,

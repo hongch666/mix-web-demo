@@ -1,5 +1,5 @@
 from datetime import datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -526,6 +526,27 @@ async def test_sync_warehouse_async_forwards_resources(
     assert sync.await_args.args[2] == {"comments"}
 
 
+# 手动数仓同步不使用分布式锁，锁被占用时仍执行
+@pytest.mark.anyio
+async def test_sync_warehouse_manually_runs_without_redis_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    redis_client = FakeRedisClient(None)
+    sync = AsyncMock()
+    get_redis = Mock()
+    monkeypatch.setattr(task, "get_redis_client", get_redis)
+    monkeypatch.setattr(task, "_sync_warehouse", sync)
+    events = [{"resource": "category", "change_type": "delete", "ids": [19]}]
+
+    await task.sync_warehouse_manually_async(AsyncMock(), None, ["category"], events)
+
+    sync.assert_awaited_once()
+    assert sync.await_args.args[2] == {"category"}
+    assert sync.await_args.args[3] == events
+    get_redis.assert_not_called()
+    redis_client.try_lock.assert_not_awaited()
+
+
 # 数仓没有超过保留期的日志时不执行任何删除
 @pytest.mark.anyio
 async def test_purge_expired_api_logs_skips_when_nothing_expired(
@@ -849,11 +870,24 @@ async def test_purge_deleted_resources_uses_event_resource_and_ids(
         ]
     )
 
-    assert changed == {"ods_articles", "dwd_article_event", "ods_category"}
+    assert changed == {
+        "ods_articles",
+        "dwd_article_event",
+        "ods_category",
+        "ods_sub_category",
+    }
     calls = [call.args[0] for call in execute.await_args_list]
     assert any("warehouse.ods_articles" in sql for sql in calls)
     assert any("warehouse.dwd_article_event" in sql for sql in calls)
     assert any("warehouse.ods_category" in sql for sql in calls)
+    sub_calls = [
+        call
+        for call in execute.await_args_list
+        if "warehouse.ods_sub_category" in call.args[0]
+    ]
+    assert sub_calls[0].args[1] == {"category_ids": (7,)}
     assert all(
-        call.args[1]["ids"] in ((101, 102), (7,)) for call in execute.await_args_list
+        call.args[1]["ids"] in ((101, 102), (7,))
+        for call in execute.await_args_list
+        if "ids" in call.args[1]
     )
