@@ -1,7 +1,8 @@
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { Module, Provider } from "@nestjs/common";
 import type OSS from "ali-oss";
-import { detectOssRuntime, OssClient, OssService } from "./oss.service";
+import type { OssClient } from "./oss.interface";
+import { detectOssRuntime, OssService } from "./oss.service";
 import { OSS_CLIENT, OSS_RUNTIME } from "./oss.tokens";
 import type { OssRuntime } from "./oss.tokens";
 

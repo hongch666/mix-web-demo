@@ -2,11 +2,7 @@
 export { OssModule } from "./oss.module";
 export { detectOssRuntime } from "./oss.service";
 export { OssService } from "./oss.service";
-export type { OssObjectInfo } from "./oss.service";
-export type { OssListPage } from "./oss.service";
-export type { OssListOptions } from "./oss.service";
-export type { OssListRawResult } from "./oss.service";
-export type { OssClient } from "./oss.service";
+export type { OssObjectInfo } from "./oss.interface";
 export { OSS_CLIENT } from "./oss.tokens";
 export { OSS_RUNTIME } from "./oss.tokens";
 export type { OssRuntime } from "./oss.tokens";
