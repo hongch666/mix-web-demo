@@ -7,6 +7,7 @@ import utc from "dayjs/plugin/utc";
 import { DeleteResult, Model, Types } from "mongoose";
 import { Defaults, LogTypes, Messages, RedisKeys } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
+import type { CursorPage, CursorSyncPage } from "src/common/interfaces";
 import type { CreatedAtCursor } from "src/common/utils";
 import {
   CREATED_AT_CURSOR_INDEX,
@@ -23,6 +24,17 @@ import {
   CreateArticleLogDto,
   QueryArticleLogDto,
 } from "./dto/articleLog.dto";
+import type {
+  ArticleLogListItem,
+  ArticleLogSyncItem,
+  ArticleViewDistribution,
+  ArticleViewItem,
+  LeanArticleLog,
+  RemoteArticleTitle,
+  RemoteUserId,
+  RemoteUserName,
+  SearchKeywordCount,
+} from "./articleLog.interface";
 import { ArticleLog, ArticleLogDocument } from "./schema/articleLog.schema";
 
 dayjs.extend(utc);
@@ -30,54 +42,6 @@ dayjs.extend(timezone);
 dayjs.extend(isLeapYear);
 
 const TIMEZONE = "Asia/Shanghai";
-
-/**
- * 文章日志分页列表项数据结构，含远程映射的用户名与文章标题
- */
-interface ArticleLogListItem {
-  _id: unknown;
-  userId: number;
-  username: string;
-  articleId: number;
-  articleTitle: string;
-  action: string;
-  content: Record<string, unknown>;
-  msg?: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-/**
- * 文章日志分页查询结果，含总数、列表与下一页游标
- */
-interface ArticleLogPageResult {
-  total: number;
-  list: ArticleLogListItem[];
-  nextCursor: string | null;
-}
-
-/** lean 查询返回的纯对象结构，_id 直接透传给前端 */
-type LeanArticleLog = ArticleLog & { _id: Types.ObjectId };
-
-/**
- * 文章日志游标同步返回的单条数据结构
- */
-interface ArticleLogSyncItem {
-  _id: unknown;
-  userId: number;
-  articleId: number;
-  action: string;
-  content: Record<string, unknown>;
-  createdAt?: Date;
-}
-
-/**
- * 搜索关键词及其搜索次数
- */
-interface SearchKeywordCount {
-  keyword: string;
-  count: number;
-}
 
 /**
  * 文章日志服务，负责日志写入、条件分页查询、删除及搜索关键词与浏览分布的聚合统计
@@ -152,7 +116,9 @@ export class ArticleLogService {
   /**
    * 按条件分页查询文章日志，用户名与文章标题先经 Spring 服务解析为对应 ID，并批量映射用户名和标题消除 N+1 查询
    */
-  async findByFilter(query: QueryArticleLogDto): Promise<ArticleLogPageResult> {
+  async findByFilter(
+    query: QueryArticleLogDto,
+  ): Promise<CursorPage<ArticleLogListItem>> {
     const {
       userId,
       articleId,
@@ -181,12 +147,12 @@ export class ArticleLogService {
           : Promise.resolve(null),
       ]);
 
-      const users: Array<{ id: number }> = userResult
-        ? (SpringClientService.extractData<Array<{ id: number }>>(userResult) ??
+      const users: Array<RemoteUserId> = userResult
+        ? (SpringClientService.extractData<Array<RemoteUserId>>(userResult) ??
           [])
         : [];
-      const articles: Array<{ id: number }> = articleResult
-        ? (SpringClientService.extractData<Array<{ id: number }>>(
+      const articles: Array<RemoteUserId> = articleResult
+        ? (SpringClientService.extractData<Array<RemoteUserId>>(
             articleResult,
           ) ?? [])
         : [];
@@ -352,10 +318,8 @@ export class ArticleLogService {
   async loadUserNameMap(userIds: number[]): Promise<Record<number, string>> {
     const result: Record<string, unknown> =
       await this.springClient.getUserByIds(userIds);
-    const users: Array<{ id: number; name: string }> =
-      SpringClientService.extractData<Array<{ id: number; name: string }>>(
-        result,
-      ) ?? [];
+    const users: Array<RemoteUserName> =
+      SpringClientService.extractData<Array<RemoteUserName>>(result) ?? [];
     return users.reduce<Record<number, string>>((acc, user) => {
       acc[user.id] = user.name;
       return acc;
@@ -376,10 +340,8 @@ export class ArticleLogService {
   ): Promise<Record<number, string>> {
     const result: Record<string, unknown> =
       await this.springClient.getArticleByIds(articleIds);
-    const articles: Array<{ id: number; title: string }> =
-      SpringClientService.extractData<Array<{ id: number; title: string }>>(
-        result,
-      ) ?? [];
+    const articles: Array<RemoteArticleTitle> =
+      SpringClientService.extractData<Array<RemoteArticleTitle>>(result) ?? [];
     return articles.reduce<Record<number, string>>((acc, article) => {
       acc[article.id] = article.title;
       return acc;
@@ -392,7 +354,7 @@ export class ArticleLogService {
   async findByCursor(
     cursor: string | null,
     limit: number,
-  ): Promise<{ list: ArticleLogSyncItem[]; nextCursor: string | null }> {
+  ): Promise<CursorSyncPage<ArticleLogSyncItem>> {
     const safeLimit: number = Math.min(Math.max(limit || 1000, 1), 5000);
     const filter =
       cursor && Types.ObjectId.isValid(cursor)
@@ -452,10 +414,7 @@ export class ArticleLogService {
    * 从 articlelogs 集合聚合出指定用户浏览过的文章及浏览次数，按浏览次数倒序
    * @param userId 用户ID
    */
-  async getViewDistribution(userId: number): Promise<{
-    total_views: number;
-    articles: Array<{ article_id: number; title: string; views: number }>;
-  }> {
+  async getViewDistribution(userId: number): Promise<ArticleViewDistribution> {
     const results = await this.logModel
       .aggregate([
         { $match: { userId, action: ArticleAction.VIEW } },
@@ -471,8 +430,8 @@ export class ArticleLogService {
 
     const articleIds: number[] = results.map((doc) => doc._id as number);
     const articleResult = await this.springClient.getArticleByIds(articleIds);
-    const articles: Array<{ id: number; title: string }> =
-      SpringClientService.extractData<Array<{ id: number; title: string }>>(
+    const articles: Array<RemoteArticleTitle> =
+      SpringClientService.extractData<Array<RemoteArticleTitle>>(
         articleResult,
       ) ?? [];
     const articleMap: Map<number, string> = new Map(
@@ -480,12 +439,14 @@ export class ArticleLogService {
     );
 
     // 文章已删除或查不到标题的浏览记录直接丢弃，与数仓 ADS 层口径保持一致
-    const list = results
-      .map((doc) => ({
-        article_id: doc._id as number,
-        title: articleMap.get(doc._id as number) ?? "",
-        views: doc.views as number,
-      }))
+    const list: ArticleViewItem[] = results
+      .map(
+        (doc): ArticleViewItem => ({
+          article_id: doc._id as number,
+          title: articleMap.get(doc._id as number) ?? "",
+          views: doc.views as number,
+        }),
+      )
       .filter((item) => item.title !== "");
 
     const totalViews = list.reduce((sum, item) => sum + item.views, 0);
