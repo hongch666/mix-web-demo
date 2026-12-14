@@ -81,6 +81,14 @@ extract_table_name() {
 	sed -nE 's/^[[:space:]]*CREATE[[:space:]]+TABLE([[:space:]]+IF[[:space:]]+NOT[[:space:]]+EXISTS)?[[:space:]]+`?([A-Za-z0-9_]+)`?.*/\2/Ip' "$1" | head -n 1
 }
 
+# 与 genOrm.sh 保持一致：goctl 的 --ignore-columns 默认值（时间戳列）必须显式带上
+default_ignore_columns="create_at,created_at,create_time,update_at,updated_at,update_time"
+
+# 与 genOrm.sh 保持一致：从 DDL 的 "-- goctl:ignore-columns a,b" 标注里取本表额外忽略的列
+extract_ignore_columns() {
+	sed -nE 's/^[[:space:]]*--[[:space:]]*goctl:ignore-columns[[:space:]]+([^[:space:]]+).*/\1/p' "$1" | head -n 1
+}
+
 # 判断仓库中是否存在文件名大小写完全一致的文件：
 # Windows 文件系统大小写不敏感，goctl 生成的中间件骨架是小写文件名（usercontextMiddleware.go），
 # 直接判断存在会把手写的驼峰文件（userContextMiddleware.go）误当成同一个文件
@@ -123,14 +131,18 @@ generate_all() {
 	goctl api go -api "$(native_path "$api_file")" -dir "$module_dir" \
 		--style=goZero --home "$(native_path "$template_home")" >>"$work_dir/gen.log" 2>&1 || return 1
 
-	local sql_file table_name
+	local sql_file table_name ignore_columns extra_ignore_columns
 	for sql_file in "$sql_dir"/*.sql; do
 		[ -e "$sql_file" ] || continue
 		table_name="$(extract_table_name "$sql_file")"
 		[ -n "$table_name" ] || continue
+		ignore_columns="$default_ignore_columns"
+		extra_ignore_columns="$(extract_ignore_columns "$sql_file")"
+		if [ -n "$extra_ignore_columns" ]; then ignore_columns="$ignore_columns,$extra_ignore_columns"; fi
 		goctl model mysql ddl --style goZero --home "$(native_path "$template_home")" \
 			--src "$(native_path "$sql_file")" \
-			--dir "$module_dir/model/$(lower_camel "$table_name")" >>"$work_dir/gen.log" 2>&1 || return 1
+			--dir "$module_dir/model/$(lower_camel "$table_name")" \
+			--ignore-columns "$ignore_columns" >>"$work_dir/gen.log" 2>&1 || return 1
 	done
 
 	return 0

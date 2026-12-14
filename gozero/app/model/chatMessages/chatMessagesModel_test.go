@@ -43,14 +43,14 @@ func (c *recordConn) QueryRowCtx(_ context.Context, v any, _ string, _ ...any) e
 // newRecordModel 组合记录型连接构造模型实例
 func newRecordModel() (*customChatMessagesModel, *recordConn) {
 	conn := &recordConn{}
-	return &customChatMessagesModel{conn: conn, baseModel: newChatMessagesModel(conn)}, conn
+	return &customChatMessagesModel{defaultChatMessagesModel: newChatMessagesModel(conn)}, conn
 }
 
-// TestCustomChatMessagesModelInsertSkipsGeneratedColumns 校验插入语句不写虚拟生成列，避免 MySQL 报 3105
+// TestCustomChatMessagesModelInsertSkipsGeneratedColumns 校验生成的插入语句不写虚拟生成列，避免 MySQL 报 3105
 func TestCustomChatMessagesModelInsertSkipsGeneratedColumns(t *testing.T) {
 	model, conn := newRecordModel()
 
-	err := model.Insert(context.Background(), &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"})
+	_, err := model.Insert(context.Background(), &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"})
 
 	assert.NoError(t, err)
 	assert.NotContains(t, conn.execQuery, "conversation_low")
@@ -59,7 +59,7 @@ func TestCustomChatMessagesModelInsertSkipsGeneratedColumns(t *testing.T) {
 	assert.Equal(t, []any{int64(1), int64(2), "hello", int64(0)}, conn.execArgs)
 }
 
-// TestCustomChatMessagesModelUpdateSkipsGeneratedColumns 校验更新语句不写生成列与 created_at
+// TestCustomChatMessagesModelUpdateSkipsGeneratedColumns 校验生成的更新语句不写生成列与 created_at
 func TestCustomChatMessagesModelUpdateSkipsGeneratedColumns(t *testing.T) {
 	model, conn := newRecordModel()
 
