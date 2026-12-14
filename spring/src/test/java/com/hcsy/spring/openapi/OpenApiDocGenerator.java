@@ -53,7 +53,6 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
  */
 @WebFluxTest(properties = {
     "spring.cloud.bootstrap.enabled=false",
-    "spring.cloud.nacos.config.enabled=false",
     "spring.cloud.nacos.discovery.enabled=false",
     "spring.devtools.restart.enabled=false",
     "server.port=8081",

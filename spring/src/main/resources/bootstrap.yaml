@@ -1,9 +1,7 @@
-# Nacos 注册与配置中心
+# Nacos 服务注册配置
 spring:
   cloud:
     nacos:
-      config:
-        enabled: false # 配置中心已停用，配置统一由 application.yaml 与环境变量提供
       server-addr: ${NACOS_SERVER:127.0.0.1:8848} # Nacos 服务端地址
       discovery:
         server-addr: ${NACOS_SERVER:127.0.0.1:8848} # 服务端地址
