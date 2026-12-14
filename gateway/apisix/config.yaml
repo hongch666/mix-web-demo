@@ -3,6 +3,8 @@ apisix:
   enable_ipv6: false
   proxy_mode: http
   enable_dev_mode: false
+  # Docker 内嵌 DNS 默认缓存约 10 分钟，服务容器重建后 forward-auth 会继续访问旧 IP，缩短到 30 秒尽快重新解析
+  dns_resolver_valid: 30
 
 deployment:
   role: data_plane
