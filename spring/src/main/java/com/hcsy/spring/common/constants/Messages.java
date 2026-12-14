@@ -224,8 +224,6 @@ public class Messages {
     public static final String CODE_SAVE = "验证码已保存到 Redis: ";
     /** 验证码邮件发送成功的日志前缀 */
     public static final String CODE_SUCCESS = "验证码邮件已成功发送到: ";
-    /** 验证码已过期或不存在的日志前缀 */
-    public static final String CODE_EXPIRED = "验证码已过期或不存在: ";
     /** 验证码验证错误的日志前缀 */
     public static final String CODE_VERIFY_FAIL = "验证码验证错误: ";
     /** 邮箱验证成功的日志前缀 */
@@ -277,12 +275,6 @@ public class Messages {
     public static final String REDIS_SCRIPT_NO_RESULT = "Redis 脚本未返回结果";
     /** 用户登录创建会话的日志消息 */
     public static final String LOGIN_SESSION_CREATED = "用户 %d 登录，创建会话 %s";
-    /** 用户登出移除会话的日志消息 */
-    public static final String LOGIN_SESSION_REMOVED = "用户 %d 登出，移除会话 %s";
-    /** 用户登出后无其他会话且状态置为离线的日志消息 */
-    public static final String REMOVE_SESSION_LOGOUT = "用户 %d 没有其他登录会话，状态已设为离线";
-    /** 用户登出后仍有其他会话的日志消息 */
-    public static final String REMOVE_SESSION = "用户 %d 登出，还有 %d 个登录会话";
     /** 管理员强制用户下线的日志消息 */
     public static final String ADMIN_SESSION_CLEAN = "管理员已将用户 %d 下线，共清除 %d 个登录会话";
     /** 清理会话的审计日志消息 */
