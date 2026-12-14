@@ -198,24 +198,24 @@ FastAPI 的编译校验刻意不用 Pyright：仓库既有类型基线存在大�
 
 ```bash
 # Spring：Eclipse formatter + import 四段分组，配置在 spring/eclipse-formatter.xml
-# lint 额外执行 scripts/quality/controller-vo.py（控制器是否返回匿名 Map）、scripts/quality/constants.py（常量注释与分类）
-# 与 scripts/quality/java-method-order.py（方法可见性顺序）
-./mix format spring      # 方法可见性顺序整理（private 移到 public/protected 之后）+ mvn spotless:apply
-./mix lint spring        # mvn spotless:check + 控制器返回类型检查 + 常量规范检查 + 方法可见性顺序检查
+# lint 额外执行 scripts/quality/controller-vo.py（控制器是否返回匿名 Map）、scripts/quality/constants.py（常量注释与分类）、
+# scripts/quality/unused-constants.py（未使用常量成员）与 scripts/quality/java-method-order.py（方法可见性顺序）
+./mix format spring      # 方法可见性顺序整理（private 移到 public/protected 之后）+ 未使用常量清理 + mvn spotless:apply
+./mix lint spring        # mvn spotless:check + 控制器返回类型检查 + 常量规范检查 + 未使用常量检查 + 方法可见性顺序检查
 
 # GoZero：Go 配置在 gozero/app/.golangci.yml，.api 文件用 goctl api format
-./mix format gozero      # golangci-lint fmt + goctl api format
-./mix lint gozero        # 常量规范检查 + golangci-lint run + .api 格式检查（临时目录格式化后 diff）
+./mix format gozero      # 未使用常量清理 + golangci-lint fmt + goctl api format
+./mix lint gozero        # 常量规范检查 + 未使用常量检查 + golangci-lint run + .api 格式检查（临时目录格式化后 diff）
 
 # NestJS：配置在 nestjs/.prettierrc 与 nestjs/eslint.config.mjs
-./mix format nestjs      # npm run format + npm run lint:fix + 包导入整理（index.ts 入口、重复导入合并）
-./mix lint nestjs        # npm run lint + npm run format:check + 常量规范检查 + 包导入规范检查
+./mix format nestjs      # 未使用常量清理 + npm run format + npm run lint:fix + 包导入整理（index.ts 入口、重复导入合并）
+./mix lint nestjs        # npm run lint + npm run format:check + 常量规范检查 + 未使用常量检查 + 包导入规范检查
 
 # FastAPI：配置在 fastapi/pyproject.toml；lint 额外执行 scripts/quality/constants.py（常量注释与分类）、
-# scripts/quality/package-imports.py（包导入规范）、scripts/quality/local-imports.py（import 写在文件顶部）
-# 与 scripts/quality/dependency-aliases.py（装配函数在前、依赖别名集中在末尾）
-./mix format fastapi     # 模块级导入上移 + ruff format . + ruff check --fix . + 包导入整理 + 依赖别名整理
-./mix lint fastapi       # ruff check . + pyright + 常量规范检查 + 包导入规范 + 模块级导入规范 + 依赖别名规范
+# scripts/quality/unused-constants.py（未使用常量成员）、scripts/quality/package-imports.py（包导入规范）、
+# scripts/quality/local-imports.py（import 写在文件顶部）与 scripts/quality/dependency-aliases.py（装配函数在前、依赖别名集中在末尾）
+./mix format fastapi     # 未使用常量清理 + 模块级导入上移 + ruff format . + ruff check --fix . + 包导入整理 + 依赖别名整理
+./mix lint fastapi       # ruff check . + pyright + 常量规范检查 + 未使用常量检查 + 包导入规范 + 模块级导入规范 + 依赖别名规范
 ```
 
 底层脚本是 `scripts/quality/format.sh` 与 `scripts/quality/lint.sh`，对应工具未安装时该服务会自动跳过并提示；`gateway` 为 APISIX 配置，不参与。行尾由根目录 `.gitattributes` 统一为 LF。
