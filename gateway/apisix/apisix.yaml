@@ -273,6 +273,8 @@ routes:
         request_headers: [Authorization, X-Access-Token]
         upstream_headers: [X-User-Id, X-Username, X-Session-Id]
         timeout: 30000
+        # 认证服务不可达时返回 503，避免与无权限的 403 混淆
+        status_on_error: 503
 
   # AI 类路由复用锚点：认证 + 按「token 或 IP」限流
   # forward-auth 在 limit-req 之后执行，此时拿不到 X-User-Id，故用请求自带的 Authorization 头或 query token 作为 key
@@ -286,6 +288,8 @@ routes:
         request_headers: [Authorization, X-Access-Token]
         upstream_headers: [X-User-Id, X-Username, X-Session-Id]
         timeout: 30000
+        # 认证服务不可达时返回 503，避免与无权限的 403 混淆
+        status_on_error: 503
       limit-req:
         {
           rate: 2,
