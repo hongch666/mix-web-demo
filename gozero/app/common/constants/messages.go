@@ -374,8 +374,6 @@ const (
 	ES_EXACT_SYNC_STARTED_MESSAGE = "ES 精确同步开始，变更类型 %s，主键 %v"
 	// ES 精确同步完成的日志消息
 	ES_EXACT_SYNC_COMPLETED_MESSAGE = "ES 精确同步完成，变更类型 %s，处理 %d 条"
-	// ES 同步等待上一个任务完成的日志消息
-	ES_SYNC_WAITING_PREVIOUS_MESSAGE = "[ES同步] 上一个同步任务尚未完成，等待执行"
 	// 定时任务开始同步 ES 的日志消息
 	TASK_SYNC_ES_STARTED_MESSAGE = "[定时任务] 开始同步文章到 ElasticSearch"
 	// 定时任务同步 ES 成功的日志消息

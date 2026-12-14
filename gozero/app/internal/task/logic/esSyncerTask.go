@@ -13,6 +13,7 @@ import (
 
 	"app/common/client"
 	"app/common/constants"
+	commonredis "app/common/redis"
 	"app/common/utils"
 	"app/internal/client/springClient"
 	"app/internal/svc"
@@ -67,26 +68,41 @@ func toESDatePtr(raw string) *string {
 	return &formatted
 }
 
-// acquireESSyncLock 获取 ES 同步的进程内串行锁，前一个同步未完成时等待，返回释放函数
-func acquireESSyncLock(ctx context.Context, svcCtx *svc.ServiceContext) func() {
-	if svcCtx == nil || svcCtx.RuntimeContext == nil {
-		return func() {}
+// runESManualSync 使用 Redis 分布式锁串行执行手动触发 ES 同步，锁被占用时等待前一个同步完成
+func runESManualSync(ctx context.Context, svcCtx *svc.ServiceContext, task func() error) error {
+	if svcCtx.RedisClient == nil {
+		return task()
 	}
-	mutex := &svcCtx.RuntimeContext.ESSyncMutex
-	if mutex.TryLock() {
-		return mutex.Unlock
-	}
+	var logger *utils.ZeroLogger
 	if svcCtx.Logger != nil {
-		svcCtx.Logger.WithContext(ctx).Info(constants.ES_SYNC_WAITING_PREVIOUS_MESSAGE)
+		logger = svcCtx.Logger.WithContext(ctx)
 	}
-	mutex.Lock()
-	return mutex.Unlock
+	lock := commonredis.NewDistributedLock(svcCtx.RedisClient)
+	lockKey := constants.LOCK_TASK_ES_SYNC
+	lockValue, err := lock.Lock(ctx, lockKey, constants.LOCK_TASK_ES_SYNC_EXPIRE)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		released, unlockErr := lock.Unlock(context.WithoutCancel(ctx), lockKey, lockValue)
+		if logger == nil {
+			return
+		}
+		if unlockErr != nil {
+			logger.Error(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_ERROR, unlockErr))
+			return
+		}
+		if released {
+			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_SUCCESS, lockKey))
+		} else {
+			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_FAIL, lockKey))
+		}
+	}()
+	return task()
 }
 
-// SyncArticlesToES 增量同步文章到 ElasticSearch，进程内串行执行，前一个同步未完成时等待
+// SyncArticlesToES 增量同步文章到 ElasticSearch，定时任务调用方已通过外层分布式锁保证互斥
 func SyncArticlesToES(ctx context.Context, svcCtx *svc.ServiceContext) error {
-	unlock := acquireESSyncLock(ctx, svcCtx)
-	defer unlock()
 	return syncArticlesToES(ctx, svcCtx)
 }
 
@@ -519,9 +535,9 @@ func nonIdempotentESBulkFailures(response *elastic.BulkResponse) []*elastic.Bulk
 
 // SyncArticleESChanges 按主键精确同步文章到 ElasticSearch，delete 直接删除文档，insert、update 拉取快照后按内容 hash 决定是否写入
 func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, changeType string, ids []int64) error {
-	unlock := acquireESSyncLock(ctx, svcCtx)
-	defer unlock()
-	return syncArticleESChanges(ctx, svcCtx, changeType, ids)
+	return runESManualSync(ctx, svcCtx, func() error {
+		return syncArticleESChanges(ctx, svcCtx, changeType, ids)
+	})
 }
 
 // syncArticleESChanges 执行 ES 精确同步主体，主键为空时退化为增量全量同步
