@@ -135,6 +135,8 @@ const (
 	TASK_ES_SYNC_NAME = "es-sync"
 	// 定时任务链路追踪 span 名称前缀
 	TASK_SPAN_PREFIX = "job:"
+	// 分布式锁被占用时等待重试的间隔
+	LOCK_WAIT_INTERVAL = 100 * time.Millisecond
 
 	// ===== 数据同步变更类型 =====
 

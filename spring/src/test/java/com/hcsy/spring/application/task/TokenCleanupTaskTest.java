@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.hcsy.spring.application.service.TokenService;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.SimpleLogger;
+import com.hcsy.spring.observability.MetricsRecorder;
 
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -28,9 +29,29 @@ class TokenCleanupTaskTest {
         when(service.cleanupExpiredTokens()).thenReturn(Mono.empty());
         when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
         StepVerifier.create(new TokenCleanupTask(service, mock(SimpleLogger.class), lock,
-            mock(com.hcsy.spring.observability.MetricsRecorder.class)).cleanupExpiredTokens())
+            mock(MetricsRecorder.class)).cleanupExpiredTokens())
             .verifyComplete();
         verify(service).cleanupExpiredTokens();
+        verify(lock).unlock(anyString(), eq("lock"));
+    }
+
+    // 验证手动触发通过阻塞获取分布式锁串行执行，并在完成后释放锁
+    @Test
+    @DisplayName("手动清理等待分布式锁获取成功后执行并释放锁")
+    void manualCleanupAcquiresWaitingLockAndReleases() {
+        TokenService service = mock(TokenService.class);
+        RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
+        when(service.cleanupExpiredTokens()).thenReturn(Mono.empty());
+        when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
+        TokenCleanupTask task = new TokenCleanupTask(service, mock(SimpleLogger.class), lock,
+            mock(MetricsRecorder.class));
+
+        StepVerifier.create(task.cleanupExpiredTokensManually())
+            .verifyComplete();
+
+        verify(service).cleanupExpiredTokens();
+        verify(lock).acquireLock(anyString(), anyLong());
         verify(lock).unlock(anyString(), eq("lock"));
     }
 }

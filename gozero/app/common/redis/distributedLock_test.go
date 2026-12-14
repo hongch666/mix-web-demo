@@ -30,6 +30,7 @@ type lockEvalCall struct {
 type fakeLockCommander struct {
 	setCalls   []lockSetCall
 	setResult  *goredis.BoolCmd
+	setResults []*goredis.BoolCmd
 	evalCalls  []lockEvalCall
 	evalResult *goredis.Cmd
 }
@@ -37,6 +38,11 @@ type fakeLockCommander struct {
 // SetNX 记录入参并返回预设结果
 func (f *fakeLockCommander) SetNX(_ context.Context, key string, value any, expiration time.Duration) *goredis.BoolCmd {
 	f.setCalls = append(f.setCalls, lockSetCall{key: key, value: value, ttl: expiration})
+	if len(f.setResults) > 0 {
+		result := f.setResults[0]
+		f.setResults = f.setResults[1:]
+		return result
+	}
 	return f.setResult
 }
 
@@ -94,6 +100,26 @@ func TestDistributedLockTryLockWrapsError(t *testing.T) {
 		t.Fatal("命令异常时应返回错误")
 	} else if !strings.Contains(err.Error(), "获取分布式锁错误") {
 		t.Fatalf("错误文案 = %q", err.Error())
+	}
+}
+
+// TestDistributedLockWaitsUntilPreviousTaskReleases 锁被占用时等待重试，直到获取成功后返回锁标识
+func TestDistributedLockWaitsUntilPreviousTaskReleases(t *testing.T) {
+	fake := &fakeLockCommander{setResults: []*goredis.BoolCmd{
+		goredis.NewBoolResult(false, nil),
+		goredis.NewBoolResult(true, nil),
+	}}
+	lock := &DistributedLock{client: fake}
+
+	value, err := lock.Lock(context.Background(), "lock:task", 30)
+	if err != nil {
+		t.Fatalf("等待获取锁失败: %v", err)
+	}
+	if value == "" {
+		t.Fatal("获取成功后应返回锁标识")
+	}
+	if len(fake.setCalls) != 2 {
+		t.Fatalf("锁被占用后应重试一次，SetNX 调用次数 = %d", len(fake.setCalls))
 	}
 }
 

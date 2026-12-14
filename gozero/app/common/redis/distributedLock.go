@@ -42,6 +42,29 @@ func (l *DistributedLock) TryLock(ctx context.Context, lockKey string, expireSec
 	return lockValue, nil
 }
 
+// Lock 阻塞式获取分布式锁，锁被占用时等待前一个持有者释放后重试，不跳过本次执行
+func (l *DistributedLock) Lock(ctx context.Context, lockKey string, expireSeconds int64) (string, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		lockValue, err := l.TryLock(ctx, lockKey, expireSeconds)
+		if err != nil {
+			return "", err
+		}
+		if lockValue != "" {
+			return lockValue, nil
+		}
+		timer := time.NewTimer(constants.LOCK_WAIT_INTERVAL)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return "", ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 // Unlock 释放分布式锁（原子操作，只有锁持有者才能解锁），lockKey: 锁的 Redis key，lockValue: 锁的唯一标识（加锁时返回的值）
 func (l *DistributedLock) Unlock(ctx context.Context, lockKey, lockValue string) (bool, error) {
 	result, err := l.client.Eval(ctx, constants.UNLOCK_LUA_SCRIPT, []string{lockKey}, lockValue).Int64()

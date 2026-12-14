@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional
 
-from app.core.base import Logger
-from app.core.constants import Messages, RedisKeys
+from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.constants import Defaults, Messages, RedisKeys
 from app.internal.agents import get_langsmith_context
 from app.internal.cache import get_redis_client, get_vector_query_cache
 from app.internal.clients import SpringClient, get_spring_client
@@ -602,17 +602,18 @@ async def export_article_vectors_to_postgres_async(
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        if dependencies is None:
-            await _export_article_vectors_to_postgres(
-                article_mapper,
-                mysql_db_factory,
-                enable_incremental_sync,
-            )
-        else:
-            await _export_article_vectors_to_postgres(
-                resolved_dependencies,
-                enable_incremental_sync=enable_incremental_sync,
-            )
+        async with task_serial_locks.locked(lock_key):
+            if dependencies is None:
+                await _export_article_vectors_to_postgres(
+                    article_mapper,
+                    mysql_db_factory,
+                    enable_incremental_sync,
+                )
+            else:
+                await _export_article_vectors_to_postgres(
+                    resolved_dependencies,
+                    enable_incremental_sync=enable_incremental_sync,
+                )
     finally:
         released: bool = await redis_client.unlock(lock_key, lock_value)
         if released:
@@ -626,10 +627,18 @@ async def initialize_article_content_hash_cache_async(
     mysql_db_factory: Optional[Any] = None,
     dependencies: Optional[VectorSyncDependencies] = None,
 ) -> None:
-    """启动时全量初始化文章内容哈希的 Redis 缓存作为增量同步基线"""
-    await _initialize_article_content_hash_cache(
-        dependencies or build_vector_sync_dependencies(),
+    """启动时全量初始化文章内容哈希的 Redis 缓存作为增量同步基线，使用 Redis 分布式锁等待向量同步完成"""
+    resolved_dependencies: VectorSyncDependencies = (
+        dependencies or build_vector_sync_dependencies()
     )
+    lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
+    async with distributed_lock_waiting(
+        resolved_dependencies.redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
+        await _initialize_article_content_hash_cache(resolved_dependencies)
 
 
 async def _filter_tombstoned_article_ids(
@@ -746,23 +755,19 @@ async def export_article_vectors_by_changes_async(
     ids: list[int],
     dependencies: Optional[VectorSyncDependencies] = None,
 ) -> None:
-    """按变更事件精确同步文章向量，使用 Redis 分布式锁保证多实例互斥"""
+    """按变更事件精确同步文章向量，使用 Redis 分布式锁等待上一个任务完成"""
     resolved_dependencies: VectorSyncDependencies = (
         dependencies or build_vector_sync_dependencies()
     )
-    redis_client: Any = resolved_dependencies.redis_client
     lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
-    lock_expire: int = RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE
-
-    lock_value: Optional[str] = await redis_client.try_lock(lock_key, lock_expire)
-    if lock_value is None:
-        Logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL_MESSAGE(lock_key))
-        return
-    Logger.info(f"{Messages.SYNC_VECTOR_EXACT_STARTED}: {change_type} {ids}")
-    try:
+    async with distributed_lock_waiting(
+        resolved_dependencies.redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
+        Logger.info(f"{Messages.SYNC_VECTOR_EXACT_STARTED}: {change_type} {ids}")
         await _sync_changed_articles(resolved_dependencies, change_type, ids)
-    finally:
-        await redis_client.unlock(lock_key, lock_value)
 
 
 async def sync_article_vectors_manually_async(
@@ -770,9 +775,17 @@ async def sync_article_vectors_manually_async(
     ids: list[int],
     dependencies: VectorSyncDependencies,
 ) -> None:
-    """根据手动触发请求选择精确同步或常规同步"""
-    if ids:
-        await export_article_vectors_by_changes_async(change_type, ids, dependencies)
-        return
+    """根据手动触发请求选择精确同步或常规同步，使用 Redis 分布式锁等待上一个任务完成"""
+    lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
+    async with distributed_lock_waiting(
+        dependencies.redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
+        if ids:
+            Logger.info(f"{Messages.SYNC_VECTOR_EXACT_STARTED}: {change_type} {ids}")
+            await _sync_changed_articles(dependencies, change_type, ids)
+            return
 
-    await export_article_vectors_to_postgres_async(dependencies=dependencies)
+        await _export_article_vectors_to_postgres(dependencies=dependencies)

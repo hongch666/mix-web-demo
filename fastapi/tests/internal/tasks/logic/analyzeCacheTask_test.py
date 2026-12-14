@@ -37,13 +37,42 @@ async def test_manual_update_passes_injected_service_and_session_factory(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     update = AsyncMock()
-    monkeypatch.setattr(task, "update_analyze_caches_async", update)
+    redis_client = FakeRedisClient()
+    monkeypatch.setattr(task, "_update_analyze_caches_async", update)
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
     service = _build_analyze_service()
     db_factory = Mock()
 
     await task.update_analyze_caches_manually_async(service, db_factory)
 
     update.assert_awaited_once_with(service, db_factory)
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_ANALYZE_CACHE, RedisKeys.LOCK_TASK_ANALYZE_CACHE_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_ANALYZE_CACHE, "lock-value"
+    )
+
+
+# 手动清理分析缓存透传到分析服务并持有分布式锁
+@pytest.mark.anyio
+async def test_clear_analyze_caches_manually_invokes_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _build_analyze_service()
+    service.clear_analyze_caches = AsyncMock()
+    redis_client = FakeRedisClient()
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+
+    await task.clear_analyze_caches_manually_async(service)
+
+    service.clear_analyze_caches.assert_awaited_once_with()
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_ANALYZE_CACHE, RedisKeys.LOCK_TASK_ANALYZE_CACHE_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_ANALYZE_CACHE, "lock-value"
+    )
 
 
 # 未获取到分布式锁时跳过缓存更新且不释放锁

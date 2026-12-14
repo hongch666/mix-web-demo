@@ -13,6 +13,7 @@ import (
 
 	"app/common/client"
 	"app/common/constants"
+	commonredis "app/common/redis"
 	"app/common/utils"
 	"app/internal/client/springClient"
 	"app/internal/svc"
@@ -67,8 +68,46 @@ func toESDatePtr(raw string) *string {
 	return &formatted
 }
 
-// SyncArticlesToES 增量同步文章到 ElasticSearch
+// runESManualSync 使用 Redis 分布式锁串行执行手动触发 ES 同步，锁被占用时等待前一个同步完成
+func runESManualSync(ctx context.Context, svcCtx *svc.ServiceContext, task func() error) error {
+	if svcCtx.RedisClient == nil {
+		return task()
+	}
+	var logger *utils.ZeroLogger
+	if svcCtx.Logger != nil {
+		logger = svcCtx.Logger.WithContext(ctx)
+	}
+	lock := commonredis.NewDistributedLock(svcCtx.RedisClient)
+	lockKey := constants.LOCK_TASK_ES_SYNC
+	lockValue, err := lock.Lock(ctx, lockKey, constants.LOCK_TASK_ES_SYNC_EXPIRE)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		released, unlockErr := lock.Unlock(context.WithoutCancel(ctx), lockKey, lockValue)
+		if logger == nil {
+			return
+		}
+		if unlockErr != nil {
+			logger.Error(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_ERROR, unlockErr))
+			return
+		}
+		if released {
+			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_SUCCESS, lockKey))
+		} else {
+			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_FAIL, lockKey))
+		}
+	}()
+	return task()
+}
+
+// SyncArticlesToES 增量同步文章到 ElasticSearch，定时任务调用方已通过外层分布式锁保证互斥
 func SyncArticlesToES(ctx context.Context, svcCtx *svc.ServiceContext) error {
+	return syncArticlesToES(ctx, svcCtx)
+}
+
+// syncArticlesToES 执行文章到 ElasticSearch 的增量同步主体
+func syncArticlesToES(ctx context.Context, svcCtx *svc.ServiceContext) error {
 	// 从执行上下文派生 logger，保证日志带上当前请求或任务的 trace_id，Logger 未注入时保持 nil，由各日志点自行判空跳过
 	var logger *utils.ZeroLogger
 	if svcCtx.Logger != nil {
@@ -496,6 +535,13 @@ func nonIdempotentESBulkFailures(response *elastic.BulkResponse) []*elastic.Bulk
 
 // SyncArticleESChanges 按主键精确同步文章到 ElasticSearch，delete 直接删除文档，insert、update 拉取快照后按内容 hash 决定是否写入
 func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, changeType string, ids []int64) error {
+	return runESManualSync(ctx, svcCtx, func() error {
+		return syncArticleESChanges(ctx, svcCtx, changeType, ids)
+	})
+}
+
+// syncArticleESChanges 执行 ES 精确同步主体，主键为空时退化为增量全量同步
+func syncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, changeType string, ids []int64) error {
 	// 从执行上下文派生 logger，保证日志带上当前请求或任务的 trace_id，Logger 未注入时保持 nil，由各日志点自行判空跳过
 	var logger *utils.ZeroLogger
 	if svcCtx.Logger != nil {
@@ -508,7 +554,7 @@ func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, chang
 		return fmt.Errorf("%s", constants.ES_CLIENT_NOT_INITIALIZED_MESSAGE)
 	}
 	if len(ids) == 0 {
-		return SyncArticlesToES(ctx, svcCtx)
+		return syncArticlesToES(ctx, svcCtx)
 	}
 	if err := ensureArticlesIndex(ctx, svcCtx); err != nil {
 		return err

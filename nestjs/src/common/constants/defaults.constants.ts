@@ -17,6 +17,9 @@ export class Defaults {
   /** OSS 对象清理任务的分布式锁过期秒数 */
   static readonly LOCK_TASK_OSS_CLEANUP_EXPIRE = 1800;
 
+  /** 手动触发任务等待分布式锁释放的重试间隔（毫秒） */
+  static readonly LOCK_TASK_WAIT_INTERVAL_MS = 100;
+
   /** OSS 对象清理宽限期（毫秒）：创建未满 1h 的对象不清理，给业务建立引用的时间 */
   static readonly OSS_CLEANUP_GRACE_MS = 60 * 60 * 1000;
 

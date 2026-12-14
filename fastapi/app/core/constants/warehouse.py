@@ -64,6 +64,10 @@ class WarehouseScripts:
         "DELETE WHERE id IN %(ids)s SETTINGS mutations_sync = 2"
     )
     """按主键删除当前态快照表的语句片段，调用方拼接 ALTER TABLE warehouse.<表名>"""
+    SNAPSHOT_DELETE_BY_CATEGORY_IDS: Final[str] = (
+        "DELETE WHERE category_id IN %(category_ids)s SETTINGS mutations_sync = 2"
+    )
+    """按分类主键删除子分类快照行的语句片段，用于分类级联删除后的子分类清理"""
 
     WATERMARK_DELETE_BY_TABLE: Final[str] = (
         "ALTER TABLE warehouse.sync_watermark DELETE WHERE table_name = %(table_name)s"

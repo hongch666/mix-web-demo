@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.constants import RedisKeys
 from app.internal.tasks.logic import warehouseSyncTask as task
 
 
@@ -526,6 +527,30 @@ async def test_sync_warehouse_async_forwards_resources(
     assert sync.await_args.args[2] == {"comments"}
 
 
+# 手动数仓同步通过 Redis 分布式锁串行执行并释放锁
+@pytest.mark.anyio
+async def test_sync_warehouse_manually_acquires_and_releases_redis_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    redis_client = FakeRedisClient()
+    sync = AsyncMock()
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+    monkeypatch.setattr(task, "_sync_warehouse", sync)
+    events = [{"resource": "category", "change_type": "delete", "ids": [19]}]
+
+    await task.sync_warehouse_manually_async(AsyncMock(), None, ["category"], events)
+
+    sync.assert_awaited_once()
+    assert sync.await_args.args[2] == {"category"}
+    assert sync.await_args.args[3] == events
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_WAREHOUSE, RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_WAREHOUSE, "lock-value"
+    )
+
+
 # 数仓没有超过保留期的日志时不执行任何删除
 @pytest.mark.anyio
 async def test_purge_expired_api_logs_skips_when_nothing_expired(
@@ -849,11 +874,24 @@ async def test_purge_deleted_resources_uses_event_resource_and_ids(
         ]
     )
 
-    assert changed == {"ods_articles", "dwd_article_event", "ods_category"}
+    assert changed == {
+        "ods_articles",
+        "dwd_article_event",
+        "ods_category",
+        "ods_sub_category",
+    }
     calls = [call.args[0] for call in execute.await_args_list]
     assert any("warehouse.ods_articles" in sql for sql in calls)
     assert any("warehouse.dwd_article_event" in sql for sql in calls)
     assert any("warehouse.ods_category" in sql for sql in calls)
+    sub_calls = [
+        call
+        for call in execute.await_args_list
+        if "warehouse.ods_sub_category" in call.args[0]
+    ]
+    assert sub_calls[0].args[1] == {"category_ids": (7,)}
     assert all(
-        call.args[1]["ids"] in ((101, 102), (7,)) for call in execute.await_args_list
+        call.args[1]["ids"] in ((101, 102), (7,))
+        for call in execute.await_args_list
+        if "ids" in call.args[1]
     )

@@ -1,16 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
 import Redis from "ioredis";
-import { RedisKeys } from "src/common/constants";
+import { Defaults, RedisKeys } from "src/common/constants";
 import { v4 as uuidv4 } from "uuid";
-
-/** Redis Pub/Sub 消息处理器，接收频道与消息正文 */
-export type RedisMessageHandler = (channel: string, message: string) => void;
-
-/** Redis 订阅句柄，屏蔽底层 duplicate 客户端，便于调用方在模块销毁时释放 */
-export interface RedisSubscription {
-  /** 关闭订阅连接 */
-  close(): Promise<void>;
-}
+import type {
+  DistributedLockOptions,
+  DistributedLockRunResult,
+  RedisMessageHandler,
+  RedisSubscription,
+} from "./redis.interface";
 
 /**
  * Redis 服务封装，提供客户端可用性判断、缓存读写、失效广播订阅与基于 set NX 及 Lua 脚本的分布式锁能力
@@ -151,5 +148,68 @@ export class RedisService {
       lockValue,
     );
     return result === 1;
+  }
+
+  /**
+   * 阻塞等待获取分布式锁，锁被占用时按固定间隔重试，Redis 未配置时返回 null
+   * @param lockKey 锁的 Redis key
+   * @param expireSeconds 锁的过期时间（秒）
+   * @param retryIntervalMs 锁被占用时的重试间隔（毫秒）
+   * @returns 锁的唯一标识，Redis 未配置时返回 null
+   */
+  async acquireLock(
+    lockKey: string,
+    expireSeconds: number,
+    retryIntervalMs: number = Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+  ): Promise<string | null> {
+    if (!this.redis) {
+      return null;
+    }
+    while (true) {
+      const lockValue = await this.tryLock(lockKey, expireSeconds);
+      if (lockValue !== null) {
+        return lockValue;
+      }
+      await new Promise<void>((resolve): void => {
+        setTimeout(resolve, retryIntervalMs);
+      });
+    }
+  }
+
+  /**
+   * 在分布式锁保护下执行任务：wait 为 true 时等待前一个持有者释放，为 false 时获取失败直接跳过
+   * @param lockKey 锁的 Redis key
+   * @param expireSeconds 锁的过期时间（秒）
+   * @param task 拿到锁后执行的任务
+   * @param options 是否等待、重试间隔与阶段回调
+   * @returns 是否获取锁并执行任务以及锁释放结果
+   */
+  async runWithLock(
+    lockKey: string,
+    expireSeconds: number,
+    task: () => Promise<void>,
+    options: DistributedLockOptions,
+  ): Promise<DistributedLockRunResult> {
+    const lockValue: string | null = options.wait
+      ? await this.acquireLock(
+          lockKey,
+          expireSeconds,
+          options.retryIntervalMs ?? Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+        )
+      : await this.tryLock(lockKey, expireSeconds);
+    if (lockValue === null) {
+      options.onSkipped?.();
+      return { acquired: false, released: null };
+    }
+
+    options.onLocked?.();
+    let released: boolean | null = null;
+    try {
+      await task();
+    } finally {
+      released = await this.unlock(lockKey, lockValue);
+      options.onReleased?.(released);
+    }
+    return { acquired: true, released };
   }
 }

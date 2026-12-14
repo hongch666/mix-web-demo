@@ -21,11 +21,11 @@ public class TaskServiceImpl implements TaskService {
     private final SimpleLogger logger;
 
     /**
-     * 手动触发一次过期Token清理任务，订阅任务流程使其在后台异步执行，错误仅记录日志不向上传播
+     * 手动触发一次过期Token清理任务，订阅手动清理流程使其在后台异步执行，通过 Redis 分布式锁等待前一个任务完成，错误仅记录日志不向上传播
      */
     @Override
     public Mono<Void> triggerTokenCleanup() {
-        return Mono.fromRunnable(() -> tokenCleanupTask.cleanupExpiredTokens()
+        return Mono.fromRunnable(() -> tokenCleanupTask.cleanupExpiredTokensManually()
             .doOnError(error -> logger.error(Messages.TASK_EXCEPTION + error.getMessage(), error))
             .onErrorResume(error -> Mono.empty())
             .subscribe());
