@@ -39,6 +39,20 @@ lint_constants() {
     return 0
 }
 
+# 未使用常量检查（四个服务共用：常量成员必须在服务代码中被引用），python 缺失时跳过
+lint_unused_constants() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/unused-constants.py" --check "$1"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/unused-constants.py" --check "$1"
+        return
+    fi
+    print_warn "未检测到 python，跳过未使用常量检查"
+    return 0
+}
+
 # 控制器返回类型检查（spring）：禁止匿名 Map，确需动态结构时须显式豁免，python 缺失时跳过
 lint_controller_vo() {
     if command -v python >/dev/null 2>&1; then
@@ -228,6 +242,8 @@ lint_spring() {
     lint_api_log_annotation spring || return 1
     print_info "检查 Spring 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/spring/src/main/java/com/hcsy/spring/common/constants" || return 1
+    print_info "检查 Spring 未使用常量（成员引用）..."
+    lint_unused_constants "$WORKDIR/spring/src/main/java/com/hcsy/spring/common/constants" || return 1
     print_info "检查 Spring 方法可见性顺序（public/protected 在前、private 在后）..."
     lint_method_order "$WORKDIR/spring/src/main/java" || return 1
     command -v mvn >/dev/null 2>&1 || return 2
@@ -242,6 +258,8 @@ lint_gozero() {
     lint_yaml_comments gozero || return 1
     print_info "检查 GoZero 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/gozero/app/common/constants" || return 1
+    print_info "检查 GoZero 未使用常量（成员引用）..."
+    lint_unused_constants "$WORKDIR/gozero/app/common/constants" || return 1
     print_info "检查 GoZero 接口日志标注（ApplyApiLog 与 SkipMq）..."
     lint_api_log_annotation gozero || return 1
     command -v golangci-lint >/dev/null 2>&1 || return 2
@@ -277,7 +295,9 @@ lint_nestjs() {
     lint_api_log_annotation nestjs || return 1
 
     print_info "检查 NestJS 常量文件规范（成员注释、分类注释、函数成员在前）..."
-    lint_constants "$WORKDIR/nestjs/src/common/constants"
+    lint_constants "$WORKDIR/nestjs/src/common/constants" || return 1
+    print_info "检查 NestJS 未使用常量（成员引用）..."
+    lint_unused_constants "$WORKDIR/nestjs/src/common/constants" || return 1
 }
 
 lint_fastapi() {
@@ -302,6 +322,8 @@ lint_fastapi() {
 
     print_info "检查 FastAPI 常量文件规范（成员注释、分类注释、函数成员在前）..."
     lint_constants "$WORKDIR/fastapi/app/core/constants" || return 1
+    print_info "检查 FastAPI 未使用常量（成员引用）..."
+    lint_unused_constants "$WORKDIR/fastapi/app/core/constants" || return 1
     print_info "检查 FastAPI 接口日志标注（@log 与 skip_mq）..."
     lint_api_log_annotation fastapi || return 1
     print_info "检查 FastAPI 包导入规范..."
