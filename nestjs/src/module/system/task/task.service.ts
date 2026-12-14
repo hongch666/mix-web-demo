@@ -14,6 +14,8 @@ import { OssObjectService } from "src/module/system/ossObject";
  */
 @Injectable()
 export class TaskService {
+  private readonly serialTails: Map<string, Promise<void>> = new Map();
+
   constructor(
     private readonly apiLogService: ApiLogService,
     private readonly redisService: RedisService,
@@ -82,6 +84,23 @@ export class TaskService {
     this.logger.info(
       Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
     );
+
+    try {
+      await this.runSerial(lockKey, () => this.executeOssCleanup());
+    } finally {
+      const released = await this.redisService.unlock(lockKey, lockValue);
+      this.logger.info(
+        released
+          ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
+          : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+      );
+    }
+  }
+
+  /**
+   * 执行一次 OSS 清理并记录成功失败指标，供定时与手动触发共用
+   */
+  private async executeOssCleanup(): Promise<void> {
     const startedAt: bigint = process.hrtime.bigint();
     let result: string = "success";
 
@@ -99,13 +118,23 @@ export class TaskService {
       taskDuration
         .labels("oss-cleanup")
         .observe(Number(process.hrtime.bigint() - startedAt) / 1_000_000_000);
-      const released = await this.redisService.unlock(lockKey, lockValue);
-      this.logger.info(
-        released
-          ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
-          : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-      );
     }
+  }
+
+  /**
+   * 按任务 key 在进程内串行执行，前一个任务未完成时等待，确保手动与定时触发不并发
+   */
+  private async runSerial(
+    key: string,
+    task: () => Promise<void>,
+  ): Promise<void> {
+    const previous = this.serialTails.get(key) ?? Promise.resolve();
+    const current = previous.then(task, task);
+    this.serialTails.set(
+      key,
+      current.catch(() => undefined),
+    );
+    await current;
   }
 
   /**
@@ -138,6 +167,29 @@ export class TaskService {
     this.logger.info(
       Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
     );
+
+    try {
+      await this.runSerial(lockKey, () =>
+        this.executeApiLogCleanupWithMetrics(),
+      );
+    } finally {
+      const released = await this.redisService.unlock(lockKey, lockValue);
+      if (released) {
+        this.logger.info(
+          Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey),
+        );
+      } else {
+        this.logger.info(
+          Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+        );
+      }
+    }
+  }
+
+  /**
+   * 执行一次 API 日志清理并记录成功失败指标，供定时与手动触发共用
+   */
+  private async executeApiLogCleanupWithMetrics(): Promise<void> {
     const startedAt: bigint = process.hrtime.bigint();
     let result: string = "success";
 
@@ -153,28 +205,34 @@ export class TaskService {
       taskDuration
         .labels("api-log-cleanup")
         .observe(Number(process.hrtime.bigint() - startedAt) / 1_000_000_000);
-      const released = await this.redisService.unlock(lockKey, lockValue);
-      if (released) {
-        this.logger.info(
-          Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey),
-        );
-      } else {
-        this.logger.info(
-          Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-        );
-      }
     }
   }
 
   /**
    * 手动触发一次 API 日志清理任务，供控制器调用
-   * 完整任务流程在后台异步执行，不等待完成，异常兜底记录日志避免未处理的 Promise 拒绝
+   * 手动场景不使用分布式锁，在进程内排队等待前一个任务完成，后台异步执行不等待
    */
   async triggerApiLogCleanup(): Promise<void> {
-    void this.cleanupOldApiLogs().catch((error: unknown) => {
+    void this.runSerial(RedisKeys.LOCK_TASK_API_LOG_CLEANUP, () =>
+      this.executeApiLogCleanupWithMetrics(),
+    ).catch((error: unknown) => {
       const errorMessage: string =
         error instanceof Error ? error.message : String(error);
       this.logger.error(Messages.API_LOG_CLEANUP_FAILED(errorMessage));
+    });
+  }
+
+  /**
+   * 手动触发一次 OSS 对象清理任务，供控制器调用
+   * 手动场景不使用分布式锁，在进程内排队等待前一个任务完成，后台异步执行不等待
+   */
+  async triggerOssCleanup(): Promise<void> {
+    void this.runSerial(RedisKeys.LOCK_TASK_OSS_CLEANUP, () =>
+      this.executeOssCleanup(),
+    ).catch((error: unknown) => {
+      const errorMessage: string =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(Messages.OSS_CLEANUP_FAILED(errorMessage));
     });
   }
 

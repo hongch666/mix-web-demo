@@ -80,4 +80,69 @@ describe("TaskService", () => {
     await buildService({}, redis, cleanup).cleanupOssObjects();
     expect(cleanup.cleanup).not.toHaveBeenCalled();
   });
+
+  // 验证手动触发 API 日志清理不使用分布式锁，后台直接执行
+  it("手动触发 API 日志清理不使用分布式锁", async () => {
+    const api = { cleanupOldLogs: jest.fn().mockResolvedValue(1) };
+    const redis = { tryLock: jest.fn(), unlock: jest.fn() };
+    const service = buildService(api, redis);
+
+    await service.triggerApiLogCleanup();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(api.cleanupOldLogs).toHaveBeenCalled();
+    expect(redis.tryLock).not.toHaveBeenCalled();
+    expect(redis.unlock).not.toHaveBeenCalled();
+  });
+
+  // 验证同一任务的手动触发排队等待前一个执行完成，不跳过也不并发
+  it("手动触发同一任务按顺序等待前一个完成", async () => {
+    let releaseFirst: () => void = () => undefined;
+    let notifyStarted: () => void = () => undefined;
+    const firstStarted = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+    let callCount = 0;
+    const api = {
+      cleanupOldLogs: jest.fn().mockImplementation(() => {
+        callCount += 1;
+        if (callCount === 1) {
+          notifyStarted();
+          return new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+        }
+        return Promise.resolve(1);
+      }),
+    };
+    const redis = { tryLock: jest.fn(), unlock: jest.fn() };
+    const service = buildService(api, redis);
+
+    await service.triggerApiLogCleanup();
+    await firstStarted;
+    await service.triggerApiLogCleanup();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(api.cleanupOldLogs).toHaveBeenCalledTimes(1);
+
+    releaseFirst();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(api.cleanupOldLogs).toHaveBeenCalledTimes(2);
+    expect(redis.tryLock).not.toHaveBeenCalled();
+  });
+
+  // 验证手动触发 OSS 清理不走分布式锁
+  it("手动触发 OSS 清理不使用分布式锁", async () => {
+    const cleanup = { cleanup: jest.fn().mockResolvedValue(undefined) };
+    const redis = { tryLock: jest.fn(), unlock: jest.fn() };
+    const service = buildService({}, redis, cleanup);
+
+    await service.triggerOssCleanup();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(cleanup.cleanup).toHaveBeenCalledWith(true);
+    expect(redis.tryLock).not.toHaveBeenCalled();
+    expect(redis.unlock).not.toHaveBeenCalled();
+  });
 });
