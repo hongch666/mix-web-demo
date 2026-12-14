@@ -4,8 +4,8 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
 
-from app.core.base import Logger, task_serial_locks
-from app.core.constants import Messages, RedisKeys, Scripts
+from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.constants import Defaults, Messages, RedisKeys, Scripts
 from app.core.db import Neo4jClient, get_neo4j_client, get_redis_client
 from app.internal.cache import get_graph_candidate_cache, get_graph_signal_cache
 from app.internal.clients import SpringClient, get_spring_client
@@ -1217,22 +1217,36 @@ async def _sync_neo4j_changes(events: list[dict[str, Any]]) -> None:
 
 
 async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
-    """按变更事件精确同步 Neo4j，手动场景不使用分布式锁并在进程内等待上一个任务完成"""
+    """按变更事件精确同步 Neo4j，使用 Redis 分布式锁等待上一个任务完成"""
     if not events:
         return
-    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_NEO4J_SYNC):
+    redis_client = get_redis_client()
+    lock_key: str = RedisKeys.LOCK_TASK_NEO4J_SYNC
+    async with distributed_lock_waiting(
+        redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
         await _sync_neo4j_changes(events)
 
 
 async def sync_neo4j_manually_async(
     events: list[dict[str, Any]], force_full: bool
 ) -> None:
-    """根据手动触发请求选择精确同步或常规同步，手动场景不使用分布式锁并在进程内顺序等待"""
+    """根据手动触发请求选择精确同步或常规同步，使用 Redis 分布式锁等待上一个任务完成"""
     if events and not force_full:
         await sync_neo4j_changes_async(events)
         return
 
-    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_NEO4J_SYNC):
+    redis_client = get_redis_client()
+    lock_key: str = RedisKeys.LOCK_TASK_NEO4J_SYNC
+    async with distributed_lock_waiting(
+        redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
         await _sync_mysql_to_neo4j(force_full=force_full)
 
 

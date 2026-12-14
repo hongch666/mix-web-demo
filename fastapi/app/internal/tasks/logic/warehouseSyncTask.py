@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 from sqlalchemy import desc, insert, select
 
-from app.core.base import Logger, task_serial_locks
-from app.core.constants import Messages, RedisKeys, WarehouseScripts
+from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.constants import Defaults, Messages, RedisKeys, WarehouseScripts
 from app.core.db import (
     clickhouse_async_engine,
     create_warehouse_tables_async,
@@ -701,9 +701,16 @@ async def sync_warehouse_manually_async(
     resources: Optional[list[str]] = None,
     events: Optional[list[dict[str, Any]]] = None,
 ) -> None:
-    """手动触发数仓同步，不使用分布式锁并在进程内等待上一个任务完成"""
+    """手动触发数仓同步，使用 Redis 分布式锁等待上一个任务完成后执行"""
     if spring_client is None:
         return
     resource_set: Optional[set[str]] = set(resources) if resources else None
-    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE):
+    redis_client = get_redis_client()
+    lock_key: str = RedisKeys.LOCK_TASK_WAREHOUSE
+    async with distributed_lock_waiting(
+        redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
         await _sync_warehouse(spring_client, nestjs_client, resource_set, events)

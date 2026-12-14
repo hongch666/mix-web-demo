@@ -93,16 +93,21 @@ async def test_manual_neo4j_sync_full_flag_overrides_changes(
 ) -> None:
     changes = AsyncMock()
     regular = AsyncMock()
-    get_redis = Mock()
+    redis_client = FakeRedisClient()
     monkeypatch.setattr(task, "sync_neo4j_changes_async", changes)
     monkeypatch.setattr(task, "_sync_mysql_to_neo4j", regular)
-    monkeypatch.setattr(task, "get_redis_client", get_redis)
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
 
     await task.sync_neo4j_manually_async([{"ids": [1]}], True)
 
     regular.assert_awaited_once_with(force_full=True)
     changes.assert_not_awaited()
-    get_redis.assert_not_called()
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_NEO4J_SYNC, RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_NEO4J_SYNC, "lock-value"
+    )
 
 
 # 时间格式化对 datetime 取 ISO 串、字符串直通、None 用当前时间
@@ -922,12 +927,12 @@ async def test_sync_changes_skips_unknown_resource() -> None:
     assert task.Scripts.NEO4J_DELETE_ARTICLES_BY_IDS_CYPHER not in executed
 
 
-# 手动精确同步不使用分布式锁，即使锁被占用也照常执行
+# 手动精确同步通过 Redis 分布式锁串行执行并释放锁
 @pytest.mark.anyio
-async def test_sync_neo4j_changes_runs_without_redis_lock(
+async def test_sync_neo4j_changes_acquires_and_releases_redis_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    redis_client = FakeRedisClient(None)
+    redis_client = FakeRedisClient()
     service = Mock(sync_changes=AsyncMock(return_value={"articles": 1}))
     monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
     monkeypatch.setattr(task, "get_knowledge_graph_sync_service", lambda: service)
@@ -936,15 +941,35 @@ async def test_sync_neo4j_changes_runs_without_redis_lock(
     await task.sync_neo4j_changes_async(events)
 
     service.sync_changes.assert_awaited_once_with(events)
-    redis_client.try_lock.assert_not_awaited()
-    redis_client.unlock.assert_not_awaited()
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_NEO4J_SYNC, RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_NEO4J_SYNC, "lock-value"
+    )
 
 
-# 连续触发的手动精确同步按到达顺序串行执行，前一个未完成时后一个等待
+# 连续触发的手动精确同步等待 Redis 分布式锁，前一个未完成时后一个等待
 @pytest.mark.anyio
 async def test_sync_neo4j_changes_waits_for_previous_task(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    class StatefulLockRedis:
+        """模拟分布式锁持有状态，锁释放后后一个任务才能获取"""
+
+        def __init__(self) -> None:
+            self.locked: bool = False
+
+        async def try_lock(self, key: str, expire: int) -> str | None:
+            if self.locked:
+                return None
+            self.locked = True
+            return "lock-value"
+
+        async def unlock(self, key: str, value: str) -> bool:
+            self.locked = False
+            return True
+
     order: list[int] = []
     first_started = asyncio.Event()
     release_first = asyncio.Event()
@@ -957,6 +982,8 @@ async def test_sync_neo4j_changes_waits_for_previous_task(
             await release_first.wait()
 
     monkeypatch.setattr(task, "_sync_neo4j_changes", fake_changes)
+    redis_client = StatefulLockRedis()
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
 
     first = asyncio.create_task(
         task.sync_neo4j_changes_async(
@@ -973,7 +1000,7 @@ async def test_sync_neo4j_changes_waits_for_previous_task(
     assert order == [1]
 
     release_first.set()
-    await asyncio.gather(first, second)
+    await asyncio.wait_for(asyncio.gather(first, second), timeout=2)
     assert order == [1, 2]
 
 

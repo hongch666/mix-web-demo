@@ -4,22 +4,36 @@ from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.base import Logger, task_serial_locks
-from app.core.constants import Messages, RedisKeys
+from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.constants import Defaults, Messages, RedisKeys
 from app.core.db import get_redis_client
 
 
 async def update_analyze_caches_manually_async(
     analyze_service: Any, db_factory: Callable[[], AsyncSession]
 ) -> None:
-    """使用请求注入的分析服务执行手动缓存更新，手动场景不使用分布式锁并在进程内顺序等待"""
-    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_ANALYZE_CACHE):
+    """使用请求注入的分析服务执行手动缓存更新，使用 Redis 分布式锁等待前一个任务完成"""
+    redis_client = get_redis_client()
+    lock_key: str = RedisKeys.LOCK_TASK_ANALYZE_CACHE
+    async with distributed_lock_waiting(
+        redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_ANALYZE_CACHE_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
         await _update_analyze_caches_async(analyze_service, db_factory)
 
 
 async def clear_analyze_caches_manually_async(analyze_service: Any) -> None:
-    """手动清除分析缓存，进程内等待前一个分析缓存任务完成"""
-    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_ANALYZE_CACHE):
+    """手动清除分析缓存，使用 Redis 分布式锁等待前一个分析缓存任务完成"""
+    redis_client = get_redis_client()
+    lock_key: str = RedisKeys.LOCK_TASK_ANALYZE_CACHE
+    async with distributed_lock_waiting(
+        redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_ANALYZE_CACHE_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
         await analyze_service.clear_analyze_caches()
 
 

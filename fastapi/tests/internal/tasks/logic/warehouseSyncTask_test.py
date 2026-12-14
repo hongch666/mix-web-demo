@@ -1,8 +1,9 @@
 from datetime import datetime
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.constants import RedisKeys
 from app.internal.tasks.logic import warehouseSyncTask as task
 
 
@@ -526,15 +527,14 @@ async def test_sync_warehouse_async_forwards_resources(
     assert sync.await_args.args[2] == {"comments"}
 
 
-# 手动数仓同步不使用分布式锁，锁被占用时仍执行
+# 手动数仓同步通过 Redis 分布式锁串行执行并释放锁
 @pytest.mark.anyio
-async def test_sync_warehouse_manually_runs_without_redis_lock(
+async def test_sync_warehouse_manually_acquires_and_releases_redis_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    redis_client = FakeRedisClient(None)
+    redis_client = FakeRedisClient()
     sync = AsyncMock()
-    get_redis = Mock()
-    monkeypatch.setattr(task, "get_redis_client", get_redis)
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
     monkeypatch.setattr(task, "_sync_warehouse", sync)
     events = [{"resource": "category", "change_type": "delete", "ids": [19]}]
 
@@ -543,8 +543,12 @@ async def test_sync_warehouse_manually_runs_without_redis_lock(
     sync.assert_awaited_once()
     assert sync.await_args.args[2] == {"category"}
     assert sync.await_args.args[3] == events
-    get_redis.assert_not_called()
-    redis_client.try_lock.assert_not_awaited()
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_WAREHOUSE, RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_WAREHOUSE, "lock-value"
+    )
 
 
 # 数仓没有超过保留期的日志时不执行任何删除

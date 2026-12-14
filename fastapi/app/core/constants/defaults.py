@@ -21,6 +21,9 @@ class Defaults:
 
     # ===== 分布式锁 =====
 
+    LOCK_TASK_WAIT_INTERVAL_SECONDS: float = 0.1
+    """手动触发任务等待前一个任务释放分布式锁时的重试间隔（秒）"""
+
     # ===== 远程调用边界 =====
 
     MONGODB_QUERY_MAX_LIMIT: int = 50

@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any, Optional
 from weakref import WeakKeyDictionary
 
 
@@ -35,3 +36,33 @@ class KeyedAsyncLock:
 
 task_serial_locks: KeyedAsyncLock = KeyedAsyncLock()
 """进程内任务串行锁，手动触发任务不依赖 Redis 分布式锁且等待前一个任务完成"""
+
+
+async def acquire_distributed_lock(
+    redis_client: Any, lock_key: str, expire_seconds: int, retry_interval: float
+) -> str:
+    """阻塞式获取 Redis 分布式锁，锁被占用时等待前一个任务释放后再获取"""
+    while True:
+        lock_value: Optional[str] = await redis_client.try_lock(
+            lock_key, expire_seconds
+        )
+        if lock_value is not None:
+            return lock_value
+        await asyncio.sleep(retry_interval)
+
+
+@asynccontextmanager
+async def distributed_lock_waiting(
+    redis_client: Any,
+    lock_key: str,
+    expire_seconds: int,
+    retry_interval: float,
+) -> AsyncIterator[None]:
+    """以阻塞等待方式持有 Redis 分布式锁，确保多实例同任务串行执行，异常时释放锁"""
+    lock_value: str = await acquire_distributed_lock(
+        redis_client, lock_key, expire_seconds, retry_interval
+    )
+    try:
+        yield
+    finally:
+        await redis_client.unlock(lock_key, lock_value)
