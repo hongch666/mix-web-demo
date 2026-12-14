@@ -12,6 +12,8 @@ description: mix-web-demo 的 go-zero API-First 服务专项编码规范，覆�
 1. 先在 `gozero/api/` 修改 `.api` 文件：`main.api` 按业务分组 import（chat、search、sqlTools、task 等），路由写在分组文件中，`@server` 块声明 `group`、`prefix`、`middleware`；**`prefix` 只写资源名（`/sql-tools`），`internal` 写进具体接口路径（`get /internal/tables`），不要写成 `prefix: /sql-tools/internal`**，否则同一资源后续新增对外接口时前缀被锁死
 2. 生成代码：`gozero/script/goctl/genApi.sh`（bash，Windows 在 Git Bash 中执行），顶层入口 `scripts/codegen/goctl-api-init.sh`。核心动作是 `goctl api format -dir .` + `goctl api go -api main.api -dir ../app --style=goZero --home ../template`；脚本会自动备份并还原 `main.go` 与 `etc/`、删除生成的 `app.go`，随后清理 goctl 生成的小写中间件骨架并调用 `scripts/quality/format.sh gozero` 收敛格式
 3. ORM：`gozero/script/goctl/genOrm.sh`（`goctl model mysql ddl --style goZero --home ../template`），SQL DDL 放 `gozero/script/sql/`；实际执行生成时同样会调用 `scripts/quality/format.sh gozero`
+   - **忽略列走 DDL 标注，不手写覆盖 SQL**：需要从 `Insert`/`Update` 列清单里剔除的列（虚拟生成列、由触发器/默认值维护的列）在 DDL 首部写 `-- goctl:ignore-columns a,b`，`genOrm.sh` 与 `checkGenerated.sh` 会解析成 `--ignore-columns` 传给 goctl。goctl 该参数**整体覆盖**默认的时间戳忽略列表，脚本已把默认 6 个时间列一并带上，两边必须同步维护。忽略列只影响 insert/update 的列清单，`ChatMessages` 结构体字段与 `select` 列仍保留，业务侧照常读取
+   - 有了这条标注就**不要**再在 `<table>.go` 里覆盖 `Insert`/`Update` 手写 SQL：生成产物即正确，覆盖反而会与 `./mix lint gozero` 的产物校验分叉
 4. 模板在 `gozero/template/`，只保留 `api/` 与 `model/` 两个目录（goctl 其它子命令的默认模板已删除），生成代码基于模板；禁止手写 handler/types 绕过生成流程，logic 文件头部有 `// Code scaffolded by goctl. Safe to edit.` 标记可编辑
 5. 生成脚本已自动处理、不需要手工介入的事项：
    - **小写中间件骨架**：goctl 会把 `.api` 里声明的 `XxxMiddleware` 转成全小写开头的文件名（`userContextMiddleware` → `usercontextMiddleware.go`），与仓库手写的 camelCase 文件重名并造成中间件构造函数重复声明、编译失败。脚本只删除同时满足「位于 `app/internal/middleware`」「同目录存在忽略大小写后重名的另一个文件」「内容含 goctl 骨架占位注释」三个条件的文件，避免误删真实实现
@@ -23,7 +25,7 @@ description: mix-web-demo 的 go-zero API-First 服务专项编码规范，覆�
    - goctl 生成路由分组的顺序存在小概率抖动，脚本会在比对不一致时重新生成最多 3 次再判定，避免把工具抖动误判为人工改动
 7. 仍需人工确认的事项：
    - 已存在的 handler / logic 会被跳过（`exists, ignored generation`），**模板改动不会回灌到已有文件**：`template/api/handler.tpl` 与 `sse_handler.tpl` 的 `ApplyApiLog` 描述参数是字面量占位 `"待补充接口描述"`（存量 handler 都写成了具体的接口描述字面量），所以「重新生成」只对**缺失**文件安全，改了模板必须手工同步存量 handler
-   - `goctl model mysql ddl` 会**覆盖**已存在的 `<table>.go` 自定义文件，手工写在其中的业务方法会丢失（如 `app/model/chatMessages/chatMessagesModel.go` 的 6 个业务方法），执行 `genOrm.sh -s` 前先备份
+   - `goctl model mysql ddl` 会**覆盖**已存在的 `<table>.go` 自定义文件，手工写在其中的业务方法会丢失（如 `app/model/chatMessages/chatMessagesModel.go` 的 7 个业务方法），执行 `genOrm.sh -s` 前先备份
    - 生成后跑 `cd gozero/app && GOTOOLCHAIN=local go build ./... && go vet ./... && go test ./... -count=1` 确认模板不变量未被破坏
 
 ### 目录组织与硬性约定
