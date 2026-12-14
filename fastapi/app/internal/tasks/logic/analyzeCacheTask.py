@@ -17,6 +17,12 @@ async def update_analyze_caches_manually_async(
         await _update_analyze_caches_async(analyze_service, db_factory)
 
 
+async def clear_analyze_caches_manually_async(analyze_service: Any) -> None:
+    """手动清除分析缓存，进程内等待前一个分析缓存任务完成"""
+    async with task_serial_locks.locked(RedisKeys.LOCK_TASK_ANALYZE_CACHE):
+        await analyze_service.clear_analyze_caches()
+
+
 async def _update_analyze_caches_async(
     analyze_service: Optional[Any] = None,
     db_factory: Optional[Callable[[], AsyncSession]] = None,

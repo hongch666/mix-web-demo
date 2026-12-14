@@ -1,4 +1,5 @@
 from .logic.analyzeCacheTask import (
+    clear_analyze_caches_manually_async,
     update_analyze_caches_async,
     update_analyze_caches_manually_async,
 )
@@ -18,6 +19,7 @@ from .logic.warehouseSyncTask import sync_warehouse_async, sync_warehouse_manual
 from .scheduler import resolve_task_enabled, start_scheduler
 
 __all__: list[str] = [
+    "clear_analyze_caches_manually_async",
     "update_analyze_caches_async",
     "update_analyze_caches_manually_async",
     "sync_mysql_to_neo4j_async",

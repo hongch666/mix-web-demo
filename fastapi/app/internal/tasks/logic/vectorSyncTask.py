@@ -627,10 +627,12 @@ async def initialize_article_content_hash_cache_async(
     mysql_db_factory: Optional[Any] = None,
     dependencies: Optional[VectorSyncDependencies] = None,
 ) -> None:
-    """启动时全量初始化文章内容哈希的 Redis 缓存作为增量同步基线"""
-    await _initialize_article_content_hash_cache(
-        dependencies or build_vector_sync_dependencies(),
-    )
+    """启动时全量初始化文章内容哈希的 Redis 缓存作为增量同步基线，进程内等待向量同步任务完成"""
+    lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
+    async with task_serial_locks.locked(lock_key):
+        await _initialize_article_content_hash_cache(
+            dependencies or build_vector_sync_dependencies(),
+        )
 
 
 async def _filter_tombstoned_article_ids(

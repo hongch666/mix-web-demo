@@ -9,6 +9,7 @@ from app.internal.clients import NestjsClient, SpringClient
 from app.internal.services.analyze import AnalyzeService
 from app.internal.tasks import (
     build_vector_sync_dependencies,
+    clear_analyze_caches_manually_async,
     initialize_article_content_hash_cache_async,
     sync_article_vectors_manually_async,
     sync_neo4j_manually_async,
@@ -64,7 +65,9 @@ class TaskService:
 
     def trigger_clear_analyze_caches(self, background_tasks: BackgroundTasks) -> None:
         """手动触发清除分析相关缓存任务，投递到后台执行"""
-        background_tasks.add_task(self._analyze_service.clear_analyze_caches)
+        background_tasks.add_task(
+            clear_analyze_caches_manually_async, self._analyze_service
+        )
 
     def trigger_neo4j_sync(
         self,

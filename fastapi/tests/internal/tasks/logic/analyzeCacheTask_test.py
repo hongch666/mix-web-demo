@@ -49,6 +49,17 @@ async def test_manual_update_passes_injected_service_and_session_factory(
     get_redis.assert_not_called()
 
 
+# 手动清理分析缓存透传到分析服务
+@pytest.mark.anyio
+async def test_clear_analyze_caches_manually_invokes_service() -> None:
+    service = _build_analyze_service()
+    service.clear_analyze_caches = AsyncMock()
+
+    await task.clear_analyze_caches_manually_async(service)
+
+    service.clear_analyze_caches.assert_awaited_once_with()
+
+
 # 未获取到分布式锁时跳过缓存更新且不释放锁
 @pytest.mark.anyio
 async def test_skips_update_when_lock_is_not_acquired(
