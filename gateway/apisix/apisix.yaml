@@ -63,6 +63,7 @@ routes:
       [
         /articles/internal/*,
         /users/internal/*,
+        /ai-users/internal/*,
         /comments/internal/*,
         /category/internal/*,
         /likes/internal/*,
@@ -374,6 +375,10 @@ routes:
     uris: [/analyze, /analyze/*, /generate, /generate/*, /chat, /chat/*]
     upstream_id: fastapi
     plugins: *ai_limit
+  - id: fastapi-ai-admin
+    uris: [/ai-users, /ai-users/*, /mcp-servers, /mcp-servers/*]
+    upstream_id: fastapi
+    plugins: *auth
   - id: fastapi
     uris: [/test/fastapi, /ai_history, /ai_history/*]
     upstream_id: fastapi
