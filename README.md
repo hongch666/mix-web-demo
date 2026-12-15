@@ -297,7 +297,7 @@ NestJS 模块按职责划分为四个顶层聚合：
 | 项目     | 说明                                                                                                                                                                                                                                     |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 框架     | FastAPI + SQLAlchemy（MySQL、ClickHouse 异步 ORM）                                                                                                                                                                                       |
-| 数据库   | MySQL（SQLAlchemy，ai_call/ai_history/ai_user_summary/mcp_server_config 表）、ClickHouse（SQLAlchemy ORM 数仓分析）、PostgreSQL + pgvector（RAG 向量存储）、Neo4j（NeoModel 异步 OGM 知识图谱）                                                  |
+| 数据库   | MySQL（SQLAlchemy，ai_call/ai_history/ai_user_summary/ai_user_config/mcp_server_config 表）、ClickHouse（SQLAlchemy ORM 数仓分析）、PostgreSQL + pgvector（RAG 向量存储）、Neo4j（NeoModel 异步 OGM 知识图谱）                                                  |
 | 消息队列 | RabbitMQ                                                                                                                                                                                                                                 |
 | 注册中心 | Nacos                                                                                                                                                                                                                                    |
 | 运行时   | Python 3.12+                                                                                                                                                                                                                             |
@@ -705,6 +705,17 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           text summary
           bigint last_summarized_history_id
           int summarized_count
+          datetime created_at
+          datetime updated_at
+      }
+      AI_USER_CONFIG {
+          bigint id PK
+          varchar service_key UK
+          bigint user_id UK
+          varchar closeai_model_id
+          int enabled
+          int sort_order
+          varchar remark
           datetime created_at
           datetime updated_at
       }
@@ -2376,7 +2387,7 @@ docker system prune -af
   - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus
   - `gozero/`：chat_messages
   - `nestjs/`：user_table_settings、oss_object、download、oauth2、task、verification_code
-  - `fastapi/`：ai_call、ai_history、ai_user_summary、mcp_server_config
+  - `fastapi/`：ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config
 - `db/postgresql/`：PostgreSQL 扩展与向量索引脚本，`extensions.sql` 启用 `pgvector`，`vector_index.sql` 建向量 ANN 索引与 `cmetadata ->> 'article_id'` 表达式索引，不含建库语句
 - `db/clickhouse/`：ClickHouse 初始化脚本，按数仓分层拆分为子目录（ods/dwd/dws/dim/ads），每个表独立一个 SQL 文件
 - `db/mongodb/`：MongoDB 初始化脚本，主要用于集合和索引创建
@@ -3507,36 +3518,16 @@ ORM 生成会按表名落到项目现有目录结构，例如 `sub_category.sql`
 
 ### FastAPI MCP 工具扩展说明
 
-FastAPI 的 AI Agent 支持通过 MCP 协议扩展外部工具（基于 langchain-mcp-adapters），配置方式为直接维护数据库表 `mcp_server_config`（服务启动时自动建表，变更后重启生效）。启动时读取启用配置，按服务名以 `mcp_` 前缀包装为 LangChain 工具供 Agent 调用，单个服务加载失败仅告警降级、不影响其他工具组：
+管理员在「后台管理 → AI 管理 → MCP 配置」维护 `mcp_server_config` 中的连接档案，也可通过 `/mcp-servers` 管理接口操作。新建档案默认停用，可先测试工具发现，再启用为所有已启用 AI 共用的 MCP。启用另一档案会停用原档案。没有启用档案时，聊天和评论生成继续运行，MCP 工具集为空。
 
-| 字段                                 | 说明                                                                       |
-| ------------------------------------ | -------------------------------------------------------------------------- |
-| `server_name`                        | MCP 服务名（唯一），决定工具名前缀 `mcp_{服务名}_{工具名}`                 |
-| `transport_type`                     | 传输类型：`stdio`（本地子进程）/ `sse` / `streamable_http`（远程服务推荐） |
-| `command` / `args_json` / `env_json` | 仅 `stdio`：可执行命令、参数数组与环境变量                                 |
-| `url` / `headers_json`               | 仅 `sse`/`streamable_http`：服务地址与请求头（如 `Authorization`）         |
-| `description`                        | 运维备注                                                                   |
-| `enabled`                            | `1` 启用 / `0` 停用                                                        |
+在 `fastapi/application.yaml` 的 `agent.mcp` 段登记部署环境允许连接的档案：
 
-插入示例（远程 Google 搜索 MCP 服务）：
+- 本地 `stdio` 档案在 `stdio_profiles` 下以服务名登记 `command`、`args` 和允许配置的 `env_keys`。
+- 远程 `sse` 或 `streamable_http` 档案在 `remote_urls` 中登记完整的服务 URL。连接凭据通过环境变量或请求头字段保存，并在管理接口响应和日志中脱敏。
 
-```sql
-INSERT INTO mcp_server_config
-    (server_name, transport_type, url, headers_json, description, enabled, created_at, updated_at)
-VALUES
-    ('google_search', 'streamable_http',
-     'https://api.openai-proxy.org/api/v1/mcp/google',
-     JSON_OBJECT('Authorization', 'Bearer <token>'),
-     'Google 搜索 MCP 服务', 1, NOW(), NOW());
-```
+档案变更后清理本地和 Redis 缓存，后续请求按新配置装配。工具发现失败时跳过 MCP 工具组，其他工具仍可使用。工具名称采用 `mcp_{服务名}_{工具名}`，发现与调用各自使用短连接。
 
-实现要点：
-
-1. MCP 工具组与 SQL、RAG、Neo4j、MongoDB、ClickHouse 工具组一起在 `initialize_ai_tools` 中按组并行装配，单个服务连接或工具发现失败只打告警日志并跳过，不影响其余工具组与本轮问答
-2. 服务名先清洗（`[^0-9a-zA-Z_]` 统一替换为 `_`）再拼工具名，避免服务名中的短横线、点号导致工具名非法
-3. 连接粒度为短连接：工具发现与每次工具执行各自建立独立会话（`langchain-mcp-adapters` 0.3 起已移除 async 上下文管理器），避免长连接跨事件循环复用引发的事件循环绑定问题
-4. 远程工具执行异常不向上抛出，而是返回可读错误文案给模型，由模型决定重试或换用其他工具
-5. 相关代码：`app/internal/agents/tools/mcpTools.py`（工具组）、`app/internal/models/mysql/mcpServerConfig.py`（表模型）、`app/internal/crud/mcpServerConfig.py`（配置查询）、`app/dependencies/tools.py`（`provide_mcp_tools` 装配入口）、`db/mysql/fastapi/mcp_server_config.sql`（建表脚本）
+相关实现见 [MCP 管理路由](fastapi/app/internal/api/mcpAdmin/mcpAdminRouter.py)、[MCP 工具](fastapi/app/internal/agents/tools/mcpTools.py)和[建表脚本](db/mysql/fastapi/mcp_server_config.sql)。
 
 ### FastAPI Agent 工具说明
 
@@ -3988,12 +3979,11 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 
 ### AI 说明
 
-1. GPT/Gemini/GLM/DeepSeek/Claude/Qwen 六种模型服务目前使用第三方平台 [Close AI](https://platform.closeai-asia.com/dashboard) ，根据说明文档进行配置
-2. 六种模型统一使用 `agent.closeai` 段中的 `base_url` 与 `api_key`，模型名分别通过 `CLOSEAI_GPT_MODEL`、`CLOSEAI_GEMINI_MODEL`、`CLOSEAI_GLM_MODEL`、`CLOSEAI_DEEPSEEK_MODEL`、`CLOSEAI_CLAUDE_MODEL`、`CLOSEAI_QWEN_MODEL` 配置，缺省值见 `fastapi/application.yaml`
-3. 嵌入模型使用的是[阿里云百炼平台](https://bailian.console.aliyun.com/)的嵌入模型
-4. 上述的 API_KEY 应写在 `.env`中
-5. LangSmith 为 LLM 链路观测平台，`LANGSMITH_API_KEY` 同样配置在 `.env` 中，未配置时追踪自动关闭，详见下方"LangSmith 可观测性说明"
-6. AI 调用元数据由 `AiCallRecorder` 写入 MySQL `ai_call` 表，记录场景、模型提供方、模型名、是否流式、状态、耗时、输入输出字符数与失败摘要，不保存提问和回复正文；记录器通过 `app/dependencies/llm.py` 的 `provide_ai_call_recorder` 注入六个模型服务，写入失败只记录告警
+1. 聊天和评论生成通过统一的 `AiService` 调用 [Close AI](https://platform.closeai-asia.com/dashboard)。FastAPI 的 `agent.closeai` 从运行环境读取 `CLOSEAI_BASE_URL` 和 `CLOSEAI_API_KEY`。模型 ID 从 MySQL 的 `ai_user_config.closeai_model_id` 读取。
+2. 管理员可在「后台管理 → AI 管理 → AI 用户」新增、编辑、启停、改绑或移除模型配置。变更提交后清理本地和 Redis 缓存，已开始的对话自然完成。Web 与小程序通过 `GET /chat/models` 获取启用模型，列表为空时禁用发送。
+3. 嵌入模型使用[阿里云百炼平台](https://bailian.console.aliyun.com/)的嵌入模型。服务密钥通过部署环境注入。
+4. 配置 `LANGSMITH_API_KEY` 并启用追踪后可查看链路，见 [LangSmith 可观测性说明](#langsmith-可观测性说明)。
+5. `AiCallRecorder` 将场景、模型、状态、耗时、输入输出字符数和失败摘要写入 MySQL 的 `ai_call` 表。提问与回复正文不进入该表。
 
 ### LangSmith 可观测性说明
 
@@ -4001,11 +3991,20 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 
 ### AI 用户说明
 
-1. AI 服务目前共六种，对应数据库 `user` 表里面 `role` 为 `ai` 的用户：Claude（1001）、Gemini（1002）、GPT（1003）、DeepSeek（1004）、GLM（1005）、Qwen（1006）
-2. 这些 AI 用户由 Spring 启动时的 `DatabaseInitializer` 幂等创建（ID、名称、邮箱与头像定义在 `Defaults`，SQL 为 `Scripts.INSERT_AI_USER`）；`db/mysql/spring/user.sql` 里同样包含这六条 AI 用户初始化数据，重复执行会按 `id` 跳过已有记录
-3. FastAPI 侧不写死 AI 用户 ID：生成 AI 评论前调用 Spring 内部接口 `GET /users/internal/ai` 拉取 `role` 为 `ai` 的用户列表，按用户名（大小写不敏感）匹配模型，结果走两级缓存（L1 本地 5 分钟、L2 Redis 1 小时）；模型与用户名的对应关系集中登记在 `app/internal/services/generate/generateService.py` 的模型登记项
-4. Spring 侧禁止修改 `role` 为 `ai` 用户的用户名（返回 403），因为用户名是 FastAPI 匹配评论作者的唯一依据；拉取结果中缺少某个模型对应的用户名时，该模型跳过评论写入并记录错误日志
-5. FastAPI 生成 AI 评论时按解析出的用户 ID 调用 Spring 的评论接口写入评论，六个模型并发执行，单个模型失败时该条评论降级为对应模型的失败文案与默认分
+Spring 管理 AI 用户身份，FastAPI 通过 `ai_user_config.user_id` 关联模型与评论作者。两个服务启动时分别用 `INSERT IGNORE` 补齐缺失的默认记录，保留已有模型 ID 和启停状态。也可手动执行对应的初始化 SQL。 [Spring 用户表](db/mysql/spring/user.sql) · [FastAPI 模型配置表](db/mysql/fastapi/ai_user_config.sql)
+
+| AI 用户 | Spring 用户 ID | 默认 CloseAI 模型 ID |
+| --- | --- | --- |
+| GLM | 1005 | `glm-5.3-flash` |
+| Gemini | 1002 | `gemini-3.5-flash-lite` |
+| GPT | 1003 | `gpt-6-luna` |
+| DeepSeek | 1004 | `deepseek-v4.1-flash-1214` |
+| Claude | 1001 | `claude-haiku-5-5` |
+| Qwen | 1006 | `qwen3.8-flash` |
+
+- 停用后停止新对话和评论生成，历史评论仍可查。移除关联后保留 Spring 用户和评论数据，该用户的评论从 AI 评论查询及分页总数中隐藏，重新配置后恢复展示。
+- 如果默认关联被移除且对应服务标识和用户 ID 都未被占用，下次启动会补回。长期下线使用停用。
+- 普通生成和带参考资料的生成都只替换本次成功生成的作者评论。未配置、已停用或生成失败的作者保留原评论。
 
 ### 分库分表说明
 
@@ -4013,7 +4012,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 
 设计原则：
 
-1. **表级隔离**：每个服务拥有独立的数据库和表集合，服务之间不共享。例如 Spring 管理 `articles`/`user`/`comments` 等核心业务表，GoZero 管理 `chat_messages` 聊天表，NestJS 管理 `user_table_settings` 配置表、`oss_object` 对象账本表以及 `download`/`oauth2`/`task`/`verification_code` 审计表，FastAPI 管理 `ai_call` AI 调用记录、`ai_history` AI 聊天记录、`ai_user_summary` 记忆摘要与 `mcp_server_config` MCP 配置表。
+1. **表级隔离**：每个服务拥有独立的数据库和表集合，服务之间不共享。例如 Spring 管理 `articles`/`user`/`comments` 等核心业务表，GoZero 管理 `chat_messages` 聊天表，NestJS 管理 `user_table_settings` 配置表、`oss_object` 对象账本表以及 `download`/`oauth2`/`task`/`verification_code` 审计表，FastAPI 管理 `ai_call` AI 调用记录、`ai_history` AI 聊天记录、`ai_user_summary` 记忆摘要、`ai_user_config` 模型配置与 `mcp_server_config` MCP 配置。
 2. **SQL 工具白名单**：每个服务内置的 SQL Tools 均通过表名白名单限制访问范围，仅允许查询本服务归属的表，实现查询层面的隔离。
 3. **DDL 脚本组织**：建表脚本按服务拆分到 `db/mysql/<service>/` 子目录下，每个表一个独立 `.sql` 文件，文件名即表名，便于按服务独立初始化和维护。
 4. **跨服务数据访问**：服务间不直接访问对方的表，数据交互通过 REST API 或消息队列完成，保持服务边界清晰。
@@ -4025,7 +4024,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 | Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus（共 9 张） | 核心业务数据                 |
 | GoZero  | chat_messages（共 1 张）                                                                                | 聊天消息存储                 |
 | NestJS  | user_table_settings、oss_object、download、oauth2、task、verification_code（共 6 张）                   | 用户表格列设置、OSS 账本与审计记录 |
-| FastAPI | ai_call、ai_history、ai_user_summary、mcp_server_config（共 4 张）                                      | AI 对话、调用记录、记忆摘要与 MCP 配置 |
+| FastAPI | ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config（共 5 张）                                      | AI 对话、调用记录、记忆摘要、模型与 MCP 配置 |
 
 > 各服务通过独立的数据库连接配置指向各自的库，DDL 脚本已按服务划分到 `db/mysql/<service>/` 子目录，拆分后只需修改各服务的数据库连接配置即可。
 
@@ -4036,7 +4035,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 | 表名 | 归属服务 | 写入位置 | 主要字段与说明 |
 | ---- | -------- | -------- | -------------- |
 | `verification_code` | NestJS | `MailService` / `SmsService` 在邮件或短信**实际发送成功或失败后**调用 `VerificationCodeService.write` | `channel`、`target_hash`（SHA-256）、`target_masked`、`type`、`status`、`fail_reason`；Spring 只负责生成验证码与存 Redis，不再维护验证码审计表 |
-| `ai_call` | FastAPI | `AiCallRecorder` 经 `provide_ai_call_recorder` 依赖注入到六个模型服务，`BaseAiService` 在 `basic_chat`、`with_reference_chat`、`summarize_content`、`chat_send`、`chat_stream` 结束时写入 | `user_id`、`scene`、`provider`、`model`、`streaming`、`status`、`duration_ms`、`input_chars`、`output_chars`、`error_message`；不保存提问与回复正文 |
+| `ai_call` | FastAPI | `AiCallRecorder` 经 `provide_ai_call_recorder` 依赖注入到统一的 `AiService`，服务 在 `basic_chat`、`with_reference_chat`、`summarize_content`、`chat_send`、`chat_stream` 结束时写入 | `user_id`、`scene`、`provider`、`model`、`streaming`、`status`、`duration_ms`、`input_chars`、`output_chars`、`error_message`；不保存提问与回复正文 |
 | `oauth2` | NestJS | `OAuth2Service` 在 GitHub/Google 回调各结果分支写入，实体为 `oauth2.entity.ts` 的 `OAuth2` | `provider`、`intent`（login/bind）、`user_id`、`success`、`reason`；不保存授权码、state 与令牌 |
 | `download` | NestJS | `DownloadService` 对 Word/Markdown/PDF 导出统一写入，实体为 `download.entity.ts` 的 `Download` | `article_id`、`user_id`、`format`、`status`、`error_message`；不保存 OSS 链接与对象 key |
 | `task` | NestJS（消费维护） | Spring `TokenCleanupTask`、GoZero 定时/手动 ES 同步、FastAPI 定时任务与手动 `/task/*`、NestJS 日志与 OSS 清理统一投递 `task-record-queue`，由 `TaskConsumerService` 消费落库 | `service`、`task_name`、`trigger_type`（scheduled/manual）、`status`、`operator_id`、`started_at`、`finished_at`、`duration_ms`、`error_message`、`detail`、`trace_id` |
