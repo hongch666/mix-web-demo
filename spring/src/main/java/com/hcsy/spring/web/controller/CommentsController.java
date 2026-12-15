@@ -24,6 +24,7 @@ import com.hcsy.spring.common.constants.SyncChangeType;
 import com.hcsy.spring.common.constants.SyncResource;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.Result;
+import com.hcsy.spring.entity.dto.AiCommentsReplaceDTO;
 import com.hcsy.spring.entity.dto.BatchIdsDTO;
 import com.hcsy.spring.entity.dto.CommentCreateDTO;
 import com.hcsy.spring.entity.dto.CommentUpdateDTO;
@@ -34,6 +35,7 @@ import com.hcsy.spring.entity.vo.CommentSyncVO;
 import com.hcsy.spring.entity.vo.CommentsVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.entity.vo.PageVO;
+import com.hcsy.spring.entity.vo.UserVO;
 import com.hcsy.spring.web.logging.annotation.ApiLog;
 import com.hcsy.spring.web.security.annotation.RequireInternalToken;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
@@ -131,12 +133,23 @@ public class CommentsController {
             .map(Result::success);
     }
 
+    @GetMapping("/ai/authors")
+    @Operation(summary = "查询可见的 AI 评论作者")
+    @RequirePermission(roles = { "admin" })
+    @ApiErrorCode(code = "503", description = "AI 用户配置暂不可用")
+    @ApiLog("查询 AI 评论作者")
+    public Mono<Result<List<UserVO>>> listAiAuthors() {
+        return commentsService.listConfiguredAiAuthors().map(Result::success);
+    }
+
     /** 分页返回AI评论列表，支持AI类型与文章标题模糊筛选，仅管理员可用 */
     @GetMapping("/ai")
     @Operation(summary = "获取AI评论信息", description = "分页获取AI评论信息列表，并支持AI类型和文章标题模糊查询")
     @RequirePermission(roles = { "admin" }, businessType = BusinessType.COMMENT, paramSource = ParamSource.QUERY)
+    @ApiErrorCode(code = "503", description = "AI 用户配置暂不可用")
     @ApiLog("获取AI评论信息")
-    public Mono<Result<PageVO<CommentsVO>>> listAIComments(@ParameterObject @ModelAttribute CommentsQueryDTO query) {
+    public Mono<Result<PageVO<CommentsVO>>> listAIComments(
+        @Valid @ParameterObject @ModelAttribute CommentsQueryDTO query) {
         return commentsService.listAICommentsWithFilter(query.getPage(), query.getSize(), query)
             .flatMap(commentsService::listCommentDetails)
             .map(Result::success);
@@ -187,6 +200,7 @@ public class CommentsController {
         description = "返回指定文章下的全部 AI 评论（由 FastAPI 生成并写入），不含普通用户评论；分页列表请用 /comments/article/{id}")
     @RequirePermission(roles = { "admin" }, allowSelf = true, businessType = BusinessType.ARTICLE,
         paramSource = ParamSource.PATH_SINGLE, paramName = "id", allowPublished = true)
+    @ApiErrorCode(code = "503", description = "AI 用户配置暂不可用")
     @ApiLog("根据文章id获取AI评论")
     public Mono<Result<List<AICommentsVO>>> listAICommentsByArticleId(@PathVariable Long id) {
         return commentsService.listAICommentDetailsByArticleId(id).map(Result::success);
@@ -218,6 +232,15 @@ public class CommentsController {
     @ApiLog(value = "内部创建评论", skipMq = true)
     public Mono<Result<Void>> createCommentInternal(@RequestBody Comments comments) {
         return commentsService.save(comments).thenReturn(Result.<Void>success());
+    }
+
+    @PostMapping("/internal/ai/{articleId}/replace")
+    @Operation(summary = "按作者替换 AI 评论（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "内部按作者替换 AI 评论", skipMq = true)
+    public Mono<Result<Void>> replaceAiComments(@PathVariable Long articleId,
+        @Valid @RequestBody AiCommentsReplaceDTO dto) {
+        return commentsService.replaceAiComments(articleId, dto).thenReturn(Result.<Void>success());
     }
 
     /** 内部接口，返回指定文章的AI评论数量 */

@@ -23,6 +23,7 @@ import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
+import com.hcsy.spring.entity.dto.AiCommentsReplaceDTO;
 import com.hcsy.spring.entity.dto.CommentCreateDTO;
 import com.hcsy.spring.entity.dto.CommentUpdateDTO;
 import com.hcsy.spring.entity.dto.CommentsQueryDTO;
@@ -35,6 +36,8 @@ import com.hcsy.spring.entity.vo.CommentSyncVO;
 import com.hcsy.spring.entity.vo.CommentsVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.entity.vo.PageVO;
+import com.hcsy.spring.entity.vo.UserVO;
+import com.hcsy.spring.infra.client.FastAPIClient;
 import com.hcsy.spring.infra.repository.ArticleRepository;
 import com.hcsy.spring.infra.repository.CommentsRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
@@ -56,6 +59,7 @@ public class CommentsServiceImpl implements CommentsService {
     private final UserRepository userRepository;
     private final R2dbcEntityTemplate entityTemplate;
     private final TransactionalOperator transactionalOperator;
+    private final FastAPIClient fastAPIClient;
 
     /**
      * 实现按文章标题与用户名解析关联ID后创建评论，仅允许对已发布文章评论
@@ -198,7 +202,7 @@ public class CommentsServiceImpl implements CommentsService {
     public Flux<Comments> listAICommentsByArticleId(Long articleId) {
         return articleRepository.findById(articleId)
             .filter(this::isPublishedArticle)
-            .flatMapMany(article -> userRepository.findIdsByRole(Defaults.AI_ROLE).collectList()
+            .flatMapMany(article -> configuredAiUsers(null).map(User::getId).collectList()
                 .flatMapMany(userIds -> {
                     if (userIds.isEmpty()) {
                         return Flux.empty();
@@ -284,11 +288,56 @@ public class CommentsServiceImpl implements CommentsService {
         return transactionalOperator.transactional(operation);
     }
 
+    @Override
+    public Mono<List<UserVO>> listConfiguredAiAuthors() {
+        return configuredAiUsers(null)
+            .map(user -> {
+                UserVO author = new UserVO();
+                author.setId(user.getId());
+                author.setName(user.getName());
+                author.setImg(user.getImg());
+                return author;
+            })
+            .collectList();
+    }
+
+    @Override
+    public Mono<Void> replaceAiComments(Long articleId, AiCommentsReplaceDTO dto) {
+        Set<Long> authors = dto.comments().stream().map(AiCommentsReplaceDTO.Item::userId).collect(Collectors.toSet());
+        if (authors.size() != dto.comments().size()) {
+            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, "同一作者只能提交一条 AI 评论"));
+        }
+        return transactionalOperator.transactional(
+            articleRepository.lockById(articleId)
+                .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, "文章不存在")))
+                .thenMany(userRepository.findAllById(authors))
+                .filter(user -> Defaults.AI_ROLE.equals(user.getRole()))
+                .count()
+                .flatMap(count -> {
+                    if (count != authors.size()) {
+                        return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, "AI 评论作者无效"));
+                    }
+                    LocalDateTime now = LocalDateTime.now();
+                    List<Comments> comments = dto.comments().stream().map(item -> {
+                        Comments comment = new Comments();
+                        comment.setArticleId(articleId);
+                        comment.setUserId(item.userId());
+                        comment.setContent(item.content());
+                        comment.setStar(item.star());
+                        comment.setCreateTime(now);
+                        comment.setUpdateTime(now);
+                        return comment;
+                    }).toList();
+                    return commentsRepository.deleteByArticleIdAndUserIdIn(articleId, List.copyOf(authors))
+                        .thenMany(commentsRepository.saveAll(comments)).then();
+                }));
+    }
+
     // ==================== 统计方法 ====================
 
     @Override
     public Mono<Long> getAiCommentsNumByArticleId(Long articleId) {
-        return userRepository.findIdsByRole(Defaults.AI_ROLE)
+        return configuredAiUsers(null).map(User::getId)
             .collectList()
             .flatMap(aiUserIds -> {
                 if (aiUserIds.isEmpty()) {
@@ -364,6 +413,18 @@ public class CommentsServiceImpl implements CommentsService {
             .collectList()
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
+    private Flux<User> configuredAiUsers(String username) {
+        return fastAPIClient.getConfiguredAiUserIds().flatMapMany(ids -> {
+            if (ids.isEmpty()) {
+                return Flux.empty();
+            }
+            Flux<User> users = hasText(username)
+                ? userRepository.findByNameContaining(username)
+                : userRepository.findByRoleOrderByIdAsc(Defaults.AI_ROLE);
+            return users.filter(user -> Defaults.AI_ROLE.equals(user.getRole()) && ids.contains(user.getId()));
+        });
+    }
+
     /**
      * 查询评论关联的用户并组装为评论视图
      */
@@ -403,10 +464,9 @@ public class CommentsServiceImpl implements CommentsService {
             : Flux.empty();
         Flux<Long> userIds;
         if (aiOnly) {
-            userIds = hasText(queryDTO.getUsername())
-                ? userRepository.findByNameContaining(queryDTO.getUsername())
-                    .filter(user -> Defaults.AI_ROLE.equals(user.getRole())).map(User::getId)
-                : userRepository.findIdsByRole(Defaults.AI_ROLE);
+            userIds = configuredAiUsers(queryDTO.getUsername())
+                .map(User::getId)
+                .filter(id -> queryDTO.getAuthorId() == null || queryDTO.getAuthorId().equals(id));
         } else {
             userIds = hasText(queryDTO.getUsername())
                 ? userRepository.findByNameContaining(queryDTO.getUsername())

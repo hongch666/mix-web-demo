@@ -1,4 +1,10 @@
 from .aiHistory import AiHistoryService, get_ai_history_service
+from .aiUser import (
+    AiUserAdminService,
+    McpAdminService,
+    get_ai_user_admin_service,
+    get_mcp_admin_service,
+)
 from .algorithm import AlgorithmService, get_algorithm_service
 from .analyze import AnalyzeService, get_analyze_service
 from .apiLog import ApiLogService, get_apilog_service
@@ -11,26 +17,16 @@ from .chat import (
 )
 from .generate import GenerateService, get_generate_service, get_tag_service
 from .graphSearch import GraphSearchService, get_graph_search_service
-from .task import TaskService, get_task_service
 from .llm import (
     AiCallRecorder,
-    BaseAiService,
-    ClaudeService,
-    DeepseekService,
-    GeminiService,
-    GlmService,
-    GptService,
-    QwenService,
+    AiService,
+    AiServiceRegistry,
     get_agent_prompt,
     get_ai_call_recorder,
-    get_claude_service,
-    get_deepseek_service,
-    get_gemini_service,
-    get_glm_service,
-    get_gpt_service,
-    get_qwen_service,
+    get_ai_service_registry,
     initialize_ai_tools,
 )
+from .task import TaskService, get_task_service
 from .user import UserService, get_user_service
 from .vectorSearch import VectorSearchService, get_vector_search_service
 
@@ -53,21 +49,15 @@ __all__: list[str] = [
     "get_chat_service",
     "GraphSearchService",
     "get_graph_search_service",
-    "BaseAiService",
     "AiCallRecorder",
+    "AiService",
+    "AiUserAdminService",
+    "McpAdminService",
+    "get_mcp_admin_service",
+    "get_ai_user_admin_service",
+    "AiServiceRegistry",
+    "get_ai_service_registry",
     "get_ai_call_recorder",
-    "GeminiService",
-    "GptService",
-    "GlmService",
-    "DeepseekService",
-    "ClaudeService",
-    "QwenService",
-    "get_gpt_service",
-    "get_gemini_service",
-    "get_glm_service",
-    "get_deepseek_service",
-    "get_claude_service",
-    "get_qwen_service",
     "get_agent_prompt",
     "initialize_ai_tools",
     "VectorSearchService",

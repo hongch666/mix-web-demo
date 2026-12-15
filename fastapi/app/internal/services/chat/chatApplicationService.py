@@ -1,7 +1,7 @@
 import datetime
 import time
 import uuid
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator
 from contextlib import aclosing, suppress
 from dataclasses import dataclass
 from functools import lru_cache
@@ -31,14 +31,14 @@ from app.internal.agents import (
     get_langsmith_context_async,
 )
 from app.internal.schemas import (
-    AIServiceType,
     ChatRequest,
     ChatResponseData,
     ChatStreamRequest,
     StreamFormat,
 )
 
-from .chatService import persist_chat_history, select_chat_model
+from ..llm import AiService, AiServiceRegistry
+from .chatService import persist_chat_history
 
 
 @dataclass(frozen=True)
@@ -66,17 +66,19 @@ class ChatApplicationService:
 
     def __init__(
         self,
-        models: Mapping[AIServiceType, Any],
+        registry: AiServiceRegistry,
         history_service: Any,
         logger: LoggerProtocol | None = None,
     ) -> None:
         """注入各模型服务映射、AI 历史服务与日志器"""
-        self._models = models
+        self._registry = registry
         self._history_service = history_service
         # 日志器可注入，缺省回退全局单例
         self._logger: LoggerProtocol = logger or Logger
 
-    def _prepare(self, request: ChatRequest, streaming: bool) -> ChatSession:
+    def _prepare(
+        self, request: ChatRequest, model: AiService, streaming: bool
+    ) -> ChatSession:
         """构建聊天会话上下文：解析用户身份（缺省回退系统用户）、生成会话与请求 ID，组装 LangSmith 标签元数据和 SSE 帧上下文"""
         current_user_id: Optional[int] = get_current_user_id()
         if current_user_id is None:
@@ -96,16 +98,7 @@ class ChatApplicationService:
         chat_id = f"chat_{uuid.uuid4().hex[:12]}"
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         server_config = load_config("server") or {}
-        agent_config = (load_config("agent") or {}).get("closeai", {})
-        model_names = {
-            AIServiceType.GPT: ("gpt", agent_config["gpt_model_name"]),
-            AIServiceType.GEMINI: ("gemini", agent_config["gemini_model_name"]),
-            AIServiceType.GLM: ("glm", agent_config["glm_model_name"]),
-            AIServiceType.DEEPSEEK: ("deepseek", agent_config["deepseek_model_name"]),
-            AIServiceType.CLAUDE: ("claude", agent_config["claude_model_name"]),
-            AIServiceType.QWEN: ("qwen", agent_config["qwen_model_name"]),
-        }
-        provider, model_name = model_names[request.service]
+        provider, model_name = model.service_name.lower(), model.model_name
         deployment_env = str(server_config["mode"])
         tags = build_chat_tags(
             env=deployment_env,
@@ -130,7 +123,7 @@ class ChatApplicationService:
             conversation_id=conversation_id,
             chat_id=chat_id,
             user_id=user_id,
-            service=request.service.value,
+            service=request.service,
             model=model_name,
             completion_id=f"{Defaults.STREAM_OPENAI_COMPLETION_ID_PREFIX}{uuid.uuid4().hex[:12]}",
             created=int(time.time()),
@@ -141,7 +134,8 @@ class ChatApplicationService:
 
     async def send(self, request: ChatRequest, db: AsyncSession) -> ChatResponseData:
         """同步聊天：按请求类型选定模型调用 simple_chat 获取完整回复，保存历史并返回响应数据"""
-        session = self._prepare(request, streaming=False)
+        model = await self._registry.resolve(request.service)
+        session = self._prepare(request, model, streaming=False)
         with get_langsmith_context(
             name="chat.send", tags=session.tags, metadata=session.metadata
         ) as root_run:
@@ -154,10 +148,9 @@ class ChatApplicationService:
                         "metadata": session.metadata,
                     }
             notes: list[str] = []
-            model = select_chat_model(request.service, self._models)
             self._logger.info(
                 Messages.CHAT_SERVICE_PROCESSING(
-                    request.service.value, session.user_id, False
+                    request.service, session.user_id, False
                 )
             )
             response_message: str = await model.simple_chat(
@@ -180,7 +173,7 @@ class ChatApplicationService:
         )
         if saved:
             self._logger.info(
-                Messages.AI_HISTORY_SAVED(session.user_id, request.service.value, False)
+                Messages.AI_HISTORY_SAVED(session.user_id, request.service, False)
             )
         else:
             self._logger.info(
@@ -194,11 +187,12 @@ class ChatApplicationService:
             timestamp=int(time.time()),
         )
 
-    def stream(
+    async def stream(
         self, request: ChatStreamRequest
     ) -> tuple[StreamFrameContext, AsyncGenerator[ChatStreamEvent, None]]:
         """流式聊天：返回 SSE 帧上下文与事件生成器，逐块区分思考和正文并累积，结束后保存聊天历史"""
-        session = self._prepare(request, streaming=True)
+        model = await self._registry.resolve(request.service)
+        session = self._prepare(request, model, streaming=True)
 
         async def generate() -> AsyncGenerator[ChatStreamEvent, None]:
             """stream 内嵌的异步生成器，逐块转发模型流式输出并在结束时持久化聊天历史"""
@@ -216,10 +210,9 @@ class ChatApplicationService:
                 aclosing(get_db()) as db_generator,
             ):
                 db = await anext(db_generator)
-                model = select_chat_model(request.service, self._models)
                 self._logger.info(
                     Messages.CHAT_SERVICE_PROCESSING(
-                        request.service.value, session.user_id, True
+                        request.service, session.user_id, True
                     )
                 )
                 async for chunk in model.stream_chat(
@@ -256,7 +249,7 @@ class ChatApplicationService:
                     if saved:
                         self._logger.info(
                             Messages.AI_HISTORY_SAVED(
-                                session.user_id, request.service.value, True
+                                session.user_id, request.service, True
                             )
                         )
                     else:
@@ -268,9 +261,11 @@ class ChatApplicationService:
 
         return session.frame_context, generate()
 
-    def stream_frames(self, request: ChatStreamRequest) -> AsyncGenerator[str, None]:
+    async def stream_frames(
+        self, request: ChatStreamRequest
+    ) -> AsyncGenerator[str, None]:
         """执行流式聊天并返回请求指定格式的 SSE 帧"""
-        context, events = self.stream(request)
+        context, events = await self.stream(request)
         return self.format_stream(
             context, events, request.streamFormat == StreamFormat.OPENAI
         )
@@ -324,25 +319,8 @@ class ChatApplicationService:
 
 @lru_cache
 def get_chat_application_service(
-    gpt_service: Any,
-    gemini_service: Any,
-    glm_service: Any,
-    deepseek_service: Any,
-    claude_service: Any,
-    qwen_service: Any,
+    registry: AiServiceRegistry,
     history_service: Any,
     logger: LoggerProtocol | None = None,
 ) -> ChatApplicationService:
-    """将六个模型服务装配为按类型索引的模型映射并缓存 ChatApplicationService 单例"""
-    return ChatApplicationService(
-        {
-            AIServiceType.GPT: gpt_service,
-            AIServiceType.GEMINI: gemini_service,
-            AIServiceType.GLM: glm_service,
-            AIServiceType.DEEPSEEK: deepseek_service,
-            AIServiceType.CLAUDE: claude_service,
-            AIServiceType.QWEN: qwen_service,
-        },
-        history_service,
-        logger,
-    )
+    return ChatApplicationService(registry, history_service, logger)

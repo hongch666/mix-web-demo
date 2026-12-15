@@ -33,11 +33,18 @@ from app.internal.agents import (
     shutdown_langsmith,
 )
 from app.internal.cache import (
+    get_ai_user_config_cache,
     start_cache_invalidation_subscriber,
     stop_cache_invalidation_subscriber,
 )
 from app.internal.clients import get_nestjs_client, get_spring_client
-from app.internal.models import AiCall, AiHistory, AiUserSummary, McpServerConfig
+from app.internal.models import (
+    AiCall,
+    AiHistory,
+    AiUserConfig,
+    AiUserSummary,
+    McpServerConfig,
+)
 from app.internal.services import AnalyzeService
 from app.internal.tasks import resolve_task_enabled, start_scheduler
 
@@ -49,11 +56,16 @@ SERVER_MODE: str = str(server_config["mode"])
 
 # 导入并保留实体引用，确保模型已注册到 Base.metadata
 SQLALCHEMY_MODELS: tuple[
-    type[AiCall] | type[AiHistory] | type[AiUserSummary] | type[McpServerConfig],
+    type[AiCall]
+    | type[AiHistory]
+    | type[AiUserConfig]
+    | type[AiUserSummary]
+    | type[McpServerConfig],
     ...,
 ] = (
     AiCall,
     AiHistory,
+    AiUserConfig,
     AiUserSummary,
     McpServerConfig,
 )
@@ -72,7 +84,8 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     init_langsmith(langsmith_config)
 
     # 初始化数据库：业务表、数仓表、向量索引
-    await init_databases_async()
+    if await init_databases_async():
+        await get_ai_user_config_cache().invalidate()
 
     # 注册 Nacos 服务
     start_nacos(ip=IP, port=PORT)

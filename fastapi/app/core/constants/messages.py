@@ -1151,11 +1151,6 @@ class Messages:
     # ===== 生成模块 =====
 
     @staticmethod
-    def ARTICLE_AI_COMMENT_EXISTS_DELETING(article_id: int) -> str:
-        """构造文章已存在 AI 评论先删除旧评论的日志消息"""
-        return f"文章ID：{article_id} 已存在AI评论，删除对应AI评论"
-
-    @staticmethod
     def CONCURRENT_LLM_AI_COMMENT_START(article_id: int) -> str:
         """构造并发调用多个大模型生成 AI 评论开始的日志消息"""
         return f"开始并发调用多个大模型生成AI评论，文章ID：{article_id}"
@@ -1186,11 +1181,6 @@ class Messages:
     def AI_COMMENT_GENERATED_AND_SAVED(article_id: int) -> str:
         """构造 AI 评论生成并保存完成的日志消息"""
         return f"AI评论生成并保存完成，文章ID：{article_id}"
-
-    @staticmethod
-    def AI_COMMENT_USER_NOT_FOUND(username: str) -> str:
-        """构造 Spring 侧不存在对应 AI 用户名时跳过该模型评论的错误消息"""
-        return f"Spring 侧不存在 AI 用户 {username}，跳过该模型的评论写入"
 
     @staticmethod
     def ARTICLE_NOT_FOUND_WITH_ID(article_id: int) -> str:
@@ -1303,11 +1293,6 @@ class Messages:
     def RAW_CONTENT_EXTRACTION_COMPLETED(length: int) -> str:
         """构造原始内容提取完成及长度的日志消息"""
         return f"原始内容提取完成，长度: {length} 字符"
-
-    @staticmethod
-    def LLM_SUMMARIZE_COMPLETED(service_name: str, duration: float, length: int) -> str:
-        """构造大模型总结完成及耗时的日志消息"""
-        return f"{service_name}总结完成，耗时: {duration:.2f}秒，长度: {length}"
 
     @staticmethod
     def LLM_SUMMARIZE_FAILED_TIMED(
@@ -2463,17 +2448,8 @@ class Messages:
     CONCURRENT_SUMMARY_MESSAGE: str = "开始并发调用三个大模型进行总结"
     """并发触发模型总结的日志消息"""
 
-    CLAUDE_CALL_FAILED_ERROR: str = "Claude调用失败"
-    """Claude 调用失败的错误消息"""
-
     DB_CACHE_MISS_QUERY_DB_MESSAGE: str = "[缓存] L1/L2 都未命中，需要查询 DB"
     """两级缓存未命中、回源数据库的日志消息"""
-
-    DEEPSEEK_CALL_FAILED_ERROR: str = "DeepSeek调用失败"
-    """DeepSeek 调用失败的错误消息"""
-
-    GLM_CALL_FAILED_ERROR: str = "GLM调用失败"
-    """GLM 调用失败的错误消息"""
 
     # ===== 参考资料提取器 =====
 
@@ -2589,19 +2565,10 @@ class Messages:
     FIRST_TIME_SYNC_MESSAGE: str = "首次同步向量库，将同步所有已发布文章"
     """首次同步、后续改为增量同步的提示"""
 
-    GEMINI_CALL_FAILED_ERROR: str = "Gemini调用失败"
-    """Gemini 调用失败的错误消息"""
-
     GENERIC_CHAT_MESSAGE: str = (
         "你是一个中文AI助手，用于提供文章和博客推荐及分析系统数据。"
     )
     """不带工具的通用对话提示词"""
-
-    GPT_CALL_FAILED_ERROR: str = "GPT调用失败"
-    """GPT 调用失败的错误消息"""
-
-    QWEN_CALL_FAILED_ERROR: str = "Qwen调用失败"
-    """Qwen 调用失败的错误消息"""
 
     GRAPH_SEARCH_PATH_CANDIDATE: str = "Article-TAGGED_AS-Tag-TAGGED_AS-Article"
     """图谱召回路径说明：标签共现"""
@@ -3253,7 +3220,7 @@ class Messages:
     """聊天请求的用户消息为空时的校验提示"""
 
     CHAT_SERVICE_INVALID: LiteralString = (
-        "AI服务类型必须是gpt、gemini、glm、deepseek、claude或qwen"
+        "聊天服务标识须以字母开头，且只包含字母、数字或下划线，最多 32 个字符"
     )
     """聊天请求的 AI 服务类型不在受支持取值内时的校验提示"""
 

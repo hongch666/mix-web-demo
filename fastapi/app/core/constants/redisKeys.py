@@ -82,6 +82,19 @@ class RedisKeys:
     """用户文章阅读分布的版本号"""
 
     AI_USERS: str = "ai:users"
+    """Spring AI 用户资料缓存键"""
+
+    # AI 模型配置数据与独立版本
+    AI_USER_CONFIG_PREFIX: str = "ai:config:entry:"
+    """模型配置缓存前缀"""
+    AI_USER_CONFIG_VERSION: str = "ai:config:version"
+    """模型配置失效版本键"""
+
+    # 共用 MCP 启用档案与独立版本
+    MCP_CONFIG_PREFIX: str = "mcp:config:entry:"
+    """启用 MCP 档案缓存前缀"""
+    MCP_CONFIG_VERSION: str = "mcp:config:version"
+    """MCP 配置失效版本键"""
     """AI 评论作者用户列表的缓存 key，数据源为 Spring 侧 role 为 ai 的用户"""
 
     CACHE_INVALIDATE_CHANNEL: str = "cache:invalidate:fastapi"

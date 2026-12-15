@@ -3,14 +3,19 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.core.base import LoggerProtocol
+from app.internal.agents import MCPServerTools
 from app.internal.cache import (
+    get_ai_user_config_cache,
     get_graph_candidate_cache,
     get_graph_signal_cache,
+    get_mcp_config_cache,
     get_vector_query_cache,
 )
 from app.internal.clients import get_nestjs_client, get_spring_client
+from app.internal.crud import get_ai_user_config_mapper
 from app.internal.services import (
     AiHistoryService,
+    AiUserAdminService,
     AlgorithmService,
     AnalyzeService,
     ApiLogService,
@@ -18,10 +23,12 @@ from app.internal.services import (
     ChatService,
     GenerateService,
     GraphSearchService,
+    McpAdminService,
     TaskService,
     UserService,
     VectorSearchService,
     get_ai_history_service,
+    get_ai_user_admin_service,
     get_algorithm_service,
     get_analyze_service,
     get_apilog_service,
@@ -29,6 +36,7 @@ from app.internal.services import (
     get_chat_service,
     get_generate_service,
     get_graph_search_service,
+    get_mcp_admin_service,
     get_tag_service,
     get_task_service,
     get_user_service,
@@ -36,7 +44,6 @@ from app.internal.services import (
 )
 
 from .caches import (
-    AiUserCacheDep,
     ApiLogCalledCountCacheDep,
     ApiLogSpeedCacheDep,
     ArticleCacheDep,
@@ -55,14 +62,7 @@ from .caches import (
 )
 from .clients import NestjsClientDep, SpringClientDep
 from .database import DbSessionFactoryDep
-from .llm import (
-    ClaudeServiceDep,
-    DeepseekServiceDep,
-    GeminiServiceDep,
-    GlmServiceDep,
-    GptServiceDep,
-    QwenServiceDep,
-)
+from .llm import AiServiceRegistryDep
 from .logger import LoggerDep, provide_logger
 from .mappers import (
     AiHistoryMapperDep,
@@ -73,6 +73,7 @@ from .mappers import (
     VectorMapperDep,
     resolve_article_mapper,
 )
+from .tools import provide_mcp_tools
 
 
 def provide_algorithm_service() -> AlgorithmService:
@@ -80,9 +81,11 @@ def provide_algorithm_service() -> AlgorithmService:
     return get_algorithm_service()
 
 
-def provide_chat_service() -> ChatService:
+def provide_chat_service(
+    registry: AiServiceRegistryDep, spring_client: SpringClientDep
+) -> ChatService:
     """装配基础聊天服务单例，无外部依赖"""
-    return get_chat_service()
+    return get_chat_service(registry, spring_client)
 
 
 def provide_analyze_service(
@@ -131,37 +134,18 @@ def resolve_analyze_service() -> AnalyzeService:
 
 
 def provide_generate_service(
-    glm_service: GlmServiceDep,
-    gemini_service: GeminiServiceDep,
-    gpt_service: GptServiceDep,
-    deepseek_service: DeepseekServiceDep,
-    claude_service: ClaudeServiceDep,
-    qwen_service: QwenServiceDep,
+    registry: AiServiceRegistryDep,
     spring_client: SpringClientDep,
-    ai_user_cache: AiUserCacheDep,
     logger: LoggerDep,
 ) -> GenerateService:
-    """装配 AI 内容生成服务单例，依赖六个大模型服务、Spring 客户端与 AI 评论作者缓存"""
-    return get_generate_service(
-        glm_service,
-        gemini_service,
-        gpt_service,
-        deepseek_service,
-        claude_service,
-        qwen_service,
-        spring_client,
-        ai_user_cache,
-        logger,
-    )
+    return get_generate_service(spring_client, logger, registry)
 
 
 def provide_tag_generate_service(
     spring_client: SpringClientDep,
-    ai_user_cache: AiUserCacheDep,
     logger: LoggerDep,
 ) -> GenerateService:
-    """装配仅含关键词提取能力的轻量生成服务单例，跳过六个大模型依赖"""
-    return get_tag_service(spring_client, ai_user_cache, logger)
+    return get_tag_service(spring_client, logger)
 
 
 def provide_ai_history_service(
@@ -177,26 +161,11 @@ def provide_ai_history_service(
 
 
 def provide_chat_application_service(
-    gpt_service: GptServiceDep,
-    gemini_service: GeminiServiceDep,
-    glm_service: GlmServiceDep,
-    deepseek_service: DeepseekServiceDep,
-    claude_service: ClaudeServiceDep,
-    qwen_service: QwenServiceDep,
+    registry: AiServiceRegistryDep,
     history_service: Annotated[AiHistoryService, Depends(provide_ai_history_service)],
     logger: LoggerDep,
 ) -> ChatApplicationService:
-    """装配聊天应用服务单例，依赖六个大模型服务与 AI 历史服务"""
-    return get_chat_application_service(
-        gpt_service,
-        gemini_service,
-        glm_service,
-        deepseek_service,
-        claude_service,
-        qwen_service,
-        history_service,
-        logger,
-    )
+    return get_chat_application_service(registry, history_service, logger)
 
 
 def provide_api_log_service(
@@ -262,6 +231,22 @@ def provide_task_service(
     return get_task_service(analyze_service, db_factory, spring_client, nestjs_client)
 
 
+def provide_ai_user_admin_service(spring_client: SpringClientDep) -> AiUserAdminService:
+    return get_ai_user_admin_service(
+        spring_client, get_ai_user_config_mapper(), get_ai_user_config_cache()
+    )
+
+
+def provide_mcp_admin_service(
+    tools: Annotated[MCPServerTools, Depends(provide_mcp_tools)],
+) -> McpAdminService:
+    return get_mcp_admin_service(get_mcp_config_cache(), tools)
+
+
+McpAdminServiceDep = Annotated[McpAdminService, Depends(provide_mcp_admin_service)]
+AiUserAdminServiceDep = Annotated[
+    AiUserAdminService, Depends(provide_ai_user_admin_service)
+]
 AiHistoryServiceDep = Annotated[AiHistoryService, Depends(provide_ai_history_service)]
 AlgorithmServiceDep = Annotated[AlgorithmService, Depends(provide_algorithm_service)]
 AnalyzeServiceDep = Annotated[AnalyzeService, Depends(provide_analyze_service)]

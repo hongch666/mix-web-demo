@@ -12,14 +12,7 @@ from .database import (
     DbSession,
     DbSessionFactoryDep,
 )
-from .llm import (
-    ClaudeServiceDep,
-    DeepseekServiceDep,
-    GeminiServiceDep,
-    GlmServiceDep,
-    GptServiceDep,
-    QwenServiceDep,
-)
+from .llm import AiServiceRegistryDep
 from .mappers import (
     AiHistoryMapperDep,
     ApiLogMapperDep,
@@ -29,6 +22,7 @@ from .mappers import (
 )
 from .services import (
     AiHistoryServiceDep,
+    AiUserAdminServiceDep,
     AlgorithmServiceDep,
     AnalyzeServiceDep,
     ApiLogServiceDep,
@@ -36,6 +30,7 @@ from .services import (
     ChatServiceDep,
     GenerateServiceDep,
     GraphSearchServiceDep,
+    McpAdminServiceDep,
     TagGenerateServiceDep,
     TaskServiceDep,
     UserServiceDep,
@@ -67,17 +62,14 @@ __all__: list[str] = [
     "GenerateServiceDep",
     "TagGenerateServiceDep",
     "AiHistoryServiceDep",
+    "AiUserAdminServiceDep",
+    "McpAdminServiceDep",
     "ApiLogServiceDep",
+    "AiServiceRegistryDep",
     "ChatServiceDep",
     "ChatApplicationServiceDep",
     "GraphSearchServiceDep",
     "UserServiceDep",
-    "GptServiceDep",
-    "GeminiServiceDep",
-    "GlmServiceDep",
-    "DeepseekServiceDep",
-    "ClaudeServiceDep",
-    "QwenServiceDep",
     "VectorSearchServiceDep",
     "AgentToolFactoriesDep",
     "TaskServiceDep",

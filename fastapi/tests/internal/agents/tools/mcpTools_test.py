@@ -16,6 +16,17 @@ from app.internal.agents.tools.mcpTools import (
 )
 
 
+@pytest.fixture(autouse=True)
+def approved_connections(monkeypatch):
+    profiles = {
+        name: {"command": "mcp-server", "args": []}
+        for name in ("good", "bad", "my server", "svc")
+    }
+    monkeypatch.setattr(
+        mcp_module, "load_config", lambda _: {"mcp": {"stdio_profiles": profiles}}
+    )
+
+
 class _FakeEngine:
     """替换临时 SQLAlchemy 引擎，仅记录 dispose 是否被调用"""
 
@@ -59,6 +70,10 @@ class _FakeConfig:
 
     def __init__(self, name: str, description: str = "") -> None:
         self.server_name = name
+        self.transport_type = "stdio"
+        self.command = "mcp-server"
+        self.args_json = []
+        self.env_json = {}
         self.description = description
 
     def to_connection_config(self) -> dict[str, Any]:
@@ -212,7 +227,7 @@ async def test_discover_tools_prefixes_name_and_falls_back_description(
     _patch_mcp_client(monkeypatch, tools_by_key={"my_server": [_remote_tool("search")]})
     tools = _build_tools(mapper)
 
-    result = await tools._discover_server_tools(_FakeConfig("my server", "配置描述"))
+    result = await tools.discover_server_tools(_FakeConfig("my server", "配置描述"))
 
     assert [tool.name for tool in result] == [f"{MCP_TOOL_NAME_PREFIX}my_server_search"]
     assert result[0].description == "配置描述"

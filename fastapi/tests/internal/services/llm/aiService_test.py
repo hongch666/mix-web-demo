@@ -8,14 +8,10 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.core.constants import Messages, Prompts
 from app.internal.agents import AgentToolFactories
-from app.internal.services.llm import (
-    BaseAiService,
-    get_agent_prompt,
-    initialize_ai_tools,
-)
+from app.internal.services.llm import AiService, get_agent_prompt, initialize_ai_tools
 from app.internal.services.llm.contextBudget import ContextBudgetConfig
 
-base_module = importlib.import_module("app.internal.services.llm.baseAIService")
+ai_module = importlib.import_module("app.internal.services.llm.aiService")
 
 
 # ===== 测试替身 =====
@@ -121,16 +117,15 @@ class _FakeIntentRouter:
         )
 
 
-def _make_service(**overrides) -> BaseAiService:
+def _make_service(**overrides) -> AiService:
     """绕过 __init__ 的可控构造，避免真实读取配置与创建 LLM 客户端"""
-    service = BaseAiService.__new__(BaseAiService)
+    service = AiService.__new__(AiService)
     service.ai_history_mapper = AsyncMock()
     service.ai_summary_mapper = AsyncMock()
     # 默认无已存摘要，需要摘要的用例自行覆盖返回值
     service.ai_summary_mapper.get_by_user_id_async.return_value = None
     service.service_name = "AI"
     service.config_section = "closeai"
-    service.model_config_key = "model_name"
     service.temperature = 0.7
     service.use_structured_output = True
     service._tool_factories = None
@@ -145,7 +140,7 @@ def _make_service(**overrides) -> BaseAiService:
     service._timeout = 30
     service._context_budget = ContextBudgetConfig()
     # 与 __init__ 保持一致：日志器可注入，缺省为全局单例
-    service._logger = base_module.Logger
+    service._logger = ai_module.Logger
     for name, value in overrides.items():
         setattr(service, name, value)
     return service
@@ -163,11 +158,11 @@ def _patch_llm_stack(monkeypatch: pytest.MonkeyPatch, service_cfg: dict) -> Magi
             return {"closeai": service_cfg}
         return {}
 
-    monkeypatch.setattr(base_module, "load_config", fake_load_config)
+    monkeypatch.setattr(ai_module, "load_config", fake_load_config)
     fake_client = MagicMock(name="ChatOpenAI")
-    monkeypatch.setattr(base_module, "ChatOpenAI", fake_client)
+    monkeypatch.setattr(ai_module, "ChatOpenAI", fake_client)
     monkeypatch.setattr(
-        BaseAiService,
+        AiService,
         "_initialize_agent_stack",
         lambda self, max_iterations=5: None,
     )
@@ -184,7 +179,7 @@ def test_normalize_proxy_env_rewrites_socks_scheme(
     monkeypatch.setenv("HTTPS_PROXY", "socks://proxy.local:1080")
     monkeypatch.setenv("NO_PROXY", "unchanged.local")
 
-    BaseAiService._normalize_proxy_env()
+    AiService._normalize_proxy_env()
 
     assert os.environ["HTTPS_PROXY"] == "socks5://proxy.local:1080"
     assert os.environ["NO_PROXY"] == "unchanged.local"
@@ -204,7 +199,7 @@ def test_normalize_proxy_env_rewrites_socks_scheme(
 def test_extract_message_content_handles_supported_shapes(
     content, expected: str
 ) -> None:
-    assert BaseAiService._extract_message_content(content) == expected
+    assert AiService._extract_message_content(content) == expected
 
 
 # content 为空时回退读取 additional_kwargs 中的 text 字段
@@ -213,7 +208,7 @@ def test_extract_message_content_falls_back_to_additional_kwargs() -> None:
         content = ""
         additional_kwargs = {"text": "from-kwargs"}
 
-    assert BaseAiService._extract_message_content(_EmptyContent()) == "from-kwargs"
+    assert AiService._extract_message_content(_EmptyContent()) == "from-kwargs"
 
 
 # 仅接受正整数形式的 user_id，其余输入统一归一化为 None
@@ -253,7 +248,7 @@ def test_resolve_service_error_message_maps_known_errors(
 
 # 按模型键前缀读取 reasoning_effort 并去除首尾空白
 def test_build_llm_client_options_reads_reasoning_effort_by_prefix() -> None:
-    service = _make_service(model_config_key="gpt_model_name")
+    service = _make_service(service_name="GPT")
     assert service._build_llm_client_options({"gpt_reasoning_effort": " high "}) == {
         "reasoning_effort": "high"
     }
@@ -293,7 +288,7 @@ def test_build_temperature_option_skips_deprecated_model() -> None:
 
 # GLM 额外下发 thinking 参数，其它模型返回空流式选项
 def test_final_stream_options_enable_thinking_only_for_glm() -> None:
-    glm = _make_service(service_name="GLM")
+    glm = _make_service(service_name="GLM", model_name="glm-5.3-flash")
     assert glm._final_stream_options() == {
         "extra_body": {"thinking": {"type": "enabled", "reasoning_effort": "low"}}
     }
@@ -1341,7 +1336,7 @@ def test_load_sql_tools_returns_first_instance_and_skips_failed_group() -> None:
     good_a, instance_a = _success_factory(["a1"])
     good_b, _ = _success_factory(["b1"])
 
-    instance, tools = base_module._load_sql_tools(
+    instance, tools = ai_module._load_sql_tools(
         [("A", good_a), ("B", _failing_factory()), ("C", good_b)]
     )
 
@@ -1352,9 +1347,9 @@ def test_load_sql_tools_returns_first_instance_and_skips_failed_group() -> None:
 # 工具组加载成功返回实例与工具，失败返回空值
 def test_load_tool_group_returns_none_and_empty_on_failure() -> None:
     good, instance = _success_factory(["t1"])
-    assert base_module._load_tool_group("RAG", good) == (instance, ["t1"])
+    assert ai_module._load_tool_group("RAG", good) == (instance, ["t1"])
 
-    failed_instance, failed_tools = base_module._load_tool_group(
+    failed_instance, failed_tools = ai_module._load_tool_group(
         "RAG", _failing_factory()
     )
     assert failed_instance is None
@@ -1376,7 +1371,9 @@ def test_init_builds_llm_client_from_config(monkeypatch: pytest.MonkeyPatch) -> 
         },
     )
 
-    service = BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+    service = AiService(
+        AsyncMock(), model_name="closeai-default", ai_user_summary_mapper=AsyncMock()
+    )
 
     assert service.model_name == "closeai-default"
     assert service._timeout == 18
@@ -1402,7 +1399,9 @@ def test_init_skips_temperature_for_deprecated_model(
         },
     )
 
-    BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+    AiService(
+        AsyncMock(), model_name="claude-haiku-5-5", ai_user_summary_mapper=AsyncMock()
+    )
 
     kwargs = fake_client.call_args.kwargs
     assert kwargs["model"] == "claude-haiku-5-5"
@@ -1426,7 +1425,9 @@ def test_init_resolves_structured_output_by_model_capability(
         },
     )
 
-    service = BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+    service = AiService(
+        AsyncMock(), model_name=model_name, ai_user_summary_mapper=AsyncMock()
+    )
 
     assert service.use_structured_output is expected
 
@@ -1440,7 +1441,7 @@ def test_init_resets_runtime_state_when_config_incomplete(
         {"base_url": "https://llm.local/v1", "model_name": "m"},
     )
 
-    service = BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+    service = AiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
 
     assert service.llm is None
     assert fake_client.call_count == 0
@@ -1451,20 +1452,20 @@ def test_init_resets_runtime_state_when_config_load_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        base_module, "load_config", MagicMock(side_effect=RuntimeError("config boom"))
+        ai_module, "load_config", MagicMock(side_effect=RuntimeError("config boom"))
     )
-    monkeypatch.setattr(base_module, "ChatOpenAI", MagicMock())
+    monkeypatch.setattr(ai_module, "ChatOpenAI", MagicMock())
     monkeypatch.setattr(
-        BaseAiService, "_initialize_agent_stack", lambda self, max_iterations=5: None
+        AiService, "_initialize_agent_stack", lambda self, max_iterations=5: None
     )
 
-    service = BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+    service = AiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
 
     assert service.llm is None
 
 
-# 指定模型键缺失时回退读取默认的 model_name
-def test_init_reads_model_key_with_default_fallback(
+# 显式模型参数覆盖旧 YAML 模型名
+def test_init_ignores_yaml_model_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _patch_llm_stack(
@@ -1476,13 +1477,13 @@ def test_init_reads_model_key_with_default_fallback(
         },
     )
 
-    service = BaseAiService(
+    service = AiService(
         AsyncMock(),
         ai_user_summary_mapper=AsyncMock(),
-        model_config_key="gpt_model_name",
+        model_name="gpt-test",
     )
 
-    assert service.model_name == "fallback-model"
+    assert service.model_name == "gpt-test"
 
 
 # 模型调用携带场景元数据，供回调落库时区分调用场景
@@ -1514,15 +1515,16 @@ def test_init_attaches_ai_call_callback_when_recorder_injected(
         },
     )
 
-    BaseAiService(
+    AiService(
         AsyncMock(),
         ai_user_summary_mapper=AsyncMock(),
         ai_call_recorder=AsyncMock(),
+        model_name="unit-test-model",
     )
 
     callbacks = fake_client.call_args.kwargs["callbacks"]
     assert len(callbacks) == 1
-    assert isinstance(callbacks[0], base_module.AiCallCallbackHandler)
+    assert isinstance(callbacks[0], ai_module.AiCallCallbackHandler)
 
 
 # 未注入记录器时初始化 ChatOpenAI 不挂载回调
@@ -1538,6 +1540,8 @@ def test_init_skips_ai_call_callback_without_recorder(
         },
     )
 
-    BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+    AiService(
+        AsyncMock(), model_name="unit-test-model", ai_user_summary_mapper=AsyncMock()
+    )
 
     assert fake_client.call_args.kwargs["callbacks"] is None

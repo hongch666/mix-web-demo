@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,7 @@ import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.Comments;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.infra.client.FastAPIClient;
 import com.hcsy.spring.infra.repository.ArticleRepository;
 import com.hcsy.spring.infra.repository.CommentsRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
@@ -57,12 +59,15 @@ class CommentsServiceImplTest {
     @Mock
     private TransactionalOperator transactionalOperator;
 
+    @Mock
+    private FastAPIClient fastAPIClient;
+
     private CommentsServiceImpl commentsService;
 
     @BeforeEach
     void setUp() {
         commentsService = new CommentsServiceImpl(commentsRepository, articleRepository, userRepository,
-            entityTemplate, transactionalOperator);
+            entityTemplate, transactionalOperator, fastAPIClient);
     }
 
     @Test
@@ -323,7 +328,7 @@ class CommentsServiceImplTest {
     @Test
     @DisplayName("AI 评论筛选在没有 AI 用户时直接返回空分页")
     void listAiCommentsWithFilterReturnsEmptyWithoutAiUsers() {
-        when(userRepository.findIdsByRole(Defaults.AI_ROLE)).thenReturn(Flux.empty());
+        when(fastAPIClient.getConfiguredAiUserIds()).thenReturn(Mono.just(Set.of()));
 
         StepVerifier.create(commentsService.listAICommentsWithFilter(1, 10, new CommentsQueryDTO()))
             .assertNext(page -> assertThat(page.getRecords()).isEmpty())
@@ -333,7 +338,7 @@ class CommentsServiceImplTest {
     @Test
     @DisplayName("没有 AI 用户时 AI 评论数直接返回零")
     void getAiCommentsNumReturnsZeroWithoutAiUsers() {
-        when(userRepository.findIdsByRole(Defaults.AI_ROLE)).thenReturn(Flux.empty());
+        when(fastAPIClient.getConfiguredAiUserIds()).thenReturn(Mono.just(Set.of()));
 
         StepVerifier.create(commentsService.getAiCommentsNumByArticleId(ARTICLE_ID))
             .expectNext(0L)

@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from .aiAdmin import router as aiAdminRouter
 from .aiHistory.aiHistoryRouter import router as aiHistoryRouter
 from .algorithm.algorithmRouter import router as algorithmRouter
 from .analyze.analyzeRouter import router as analyzeRouter
@@ -7,6 +8,7 @@ from .apiLog.apiLogRouter import router as apiLogRouter
 from .chat.chatRouter import router as chatRouter
 from .generate.generateRouter import router as generateRouter
 from .graphSearch import router as graphSearchRouter
+from .mcpAdmin import router as mcpAdminRouter
 from .task import router as taskRouter
 from .test.testRouter import router as testRouter
 from .user.userRouter import router as userRouter
@@ -20,6 +22,8 @@ routers: list[APIRouter] = [
     generateRouter,
     testRouter,
     taskRouter,
+    aiAdminRouter,
+    mcpAdminRouter,
     aiHistoryRouter,
     userRouter,
     graphSearchRouter,
@@ -33,6 +37,8 @@ __all__: list[str] = [
     "chatRouter",
     "analyzeRouter",
     "generateRouter",
+    "aiAdminRouter",
+    "mcpAdminRouter",
     "aiHistoryRouter",
     "apiLogRouter",
     "testRouter",

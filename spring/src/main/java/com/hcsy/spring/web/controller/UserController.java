@@ -33,6 +33,7 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.entity.dto.AdminResetPasswordDTO;
+import com.hcsy.spring.entity.dto.AiUserProfileDTO;
 import com.hcsy.spring.entity.dto.BatchIdsDTO;
 import com.hcsy.spring.entity.dto.BindEmailDTO;
 import com.hcsy.spring.entity.dto.BindPhoneDTO;
@@ -124,6 +125,23 @@ public class UserController {
     @ApiLog(value = "内部获取所有AI用户", skipMq = true)
     public Mono<Result<UserListVO>> getAllAiUsersInternal() {
         return userService.getAllAiUsers().map(Result::success);
+    }
+
+    @PostMapping("/internal/ai")
+    @Operation(summary = "创建 AI 用户（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "内部创建 AI 用户", skipMq = true, excludeFields = { "email" })
+    public Mono<Result<UserVO>> createAiUser(@Valid @RequestBody AiUserProfileDTO profile) {
+        return userService.createAiUser(profile)
+            .map(user -> Result.success(BeanUtil.copyProperties(user, UserVO.class)));
+    }
+
+    @PutMapping("/internal/ai/{id}")
+    @Operation(summary = "更新 AI 用户资料（内部）")
+    @RequireInternalToken
+    @ApiLog(value = "内部更新 AI 用户资料", skipMq = true, excludeFields = { "email" })
+    public Mono<Result<Void>> updateAiUser(@PathVariable Long id, @Valid @RequestBody AiUserProfileDTO profile) {
+        return userService.updateAiUser(id, profile).thenReturn(Result.<Void>success());
     }
 
     /** 管理员创建新用户并返回新用户ID，未传密码时使用配置中的默认密码 */

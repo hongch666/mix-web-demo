@@ -1,3 +1,4 @@
+import re
 from enum import StrEnum
 from typing import Optional
 
@@ -38,8 +39,8 @@ class ChatRequest(BaseModel):
     conversationId: Optional[str] = Alias(
         "conversationId", default=None, description="会话ID"
     )
-    service: AIServiceType = Field(
-        default=AIServiceType.GPT,
+    service: str = Field(
+        default="GPT",
         description="AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
     )
 
@@ -51,25 +52,11 @@ class ChatRequest(BaseModel):
             raise PydanticCustomError("message_empty", Messages.CHAT_MESSAGE_EMPTY)
         return value
 
-    @field_validator("service", mode="before")
+    @field_validator("service")
     @classmethod
-    def validate_service(cls, value: object) -> object:
-        """校验 AI 服务类型必须是六个受支持的取值之一"""
-        allowed_values = {
-            AIServiceType.GPT.value,
-            AIServiceType.GEMINI.value,
-            AIServiceType.GLM.value,
-            AIServiceType.DEEPSEEK.value,
-            AIServiceType.CLAUDE.value,
-            AIServiceType.QWEN.value,
-        }
-        if isinstance(value, AIServiceType):
-            return value
-        if not isinstance(value, str) or value not in allowed_values:
-            raise PydanticCustomError(
-                "service_invalid",
-                Messages.CHAT_SERVICE_INVALID,
-            )
+    def validate_service(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", value):
+            raise PydanticCustomError("service_invalid", Messages.CHAT_SERVICE_INVALID)
         return value
 
 

@@ -1,21 +1,24 @@
 """聊天历史写入的业务规则测试"""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from app.internal.schemas import AIServiceType
-from app.internal.services.chat.chatService import (
-    persist_chat_history,
-    select_chat_model,
-)
+from app.internal.services.chat.chatService import ChatService, persist_chat_history
 
 
-@pytest.mark.parametrize("service", list(AIServiceType))
-def test_select_chat_model_uses_requested_provider(service: AIServiceType) -> None:
-    models = {provider: object() for provider in AIServiceType}
-
-    assert select_chat_model(service, models) is models[service]
+@pytest.mark.anyio
+async def test_available_models_are_driven_by_enabled_configs() -> None:
+    registry = Mock(
+        configs=AsyncMock(
+            return_value=[
+                Mock(service_key="Custom", enabled=1),
+                Mock(service_key="GPT", enabled=0),
+            ]
+        )
+    )
+    assert await ChatService(registry, Mock()).get_available_models() == ["Custom"]
 
 
 @pytest.mark.anyio

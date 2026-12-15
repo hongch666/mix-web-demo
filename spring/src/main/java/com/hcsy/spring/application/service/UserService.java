@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import com.hcsy.spring.entity.dto.AiUserProfileDTO;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
 import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
@@ -186,6 +187,9 @@ public interface UserService {
     /**
      * 管理端创建用户，密码缺省时使用配置的默认密码并加密保存
      */
+    Mono<User> createAiUser(AiUserProfileDTO profile);
+
+    Mono<Void> updateAiUser(Long userId, AiUserProfileDTO profile);
     Mono<User> createUser(UserCreateDTO userDto);
 
     /**

@@ -706,6 +706,57 @@
         }
       }
     },
+    "/chat/model-metadata": {
+      "get": {
+        "tags": [
+          "AI聊天模块"
+        ],
+        "summary": "获取聊天模型展示资料",
+        "operationId": "get_model_metadata_chat_model_metadata_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_ChatModelMetadata__"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/chat/send": {
       "post": {
         "tags": [
@@ -1466,6 +1517,1046 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users": {
+      "get": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "查询 AI 用户与模型配置",
+        "operationId": "list_ai_users_ai_users_get",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "0",
+                    "1"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enabled"
+            }
+          },
+          {
+            "name": "configured",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Configured"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 20,
+              "title": "Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserPage_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "新增 AI 用户与模型配置",
+        "operationId": "create_ai_user_ai_users_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiUserCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserConfigData_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/spring-candidates": {
+      "get": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "查询未配置 AI 用户",
+        "operationId": "list_candidates_ai_users_spring_candidates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_AiUserItem__"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/internal/configured-user-ids": {
+      "get": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "查询已配置 AI 作者 ID",
+        "operationId": "configured_users_ai_users_internal_configured_user_ids_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_int__"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/{user_id}": {
+      "put": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "修改 AI 用户和模型配置",
+        "operationId": "update_ai_user_ai_users__user_id__put",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiUserUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserConfigData_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/{user_id}/enabled": {
+      "patch": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "启停 AI 模型",
+        "operationId": "toggle_ai_user_ai_users__user_id__enabled_patch",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiEnabledUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserConfigData_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/{user_id}/config": {
+      "post": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "补建 AI 模型配置",
+        "operationId": "create_model_config_ai_users__user_id__config_post",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiModelCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserConfigData_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "移除 AI 模型配置",
+        "operationId": "remove_model_ai_users__user_id__config_delete",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_NoneType_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/config/{config_id}/binding": {
+      "put": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "改绑 AI 用户",
+        "operationId": "rebind_model_ai_users_config__config_id__binding_put",
+        "parameters": [
+          {
+            "name": "config_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Config Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiUserBinding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserConfigData_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp-servers": {
+      "get": {
+        "tags": [
+          "MCP 管理"
+        ],
+        "summary": "查询 MCP 档案",
+        "operationId": "list_servers_mcp_servers_get",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "Keyword"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_McpConfigPage_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "MCP 管理"
+        ],
+        "summary": "新增 MCP 档案",
+        "operationId": "create_server_mcp_servers_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConfigInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_McpConfigItem_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp-servers/{server_id}": {
+      "put": {
+        "tags": [
+          "MCP 管理"
+        ],
+        "summary": "修改 MCP 档案",
+        "operationId": "update_server_mcp_servers__server_id__put",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Server Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConfigInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_McpConfigItem_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MCP 管理"
+        ],
+        "summary": "删除 MCP 档案",
+        "operationId": "remove_server_mcp_servers__server_id__delete",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_NoneType_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp-servers/{server_id}/enabled": {
+      "patch": {
+        "tags": [
+          "MCP 管理"
+        ],
+        "summary": "切换共用 MCP 档案",
+        "operationId": "toggle_server_mcp_servers__server_id__enabled_patch",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Server Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiEnabledUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_McpConfigItem_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp-servers/{server_id}/test": {
+      "post": {
+        "tags": [
+          "MCP 管理"
+        ],
+        "summary": "测试 MCP 档案",
+        "operationId": "test_server_mcp_servers__server_id__test_post",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_McpTestResult_"
                 }
               }
             }
@@ -2553,19 +3644,6 @@
   },
   "components": {
     "schemas": {
-      "AIServiceType": {
-        "type": "string",
-        "enum": [
-          "GPT",
-          "Gemini",
-          "GLM",
-          "DeepSeek",
-          "Claude",
-          "Qwen"
-        ],
-        "title": "AIServiceType",
-        "description": "AI服务类型枚举"
-      },
       "ActionTrendResponse": {
         "properties": {
           "total": {
@@ -2589,6 +3667,24 @@
         ],
         "title": "ActionTrendResponse",
         "description": "用户行为趋势响应，含总量与每日趋势明细"
+      },
+      "AiEnabledUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Enabled",
+            "description": "启停状态"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AiEnabledUpdate"
       },
       "AiHistoryResponse": {
         "properties": {
@@ -2664,6 +3760,482 @@
         ],
         "title": "AiHistoryResponse",
         "description": "AI 历史记录"
+      },
+      "AiModelCreate": {
+        "properties": {
+          "closeai_model_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Closeai Model Id",
+            "description": "CloseAI 模型 ID"
+          },
+          "enabled": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Enabled",
+            "description": "模型启停状态",
+            "default": 1
+          },
+          "sort_order": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Sort Order",
+            "description": "排序",
+            "default": 0
+          },
+          "remark": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Remark",
+            "description": "备注",
+            "default": ""
+          },
+          "service_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+            "title": "Service Key",
+            "description": "聊天服务标识"
+          }
+        },
+        "type": "object",
+        "required": [
+          "closeai_model_id",
+          "service_key"
+        ],
+        "title": "AiModelCreate"
+      },
+      "AiUserBinding": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "User Id",
+            "description": "Spring AI 用户 ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "AiUserBinding"
+      },
+      "AiUserConfigData": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "配置 ID"
+          },
+          "service_key": {
+            "type": "string",
+            "title": "Service Key",
+            "description": "聊天服务标识"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id",
+            "description": "Spring AI 用户 ID"
+          },
+          "closeai_model_id": {
+            "type": "string",
+            "title": "Closeai Model Id",
+            "description": "CloseAI 模型 ID"
+          },
+          "enabled": {
+            "type": "integer",
+            "title": "Enabled",
+            "description": "模型是否启用"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "description": "展示顺序"
+          },
+          "remark": {
+            "type": "string",
+            "title": "Remark",
+            "description": "备注"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "修改时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "service_key",
+          "user_id",
+          "closeai_model_id",
+          "enabled",
+          "sort_order",
+          "remark",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AiUserConfigData",
+        "description": "数据库配置快照"
+      },
+      "AiUserCreate": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "邮箱"
+          },
+          "img": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Img",
+            "description": "头像"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature",
+            "description": "签名"
+          },
+          "closeai_model_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Closeai Model Id",
+            "description": "CloseAI 模型 ID"
+          },
+          "enabled": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Enabled",
+            "description": "模型启停状态",
+            "default": 1
+          },
+          "sort_order": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Sort Order",
+            "description": "排序",
+            "default": 0
+          },
+          "remark": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Remark",
+            "description": "备注",
+            "default": ""
+          },
+          "service_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+            "title": "Service Key",
+            "description": "聊天服务标识"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "description": "AI 用户名"
+          }
+        },
+        "type": "object",
+        "required": [
+          "closeai_model_id",
+          "service_key",
+          "name"
+        ],
+        "title": "AiUserCreate"
+      },
+      "AiUserItem": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "邮箱"
+          },
+          "img": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Img",
+            "description": "头像"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature",
+            "description": "签名"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id",
+            "description": "Spring AI 用户 ID"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "AI 用户名"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "description": "是否存在模型配置",
+            "default": false
+          },
+          "config_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Id",
+            "description": "模型配置 ID"
+          },
+          "service_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Key",
+            "description": "聊天服务标识"
+          },
+          "closeai_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closeai Model Id",
+            "description": "CloseAI 模型 ID"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "模型是否启用"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order",
+            "description": "展示顺序"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark",
+            "description": "备注"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "修改时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "title": "AiUserItem"
+      },
+      "AiUserPage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "匹配记录总数"
+          },
+          "list": {
+            "items": {
+              "$ref": "#/components/schemas/AiUserItem"
+            },
+            "type": "array",
+            "title": "List",
+            "description": "AI 用户列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "list"
+        ],
+        "title": "AiUserPage"
+      },
+      "AiUserUpdate": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "邮箱"
+          },
+          "img": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Img",
+            "description": "头像"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature",
+            "description": "签名"
+          },
+          "closeai_model_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Closeai Model Id",
+            "description": "CloseAI 模型 ID"
+          },
+          "enabled": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Enabled",
+            "description": "模型启停状态",
+            "default": 1
+          },
+          "sort_order": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Sort Order",
+            "description": "排序",
+            "default": 0
+          },
+          "remark": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Remark",
+            "description": "备注",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "closeai_model_id"
+        ],
+        "title": "AiUserUpdate"
       },
       "ApiLogResponse": {
         "properties": {
@@ -2765,6 +4337,68 @@
           "code"
         ],
         "title": "ApiResponse[ActionTrendResponse]"
+      },
+      "ApiResponse_AiUserConfigData_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiUserConfigData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[AiUserConfigData]"
+      },
+      "ApiResponse_AiUserPage_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiUserPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[AiUserPage]"
       },
       "ApiResponse_ArticleStatisticsResponse_": {
         "properties": {
@@ -3014,6 +4648,99 @@
         ],
         "title": "ApiResponse[ListResponse[MonthlyPublishCountResponse]]"
       },
+      "ApiResponse_McpConfigItem_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpConfigItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[McpConfigItem]"
+      },
+      "ApiResponse_McpConfigPage_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpConfigPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[McpConfigPage]"
+      },
+      "ApiResponse_McpTestResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpTestResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[McpTestResult]"
+      },
       "ApiResponse_NoneType_": {
         "properties": {
           "code": {
@@ -3260,6 +4987,41 @@
         ],
         "title": "ApiResponse[list[AiHistoryResponse]]"
       },
+      "ApiResponse_list_AiUserItem__": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AiUserItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[list[AiUserItem]]"
+      },
       "ApiResponse_list_ApiLogResponse__": {
         "properties": {
           "code": {
@@ -3294,6 +5056,76 @@
           "code"
         ],
         "title": "ApiResponse[list[ApiLogResponse]]"
+      },
+      "ApiResponse_list_ChatModelMetadata__": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatModelMetadata"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[list[ChatModelMetadata]]"
+      },
+      "ApiResponse_list_int__": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[list[int]]"
       },
       "ApiResponse_list_str__": {
         "properties": {
@@ -3689,6 +5521,44 @@
         "title": "ChangeEventDTO",
         "description": "数据变更事件，与 Spring 下发的精确同步事件结构对应"
       },
+      "ChatModelMetadata": {
+        "properties": {
+          "service_key": {
+            "type": "string",
+            "title": "Service Key",
+            "description": "聊天服务标识"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id",
+            "description": "Spring AI 用户 ID"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "展示名称"
+          },
+          "img": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Img",
+            "description": "头像"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service_key",
+          "user_id",
+          "name"
+        ],
+        "title": "ChatModelMetadata"
+      },
       "ChatRequest": {
         "properties": {
           "message": {
@@ -3722,7 +5592,8 @@
             "description": "会话ID"
           },
           "service": {
-            "$ref": "#/components/schemas/AIServiceType",
+            "type": "string",
+            "title": "Service",
             "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
             "default": "GPT"
           }
@@ -3860,7 +5731,8 @@
             "description": "会话ID"
           },
           "service": {
-            "$ref": "#/components/schemas/AIServiceType",
+            "type": "string",
+            "title": "Service",
             "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
             "default": "GPT"
           },
@@ -4158,6 +6030,297 @@
           "list"
         ],
         "title": "ListResponse[MonthlyPublishCountResponse]"
+      },
+      "McpConfigInput": {
+        "properties": {
+          "server_name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Server Name",
+            "description": "MCP 档案名称"
+          },
+          "transport_type": {
+            "type": "string",
+            "enum": [
+              "stdio",
+              "sse",
+              "streamable_http"
+            ],
+            "title": "Transport Type",
+            "description": "传输方式"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command",
+            "description": "预登记的本地命令"
+          },
+          "args": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Args",
+            "description": "预登记的命令参数"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "预登记的远程 MCP 地址"
+          },
+          "env": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Env",
+            "description": "本地命令环境变量"
+          },
+          "headers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headers",
+            "description": "远程请求头"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Description",
+            "description": "档案说明",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "server_name",
+          "transport_type"
+        ],
+        "title": "McpConfigInput"
+      },
+      "McpConfigItem": {
+        "properties": {
+          "server_name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Server Name",
+            "description": "MCP 档案名称"
+          },
+          "transport_type": {
+            "type": "string",
+            "enum": [
+              "stdio",
+              "sse",
+              "streamable_http"
+            ],
+            "title": "Transport Type",
+            "description": "传输方式"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command",
+            "description": "预登记的本地命令"
+          },
+          "args": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Args",
+            "description": "预登记的命令参数"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "预登记的远程 MCP 地址"
+          },
+          "env": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Env",
+            "description": "本地命令环境变量"
+          },
+          "headers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headers",
+            "description": "远程请求头"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Description",
+            "description": "档案说明",
+            "default": ""
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "MCP 档案 ID"
+          },
+          "enabled": {
+            "type": "integer",
+            "title": "Enabled",
+            "description": "是否启用"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "更新时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "server_name",
+          "transport_type",
+          "id",
+          "enabled",
+          "updated_at"
+        ],
+        "title": "McpConfigItem"
+      },
+      "McpConfigPage": {
+        "properties": {
+          "list": {
+            "items": {
+              "$ref": "#/components/schemas/McpConfigItem"
+            },
+            "type": "array",
+            "title": "List",
+            "description": "MCP 档案列表"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "匹配档案数量"
+          }
+        },
+        "type": "object",
+        "required": [
+          "list",
+          "total"
+        ],
+        "title": "McpConfigPage"
+      },
+      "McpTestResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "是否连接成功"
+          },
+          "tool_count": {
+            "type": "integer",
+            "title": "Tool Count",
+            "description": "发现的工具数",
+            "default": 0
+          },
+          "tool_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tool Names",
+            "description": "工具名称样例"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "测试结果"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "McpTestResult"
       },
       "MonthlyPublishCountResponse": {
         "properties": {

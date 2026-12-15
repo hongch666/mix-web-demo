@@ -1,3 +1,5 @@
+from .assembly.toolFactories import AgentToolFactories, default_agent_tool_factories
+from .callbacks import AiCallCallbackHandler
 from .extraction.extractor import (
     ReferenceContentExtractor,
     get_reference_content_extractor,
@@ -17,14 +19,6 @@ from .langsmith.sanitizer import (
     sanitize_user_id,
 )
 from .langsmith.tags import build_chat_metadata, build_chat_tags
-from .routing.intentRouter import (
-    IntentExpression,
-    IntentRouter,
-    format_intent_expression,
-    is_direct_chat_intent,
-    normalize_intents,
-    parse_intent_expression,
-)
 from .model.modelParams import (
     DEFAULT_STRUCTURED_OUTPUT_UNSUPPORTED_PREFIXES,
     DEFAULT_TEMPERATURE_UNSUPPORTED_PREFIXES,
@@ -32,17 +26,6 @@ from .model.modelParams import (
     supports_structured_output,
     supports_temperature,
 )
-from .tools.fastapiSqlTool import FastapiSqlTool, get_fastapi_sql_tool
-from .tools.gozeroSqlTool import GozeroSqlTool, get_gozero_sql_tool
-from .tools.mcpTools import MCPServerTools, get_mcp_tools
-from .tools.mongoDBTools import MongoDBTools, get_mongodb_tools
-from .tools.neo4jTools import Neo4jQueryTools, get_neo4j_tools
-from .tools.nestjsSqlTool import NestjsSqlTool, get_nestjs_sql_tool
-from .tools.ragTools import RAGTools, get_rag_tools
-from .tools.springSqlTool import SpringSqlTool, get_spring_sql_tool
-from .tools.warehouseTools import ClickHouseWarehouseTools, get_warehouse_tools
-from .assembly.toolFactories import AgentToolFactories, default_agent_tool_factories
-from .callbacks import AiCallCallbackHandler
 from .permissions.toolScope import (
     ToolScope,
     clear_tool_scope,
@@ -55,6 +38,23 @@ from .permissions.userPermissionManager import (
     UserPermissionManager,
     get_user_permission_manager,
 )
+from .routing.intentRouter import (
+    IntentExpression,
+    IntentRouter,
+    format_intent_expression,
+    is_direct_chat_intent,
+    normalize_intents,
+    parse_intent_expression,
+)
+from .tools.fastapiSqlTool import FastapiSqlTool, get_fastapi_sql_tool
+from .tools.gozeroSqlTool import GozeroSqlTool, get_gozero_sql_tool
+from .tools.mcpTools import MCPServerTools, get_mcp_tools, validate_mcp_connection
+from .tools.mongoDBTools import MongoDBTools, get_mongodb_tools
+from .tools.neo4jTools import Neo4jQueryTools, get_neo4j_tools
+from .tools.nestjsSqlTool import NestjsSqlTool, get_nestjs_sql_tool
+from .tools.ragTools import RAGTools, get_rag_tools
+from .tools.springSqlTool import SpringSqlTool, get_spring_sql_tool
+from .tools.warehouseTools import ClickHouseWarehouseTools, get_warehouse_tools
 
 __all__: list[str] = [
     "FastapiSqlTool",
@@ -64,6 +64,7 @@ __all__: list[str] = [
     "MongoDBTools",
     "get_mongodb_tools",
     "MCPServerTools",
+    "validate_mcp_connection",
     "get_mcp_tools",
     "Neo4jQueryTools",
     "get_neo4j_tools",

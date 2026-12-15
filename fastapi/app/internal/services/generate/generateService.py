@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache, partial
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 import jieba.analyse
 
@@ -13,17 +13,9 @@ from app.core.base import LoggerProtocol
 from app.core.constants import HttpCode, Messages, Prompts
 from app.core.errors import BusinessException
 from app.internal.agents import get_reference_content_extractor
-from app.internal.cache import AiUserCache
 from app.internal.clients import SpringClient
 
-from ..llm.extend import (
-    ClaudeService,
-    DeepseekService,
-    GeminiService,
-    GlmService,
-    GptService,
-    QwenService,
-)
+from ..llm import AiService, AiServiceRegistry
 
 
 @dataclass(frozen=True)
@@ -31,9 +23,8 @@ class AiCommentModel:
     """AI 评论模型登记项：服务名、Spring 侧 AI 用户名、降级文案与模型服务实例"""
 
     service_name: str
-    username: str
-    failed_text: str
-    service: Any
+    user_id: int
+    service: AiService
 
 
 class GenerateService:
@@ -43,26 +34,11 @@ class GenerateService:
         self,
         spring_client: SpringClient,
         logger: LoggerProtocol,
-        ai_user_cache: AiUserCache,
-        glm_service: Optional[GlmService] = None,
-        gemini_service: Optional[GeminiService] = None,
-        gpt_service: Optional[GptService] = None,
-        deepseek_service: Optional[DeepseekService] = None,
-        claude_service: Optional[ClaudeService] = None,
-        qwen_service: Optional[QwenService] = None,
+        registry: AiServiceRegistry | None = None,
     ) -> None:
-        """注入六个大模型服务、Spring 客户端、AI 评论作者缓存与日志器，模型服务允许缺省由调用点降级"""
-
-        # 各模型服务允许缺省，调用失败由各调用点按异常兜底降级，因此按 Any 持有
-        self.glm_service: Any = glm_service
-        self.gpt_service: Any = gpt_service
-        self.gemini_service: Any = gemini_service
-        self.deepseek_service: Any = deepseek_service
-        self.claude_service: Any = claude_service
-        self.qwen_service: Any = qwen_service
-        self._spring_client: SpringClient = spring_client
-        self._ai_user_cache: AiUserCache = ai_user_cache
-        self._logger: LoggerProtocol = logger
+        self._spring_client = spring_client
+        self._logger = logger
+        self._registry = registry
 
     async def extract_tags(self, text: str, topK: int = 5) -> list[str]:
         """
@@ -97,84 +73,34 @@ class GenerateService:
             "update_time": now,
         }
 
-    def _ai_comment_models(self) -> tuple[AiCommentModel, ...]:
-        """AI 评论模型登记项，新增模型只需在此登记，用户名匹配与降级文案随之生效"""
-        return (
-            AiCommentModel(
-                "GLM", "GLM", Messages.GLM_CALL_FAILED_ERROR, self.glm_service
-            ),
-            AiCommentModel(
-                "Gemini",
-                "Gemini",
-                Messages.GEMINI_CALL_FAILED_ERROR,
-                self.gemini_service,
-            ),
-            AiCommentModel(
-                "GPT", "GPT", Messages.GPT_CALL_FAILED_ERROR, self.gpt_service
-            ),
-            AiCommentModel(
-                "DeepSeek",
-                "DeepSeek",
-                Messages.DEEPSEEK_CALL_FAILED_ERROR,
-                self.deepseek_service,
-            ),
-            AiCommentModel(
-                "Claude",
-                "Claude",
-                Messages.CLAUDE_CALL_FAILED_ERROR,
-                self.claude_service,
-            ),
-            AiCommentModel(
-                "Qwen", "Qwen", Messages.QWEN_CALL_FAILED_ERROR, self.qwen_service
-            ),
+    async def _ai_comment_models(self) -> tuple[AiCommentModel, ...]:
+        registry = self._registry
+        if registry is None:
+            return ()
+        configs = [row for row in await registry.configs() if row.enabled]
+        services = await asyncio.gather(*(registry.for_config(row) for row in configs))
+        return tuple(
+            AiCommentModel(row.service_key, row.user_id, model)
+            for row, model in zip(configs, services, strict=True)
         )
 
-    async def _resolve_ai_user_ids(self) -> dict[str, int]:
-        """从 Spring 拉取 AI 用户并按用户名小写建立作者 ID 索引，两级缓存降低远程调用频率"""
-        users = await self._ai_user_cache.get_or_load(self._spring_client.get_ai_users)
-        user_ids: dict[str, int] = {}
-        for user in users or []:
-            name = user.get("name")
-            user_id = user.get("id")
-            if isinstance(name, str) and isinstance(user_id, int):
-                user_ids[name.casefold()] = user_id
-        return user_ids
-
-    def _build_ai_comment(
-        self,
-        article_id: int,
-        user_id: int,
-        model: AiCommentModel,
-        response: Any,
-        failed_message: Callable[[str, Any], str] = Messages.LLM_FINAL_FAILED,
-    ) -> dict[str, Any]:
-        """解析模型返回并构建评论数据，异常响应降级为失败文案与默认分"""
-        if isinstance(response, Exception):
-            self._logger.error(failed_message(model.service_name, response))
-            response = model.failed_text
-        content, star = self._parse_ai_comment_response(response)
-        return self._build_comment_data(article_id, user_id, content, star)
-
-    async def _build_ai_comments(
+    def _build_ai_comments(
         self,
         article_id: int,
         models: tuple[AiCommentModel, ...],
         responses: list[Any],
         failed_message: Callable[[str, Any], str],
     ) -> list[dict[str, Any]]:
-        """按 AI 用户名解析作者 ID 后构建评论，Spring 侧缺少对应用户的模型跳过并记录错误"""
-        user_ids = await self._resolve_ai_user_ids()
-        comments: list[dict[str, Any]] = []
+        comments = []
         for model, response in zip(models, responses, strict=True):
-            user_id = user_ids.get(model.username.casefold())
-            if user_id is None:
-                self._logger.error(Messages.AI_COMMENT_USER_NOT_FOUND(model.username))
+            if not isinstance(response, str) or not response.strip():
+                self._logger.error(failed_message(model.service_name, response))
                 continue
-            comments.append(
-                self._build_ai_comment(
-                    article_id, user_id, model, response, failed_message
+            content, star = self._parse_ai_comment_response(response)
+            if content.strip() and 1 <= star <= 10:
+                comments.append(
+                    self._build_comment_data(article_id, model.user_id, content, star)
                 )
-            )
         return comments
 
     async def _call_models_for_comments(
@@ -186,7 +112,7 @@ class GenerateService:
             """单模型评论调用闭包：计时执行 basic_chat，异常时记录耗时日志并返回异常对象交由构建阶段降级"""
             start = time.time()
             try:
-                result = await model.service.basic_chat(prompt)
+                result = await model.service.basic_chat(prompt, raise_on_error=True)
             except Exception as e:
                 self._logger.error(
                     Messages.LLM_CALL_FAILED_TIMED(
@@ -217,7 +143,7 @@ class GenerateService:
             start = time.time()
             try:
                 result = await model.service.with_reference_chat(
-                    article_content, reference_content
+                    article_content, reference_content, raise_on_error=True
                 )
             except Exception as e:
                 self._logger.error(
@@ -241,19 +167,10 @@ class GenerateService:
     async def generate_ai_comments(self, article_id: int) -> None:
         """为文章生成 AI 评论：清理已有 AI 评论后构建评价提示词，并发调用各模型生成评论，最后并行写入 Spring 评论接口"""
 
-        # 1. 判断是否需要生成AI评论
-        ai_comments_count = await self._spring_client.get_ai_comments_num_by_article_id(
-            article_id
-        )
-        # 2. 获取文章信息（与删除AI评论并行，互不依赖）
-        if ai_comments_count > 0:
-            self._logger.info(Messages.ARTICLE_AI_COMMENT_EXISTS_DELETING(article_id))
-            _, articles = await asyncio.gather(
-                self._spring_client.delete_ai_comments_by_article_id(article_id),
-                self._spring_client.get_articles_by_ids([article_id]),
-            )
-        else:
-            articles = await self._spring_client.get_articles_by_ids([article_id])
+        models = await self._ai_comment_models()
+        if not models:
+            return
+        articles = await self._spring_client.get_articles_by_ids([article_id])
         if not articles:
             raise BusinessException(
                 Messages.ARTICLE_NOT_EXISTS_ERROR,
@@ -269,7 +186,6 @@ class GenerateService:
         )
         # 2.3 异步并发调用所有大模型生成AI评论
         self._logger.info(Messages.CONCURRENT_LLM_AI_COMMENT_START(article_id))
-        models = self._ai_comment_models()
 
         # 记录整体开始时间
         total_start_time = time.time()
@@ -282,16 +198,12 @@ class GenerateService:
         )
 
         # 3. 按 AI 用户名解析作者并构建评论，异常返回由构建阶段替换为降级文案
-        comments = await self._build_ai_comments(
+        comments = self._build_ai_comments(
             article_id, models, responses, Messages.LLM_FINAL_FAILED
         )
 
-        # 4. 保存AI评论到数据库（通过Spring远程调用并行插入，互不干扰）
-        async def _insert_comment(comment: dict[str, Any]) -> None:
-            """将单条 AI 评论通过 Spring 远程接口写入评论表"""
-            await self._spring_client.create_comment(comment)
-
-        await asyncio.gather(*(_insert_comment(comment) for comment in comments))
+        if comments:
+            await self._spring_client.replace_ai_comments(article_id, comments)
         self._logger.info(Messages.AI_COMMENT_GENERATED_AND_SAVED(article_id))
 
     async def generate_ai_comments_in_background(self, article_id: int) -> None:
@@ -341,25 +253,15 @@ class GenerateService:
             article_id: 文章ID
             db: 数据库会话
         """
-        # 1. 判断是否需要生成AI评论
-        ai_comments_count = await self._spring_client.get_ai_comments_num_by_article_id(
-            article_id
-        )
-        # 2. 获取文章信息（与删除AI评论并行，互不依赖）
-        if ai_comments_count > 0:
-            self._logger.info(Messages.ARTICLE_AI_COMMENT_EXISTS_DELETING(article_id))
-            _, articles = await asyncio.gather(
-                self._spring_client.delete_ai_comments_by_article_id(article_id),
-                self._spring_client.get_articles_by_ids([article_id]),
-            )
-        else:
-            articles = await self._spring_client.get_articles_by_ids([article_id])
+        models = await self._ai_comment_models()
+        if not models:
+            return
+        articles = await self._spring_client.get_articles_by_ids([article_id])
         if not articles:
             self._logger.error(Messages.ARTICLE_NOT_FOUND_WITH_ID(article_id))
             return
         article_data = articles[0]
         # 各模型的评论身份与降级文案在单次调用内固定
-        models = self._ai_comment_models()
 
         self._logger.info(Messages.REFERENCE_BASED_AI_COMMENT_START(article_id))
 
@@ -478,16 +380,12 @@ class GenerateService:
         )
 
         # 7. 按 AI 用户名解析作者并构建评论，异常返回由构建阶段替换为降级文案
-        comments = await self._build_ai_comments(
+        comments = self._build_ai_comments(
             article_id, models, responses, Messages.LLM_REFERENCE_FINAL_FAILED
         )
 
-        # 8. 保存AI评论到数据库（通过Spring远程调用并行插入，互不干扰）
-        async def _insert_comment_ref(comment: dict[str, Any]) -> None:
-            """将基于参考文本生成的单条 AI 评论通过 Spring 远程接口写入评论表"""
-            await self._spring_client.create_comment(comment)
-
-        await asyncio.gather(*(_insert_comment_ref(comment) for comment in comments))
+        if comments:
+            await self._spring_client.replace_ai_comments(article_id, comments)
         self._logger.info(Messages.REFERENCE_AI_COMMENT_GENERATED_AND_SAVED(article_id))
 
     async def generate_authority_article_with_ai_summaries(
@@ -543,75 +441,28 @@ class GenerateService:
             self._logger.info(Messages.CONCURRENT_SUMMARY_MESSAGE)
             total_start_time = time.time()
 
-            async def timed_glm_summarize() -> Optional[str]:
-                """计时调用 GLM 总结权威参考原文，失败时记录耗时日志并返回 None"""
+            models = {
+                model.service_name: model.service
+                for model in await self._ai_comment_models()
+            }
+
+            async def summarize(key: str) -> str | None:
+                model = models.get(key)
+                if model is None:
+                    return None
                 start = time.time()
                 try:
-                    result = await self.glm_service.summarize_content(
-                        raw_content, max_length=1500
-                    )
-                    elapsed = time.time() - start
-                    self._logger.info(
-                        Messages.LLM_SUMMARIZE_COMPLETED(
-                            "GLM", elapsed, len(result) if result else 0
-                        )
-                    )
-                    return result
-                except Exception as e:
-                    elapsed = time.time() - start
+                    return await model.summarize_content(raw_content, max_length=1500)
+                except Exception as error:
                     self._logger.error(
-                        Messages.LLM_SUMMARIZE_FAILED_TIMED("GLM", elapsed, e)
+                        Messages.LLM_SUMMARIZE_FAILED_TIMED(
+                            key, time.time() - start, error
+                        )
                     )
                     return None
 
-            async def timed_gemini_summarize() -> Optional[str]:
-                """计时调用 Gemini 总结权威参考原文，失败时记录耗时日志并返回 None"""
-                start = time.time()
-                try:
-                    result = await self.gemini_service.summarize_content(
-                        raw_content, max_length=1500
-                    )
-                    elapsed = time.time() - start
-                    self._logger.info(
-                        Messages.LLM_SUMMARIZE_COMPLETED(
-                            "Gemini", elapsed, len(result) if result else 0
-                        )
-                    )
-                    return result
-                except Exception as e:
-                    elapsed = time.time() - start
-                    self._logger.error(
-                        Messages.LLM_SUMMARIZE_FAILED_TIMED("Gemini", elapsed, e)
-                    )
-                    return None
-
-            async def timed_gpt_summarize() -> Optional[str]:
-                """计时调用 GPT 总结权威参考原文，失败时记录耗时日志并返回 None"""
-                start = time.time()
-                try:
-                    result = await self.gpt_service.summarize_content(
-                        raw_content, max_length=1500
-                    )
-                    elapsed = time.time() - start
-                    self._logger.info(
-                        Messages.LLM_SUMMARIZE_COMPLETED(
-                            "GPT", elapsed, len(result) if result else 0
-                        )
-                    )
-                    return result
-                except Exception as e:
-                    elapsed = time.time() - start
-                    self._logger.error(
-                        Messages.LLM_SUMMARIZE_FAILED_TIMED("GPT", elapsed, e)
-                    )
-                    return None
-
-            # 并发执行三个总结任务
             summaries = await asyncio.gather(
-                timed_glm_summarize(),
-                timed_gemini_summarize(),
-                timed_gpt_summarize(),
-                return_exceptions=False,
+                *(summarize(key) for key in ("GLM", "Gemini", "GPT"))
             )
 
             total_elapsed = time.time() - total_start_time
@@ -662,37 +513,15 @@ class GenerateService:
 
 @lru_cache
 def get_generate_service(
-    glm_service: GlmService,
-    gemini_service: GeminiService,
-    gpt_service: GptService,
-    deepseek_service: DeepseekService,
-    claude_service: ClaudeService,
-    qwen_service: QwenService,
     spring_client: SpringClient,
-    ai_user_cache: AiUserCache,
     logger: LoggerProtocol,
+    registry: AiServiceRegistry,
 ) -> GenerateService:
-    """装配六个大模型服务、Spring 客户端与 AI 评论作者缓存并缓存 GenerateService 单例"""
-    return GenerateService(
-        spring_client=spring_client,
-        logger=logger,
-        ai_user_cache=ai_user_cache,
-        glm_service=glm_service,
-        gemini_service=gemini_service,
-        gpt_service=gpt_service,
-        deepseek_service=deepseek_service,
-        claude_service=claude_service,
-        qwen_service=qwen_service,
-    )
+    return GenerateService(spring_client, logger, registry)
 
 
 @lru_cache
 def get_tag_service(
-    spring_client: SpringClient,
-    ai_user_cache: AiUserCache,
-    logger: LoggerProtocol,
+    spring_client: SpringClient, logger: LoggerProtocol
 ) -> GenerateService:
-    """装配仅含关键词提取能力的轻量生成服务单例，不引入大模型依赖"""
-    return GenerateService(
-        spring_client=spring_client, ai_user_cache=ai_user_cache, logger=logger
-    )
+    return GenerateService(spring_client, logger)

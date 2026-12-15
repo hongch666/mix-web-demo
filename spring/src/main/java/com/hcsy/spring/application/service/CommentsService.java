@@ -2,6 +2,7 @@ package com.hcsy.spring.application.service;
 
 import java.util.List;
 
+import com.hcsy.spring.entity.dto.AiCommentsReplaceDTO;
 import com.hcsy.spring.entity.dto.CommentCreateDTO;
 import com.hcsy.spring.entity.dto.CommentUpdateDTO;
 import com.hcsy.spring.entity.dto.CommentsQueryDTO;
@@ -12,6 +13,7 @@ import com.hcsy.spring.entity.vo.CommentSyncVO;
 import com.hcsy.spring.entity.vo.CommentsVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.entity.vo.PageVO;
+import com.hcsy.spring.entity.vo.UserVO;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -107,6 +109,9 @@ public interface CommentsService {
     /**
      * 获取文章的AI评论数
      */
+    Mono<Void> replaceAiComments(Long articleId, AiCommentsReplaceDTO dto);
+
+    Mono<List<UserVO>> listConfiguredAiAuthors();
     Mono<Long> getAiCommentsNumByArticleId(Long articleId);
 
     /**

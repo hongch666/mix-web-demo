@@ -6,6 +6,7 @@ from app.core.constants import SwaggerConfig
 from app.core.decorators import log
 from app.dependencies import ChatApplicationServiceDep, ChatServiceDep, DbSession
 from app.internal.schemas import (
+    ChatModelMetadata,
     ChatRequest,
     ChatResponse,
     ChatResponseData,
@@ -32,7 +33,19 @@ router: APIRouter = APIRouter(
 async def get_chat_models(chat_service: ChatServiceDep) -> ApiResponse:
     """获取聊天模型列表"""
 
-    return success(data=chat_service.get_available_models())
+    return success(data=await chat_service.get_available_models())
+
+
+@router.get(
+    "/model-metadata",
+    response_model=ApiResponse[list[ChatModelMetadata]],
+    summary="获取聊天模型展示资料",
+)
+@log("查询聊天模型展示资料")
+async def get_model_metadata(
+    chat_service: ChatServiceDep,
+) -> ApiResponse[list[ChatModelMetadata]]:
+    return success(await chat_service.get_model_metadata())
 
 
 @router.post(
@@ -72,6 +85,6 @@ async def stream_message(
 ) -> StreamingResponse:
     """流式发送聊天消息"""
     return StreamingResponse(
-        chat_service.stream_frames(request),
+        await chat_service.stream_frames(request),
         media_type="text/event-stream",
     )

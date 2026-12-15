@@ -1,7 +1,13 @@
+import asyncio
 import contextvars
 import os
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
+from datetime import datetime
+from functools import lru_cache
+from time import monotonic
+from types import SimpleNamespace
 from typing import Any, Optional
 
 from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
@@ -17,17 +23,27 @@ from app.core.auth import is_memory_user, normalize_user_id
 from app.core.base import Logger, LoggerProtocol
 from app.core.config import load_config
 from app.core.constants import Messages, Prompts
+from app.core.db import AsyncSessionLocal
+from app.core.errors import BusinessException
 from app.internal.agents import (
     AgentToolFactories,
     AiCallCallbackHandler,
     IntentRouter,
+    MCPServerTools,
     default_agent_tool_factories,
     is_direct_chat_intent,
     supports_structured_output,
     supports_temperature,
 )
-from app.internal.crud import AiUserSummaryMapper
-from app.internal.models import AiUserSummary
+from app.internal.cache import AiUserConfigCache, McpConfigCache
+from app.internal.crud import (
+    AiHistoryMapper,
+    AiUserConfigMapper,
+    AiUserSummaryMapper,
+    McpServerConfigMapper,
+)
+from app.internal.models import AiUserSummary, McpServerConfig
+from app.internal.schemas import AiUserConfigData
 
 from .aiCallRecorder import AiCallRecorder
 from .contextBudget import (
@@ -171,7 +187,7 @@ def initialize_ai_tools(
     return sql_tools_instance, rag_tools_instance, mongodb_tools_instance, all_tools
 
 
-class BaseAiService:
+class AiService:
     """AI服务基类"""
 
     def __init__(
@@ -179,7 +195,7 @@ class BaseAiService:
         ai_history_mapper: Any,
         service_name: str = "AI",
         config_section: str = "closeai",
-        model_config_key: str = "model_name",
+        model_name: str = "",
         temperature: float = 0.7,
         use_structured_output: bool = True,
         tool_factories: Optional[AgentToolFactories] = None,
@@ -200,7 +216,6 @@ class BaseAiService:
         self.ai_summary_mapper: AiUserSummaryMapper = ai_user_summary_mapper
         self.service_name: str = service_name
         self.config_section: str = config_section
-        self.model_config_key: str = model_config_key
         self.temperature: float = temperature
         # 结构化输出开关：构造参数只作服务级默认值，初始化时按模型能力再次收敛
         self.use_structured_output: bool = use_structured_output
@@ -212,7 +227,7 @@ class BaseAiService:
         self.agent_executor: Any = None
         self.intent_router: Any = None
         self.all_tools: list[Any] = []
-        self.model_name: str = ""
+        self.model_name: str = model_name.strip()
         self._api_key: str = ""
         self._base_url: str = ""
         self._timeout: int = 30
@@ -751,12 +766,12 @@ class BaseAiService:
         if content is None:
             return ""
         if hasattr(content, "content"):
-            message_content = BaseAiService._extract_message_content(content.content)
+            message_content = AiService._extract_message_content(content.content)
             if message_content:
                 return message_content
             additional_kwargs = getattr(content, "additional_kwargs", {}) or {}
             for key in ("content", "text"):
-                extra_content = BaseAiService._extract_message_content(
+                extra_content = AiService._extract_message_content(
                     additional_kwargs.get(key)
                 )
                 if extra_content:
@@ -776,7 +791,7 @@ class BaseAiService:
 
     def _final_stream_options(self) -> dict[str, Any]:
         """获取最终答案流式输出参数"""
-        if self.service_name == "GLM":
+        if self.model_name.casefold().startswith("glm"):
             return {
                 "extra_body": {
                     "thinking": {
@@ -904,7 +919,7 @@ class BaseAiService:
         Returns:
             dict[str, Any]: 传入 ChatOpenAI 的扩展参数
         """
-        model_key_prefix = self.model_config_key.removesuffix("_model_name")
+        model_key_prefix = self.service_name.casefold()
         reasoning_effort = str(
             service_cfg.get(f"{model_key_prefix}_reasoning_effort") or ""
         ).strip()
@@ -968,11 +983,6 @@ class BaseAiService:
             self._base_url = str(service_cfg.get("base_url") or "").strip()
             timeout_value = service_cfg.get("timeout", self._timeout)
             self._timeout = int(timeout_value) if timeout_value else self._timeout
-            self.model_name = str(
-                service_cfg.get(self.model_config_key)
-                or service_cfg.get("model_name")
-                or ""
-            ).strip()
             self.use_structured_output = self._resolve_use_structured_output(
                 service_cfg
             )
@@ -998,12 +1008,14 @@ class BaseAiService:
             self._reset_runtime_state()
             self._logger.error(self._build_client_initialization_error_message(error))
 
-    async def basic_chat(self, message: str) -> str:
+    async def basic_chat(self, message: str, *, raise_on_error: bool = False) -> str:
         """最基础的对话接口 - 不使用知识库和向量数据库"""
         try:
             self._logger.info(Messages.BASIC_CHAT_START(message))
 
             if not getattr(self, "llm", None):
+                if raise_on_error:
+                    raise RuntimeError(Messages.INITIALIZATION_ERROR)
                 return Messages.INITIALIZATION_ERROR
 
             messages = [
@@ -1024,14 +1036,20 @@ class BaseAiService:
             self._logger.error(
                 Messages.BASIC_CHAT_EXCEPTION(self.service_name, str(error))
             )
+            if raise_on_error:
+                raise
             return Messages.CHAT_SERVICE_ERROR(error)
 
-    async def with_reference_chat(self, message: str, reference_content: str) -> str:
+    async def with_reference_chat(
+        self, message: str, reference_content: str, *, raise_on_error: bool = False
+    ) -> str:
         """基于参考文本进行评价和打分"""
         try:
             self._logger.info(Messages.REFERENCE_CHAT_START(len(reference_content)))
 
             if not getattr(self, "llm", None):
+                if raise_on_error:
+                    raise RuntimeError(Messages.INITIALIZATION_ERROR)
                 return Messages.INITIALIZATION_ERROR
 
             prompt = self._get_reference_evaluation_prompt(message, reference_content)
@@ -1053,6 +1071,8 @@ class BaseAiService:
             self._logger.error(
                 Messages.REFERENCE_CHAT_EXCEPTION(self.service_name, str(error))
             )
+            if raise_on_error:
+                raise
             return Messages.CHAT_SERVICE_ERROR(error)
 
     async def summarize_content(self, content: str, max_length: int = 1000) -> str:
@@ -1583,3 +1603,169 @@ class BaseAiService:
                 "type": "error",
                 "content": self._resolve_service_error_message(str(error)),
             }
+
+
+class AiServiceRegistry:
+    """读取生效配置并缓存已装配的模型实例"""
+
+    def __init__(
+        self,
+        mapper: AiUserConfigMapper,
+        cache: AiUserConfigCache,
+        history: AiHistoryMapper,
+        tools: AgentToolFactories,
+        summary: AiUserSummaryMapper,
+        recorder: AiCallRecorder,
+        mcp_cache: McpConfigCache,
+        mcp_mapper: McpServerConfigMapper,
+        mcp_tools: MCPServerTools,
+    ) -> None:
+        self._mapper = mapper
+        self._cache = cache
+        self._history = history
+        self._tools = tools
+        self._summary = summary
+        self._recorder = recorder
+        self._mcp_cache = mcp_cache
+        self._mcp_mapper = mcp_mapper
+        self._mcp_tools = mcp_tools
+        self._active_tools: AgentToolFactories | None = None
+        self._mcp_fingerprint: tuple[str | None, int | None, datetime | None] | None = (
+            None
+        )
+        self._mcp_checked_at = 0.0
+        self._models: dict[str, tuple[AiUserConfigData, AiService]] = {}
+        self._lock = asyncio.Lock()
+
+    async def configs(self) -> list[AiUserConfigData]:
+        async def load() -> list[dict[str, Any]]:
+            async with AsyncSessionLocal() as db:
+                configs = await self._mapper.list_all(db)
+                return [
+                    AiUserConfigData.model_validate(row).model_dump(mode="json")
+                    for row in configs
+                ]
+
+        version = await self._cache.version()
+        rows = (
+            await self._cache.get_entry_or_load(version, load)
+            if version is not None
+            else await load()
+        )
+        configs = [AiUserConfigData.model_validate(row) for row in rows or []]
+        enabled = {config.service_key for config in configs if config.enabled}
+        for key in self._models.keys() - enabled:
+            del self._models[key]
+        return configs
+
+    async def resolve(self, service_key: str) -> AiService:
+        configs = await self.configs()
+        config = next((row for row in configs if row.service_key == service_key), None)
+        if config is None:
+            if not any(row.enabled for row in configs):
+                raise BusinessException.bad_request("当前未配置可用 AI 模型")
+            raise BusinessException.bad_request("该 AI 模型未配置")
+        if not config.enabled:
+            raise BusinessException.bad_request("该 AI 模型已停用")
+        return await self.for_config(config)
+
+    async def for_config(self, config: AiUserConfigData) -> AiService:
+        async with self._lock:
+            tools = await self._resolve_tools()
+            cached = self._models.get(config.service_key)
+            if cached is not None and cached[0] == config:
+                return cached[1]
+            model = await asyncio.to_thread(
+                AiService,
+                self._history,
+                service_name=config.service_key,
+                model_name=config.closeai_model_id,
+                tool_factories=tools,
+                ai_user_summary_mapper=self._summary,
+                ai_call_recorder=self._recorder,
+            )
+            self._models[config.service_key] = (config, model)
+            return model
+
+    async def _resolve_tools(self) -> AgentToolFactories:
+        version = await self._mcp_cache.version()
+        if (
+            version is not None
+            and self._mcp_fingerprint is not None
+            and self._mcp_fingerprint[0] == version
+            and self._active_tools is not None
+            and monotonic() - self._mcp_checked_at < self._mcp_cache.L1_CACHE_TTL
+        ):
+            return self._active_tools
+
+        async def load() -> list[dict[str, Any]]:
+            async with AsyncSessionLocal() as db:
+                rows = await self._mcp_mapper.list_enabled_async(db)
+                return [{"id": row.id} for row in rows[:1]] or [{"id": None}]
+
+        rows = (
+            await self._mcp_cache.get_entry_or_load(version, load)
+            if version is not None
+            else await load()
+        )
+        active_id = rows[0]["id"] if rows else None
+        config = None
+        if active_id is not None:
+            async with AsyncSessionLocal() as db:
+                config = await db.get(McpServerConfig, active_id)
+        fingerprint = (
+            version,
+            config.id if config and config.enabled else None,
+            config.updated_at if config and config.enabled else None,
+        )
+        self._mcp_checked_at = monotonic()
+        if self._mcp_fingerprint == fingerprint and self._active_tools is not None:
+            return self._active_tools
+        factories = ()
+        if config is not None and config.enabled:
+            try:
+                async with asyncio.timeout(5):
+                    tools = await self._mcp_tools.discover_server_tools(config)
+            except Exception:
+                tools = None
+            if tools is not None:
+                factories = (
+                    (
+                        config.server_name,
+                        lambda: SimpleNamespace(get_langchain_tools=lambda: tools),
+                    ),
+                )
+            else:
+                self._models.clear()
+                self._mcp_fingerprint = None
+                self._active_tools = None
+                return replace(self._tools, mcp_servers=())
+        self._active_tools = replace(self._tools, mcp_servers=factories)
+        self._mcp_fingerprint = fingerprint
+        self._models.clear()
+        return self._active_tools
+
+
+@lru_cache
+def get_ai_service_registry(
+    mapper: AiUserConfigMapper,
+    cache: AiUserConfigCache,
+    history: AiHistoryMapper,
+    tools: AgentToolFactories,
+    summary: AiUserSummaryMapper,
+    recorder: AiCallRecorder,
+    mcp_cache: McpConfigCache,
+    mcp_mapper: McpServerConfigMapper,
+    mcp_tools: MCPServerTools,
+) -> AiServiceRegistry:
+    return AiServiceRegistry(
+        mapper,
+        cache,
+        history,
+        tools,
+        summary,
+        recorder,
+        mcp_cache,
+        mcp_mapper,
+        mcp_tools,
+    )
