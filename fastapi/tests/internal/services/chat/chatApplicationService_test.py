@@ -45,10 +45,14 @@ def _service(monkeypatch: pytest.MonkeyPatch, user_id: int | None = 7):
         ),
     )
     monkeypatch.setattr(chat_module, "get_langsmith_context", lambda **_: nullcontext())
-    model = Mock()
+    model = Mock(service_name="GPT", model_name="db-unit-model")
     model.simple_chat = AsyncMock(return_value="回答中有错误二字")
     history = AsyncMock()
-    return ChatApplicationService({AIServiceType.GPT: model}, history), model, history
+    return (
+        ChatApplicationService(Mock(resolve=AsyncMock(return_value=model)), history),
+        model,
+        history,
+    )
 
 
 @pytest.mark.anyio
@@ -124,7 +128,7 @@ async def test_stream_saves_content_and_thinking_then_releases_session(
     monkeypatch.setattr(chat_module, "get_langsmith_context_async", trace)
     model.stream_chat = stream_chat
 
-    context, events = service.stream(ChatStreamRequest(message="问题"))
+    context, events = await service.stream(ChatStreamRequest(message="问题"))
     chunks = [event async for event in events]
 
     assert context.user_id == "7"
@@ -162,8 +166,8 @@ async def _events(*items: ChatStreamEvent) -> AsyncGenerator[ChatStreamEvent, No
 
 @pytest.mark.anyio
 async def test_stream_frames_uses_request_format_and_service_events() -> None:
-    service = ChatApplicationService({}, Mock())
-    service.stream = Mock(
+    service = ChatApplicationService(Mock(), Mock())
+    service.stream = AsyncMock(
         return_value=(
             _context(),
             _events(ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "回答")),
@@ -171,9 +175,9 @@ async def test_stream_frames_uses_request_format_and_service_events() -> None:
     )
     request = ChatStreamRequest(message="问题", streamFormat=StreamFormat.OPENAI)
 
-    frames = [frame async for frame in service.stream_frames(request)]
+    frames = [frame async for frame in await service.stream_frames(request)]
 
-    service.stream.assert_called_once_with(request)
+    service.stream.assert_awaited_once_with(request)
     assert _payload(frames[1])["choices"][0]["delta"] == {"content": "回答"}
 
 

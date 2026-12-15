@@ -1,7 +1,3 @@
-from .mysql.aiCall import AiCall
-from .mysql.aiHistory import AiHistory
-from .mysql.aiUserSummary import AiUserSummary
-from .mysql.mcpServerConfig import McpServerConfig
 from .graph.article import Article
 from .graph.belongsToRel import BelongsToRel
 from .graph.category import Category
@@ -14,6 +10,11 @@ from .graph.subCategory import SubCategory
 from .graph.tag import Tag
 from .graph.taggedAsRel import TaggedAsRel
 from .graph.user import User
+from .mysql.aiCall import AiCall
+from .mysql.aiHistory import AiHistory
+from .mysql.aiUserConfig import AiUserConfig
+from .mysql.aiUserSummary import AiUserSummary
+from .mysql.mcpServerConfig import McpServerConfig
 from .warehouse.ads.apiAverageSpeed import AdsApiAverageSpeed
 from .warehouse.ads.apiCalledCount import AdsApiCalledCount
 from .warehouse.ads.categoryStats import AdsCategoryStats
@@ -24,6 +25,11 @@ from .warehouse.ads.top10Article import AdsTop10Article
 from .warehouse.ads.userDay import AdsUserDay
 from .warehouse.ads.userStats import AdsUserStats
 from .warehouse.ads.userViewArticle import AdsUserViewArticle
+from .warehouse.base import (
+    WAREHOUSE_ENGINE_CONFIG,
+    WarehouseModel,
+    configure_warehouse_engines,
+)
 from .warehouse.dim.category import DimCategory
 from .warehouse.dim.user import DimUser
 from .warehouse.dwd.apiCall import DwdApiCall
@@ -43,15 +49,11 @@ from .warehouse.ods.like import OdsLike
 from .warehouse.ods.subCategory import OdsSubCategory
 from .warehouse.ods.syncWatermark import SyncWatermark
 from .warehouse.ods.user import OdsUser
-from .warehouse.base import (
-    WAREHOUSE_ENGINE_CONFIG,
-    WarehouseModel,
-    configure_warehouse_engines,
-)
 
 __all__: list[str] = [
     "AiCall",
     "AiHistory",
+    "AiUserConfig",
     "AiUserSummary",
     "McpServerConfig",
     "User",

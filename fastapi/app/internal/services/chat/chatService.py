@@ -1,25 +1,44 @@
-from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any
 
 from app.core.auth import is_memory_user
+from app.internal.clients import SpringClient
 from app.internal.models import AiHistory
-from app.internal.schemas import AIServiceType
+from app.internal.schemas import ChatModelMetadata
+
+from ..llm import AiServiceRegistry
 
 
 class ChatService:
     """AI聊天服务"""
 
-    def get_available_models(self) -> list[str]:
-        """获取当前支持的聊天模型枚举值列表，元素即聊天请求 service 参数的合法取值"""
-        return [service.value for service in AIServiceType]
+    def __init__(
+        self, registry: AiServiceRegistry, spring_client: SpringClient
+    ) -> None:
+        self._registry = registry
+        self._spring_client = spring_client
 
+    async def get_available_models(self) -> list[str]:
+        return [
+            config.service_key
+            for config in await self._registry.configs()
+            if config.enabled
+        ]
 
-def select_chat_model[ChatModel](
-    service: AIServiceType, models: Mapping[AIServiceType, ChatModel]
-) -> ChatModel:
-    """按请求中的模型类型选择已注入的模型服务"""
-    return models[service]
+    async def get_model_metadata(self) -> list[ChatModelMetadata]:
+        configs = [
+            config for config in await self._registry.configs() if config.enabled
+        ]
+        users = {user["id"]: user for user in await self._spring_client.get_ai_users()}
+        return [
+            ChatModelMetadata(
+                service_key=config.service_key,
+                user_id=config.user_id,
+                name=users.get(config.user_id, {}).get("name") or config.service_key,
+                img=users.get(config.user_id, {}).get("img"),
+            )
+            for config in configs
+        ]
 
 
 async def persist_chat_history(
@@ -29,7 +48,7 @@ async def persist_chat_history(
     ask: str,
     reply: str,
     thinking: str | None,
-    service: AIServiceType,
+    service: str,
 ) -> bool:
     """保存真实用户的聊天记录，系统调用不写入共享记忆"""
     if not is_memory_user(user_id):
@@ -40,13 +59,15 @@ async def persist_chat_history(
         ask=ask,
         reply=reply,
         thinking=thinking or None,
-        ai_type=service.value,
+        ai_type=service,
     )
     await history_service.create_ai_history(history, db)
     return True
 
 
 @lru_cache
-def get_chat_service() -> ChatService:
+def get_chat_service(
+    registry: AiServiceRegistry, spring_client: SpringClient
+) -> ChatService:
     """缓存并返回 ChatService 单例"""
-    return ChatService()
+    return ChatService(registry, spring_client)

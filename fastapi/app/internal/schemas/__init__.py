@@ -1,4 +1,17 @@
 from .aiHistoryDTO import AiHistoryResponse
+from .aiUserConfigDTO import (
+    AiEnabledUpdate,
+    AiModelCreate,
+    AiModelFields,
+    AiUserBinding,
+    AiUserConfigData,
+    AiUserCreate,
+    AiUserItem,
+    AiUserPage,
+    AiUserProfile,
+    AiUserUpdate,
+    ChatModelMetadata,
+)
 from .algorithmDTO import (
     ScoreWeightItem,
     ScriptParamItem,
@@ -6,13 +19,13 @@ from .algorithmDTO import (
     SearchScriptResponse,
     SearchWeightsResponse,
 )
-from .apiLogDTO import ApiLogResponse
 from .analyzeDTO import (
     ArticleStatisticsResponse,
     ArticleTop10Response,
     CategoryArticleCountResponse,
     MonthlyPublishCountResponse,
 )
+from .apiLogDTO import ApiLogResponse
 from .chatDTO import (
     AIServiceType,
     ChatRequest,
@@ -29,6 +42,7 @@ from .graphSearchDTO import (
     GraphSearchEnhanceReq,
     GraphSearchEnhanceResp,
 )
+from .mcpAdminDTO import McpConfigInput, McpConfigItem, McpConfigPage, McpTestResult
 from .syncEventDTO import ChangeEventDTO, Neo4jSyncDTO, VectorSyncDTO, WarehouseSyncDTO
 from .userDTO import (
     ActionTrendResponse,
@@ -56,6 +70,21 @@ __all__: list[str] = [
     "ArticleTop10Response",
     "CategoryArticleCountResponse",
     "MonthlyPublishCountResponse",
+    "McpConfigInput",
+    "McpConfigItem",
+    "McpConfigPage",
+    "McpTestResult",
+    "AiUserConfigData",
+    "AiEnabledUpdate",
+    "AiModelCreate",
+    "AiModelFields",
+    "AiUserBinding",
+    "AiUserCreate",
+    "AiUserItem",
+    "AiUserPage",
+    "AiUserProfile",
+    "AiUserUpdate",
+    "ChatModelMetadata",
     "AIServiceType",
     "ChatRequest",
     "ChatResponse",

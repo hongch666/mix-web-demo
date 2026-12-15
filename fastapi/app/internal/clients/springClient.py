@@ -63,6 +63,33 @@ class SpringClient:
         data: dict[str, Any] = result.get("data") or {}
         return data.get("list") or []
 
+    async def create_ai_user(self, profile: dict[str, Any]) -> dict[str, Any]:
+        result = await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path="/users/internal/ai",
+            method="POST",
+            json=profile,
+        )
+        return result["data"]
+
+    async def update_ai_user(self, user_id: int, profile: dict[str, Any]) -> None:
+        await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path=f"/users/internal/ai/{user_id}",
+            method="PUT",
+            json=profile,
+        )
+
+    async def replace_ai_comments(
+        self, article_id: int, comments: list[dict[str, Any]]
+    ) -> None:
+        await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path=f"/comments/internal/ai/{article_id}/replace",
+            method="POST",
+            json={"comments": comments},
+        )
+
     async def is_admin_user(self, user_id: int) -> bool:
         """判断指定用户是否为管理员"""
         result: dict[str, Any] = await call_remote_service(

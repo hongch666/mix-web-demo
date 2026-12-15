@@ -15,6 +15,20 @@ class Scripts:
             f"FROM {table}"
         )
 
+    # ===== MySQL 初始化 =====
+
+    INSERT_AI_USER_CONFIG: str = """
+        INSERT IGNORE INTO ai_user_config (service_key, user_id, closeai_model_id, sort_order)
+        VALUES
+            ('GLM', 1005, 'glm-5.3-flash', 1),
+            ('Gemini', 1002, 'gemini-3.5-flash-lite', 2),
+            ('GPT', 1003, 'gpt-6-luna', 3),
+            ('DeepSeek', 1004, 'deepseek-v4.1-flash-1214', 4),
+            ('Claude', 1001, 'claude-haiku-5-5', 5),
+            ('Qwen', 1006, 'qwen3.8-flash', 6)
+    """
+    """初始化缺失的默认 AI 模型配置，保留已有配置"""
+
     # ===== 数据脱敏规则 =====
 
     SANITIZER_MAX_STRING_LENGTH: int = 500

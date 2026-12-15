@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -9,11 +10,16 @@ from app.core.db import mysql as mysql_module
 class _FakeConnection:
     """替代 SQLAlchemy 连接边界，记录 run_sync 收到的回调"""
 
-    def __init__(self) -> None:
+    def __init__(self, inserted: int) -> None:
         self.ran: list[Any] = []
+        self.inserted = inserted
 
     async def run_sync(self, fn: Any) -> None:
         self.ran.append(fn)
+
+    async def execute(self, statement: Any) -> SimpleNamespace:
+        self.ran.append(str(statement))
+        return SimpleNamespace(rowcount=self.inserted)
 
 
 class _FakeBegin:
@@ -33,8 +39,8 @@ class _FakeBegin:
 class _FakeEngine:
     """替代 async_engine 的 begin() 上下文"""
 
-    def __init__(self, error: Exception | None = None) -> None:
-        self.connection = _FakeConnection()
+    def __init__(self, error: Exception | None = None, *, inserted: int = 0) -> None:
+        self.connection = _FakeConnection(inserted)
         self._error = error
 
     def begin(self) -> _FakeBegin:
@@ -54,19 +60,24 @@ class _FakeSessionContext:
         return False
 
 
-# 建表把 SQLAlchemy 元数据的 create_all 交给连接执行
 @pytest.mark.anyio
-async def test_create_tables_async_runs_create_all(
+@pytest.mark.parametrize("inserted", [0, 6])
+async def test_create_tables_async_seeds_defaults_after_create_all(
     monkeypatch: pytest.MonkeyPatch,
+    inserted: int,
 ) -> None:
-    engine = _FakeEngine()
+    engine = _FakeEngine(inserted=inserted)
     monkeypatch.setattr(mysql_module, "async_engine", engine)
     logged: list[str] = []
     monkeypatch.setattr(mysql_module.Logger, "info", logged.append)
 
-    await mysql_module.create_tables_async()
+    seeded = await mysql_module.create_tables_async()
 
-    assert engine.connection.ran == [mysql_module.Base.metadata.create_all]
+    assert engine.connection.ran == [
+        mysql_module.Base.metadata.create_all,
+        mysql_module.Scripts.INSERT_AI_USER_CONFIG,
+    ]
+    assert seeded is (inserted > 0)
     assert logged
 
 

@@ -130,16 +130,14 @@ remote_call:
 
 # CloseAI 模型与聊天上下文预算
 agent:
+  # 共用 MCP 的受信任连接档案
+  mcp:
+    stdio_profiles: {} # 按服务名登记命令、参数和允许覆盖的环境变量名
+    remote_urls: [] # 允许连接的远程 MCP 完整 URL
   closeai:
     base_url: ${CLOSEAI_BASE_URL:https://api.openai-proxy.org/v1} # CloseAI 兼容接口地址
     api_key: ${CLOSEAI_API_KEY:}
-    gpt_model_name: ${CLOSEAI_GPT_MODEL:gpt-6-luna} # 输入 0.05 / 输出 0.4
     gpt_reasoning_effort: none
-    gemini_model_name: ${CLOSEAI_GEMINI_MODEL:gemini-3.5-flash-lite} # 输入 0.1 / 输出 0.4
-    glm_model_name: ${CLOSEAI_GLM_MODEL:glm-5.3-flash}
-    deepseek_model_name: ${CLOSEAI_DEEPSEEK_MODEL:deepseek-v4.1-flash}
-    claude_model_name: ${CLOSEAI_CLAUDE_MODEL:claude-haiku-5-5}
-    qwen_model_name: ${CLOSEAI_QWEN_MODEL:qwen3.8-flash}
     # 已弃用 temperature 的模型名前缀，命中时初始化不下发该参数（多个前缀逗号分隔）
     temperature_unsupported_prefixes: ${CLOSEAI_TEMPERATURE_UNSUPPORTED_PREFIXES:claude}
     # 不支持结构化输出（response_format json_schema）的模型名前缀，命中时意图识别改用文本匹配

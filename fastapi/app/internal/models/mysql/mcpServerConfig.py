@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import DateTime, Integer, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,7 +19,9 @@ class McpServerConfig(Base):
         String(64), nullable=False, unique=True, index=True
     )
     # 传输类型: stdio / sse / streamable_http
-    transport_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    transport_type: Mapped[Literal["stdio", "sse", "streamable_http"]] = mapped_column(
+        String(32), nullable=False
+    )
     # stdio 传输的可执行命令与参数数组，其余传输为空
     command: Mapped[str | None] = mapped_column(String(255), nullable=True)
     args_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)

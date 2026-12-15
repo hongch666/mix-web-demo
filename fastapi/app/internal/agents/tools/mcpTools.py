@@ -8,8 +8,10 @@ from langchain_mcp_adapters.sessions import Connection
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.base import Logger
+from app.core.config import load_config
 from app.core.constants import Messages
 from app.core.db import ASYNC_DATABASE_URL, AUTOCOMMIT
+from app.core.errors import BusinessException
 from app.internal.crud import McpServerConfigMapper
 from app.internal.models import McpServerConfig
 
@@ -17,6 +19,28 @@ from app.internal.models import McpServerConfig
 MCP_TOOL_NAME_PREFIX = "mcp_"
 # 服务名清洗白名单之外的部分统一替换为下划线，保证拼出的工具名合法
 MCP_SERVER_NAME_SANITIZE_PATTERN = re.compile(r"[^0-9a-zA-Z_]")
+
+
+def validate_mcp_connection(config: McpServerConfig) -> None:
+    """验证连接与运维批准的 MCP 档案一致"""
+    allowed = (load_config("agent") or {}).get("mcp") or {}
+    if config.transport_type == "stdio":
+        profile = (allowed.get("stdio_profiles") or {}).get(config.server_name) or {}
+        if (
+            config.command
+            and config.command == profile.get("command")
+            and (config.args_json or []) == (profile.get("args") or [])
+            and set(config.env_json or {}).issubset(profile.get("env_keys") or [])
+        ):
+            return
+    elif config.transport_type in {"sse", "streamable_http"}:
+        if (
+            config.url
+            and config.url.startswith(("https://", "http://"))
+            and config.url in (allowed.get("remote_urls") or [])
+        ):
+            return
+    raise BusinessException.bad_request("MCP 连接未在运维允许列表中")
 
 
 class MCPServerTools:
@@ -64,7 +88,7 @@ class MCPServerTools:
 
         # 各服务独立发现工具并互相隔离，单个服务连接失败不影响其余服务
         results: list[Any] = await asyncio.gather(
-            *(self._discover_server_tools(config) for config in configs),
+            *(self.discover_server_tools(config) for config in configs),
             return_exceptions=True,
         )
         tools: list[StructuredTool] = []
@@ -78,10 +102,11 @@ class MCPServerTools:
                 tools.extend(result)
         return tools
 
-    async def _discover_server_tools(
+    async def discover_server_tools(
         self, config: McpServerConfig
     ) -> list[StructuredTool]:
         """连接单个 MCP 服务发现工具并包装为 LangChain 工具"""
+        validate_mcp_connection(config)
         server_name: str = config.server_name
         server_key: str = self._sanitize_server_name(server_name)
         # langchain-mcp-adapters >= 0.3 已移除 async 上下文管理器，直接实例化后 get_tools：会话在每次工具调用时按需建立并关闭
@@ -126,6 +151,7 @@ class MCPServerTools:
         self, config: McpServerConfig, remote_tool_name: str, arguments: dict[str, Any]
     ) -> Any:
         """执行远程 MCP 工具，失败时返回可读错误文案供模型参考"""
+        validate_mcp_connection(config)
         server_name: str = config.server_name
         server_key: str = self._sanitize_server_name(server_name)
         try:

@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 from typing import Any
 from urllib.parse import quote_plus
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -13,7 +14,7 @@ from sqlalchemy.orm import declarative_base
 
 from app.core.base import Logger
 from app.core.config import load_config
-from app.core.constants import Messages
+from app.core.constants import Messages, Scripts
 
 Base = declarative_base()
 
@@ -70,9 +71,9 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         yield session
 
 
-async def create_tables_async() -> None:
+async def create_tables_async() -> bool:
     """
-    根据已注册的 SQLAlchemy 实体创建不存在的数据库表，索引随建表一并创建
+    创建缺失的表及其索引，补齐默认 AI 模型配置，返回是否插入了配置
 
     SQLAlchemy 的 create_all 只负责创建缺失的表与其声明的索引，不会执行已有表的结构迁移；
     已有表的新增索引属于人工 DDL，启动期不再补齐
@@ -81,7 +82,10 @@ async def create_tables_async() -> None:
     try:
         async with async_engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
+            seeded = await connection.execute(text(Scripts.INSERT_AI_USER_CONFIG))
         Logger.info(Messages.DATABASE_TABLE_INITIALIZATION_SUCCESS)
+        return seeded.rowcount > 0
     except Exception as e:
         Logger.error(Messages.DATABASE_TABLE_CREATION_FAILED(e))
         Logger.error(traceback.format_exc())
+        return False
