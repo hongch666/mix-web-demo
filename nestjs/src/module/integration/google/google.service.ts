@@ -1,7 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
 import { ClsService } from "nestjs-cls";
+import { Repository } from "typeorm";
 import { LoggerService } from "src/module/common/logger";
-import { OAuth2Service } from "src/module/integration/oauth2";
+import { OAuth2, OAuth2Service } from "src/module/integration/oauth2";
 import { RedisService } from "src/module/common/redis";
 import { GoogleOAuthProvider } from "./google.provider";
 
@@ -14,7 +16,10 @@ export class GoogleService extends OAuth2Service {
     logger: LoggerService,
     provider: GoogleOAuthProvider,
     cls?: ClsService,
+    @Optional()
+    @InjectRepository(OAuth2)
+    repository?: Repository<OAuth2>,
   ) {
-    super(redis, logger, provider, cls);
+    super(redis, logger, provider, cls, repository);
   }
 }

@@ -63,6 +63,26 @@ export class Defaults {
   /** 文章日志生产者与消费者共用的队列名 */
   static readonly RABBITMQ_ARTICLE_LOG_QUEUE = "article-log-queue";
 
+  /** 任务执行记录生产者与消费者共用的队列名 */
+  static readonly RABBITMQ_TASK_RUN_RECORD_QUEUE = "task-record-queue";
+
+  // ===== 任务执行记录 =====
+
+  /** 任务执行记录中的 NestJS 服务名 */
+  static readonly TASK_SERVICE_NAME = "nestjs";
+  /** API 日志清理任务名 */
+  static readonly TASK_NAME_API_LOG_CLEANUP = "api-log-cleanup";
+  /** OSS 对象清理任务名 */
+  static readonly TASK_NAME_OSS_CLEANUP = "oss-cleanup";
+  /** 任务触发方式：定时调度 */
+  static readonly TASK_TRIGGER_SCHEDULED = "scheduled";
+  /** 任务触发方式：手动触发 */
+  static readonly TASK_TRIGGER_MANUAL = "manual";
+  /** 任务执行结果：成功 */
+  static readonly TASK_STATUS_SUCCESS = "success";
+  /** 任务执行结果：失败 */
+  static readonly TASK_STATUS_FAILURE = "failure";
+
   // ===== RabbitMQ 日志攒批配置 =====
 
   /** 批量大小：达到此数量立即 flush */

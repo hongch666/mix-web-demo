@@ -143,4 +143,90 @@ describe("SmsService", () => {
     ).rejects.toThrow();
     expect(sendVerificationCode).not.toHaveBeenCalled();
   });
+
+  // 验证短信实际发送成功后写入验证码发送记录
+  it("验证短信发送成功后记录成功", async () => {
+    const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
+    const auditService = { write: jest.fn().mockResolvedValue(undefined) };
+    const { client } = clientStub({
+      success: true,
+      code: "OK",
+      message: "OK",
+      verifyCode: "654321",
+    });
+    const service = new SmsService(
+      configStub({
+        "sms.sign_name": "恒信众联",
+        "sms.template_codes.login": "100001",
+      }) as never,
+      logger as never,
+      client,
+      auditService as never,
+    );
+
+    await service.sendVerificationCode({
+      phone: "13800138000",
+      type: "login",
+    });
+
+    expect(auditService.write).toHaveBeenCalledWith({
+      channel: "sms",
+      target: "13800138000",
+      type: "login",
+      success: true,
+      failReason: null,
+    });
+  });
+
+  // 验证阿里云返回失败时写入失败记录并继续抛出异常
+  it("验证短信发送失败后记录失败原因", async () => {
+    const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
+    const auditService = { write: jest.fn().mockResolvedValue(undefined) };
+    const { client } = clientStub({
+      success: false,
+      code: "isv.INVALID_PARAMETERS",
+      message: "模板变量内容非法",
+    });
+    const service = new SmsService(
+      configStub({
+        "sms.sign_name": "恒信众联",
+        "sms.template_codes.login": "100001",
+      }) as never,
+      logger as never,
+      client,
+      auditService as never,
+    );
+
+    await expect(
+      service.sendVerificationCode({ phone: "13800138000", type: "login" }),
+    ).rejects.toThrow();
+    expect(auditService.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: "sms",
+        target: "13800138000",
+        type: "login",
+        success: false,
+        failReason: expect.stringContaining("isv.INVALID_PARAMETERS"),
+      }),
+    );
+  });
+
+  // 验证缺少短信配置时写入失败记录
+  it("验证缺少配置时记录失败发送", async () => {
+    const logger = { warning: jest.fn(), info: jest.fn(), error: jest.fn() };
+    const auditService = { write: jest.fn().mockResolvedValue(undefined) };
+    const service = new SmsService(
+      configStub({}) as never,
+      logger as never,
+      null,
+      auditService as never,
+    );
+
+    await expect(
+      service.sendVerificationCode({ phone: "13800138000", type: "login" }),
+    ).rejects.toThrow();
+    expect(auditService.write).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: "sms", success: false }),
+    );
+  });
 });

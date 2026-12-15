@@ -1,4 +1,3 @@
-import { RabbitMQConfig, RabbitMQModule } from "@golevelup/nestjs-rabbitmq";
 import { MiddlewareConsumer, Module, RequestMethod } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
@@ -9,7 +8,6 @@ import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import mongoose from "mongoose";
 import { ClsModule } from "nestjs-cls";
-import { Defaults } from "src/common/constants";
 import type { DatabaseConfig, MongoDbConfig } from "src/common/interfaces";
 import config, { isTaskEnabled } from "src/config";
 import { AllExceptionsFilter } from "src/framework/filters";
@@ -26,6 +24,7 @@ import {
   LoggerService,
   createMongooseDebugLogger,
 } from "src/module/common/logger";
+import { RabbitMQModule } from "src/module/common/rabbitmq";
 import { IntegrationModule } from "src/module/integration/integration.module";
 import { SystemModule } from "src/module/system/system.module";
 import { ClsMiddleware } from "src/framework/middleware";
@@ -98,39 +97,8 @@ import { ClsMiddleware } from "src/framework/middleware";
     }),
     // 定时任务开关关闭时不注册 ScheduleModule，@Cron 任务不再触发（改由 Dolphin 调度器触发 /task/* 接口）
     ...(isTaskEnabled(config) ? [ScheduleModule.forRoot()] : []),
-    RabbitMQModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService): RabbitMQConfig => {
-        const host: string = configService.get<string>("rabbitmq.host")!;
-        const port: number = configService.get<number>("rabbitmq.port")!;
-        const username: string =
-          configService.get<string>("rabbitmq.username")!;
-        const password: string =
-          configService.get<string>("rabbitmq.password")!;
-        const vhost: string = configService.get<string>("rabbitmq.vhost")!;
-        const uri: string = `amqp://${username}:${password}@${host}:${port}${vhost === "/" ? "" : `/${vhost}`}`;
-
-        return {
-          uri,
-          exchanges: [],
-          defaultRpcTimeout: 10000,
-          defaultExchangeType: "direct",
-          connectionInitOptions: { timeout: 10000 },
-          queues: [
-            {
-              name: Defaults.RABBITMQ_API_LOG_QUEUE,
-              options: { durable: true },
-            },
-            {
-              name: Defaults.RABBITMQ_ARTICLE_LOG_QUEUE,
-              options: { durable: true },
-            },
-          ],
-        };
-      },
-    }),
     CommonModule,
+    RabbitMQModule,
     IntegrationModule,
     SystemModule,
     BusinessModule,

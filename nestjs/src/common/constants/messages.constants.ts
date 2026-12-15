@@ -1319,4 +1319,23 @@ export class Messages {
   static readonly WECHAT_BIND_CONFLICT = "该微信已绑定其他账号";
   /** 微信绑定服务调用失败时的提示 */
   static readonly WECHAT_BIND_FAILED = "微信绑定失败，请稍后重试";
+
+  // ===== 审计记录 =====
+
+  /** OAuth2 回调记录写入失败时的日志前缀 */
+  static readonly OAUTH_CALLBACK_SAVE_FAILED = "写入 OAuth2 回调记录失败: ";
+  /** 下载记录写入失败时的日志前缀 */
+  static readonly DOWNLOAD_SAVE_FAILED = "写入下载记录失败: ";
+  /** 验证码发送记录写入失败时的日志前缀 */
+  static readonly VERIFICATION_CODE_SAVE_FAILED = "写入验证码发送记录失败: ";
+  /** 任务执行记录写入失败时的日志前缀 */
+  static readonly TASK_RUN_SAVE_FAILED = "写入任务执行记录失败: ";
+  /** 任务执行记录消息缺少必填字段的告警消息 */
+  static readonly TASK_RUN_MESSAGE_INVALID =
+    "任务执行记录消息缺少必填字段，已忽略";
+  /** 任务执行记录消息解析失败时的日志前缀 */
+  static readonly TASK_RUN_MESSAGE_INVALID_DETAIL =
+    "解析任务执行记录消息失败: ";
+  /** 任务执行记录投递失败时的日志前缀 */
+  static readonly TASK_RUN_PUBLISH_FAILED = "投递任务执行记录失败: ";
 }
