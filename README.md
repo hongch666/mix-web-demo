@@ -3518,18 +3518,9 @@ ORM 生成会按表名落到项目现有目录结构，例如 `sub_category.sql`
 
 ### FastAPI MCP 工具扩展说明
 
-管理员在「后台管理 → AI 管理 → MCP 配置」维护 `mcp_server_config` 中的连接档案，也可通过 `/mcp-servers` 管理接口操作。新建档案默认停用，可先测试工具发现，再启用为所有已启用 AI 共用的 MCP。启用另一档案会停用原档案。没有启用档案时，聊天和评论生成继续运行，MCP 工具集为空。
+管理员在「后台管理 → AI 管理 → MCP 配置」维护 `mcp_server_config` 中的连接档案，也可通过 `/mcp-servers` 管理接口操作。新建档案默认停用，可先测试工具发现。所有启用的 AI 共用全部已启用的 MCP 档案，每条档案可以独立启停。没有启用档案时，MCP 工具集为空，聊天和评论生成继续运行。
 
-在 `fastapi/.env`（本地）或 `fastapi/.env.docker`（Compose）中填写需要的允许列表。两个值都使用单行 JSON，由 `agent.mcp` 通过现有 YAML 配置加载器导入。
-
-```dotenv
-MCP_STDIO_PROFILES='{"my_mcp":{"command":"/opt/mcp/server","args":[],"env_keys":["MCP_API_KEY"]}}'
-MCP_REMOTE_URLS='["https://mcp.example.com/mcp"]'
-```
-
-- 本地 `stdio` 档案用 `MCP_STDIO_PROFILES`，按档案名称登记命令、参数和允许配置的环境变量名。
-- 远程 `sse` 或 `streamable_http` 档案用 `MCP_REMOTE_URLS`，填与档案完全一致的 URL。连接凭据仍在 MCP 档案中配置。
-- 未配置时对应类型的连接均不允许。修改后重启本地 FastAPI 进程。Compose 部署执行 `docker compose up -d --force-recreate fastapi`，让容器重新读取 `.env.docker`。
+在档案中直接填写连接参数。远程 `sse` 或 `streamable_http` 使用 HTTP(S) URL，可配置请求头。本地 `stdio` 使用 FastAPI 运行环境中可执行的命令，可配置参数和环境变量。档案凭据仍在管理接口响应和日志中脱敏。
 
 档案变更后清理本地和 Redis 缓存，后续请求按新配置装配。工具发现失败时跳过 MCP 工具组，其他工具仍可使用。工具名称采用 `mcp_{服务名}_{工具名}`，发现与调用各自使用短连接。
 
