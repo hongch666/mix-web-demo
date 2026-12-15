@@ -41,7 +41,8 @@ app/internal/client      按服务封装的远程客户端（fastapiClient、nes
 app/internal/types       请求响应类型（goctl 生成的 types.go，校验标签在 .api 声明）
 app/internal/hub         实时通信（chatHub、sseHub、chatRealtimeDispatcher、realtimeTypes）
 app/internal/task        定时任务（cron 调度器 + logic/esSyncerTask）
-app/common/constants     常量（messages.go、defaults.go、validations.go、httpCode.go、sqlTools.go、scripts.go、redisKeys.go）
+app/common/constants     常量（messages.go、defaults.go、validations.go、httpCode.go、sqlTools.go、scripts.go、redisKeys.go、queues.go）
+app/common/mq            RabbitMQ 通用发布器与消息契约（publisher.go、message.go）
 app/common/keys          context key（未导出类型）
 app/common/client        ServiceDiscovery 统一远程调用（rest/httpc 发送 + Nacos 轮询 + 退避重试）
 app/common/validation    请求参数校验器（httpx.Validator 适配器、自定义规则与中文消息）
@@ -129,6 +130,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - **禁止用错误文案做控制流**（重试 / 降级判定）：用类型化错误 + `errors.As`。`common/client/clientErrors.go` 的 `httpStatusError{StatusCode, Body}` 承载下游状态码，`shouldRetry` 集中判定（context 取消/超时、5xx、超时、拨号失败、EOF → 可重试；4xx、业务错误、读连接被重置 → 不重试）
 - **平台约束**：Windows 的 `syscall` 只声明 `WSAE*`，没有 `syscall.ECONNREFUSED` 等哨兵，网络错误判定用 `net.OpError.Op == "dial"` 与 `net.Error.Timeout()`
 - 依赖清单：`internal/svc/dependencyManifest.go` 的 `validateDependencies` 在基础设施装配后执行——`nacos` / `mysql` / `elasticsearch` 缺失直接 panic 拒绝启动，`rabbitmq` / `redis` / `mysql_raw` 缺失聚合一条降级警告。新增必需依赖需在清单登记
+- **MQ 消息契约统一放 `common/mq/message.go`**：`ApiLogMessage`、`ArticleLogMessage`、`TaskRunRecordMessage` 与对应的 `PublishApiLog` / `PublishArticleLog` / `PublishTaskRunRecord` 集中维护，业务与中间件只组装消息结构并调用发布函数；队列名常量放在 `common/constants/queues.go`，任务执行记录由定时任务与手动 `/task/syncer` 投递到 `TASK_RUN_RECORD_QUEUE`，发布失败只记录日志
 - **工具链与依赖版本锁定**：`go.mod` 的 `go` 指令是 `1.24.0`，`Dockerfile` 用 `golang:1.24-alpine3.20` 且 `GOTOOLCHAIN=local`。因此 `validator/v10` 必须停在 **v10.30.0**（v10.30.1 起要求 go 1.25），`golang.org/x/*` 也压在对应版本（crypto v0.46.0 / net v0.47.0 / sync v0.19.0 / sys v0.39.0 / text v0.32.0），否则 Docker 构建会报 `go.mod requires go >= 1.25.0`。**升级依赖后必须用 `GOTOOLCHAIN=local go build ./...` 复核**：默认的 `GOTOOLCHAIN=auto` 会静默下载并使用更高的 toolchain，让版本漂移在本地完全看不出来，本仓库踩过一次、是 Docker 构建失败才暴露的
 
 ### Swagger 文档
