@@ -206,6 +206,11 @@ class IntentRouter:
         # 复用主链路的 tags/metadata，但意图链自身的 Run 名称固定为 intent.route
         config = dict(runnable_config) if runnable_config else {}
         config["run_name"] = "intent.route"
+        # metadata 重建而非原地更新，避免把意图场景写回调用方持有的字典
+        config["metadata"] = {
+            **(config.get("metadata") or {}),
+            "scene": "intent_route",
+        }
         try:
             if self._use_structured_output:
                 intents, resolution = await self._route_structured(question, config)

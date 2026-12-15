@@ -20,16 +20,15 @@ from app.internal.services import (
 )
 
 from .clients import SpringClientDep
-from .database import DbSessionFactoryDep
-from .mappers import AiHistoryMapperDep, AiUserSummaryMapperDep
+from .mappers import AiCallMapperDep, AiHistoryMapperDep, AiUserSummaryMapperDep
 from .tools import AgentToolFactoriesDep
 
 
 def provide_ai_call_recorder(
-    session_factory: DbSessionFactoryDep,
+    ai_call_mapper: AiCallMapperDep,
 ) -> AiCallRecorder:
-    """装配 AI 调用记录器单例，MySQL 会话工厂由依赖注入提供"""
-    return get_ai_call_recorder(session_factory)
+    """装配 AI 调用记录器单例，AI 调用记录 Mapper 由依赖注入提供"""
+    return get_ai_call_recorder(ai_call_mapper)
 
 
 def provide_gpt_service(

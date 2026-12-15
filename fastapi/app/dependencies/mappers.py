@@ -4,6 +4,7 @@ from fastapi import Depends
 
 from app.core.db import get_clickhouse_session_factory
 from app.internal.crud import (
+    AiCallMapper,
     AiHistoryMapper,
     AiUserSummaryMapper,
     ApiLogMapper,
@@ -11,6 +12,7 @@ from app.internal.crud import (
     McpServerConfigMapper,
     UserMapper,
     VectorMapper,
+    get_ai_call_mapper,
     get_ai_history_mapper,
     get_ai_user_summary_mapper,
     get_api_log_mapper,
@@ -20,7 +22,7 @@ from app.internal.crud import (
     get_vector_store_mapper,
 )
 
-from .database import ClickHouseSessionFactoryDep
+from .database import ClickHouseSessionFactoryDep, DbSessionFactoryDep
 from .logger import LoggerDep
 
 
@@ -50,11 +52,19 @@ def provide_vector_store_mapper(logger: LoggerDep) -> VectorMapper:
     return get_vector_store_mapper(logger)
 
 
+def provide_ai_call_mapper(
+    session_factory: DbSessionFactoryDep,
+) -> AiCallMapper:
+    """装配 AI 调用记录 Mapper 单例，MySQL 会话工厂来自依赖注入"""
+    return get_ai_call_mapper(session_factory)
+
+
 def resolve_article_mapper() -> ArticleMapper:
     """在调度器等非请求链路中解析文章数仓 Mapper"""
     return get_article_mapper(get_clickhouse_session_factory())
 
 
+AiCallMapperDep = Annotated[AiCallMapper, Depends(provide_ai_call_mapper)]
 AiHistoryMapperDep = Annotated[AiHistoryMapper, Depends(get_ai_history_mapper)]
 AiUserSummaryMapperDep = Annotated[
     AiUserSummaryMapper, Depends(get_ai_user_summary_mapper)

@@ -42,6 +42,7 @@ from .tools.ragTools import RAGTools, get_rag_tools
 from .tools.springSqlTool import SpringSqlTool, get_spring_sql_tool
 from .tools.warehouseTools import ClickHouseWarehouseTools, get_warehouse_tools
 from .assembly.toolFactories import AgentToolFactories, default_agent_tool_factories
+from .callbacks import AiCallCallbackHandler
 from .permissions.toolScope import (
     ToolScope,
     clear_tool_scope,
@@ -86,6 +87,7 @@ __all__: list[str] = [
     "get_reference_content_extractor",
     "AgentToolFactories",
     "default_agent_tool_factories",
+    "AiCallCallbackHandler",
     "ToolScope",
     "set_tool_scope",
     "get_tool_scope",

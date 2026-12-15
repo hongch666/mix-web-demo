@@ -1,12 +1,12 @@
 import contextvars
 import os
-import time
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Optional
 
 from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.agents import AgentAction
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
@@ -16,10 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import is_memory_user, normalize_user_id
 from app.core.base import Logger, LoggerProtocol
 from app.core.config import load_config
-from app.core.constants import Defaults, Messages, Prompts
-from app.core.middleware import get_current_user_id
+from app.core.constants import Messages, Prompts
 from app.internal.agents import (
     AgentToolFactories,
+    AiCallCallbackHandler,
     IntentRouter,
     default_agent_tool_factories,
     is_direct_chat_intent,
@@ -658,6 +658,7 @@ class BaseAiService:
         # metadata 重建而非原地更新，避免改动调用方持有的字典
         config["metadata"] = {
             **(config.get("metadata") or {}),
+            "scene": "memory_compact",
             "memory_compact_rounds": folded_rounds,
         }
         return config
@@ -734,43 +735,15 @@ class BaseAiService:
             self._logger.warning(Messages.LLM_INVALID_USER_ID(user_id))
         return normalized
 
-    async def _record_ai_call(
-        self,
-        scene: str,
-        *,
-        user_id: Any,
-        streaming: bool,
-        duration_ms: int,
-        status: str,
-        input_chars: int,
-        output_chars: int,
-        error_message: Optional[str] = None,
-    ) -> None:
-        """记录一次 AI 调用，记录器未注入或写入失败时静默跳过，不影响业务响应"""
-        recorder = getattr(self, "_ai_call_recorder", None)
-        if recorder is None:
-            return
-        normalized_user_id: Optional[int] = None
-        if user_id is not None:
-            try:
-                normalized_user_id = int(user_id)
-            except (TypeError, ValueError):
-                normalized_user_id = None
-        try:
-            await recorder.record(
-                user_id=normalized_user_id,
-                scene=scene,
-                provider=self.service_name,
-                model=self.model_name,
-                streaming=streaming,
-                status=status,
-                duration_ms=duration_ms,
-                input_chars=input_chars,
-                output_chars=output_chars,
-                error_message=error_message,
-            )
-        except Exception as error:
-            self._logger.warning(Messages.AI_CALL_RECORD_SAVED_FAILED(error))
+    @staticmethod
+    def _with_scene(config: Optional[dict], scene: str) -> dict:
+        """复制运行配置并写入调用场景元数据，避免修改调用方持有的字典"""
+        resolved: dict = dict(config) if config else {}
+        resolved["metadata"] = {
+            **(resolved.get("metadata") or {}),
+            "scene": scene,
+        }
+        return resolved
 
     @staticmethod
     def _extract_message_content(content: Any) -> str:
@@ -972,6 +945,19 @@ class BaseAiService:
             self.agent_executor = None
             self.intent_router = None
 
+    def _build_ai_call_callbacks(self) -> Optional[list[BaseCallbackHandler]]:
+        """构建绑定当前服务与记录器的模型调用回调，未注入记录器时返回 None"""
+        recorder = getattr(self, "_ai_call_recorder", None)
+        if recorder is None:
+            return None
+        return [
+            AiCallCallbackHandler(
+                recorder=recorder,
+                provider=self.service_name,
+                model_name=self.model_name,
+            )
+        ]
+
     def _initialize_llm_service(self) -> None:
         """从配置中初始化 CloseAI 客户端和 Agent 能力"""
         try:
@@ -1001,6 +987,7 @@ class BaseAiService:
                     timeout=self._timeout,
                     **self._build_temperature_option(service_cfg),
                     **self._build_llm_client_options(service_cfg),
+                    callbacks=self._build_ai_call_callbacks(),
                 )
                 self._initialize_agent_stack(max_iterations=agent_max_iterations)
                 self._logger.info(self._build_initialization_success_message())
@@ -1013,62 +1000,38 @@ class BaseAiService:
 
     async def basic_chat(self, message: str) -> str:
         """最基础的对话接口 - 不使用知识库和向量数据库"""
-        started: float = time.monotonic()
-        status: str = "success"
-        error_message: Optional[str] = None
-        output_chars: int = 0
         try:
             self._logger.info(Messages.BASIC_CHAT_START(message))
 
             if not getattr(self, "llm", None):
-                status = "failed"
-                error_message = Messages.INITIALIZATION_ERROR
                 return Messages.INITIALIZATION_ERROR
 
             messages = [
                 SystemMessage(content=Messages.CHAT_SYSTEM_MESSAGE),
                 HumanMessage(content=message),
             ]
-            response = await self.llm.ainvoke(messages)
+            response = await self.llm.ainvoke(
+                messages, config=self._with_scene(None, "basic_chat")
+            )
 
             result: str = response.content
-            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.BASIC_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
-            status = "failed"
-            error_message = str(error)
             self._logger.error(
                 Messages.BASIC_CHAT_EXCEPTION(self.service_name, str(error))
             )
             return Messages.CHAT_SERVICE_ERROR(error)
-        finally:
-            await self._record_ai_call(
-                "basic_chat",
-                user_id=get_current_user_id(),
-                streaming=False,
-                duration_ms=int((time.monotonic() - started) * 1000),
-                status=status,
-                input_chars=len(message or ""),
-                output_chars=output_chars,
-                error_message=error_message,
-            )
 
     async def with_reference_chat(self, message: str, reference_content: str) -> str:
         """基于参考文本进行评价和打分"""
-        started: float = time.monotonic()
-        status: str = "success"
-        error_message: Optional[str] = None
-        output_chars: int = 0
         try:
             self._logger.info(Messages.REFERENCE_CHAT_START(len(reference_content)))
 
             if not getattr(self, "llm", None):
-                status = "failed"
-                error_message = Messages.INITIALIZATION_ERROR
                 return Messages.INITIALIZATION_ERROR
 
             prompt = self._get_reference_evaluation_prompt(message, reference_content)
@@ -1077,45 +1040,27 @@ class BaseAiService:
                 HumanMessage(content=prompt),
             ]
 
-            response = await self.llm.ainvoke(messages)
+            response = await self.llm.ainvoke(
+                messages, config=self._with_scene(None, "with_reference_chat")
+            )
             result: str = response.content
-            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.REFERENCE_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
-            status = "failed"
-            error_message = str(error)
             self._logger.error(
                 Messages.REFERENCE_CHAT_EXCEPTION(self.service_name, str(error))
             )
             return Messages.CHAT_SERVICE_ERROR(error)
-        finally:
-            await self._record_ai_call(
-                "with_reference_chat",
-                user_id=get_current_user_id(),
-                streaming=False,
-                duration_ms=int((time.monotonic() - started) * 1000),
-                status=status,
-                input_chars=len(message or "") + len(reference_content or ""),
-                output_chars=output_chars,
-                error_message=error_message,
-            )
 
     async def summarize_content(self, content: str, max_length: int = 1000) -> str:
         """总结长文本内容"""
-        started: float = time.monotonic()
-        status: str = "success"
-        error_message: Optional[str] = None
-        output_chars: int = 0
         try:
             self._logger.info(Messages.SUMMARIZE_START(self.service_name, len(content)))
 
             if not getattr(self, "llm", None):
-                status = "failed"
-                error_message = Messages.INITIALIZATION_ERROR
                 return Messages.INITIALIZATION_ERROR
 
             prompt = self._get_summarize_prompt(content, max_length)
@@ -1124,32 +1069,20 @@ class BaseAiService:
                 HumanMessage(content=prompt),
             ]
 
-            response = await self.llm.ainvoke(messages)
+            response = await self.llm.ainvoke(
+                messages, config=self._with_scene(None, "summarize_content")
+            )
             result: str = response.content[:max_length]
-            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.SUMMARIZE_COMPLETED(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
-            status = "failed"
-            error_message = str(error)
             self._logger.error(
                 Messages.SUMMARIZE_EXCEPTION(self.service_name, str(error))
             )
             return Messages.SUMMARIZE_SERVICE_ERROR(error)
-        finally:
-            await self._record_ai_call(
-                "summarize_content",
-                user_id=get_current_user_id(),
-                streaming=False,
-                duration_ms=int((time.monotonic() - started) * 1000),
-                status=status,
-                input_chars=len(content or ""),
-                output_chars=output_chars,
-                error_message=error_message,
-            )
 
     async def simple_chat(
         self,
@@ -1169,31 +1102,24 @@ class BaseAiService:
             runnable_config: LangChain RunnableConfig (用于 LangSmith 追踪传播)
             notes: 记忆压缩说明的收集列表，调用方据此落库历史记录的思考字段
         """
-        started: float = time.monotonic()
-        status: str = "success"
-        error_message: Optional[str] = None
-        output_chars: int = 0
         try:
             normalized_user_id = self._normalize_user_id(user_id)
             self._logger.info(Messages.USER_SEND_MESSAGE(user_id, message))
+            config = self._with_scene(runnable_config, "chat_send")
 
             if not getattr(self, "llm", None):
-                status = "failed"
-                error_message = Messages.INITIALIZATION_ERROR
                 if raise_on_error:
                     raise RuntimeError(Messages.INITIALIZATION_ERROR)
                 return Messages.INITIALIZATION_ERROR
 
             if not self.agent_executor:
                 # Agent 不可用时降级为直连对话，与流式路径一致地带上历史记忆
-                config = dict(runnable_config) if runnable_config else {}
                 config.setdefault("run_name", "chat.direct")
                 messages = await self._build_direct_messages(
                     message, normalized_user_id, db, config, notes
                 )
                 response = await self.llm.ainvoke(messages, config=config)
                 result: str = response.content
-                output_chars = len(str(result or ""))
                 self._logger.info(
                     Messages.CHAT_REPLY_LENGTH(self.service_name, len(result))
                 )
@@ -1208,7 +1134,7 @@ class BaseAiService:
                     permission_msg,
                     intent_resolution,
                 ) = await self.intent_router.route_with_permission_check_async(
-                    message, normalized_user_id, db, runnable_config
+                    message, normalized_user_id, db, config
                 )
                 self._logger.info(
                     Messages.INTENT_WITH_PERMISSION(intent, has_permission)
@@ -1221,13 +1147,11 @@ class BaseAiService:
                     return permission_msg or Messages.NO_PERMISSION_ERROR
             elif self.intent_router:
                 intent, intent_resolution = await self.intent_router.route_async(
-                    message
+                    message, config
                 )
                 self._logger.info(Messages.INTENT_RECOGNIZED(intent))
 
             # 将意图信息补充到 runnable_config 中
-            config = dict(runnable_config) if runnable_config else {}
-            config.setdefault("metadata", {})
             config["metadata"].update(
                 {
                     "intent": intent,
@@ -1268,30 +1192,16 @@ class BaseAiService:
                 if raise_on_error and "output" not in agent_response:
                     raise RuntimeError(Messages.MESSAGE_RETRIEVAL_ERROR)
 
-            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
-            status = "failed"
-            error_message = str(error)
             self._logger.error(Messages.CHAT_EXCEPTION(self.service_name, str(error)))
             if raise_on_error:
                 raise
             return self._resolve_service_error_message(str(error))
-        finally:
-            await self._record_ai_call(
-                "chat_send",
-                user_id=user_id,
-                streaming=False,
-                duration_ms=int((time.monotonic() - started) * 1000),
-                status=status,
-                input_chars=len(message or ""),
-                output_chars=output_chars,
-                error_message=error_message,
-            )
 
     async def stream_chat(
         self,
@@ -1300,7 +1210,7 @@ class BaseAiService:
         db: Optional[AsyncSession] = None,
         runnable_config: Optional[dict] = None,
     ) -> AsyncGenerator[dict[str, str], None]:
-        """流式聊天接口入口，统计输出内容并记录本次调用的耗时与结果
+        """流式聊天接口入口，逐次模型调用由回调记录审计并透传流式事件
 
         Args:
             message: 用户消息
@@ -1308,43 +1218,13 @@ class BaseAiService:
             db: 数据库会话
             runnable_config: LangChain RunnableConfig (用于 LangSmith 追踪传播)
         """
-        started: float = time.monotonic()
-        status: str = "success"
-        error_message: Optional[str] = None
-        output_chars: int = 0
-        try:
-            async for chunk in self._stream_chat_core(
-                message=message,
-                user_id=user_id,
-                db=db,
-                runnable_config=runnable_config,
-            ):
-                if isinstance(chunk, dict):
-                    chunk_type = str(chunk.get("type", Defaults.STREAM_TYPE_CONTENT))
-                    chunk_content = str(chunk.get("content", "") or "")
-                    if chunk_type == Defaults.STREAM_TYPE_ERROR:
-                        status = "failed"
-                        error_message = chunk_content or error_message
-                    elif chunk_type == Defaults.STREAM_TYPE_CONTENT:
-                        output_chars += len(chunk_content)
-                else:
-                    output_chars += len(str(chunk))
-                yield chunk
-        except Exception as error:
-            status = "failed"
-            error_message = str(error)
-            raise
-        finally:
-            await self._record_ai_call(
-                "chat_stream",
-                user_id=user_id,
-                streaming=True,
-                duration_ms=int((time.monotonic() - started) * 1000),
-                status=status,
-                input_chars=len(message or ""),
-                output_chars=output_chars,
-                error_message=error_message,
-            )
+        async for chunk in self._stream_chat_core(
+            message=message,
+            user_id=user_id,
+            db=db,
+            runnable_config=runnable_config,
+        ):
+            yield chunk
 
     async def _stream_chat_core(
         self,
@@ -1366,13 +1246,13 @@ class BaseAiService:
             self._logger.info(Messages.USER_START_STREAMING_CHAT(user_id, message))
             # 记忆压缩说明先以思考帧下发，让前端知道本轮在回答前整理过历史
             notes: list[str] = []
+            config = self._with_scene(runnable_config, "chat_stream")
 
             if not getattr(self, "llm", None):
                 yield {"type": "error", "content": Messages.INITIALIZATION_ERROR}
                 return
 
             if not self.agent_executor:
-                config = dict(runnable_config) if runnable_config else {}
                 config.setdefault("run_name", "chat.direct")
                 messages = await self._build_direct_messages(
                     message, normalized_user_id, db, config, notes
@@ -1418,7 +1298,7 @@ class BaseAiService:
                     permission_msg,
                     intent_resolution,
                 ) = await self.intent_router.route_with_permission_check_async(
-                    message, normalized_user_id, db, runnable_config
+                    message, normalized_user_id, db, config
                 )
                 self._logger.info(
                     Messages.INTENT_WITH_PERMISSION(intent, has_permission)
@@ -1438,13 +1318,11 @@ class BaseAiService:
 
             elif self.intent_router:
                 intent, intent_resolution = await self.intent_router.route_async(
-                    message
+                    message, config
                 )
                 self._logger.info(Messages.INTENT_RECOGNIZED(intent))
 
             # 将意图信息补充到 runnable_config 中
-            config = dict(runnable_config) if runnable_config else {}
-            config.setdefault("metadata", {})
             config["metadata"].update(
                 {
                     "intent": intent,

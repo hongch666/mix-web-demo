@@ -217,16 +217,18 @@ async def test_route_async_keeps_intent_route_name_with_parent_config() -> None:
             return "article_search"
 
     router.chain = _CapturingRunnable()
+    parent_metadata = {"intent": "x"}
 
     intent, _resolution = await router.route_async(
         "查数据库",
-        {"run_name": "chat.direct", "tags": ["env:prod"], "metadata": {"intent": "x"}},
+        {"run_name": "chat.direct", "tags": ["env:prod"], "metadata": parent_metadata},
     )
 
     assert intent == "article_search"
     assert captured["run_name"] == "intent.route"
     assert captured["tags"] == ["env:prod"]
-    assert captured["metadata"] == {"intent": "x"}
+    assert captured["metadata"] == {"intent": "x", "scene": "intent_route"}
+    assert parent_metadata == {"intent": "x"}
 
 
 # 关闭结构化输出时不绑定结构化链
