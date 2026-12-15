@@ -16,17 +16,6 @@ from app.internal.agents.tools.mcpTools import (
 )
 
 
-@pytest.fixture(autouse=True)
-def approved_connections(monkeypatch):
-    profiles = {
-        name: {"command": "mcp-server", "args": []}
-        for name in ("good", "bad", "my server", "svc")
-    }
-    monkeypatch.setattr(
-        mcp_module, "load_config", lambda _: {"mcp": {"stdio_profiles": profiles}}
-    )
-
-
 class _FakeEngine:
     """替换临时 SQLAlchemy 引擎，仅记录 dispose 是否被调用"""
 

@@ -58,14 +58,17 @@ async def update_server(
 @router.patch(
     "/{server_id}/enabled",
     response_model=ApiResponse[McpConfigItem],
-    summary="切换共用 MCP 档案",
+    summary="启停 MCP 档案",
 )
-@log("切换共用 MCP 档案")
+@log("启停 MCP 档案")
 @requireAdmin
 async def toggle_server(
-    server_id: PositiveId, request: AiEnabledUpdate, service: McpAdminServiceDep
+    server_id: PositiveId,
+    request: AiEnabledUpdate,
+    service: McpAdminServiceDep,
+    db: DbSession,
 ) -> ApiResponse[McpConfigItem]:
-    return success(await service.toggle(server_id, request.enabled))
+    return success(await service.toggle(db, server_id, request.enabled))
 
 
 @router.delete(

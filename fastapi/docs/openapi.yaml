@@ -1239,7 +1239,7 @@ paths:
     patch:
       tags:
       - MCP 管理
-      summary: 切换共用 MCP 档案
+      summary: 启停 MCP 档案
       operationId: toggle_server_mcp_servers__server_id__enabled_patch
       parameters:
       - name: server_id
