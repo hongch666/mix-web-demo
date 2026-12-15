@@ -5,6 +5,7 @@ from app.internal.agents import AgentToolFactories
 from app.internal.clients import SpringClient
 from app.internal.crud import AiHistoryMapper, AiUserSummaryMapper
 
+from ..aiCallRecorder import AiCallRecorder
 from ..baseAIService import BaseAiService
 
 
@@ -17,6 +18,7 @@ class GeminiService(BaseAiService):
         spring_client: SpringClient,
         tool_factories: Optional[AgentToolFactories] = None,
         ai_user_summary_mapper: Optional[AiUserSummaryMapper] = None,
+        ai_call_recorder: Optional[AiCallRecorder] = None,
     ) -> None:
         """以 Gemini 服务名与模型配置键初始化基类，并注入 Spring 客户端"""
         super().__init__(
@@ -26,6 +28,7 @@ class GeminiService(BaseAiService):
             model_config_key="gemini_model_name",
             tool_factories=tool_factories,
             ai_user_summary_mapper=ai_user_summary_mapper,
+            ai_call_recorder=ai_call_recorder,
         )
         self._spring_client: SpringClient = spring_client
 
@@ -36,8 +39,13 @@ def get_gemini_service(
     spring_client: SpringClient,
     tool_factories: Optional[AgentToolFactories] = None,
     ai_user_summary_mapper: Optional[AiUserSummaryMapper] = None,
+    ai_call_recorder: Optional[AiCallRecorder] = None,
 ) -> GeminiService:
     """获取 Gemini 服务单例实例"""
     return GeminiService(
-        ai_history_mapper, spring_client, tool_factories, ai_user_summary_mapper
+        ai_history_mapper,
+        spring_client,
+        tool_factories,
+        ai_user_summary_mapper,
+        ai_call_recorder,
     )

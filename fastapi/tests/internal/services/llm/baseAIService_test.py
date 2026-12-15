@@ -1481,3 +1481,46 @@ def test_init_reads_model_key_with_default_fallback(
     )
 
     assert service.model_name == "fallback-model"
+
+
+# 模型调用完成后向注入的记录器写入调用元数据
+@pytest.mark.anyio
+async def test_basic_chat_records_ai_call_metadata() -> None:
+    recorder = AsyncMock()
+    service = _make_service(
+        llm=_FakeStreamingLLM(invoke_result=_FakeResponse("reply")),
+        model_name="unit-test-model",
+        service_name="GPT",
+        _ai_call_recorder=recorder,
+    )
+
+    result = await service.basic_chat("hello")
+
+    assert result == "reply"
+    recorder.record.assert_awaited_once()
+    kwargs = recorder.record.await_args.kwargs
+    assert kwargs["scene"] == "basic_chat"
+    assert kwargs["provider"] == "GPT"
+    assert kwargs["model"] == "unit-test-model"
+    assert kwargs["streaming"] is False
+    assert kwargs["status"] == "success"
+    assert kwargs["input_chars"] == 5
+    assert kwargs["output_chars"] == 5
+    assert kwargs["error_message"] is None
+
+
+# 审计记录写入异常时不影响模型调用结果
+@pytest.mark.anyio
+async def test_basic_chat_swallows_ai_call_record_failure() -> None:
+    recorder = AsyncMock()
+    recorder.record.side_effect = RuntimeError("mysql down")
+    service = _make_service(
+        llm=_FakeStreamingLLM(invoke_result=_FakeResponse("reply")),
+        model_name="unit-test-model",
+        _ai_call_recorder=recorder,
+    )
+
+    result = await service.basic_chat("hello")
+
+    assert result == "reply"
+    recorder.record.assert_awaited_once()

@@ -17,6 +17,7 @@ from .logic.vectorSyncTask import (
 )
 from .logic.warehouseSyncTask import sync_warehouse_async, sync_warehouse_manually_async
 from .scheduler import resolve_task_enabled, start_scheduler
+from .taskRecord import publish_task_run_record, run_recorded_task
 
 __all__: list[str] = [
     "clear_analyze_caches_manually_async",
@@ -34,4 +35,6 @@ __all__: list[str] = [
     "start_scheduler",
     "sync_warehouse_async",
     "sync_warehouse_manually_async",
+    "publish_task_run_record",
+    "run_recorded_task",
 ]

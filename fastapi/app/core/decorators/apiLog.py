@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from starlette.responses import Content
 
 from app.core.base import Logger
-from app.core.constants import HttpCode, Messages
+from app.core.constants import HttpCode, Messages, RabbitQueues
 from app.core.db import send_to_queue_async
 from app.core.errors import BusinessException
 from app.core.middleware import get_current_user_id, get_current_username
@@ -627,7 +627,7 @@ async def _send_api_log_to_queue_async(
 
         # 发送到 RabbitMQ
         success: bool = await send_to_queue_async(
-            "api-log-queue", api_log_message, persistent=True
+            RabbitQueues.API_LOG, api_log_message, persistent=True
         )
         if success:
             Logger.info(Messages.API_RABBITMQ_LOGGING_SUCCESS)

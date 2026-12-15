@@ -8,6 +8,7 @@ from .intent import IntentConstants, IntentExpression, IntentResolution, IntentT
 from .messages import Messages
 from .metricNames import MetricNames
 from .prompts import Prompts
+from .rabbitQueues import RabbitQueues
 from .redisKeys import RedisKeys
 from .scripts import Scripts
 from .swaggerConfig import SwaggerConfig
@@ -24,6 +25,7 @@ __all__ = [
     "Scripts",
     "Prompts",
     "Defaults",
+    "RabbitQueues",
     "RedisKeys",
     "SwaggerConfig",
     "HttpCode",

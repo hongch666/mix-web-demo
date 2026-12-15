@@ -1,5 +1,6 @@
 import contextvars
 import os
+import time
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Optional
@@ -15,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import is_memory_user, normalize_user_id
 from app.core.base import Logger, LoggerProtocol
 from app.core.config import load_config
-from app.core.constants import Messages, Prompts
+from app.core.constants import Defaults, Messages, Prompts
+from app.core.middleware import get_current_user_id
 from app.internal.agents import (
     AgentToolFactories,
     IntentRouter,
@@ -27,6 +29,7 @@ from app.internal.agents import (
 from app.internal.crud import AiUserSummaryMapper
 from app.internal.models import AiUserSummary
 
+from .aiCallRecorder import AiCallRecorder
 from .contextBudget import (
     ChatHistoryItem,
     ContextBudgetConfig,
@@ -182,11 +185,14 @@ class BaseAiService:
         tool_factories: Optional[AgentToolFactories] = None,
         ai_user_summary_mapper: AiUserSummaryMapper | None = None,
         logger: Optional[LoggerProtocol] = None,
+        ai_call_recorder: Optional[AiCallRecorder] = None,
     ) -> None:
         """归一化代理环境变量后注入历史 Mapper、记忆摘要 Mapper、服务名配置与工具装配工厂，并触发 LLM 服务初始化"""
         self._normalize_proxy_env()
         # 日志器可注入，缺省回退全局单例
         self._logger: LoggerProtocol = logger or Logger
+        # AI 调用记录器可注入，未注入时不记录审计数据
+        self._ai_call_recorder: Optional[AiCallRecorder] = ai_call_recorder
         self.ai_history_mapper: Any = ai_history_mapper
         # 用户级记忆摘要 Mapper 由装配层显式注入
         if ai_user_summary_mapper is None:
@@ -728,6 +734,44 @@ class BaseAiService:
             self._logger.warning(Messages.LLM_INVALID_USER_ID(user_id))
         return normalized
 
+    async def _record_ai_call(
+        self,
+        scene: str,
+        *,
+        user_id: Any,
+        streaming: bool,
+        duration_ms: int,
+        status: str,
+        input_chars: int,
+        output_chars: int,
+        error_message: Optional[str] = None,
+    ) -> None:
+        """记录一次 AI 调用，记录器未注入或写入失败时静默跳过，不影响业务响应"""
+        recorder = getattr(self, "_ai_call_recorder", None)
+        if recorder is None:
+            return
+        normalized_user_id: Optional[int] = None
+        if user_id is not None:
+            try:
+                normalized_user_id = int(user_id)
+            except (TypeError, ValueError):
+                normalized_user_id = None
+        try:
+            await recorder.record(
+                user_id=normalized_user_id,
+                scene=scene,
+                provider=self.service_name,
+                model=self.model_name,
+                streaming=streaming,
+                status=status,
+                duration_ms=duration_ms,
+                input_chars=input_chars,
+                output_chars=output_chars,
+                error_message=error_message,
+            )
+        except Exception as error:
+            self._logger.warning(Messages.AI_CALL_RECORD_SAVED_FAILED(error))
+
     @staticmethod
     def _extract_message_content(content: Any) -> str:
         """兼容字符串和内容块，提取可展示的正文"""
@@ -969,10 +1013,16 @@ class BaseAiService:
 
     async def basic_chat(self, message: str) -> str:
         """最基础的对话接口 - 不使用知识库和向量数据库"""
+        started: float = time.monotonic()
+        status: str = "success"
+        error_message: Optional[str] = None
+        output_chars: int = 0
         try:
             self._logger.info(Messages.BASIC_CHAT_START(message))
 
             if not getattr(self, "llm", None):
+                status = "failed"
+                error_message = Messages.INITIALIZATION_ERROR
                 return Messages.INITIALIZATION_ERROR
 
             messages = [
@@ -982,23 +1032,43 @@ class BaseAiService:
             response = await self.llm.ainvoke(messages)
 
             result: str = response.content
+            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.BASIC_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
+            status = "failed"
+            error_message = str(error)
             self._logger.error(
                 Messages.BASIC_CHAT_EXCEPTION(self.service_name, str(error))
             )
             return Messages.CHAT_SERVICE_ERROR(error)
+        finally:
+            await self._record_ai_call(
+                "basic_chat",
+                user_id=get_current_user_id(),
+                streaming=False,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                status=status,
+                input_chars=len(message or ""),
+                output_chars=output_chars,
+                error_message=error_message,
+            )
 
     async def with_reference_chat(self, message: str, reference_content: str) -> str:
         """基于参考文本进行评价和打分"""
+        started: float = time.monotonic()
+        status: str = "success"
+        error_message: Optional[str] = None
+        output_chars: int = 0
         try:
             self._logger.info(Messages.REFERENCE_CHAT_START(len(reference_content)))
 
             if not getattr(self, "llm", None):
+                status = "failed"
+                error_message = Messages.INITIALIZATION_ERROR
                 return Messages.INITIALIZATION_ERROR
 
             prompt = self._get_reference_evaluation_prompt(message, reference_content)
@@ -1009,23 +1079,43 @@ class BaseAiService:
 
             response = await self.llm.ainvoke(messages)
             result: str = response.content
+            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.REFERENCE_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
+            status = "failed"
+            error_message = str(error)
             self._logger.error(
                 Messages.REFERENCE_CHAT_EXCEPTION(self.service_name, str(error))
             )
             return Messages.CHAT_SERVICE_ERROR(error)
+        finally:
+            await self._record_ai_call(
+                "with_reference_chat",
+                user_id=get_current_user_id(),
+                streaming=False,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                status=status,
+                input_chars=len(message or "") + len(reference_content or ""),
+                output_chars=output_chars,
+                error_message=error_message,
+            )
 
     async def summarize_content(self, content: str, max_length: int = 1000) -> str:
         """总结长文本内容"""
+        started: float = time.monotonic()
+        status: str = "success"
+        error_message: Optional[str] = None
+        output_chars: int = 0
         try:
             self._logger.info(Messages.SUMMARIZE_START(self.service_name, len(content)))
 
             if not getattr(self, "llm", None):
+                status = "failed"
+                error_message = Messages.INITIALIZATION_ERROR
                 return Messages.INITIALIZATION_ERROR
 
             prompt = self._get_summarize_prompt(content, max_length)
@@ -1036,16 +1126,30 @@ class BaseAiService:
 
             response = await self.llm.ainvoke(messages)
             result: str = response.content[:max_length]
+            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.SUMMARIZE_COMPLETED(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
+            status = "failed"
+            error_message = str(error)
             self._logger.error(
                 Messages.SUMMARIZE_EXCEPTION(self.service_name, str(error))
             )
             return Messages.SUMMARIZE_SERVICE_ERROR(error)
+        finally:
+            await self._record_ai_call(
+                "summarize_content",
+                user_id=get_current_user_id(),
+                streaming=False,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                status=status,
+                input_chars=len(content or ""),
+                output_chars=output_chars,
+                error_message=error_message,
+            )
 
     async def simple_chat(
         self,
@@ -1065,11 +1169,17 @@ class BaseAiService:
             runnable_config: LangChain RunnableConfig (用于 LangSmith 追踪传播)
             notes: 记忆压缩说明的收集列表，调用方据此落库历史记录的思考字段
         """
+        started: float = time.monotonic()
+        status: str = "success"
+        error_message: Optional[str] = None
+        output_chars: int = 0
         try:
             normalized_user_id = self._normalize_user_id(user_id)
             self._logger.info(Messages.USER_SEND_MESSAGE(user_id, message))
 
             if not getattr(self, "llm", None):
+                status = "failed"
+                error_message = Messages.INITIALIZATION_ERROR
                 if raise_on_error:
                     raise RuntimeError(Messages.INITIALIZATION_ERROR)
                 return Messages.INITIALIZATION_ERROR
@@ -1083,6 +1193,7 @@ class BaseAiService:
                 )
                 response = await self.llm.ainvoke(messages, config=config)
                 result: str = response.content
+                output_chars = len(str(result or ""))
                 self._logger.info(
                     Messages.CHAT_REPLY_LENGTH(self.service_name, len(result))
                 )
@@ -1157,16 +1268,30 @@ class BaseAiService:
                 if raise_on_error and "output" not in agent_response:
                     raise RuntimeError(Messages.MESSAGE_RETRIEVAL_ERROR)
 
+            output_chars = len(str(result or ""))
             self._logger.info(
                 Messages.CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
+            status = "failed"
+            error_message = str(error)
             self._logger.error(Messages.CHAT_EXCEPTION(self.service_name, str(error)))
             if raise_on_error:
                 raise
             return self._resolve_service_error_message(str(error))
+        finally:
+            await self._record_ai_call(
+                "chat_send",
+                user_id=user_id,
+                streaming=False,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                status=status,
+                input_chars=len(message or ""),
+                output_chars=output_chars,
+                error_message=error_message,
+            )
 
     async def stream_chat(
         self,
@@ -1175,7 +1300,60 @@ class BaseAiService:
         db: Optional[AsyncSession] = None,
         runnable_config: Optional[dict] = None,
     ) -> AsyncGenerator[dict[str, str], None]:
-        """流式聊天接口
+        """流式聊天接口入口，统计输出内容并记录本次调用的耗时与结果
+
+        Args:
+            message: 用户消息
+            user_id: 用户ID
+            db: 数据库会话
+            runnable_config: LangChain RunnableConfig (用于 LangSmith 追踪传播)
+        """
+        started: float = time.monotonic()
+        status: str = "success"
+        error_message: Optional[str] = None
+        output_chars: int = 0
+        try:
+            async for chunk in self._stream_chat_core(
+                message=message,
+                user_id=user_id,
+                db=db,
+                runnable_config=runnable_config,
+            ):
+                if isinstance(chunk, dict):
+                    chunk_type = str(chunk.get("type", Defaults.STREAM_TYPE_CONTENT))
+                    chunk_content = str(chunk.get("content", "") or "")
+                    if chunk_type == Defaults.STREAM_TYPE_ERROR:
+                        status = "failed"
+                        error_message = chunk_content or error_message
+                    elif chunk_type == Defaults.STREAM_TYPE_CONTENT:
+                        output_chars += len(chunk_content)
+                else:
+                    output_chars += len(str(chunk))
+                yield chunk
+        except Exception as error:
+            status = "failed"
+            error_message = str(error)
+            raise
+        finally:
+            await self._record_ai_call(
+                "chat_stream",
+                user_id=user_id,
+                streaming=True,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                status=status,
+                input_chars=len(message or ""),
+                output_chars=output_chars,
+                error_message=error_message,
+            )
+
+    async def _stream_chat_core(
+        self,
+        message: str,
+        user_id: int | str = 0,
+        db: Optional[AsyncSession] = None,
+        runnable_config: Optional[dict] = None,
+    ) -> AsyncGenerator[dict[str, str], None]:
+        """流式聊天接口核心实现，按意图路由并在最后汇总输出
 
         Args:
             message: 用户消息

@@ -1,3 +1,4 @@
+from .aiCallRecorder import AiCallRecorder, get_ai_call_recorder
 from .baseAIService import BaseAiService, get_agent_prompt, initialize_ai_tools
 from .extend import (
     ClaudeService,
@@ -15,6 +16,8 @@ from .extend import (
 )
 
 __all__ = [
+    "AiCallRecorder",
+    "get_ai_call_recorder",
     "BaseAiService",
     "get_agent_prompt",
     "initialize_ai_tools",

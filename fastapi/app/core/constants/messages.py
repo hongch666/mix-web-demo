@@ -667,6 +667,16 @@ class Messages:
         return f"发送消息到队列 [{queue_name}] 失败: {error}"
 
     @staticmethod
+    def AI_CALL_RECORD_SAVED_FAILED(error: Exception) -> str:
+        """构造 AI 调用记录写入失败的错误消息"""
+        return f"写入 AI 调用记录失败: {error}"
+
+    @staticmethod
+    def TASK_RUN_RECORD_PUBLISH_FAILED(task_name: str, error: Exception) -> str:
+        """构造任务执行记录投递失败的错误消息"""
+        return f"投递任务执行记录失败 task={task_name}: {error}"
+
+    @staticmethod
     def RABBITMQ_CONNECTION_CLOSE_FAILED(error: Exception) -> str:
         """构造关闭 RabbitMQ 连接失败的错误消息"""
         return f"关闭 RabbitMQ 连接失败: {error}"

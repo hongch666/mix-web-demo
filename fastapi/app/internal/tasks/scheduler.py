@@ -22,6 +22,7 @@ from .logic.vectorSyncTask import (
     export_article_vectors_to_postgres_async,
 )
 from .logic.warehouseSyncTask import sync_warehouse_async
+from .taskRecord import run_recorded_task
 
 
 async def _run_measured_task(
@@ -38,7 +39,7 @@ async def _run_measured_task(
     with tracer.start_as_current_span(f"job:{task_name}") as span:
         span.set_attribute("job.name", task_name)
         try:
-            return await task_func()
+            return await run_recorded_task(task_name, "scheduled", task_func)
         except Exception as error:
             result = "failure"
             span.record_exception(error)
