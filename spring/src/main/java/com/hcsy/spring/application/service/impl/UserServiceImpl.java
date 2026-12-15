@@ -29,6 +29,7 @@ import com.hcsy.spring.common.utils.PasswordEncryptor;
 import com.hcsy.spring.common.utils.RedisUtil;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.UserPasswordProperties;
+import com.hcsy.spring.entity.dto.AiUserProfileDTO;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
 import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
@@ -750,6 +751,44 @@ public class UserServiceImpl implements UserService {
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
 
+    @Override
+    public Mono<User> createAiUser(AiUserProfileDTO profile) {
+        if (!hasText(profile.name())) {
+            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, "AI 用户名不能为空"));
+        }
+        User user = new User();
+        user.setName(profile.name().strip());
+        user.setRole(Defaults.AI_ROLE);
+        user.setPassword(UUID.randomUUID().toString());
+        user.setEmail(hasText(profile.email()) ? profile.email().strip() : null);
+        user.setImg(profile.img());
+        user.setSignature(profile.signature());
+        return saveUserAndStatus(user)
+            .onErrorMap(DuplicateKeyException.class, error -> conflict("用户名或邮箱已被占用"));
+    }
+
+    @Override
+    public Mono<Void> updateAiUser(Long userId, AiUserProfileDTO profile) {
+        return transactionalOperator.transactional(userRepository.findByIdForUpdate(userId)
+            .filter(user -> Defaults.AI_ROLE.equals(user.getRole()))
+            .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_USER)))
+            .flatMap(user -> {
+                if (profile.email() != null) {
+                    user.setEmail(hasText(profile.email()) ? profile.email().strip() : null);
+                }
+                if (profile.img() != null) {
+                    user.setImg(profile.img());
+                }
+                if (profile.signature() != null) {
+                    user.setSignature(profile.signature());
+                }
+                user.setUpdateAt(LocalDateTime.now());
+                return userRepository.save(user);
+            }))
+            .onErrorMap(DuplicateKeyException.class, error -> conflict("邮箱已被占用"))
+            .then(Mono.defer(this::evictAllUsersCache));
+    }
+
     /**
      * 为用户填充登录状态并按在线优先排序，内存分页后逐个补齐在线设备数组装分页列表VO
      */
@@ -779,6 +818,9 @@ public class UserServiceImpl implements UserService {
      * 为用户创建令牌登录会话并回写最后登录时间
      */
     private Mono<UserLoginVO> loginUser(User user) {
+        if (Defaults.AI_ROLE.equals(user.getRole())) {
+            return Mono.error(unauthorized(Messages.LOGIN));
+        }
         return tokenService.createLoginSession(user.getId(), user.getName())
             .flatMap(login -> markLastLoginTime(user).thenReturn(login));
     }

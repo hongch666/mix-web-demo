@@ -1,6 +1,7 @@
 package com.hcsy.spring.entity.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
 /**
@@ -17,6 +18,10 @@ public class CommentsQueryDTO {
 
     @Schema(description = "用户名（模糊匹配）")
     private String username;
+
+    @Schema(description = "AI 评论作者 ID")
+    @Positive
+    private Long authorId;
 
     @Schema(description = "文章标题（模糊匹配）")
     private String articleTitle;

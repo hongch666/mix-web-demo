@@ -21,6 +21,9 @@ import reactor.core.publisher.Mono;
  * 负责文章实体（Article）的响应式数据访问，含发布、浏览计数、排行统计与 Excel 导出查询
  */
 public interface ArticleRepository extends ReactiveCrudRepository<Article, Long> {
+
+    @Query("SELECT id FROM article WHERE id = :id FOR UPDATE")
+    Mono<Long> lockById(Long id);
     /**
      * 按创建时间升序查询指定状态（如已发布）的文章列表
      */

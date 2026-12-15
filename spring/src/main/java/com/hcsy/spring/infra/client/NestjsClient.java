@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
 
 /**
- * 封装对 NestJS 服务的调用，通过邮件与短信接口发送验证码
+ * 封装对 NestJS 服务的调用
  */
 @Component
 @RequiredArgsConstructor

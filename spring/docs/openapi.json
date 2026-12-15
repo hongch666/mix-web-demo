@@ -386,6 +386,88 @@
         }
       }
     },
+    "/users/internal/ai/{id}" : {
+      "put" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "更新 AI 用户资料（内部）",
+        "operationId" : "updateAiUser",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AiUserProfileDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/comments" : {
       "get" : {
         "tags" : [
@@ -424,6 +506,15 @@
             "required" : false,
             "schema" : {
               "description" : "用户名（模糊匹配）"
+            }
+          },
+          {
+            "name" : "author_id",
+            "in" : "query",
+            "description" : "AI 评论作者 ID",
+            "required" : false,
+            "schema" : {
+              "description" : "AI 评论作者 ID"
             }
           },
           {
@@ -2858,6 +2949,137 @@
         }
       }
     },
+    "/users/internal/ai" : {
+      "get" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "获取所有AI用户（内部）",
+        "description" : "获取 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者",
+        "operationId" : "getAllAiUsersInternal",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUserListVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "用户模块"
+        ],
+        "summary" : "创建 AI 用户（内部）",
+        "operationId" : "createAiUser",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AiUserProfileDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUserVO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/google/unbind" : {
       "post" : {
         "tags" : [
@@ -4343,6 +4565,88 @@
         }
       }
     },
+    "/comments/internal/ai/{articleId}/replace" : {
+      "post" : {
+        "tags" : [
+          "评论模块"
+        ],
+        "summary" : "按作者替换 AI 评论（内部）",
+        "operationId" : "replaceAiComments",
+        "parameters" : [
+          {
+            "name" : "article_id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AiCommentsReplaceDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/collects" : {
       "post" : {
         "tags" : [
@@ -5374,68 +5678,6 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultListUserVO"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/users/internal/ai" : {
-      "get" : {
-        "tags" : [
-          "用户模块"
-        ],
-        "summary" : "获取所有AI用户（内部）",
-        "description" : "获取 role 为 ai 的用户列表，供内部服务按用户名解析 AI 评论作者",
-        "operationId" : "getAllAiUsersInternal",
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultUserListVO"
                 }
               }
             }
@@ -7866,6 +8108,16 @@
               }
             }
           },
+          "503" : {
+            "description" : "AI 用户配置暂不可用",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "403" : {
             "description" : "无权限访问该资源",
             "content" : {
@@ -7950,6 +8202,15 @@
             }
           },
           {
+            "name" : "author_id",
+            "in" : "query",
+            "description" : "AI 评论作者 ID",
+            "required" : false,
+            "schema" : {
+              "description" : "AI 评论作者 ID"
+            }
+          },
+          {
             "name" : "article_title",
             "in" : "query",
             "description" : "文章标题（模糊匹配）",
@@ -7975,6 +8236,87 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultPageVOCommentsVO"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "AI 用户配置暂不可用",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "无权限访问该资源",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comments/ai/authors" : {
+      "get" : {
+        "tags" : [
+          "评论模块"
+        ],
+        "summary" : "查询可见的 AI 评论作者",
+        "operationId" : "listAiAuthors",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultListUserVO"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "AI 用户配置暂不可用",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -11037,6 +11379,46 @@
           "msg"
         ]
       },
+      "AiUserProfileDTO" : {
+        "properties" : {
+          "name" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "AI 用户名，新建时必填",
+            "maxLength" : 50,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "邮箱",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "img" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "头像",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "signature" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "description" : "签名",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        }
+      },
       "CommentUpdateDTO" : {
         "description" : "更新评论请求",
         "properties" : {
@@ -12544,6 +12926,45 @@
         "required" : [
           "code",
           "msg"
+        ]
+      },
+      "AiCommentsReplaceDTO" : {
+        "properties" : {
+          "comments" : {
+            "type" : "array",
+            "description" : "本次成功生成的评论",
+            "items" : {
+              "$ref" : "#/components/schemas/Item"
+            }
+          }
+        },
+        "required" : [
+          "comments"
+        ]
+      },
+      "Item" : {
+        "properties" : {
+          "user_id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "AI 作者 ID"
+          },
+          "content" : {
+            "type" : "string",
+            "description" : "评论正文"
+          },
+          "star" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "评分",
+            "maximum" : 10,
+            "minimum" : 1
+          }
+        },
+        "required" : [
+          "content",
+          "star",
+          "user_id"
         ]
       },
       "ArticleCollectDTO" : {

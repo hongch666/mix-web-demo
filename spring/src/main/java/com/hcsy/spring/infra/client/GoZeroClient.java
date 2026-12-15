@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
 
 /**
- * 封装对 GoZero 服务的调用，将数据变更事件同步到 Elasticsearch
+ * 封装对 GoZero 服务的调用
  */
 @Component
 @RequiredArgsConstructor
