@@ -2,11 +2,10 @@ import asyncio
 from datetime import datetime
 from functools import lru_cache
 
-from sqlalchemy import select, text, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import async_engine
 from app.core.errors import BusinessException
 from app.internal.agents import MCPServerTools, validate_mcp_connection
 from app.internal.cache import McpConfigCache
@@ -94,42 +93,21 @@ class McpAdminService:
     async def remove(self, db: AsyncSession, row_id: int) -> None:
         row = await self._require_row(db, row_id, lock=True)
         if row.enabled:
-            raise BusinessException.conflict("请先停用当前 MCP 档案")
+            raise BusinessException.conflict("请先停用此 MCP 档案")
         await db.delete(row)
         await db.commit()
         await self._cache.invalidate()
 
-    async def toggle(self, row_id: int, enabled: int) -> McpConfigItem:
-        async with async_engine.connect() as connection:
-            lock_name = "mix_fastapi_shared_mcp"
-            lock_parameters = {"name": lock_name}
-            locked = await connection.scalar(
-                text("SELECT GET_LOCK(:name, 5)"), lock_parameters
-            )
-            if locked != 1:
-                raise BusinessException.conflict("正在切换 MCP 配置，请重试")
-            try:
-                async with AsyncSession(bind=connection, expire_on_commit=False) as db:
-                    row = await self._require_row(db, row_id, lock=True)
-                    if enabled:
-                        validate_mcp_connection(row)
-                        await db.execute(
-                            update(McpServerConfig)
-                            .where(
-                                McpServerConfig.id != row_id,
-                                McpServerConfig.enabled == 1,
-                            )
-                            .values(enabled=0, updated_at=datetime.now())
-                        )
-                    row.enabled = enabled
-                    row.updated_at = datetime.now()
-                    await db.flush()
-                    item = self._item(row)
-                await connection.commit()
-            finally:
-                await connection.execute(
-                    text("SELECT RELEASE_LOCK(:name)"), lock_parameters
-                )
+    async def toggle(self, db: AsyncSession, row_id: int, enabled: int) -> McpConfigItem:
+        """独立启停指定档案并失效共用工具缓存"""
+        row = await self._require_row(db, row_id, lock=True)
+        if enabled:
+            validate_mcp_connection(row)
+        row.enabled = enabled
+        row.updated_at = datetime.now()
+        await db.flush()
+        item = self._item(row)
+        await db.commit()
         await self._cache.invalidate()
         return item
 

@@ -17,6 +17,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import is_memory_user, normalize_user_id
@@ -1630,9 +1631,10 @@ class AiServiceRegistry:
         self._mcp_mapper = mcp_mapper
         self._mcp_tools = mcp_tools
         self._active_tools: AgentToolFactories | None = None
-        self._mcp_fingerprint: tuple[str | None, int | None, datetime | None] | None = (
-            None
-        )
+        self._mcp_fingerprint: (
+            tuple[str | None, tuple[tuple[int, datetime | None], ...]] | None
+        ) = None
+        self._mcp_discovery_failed = False
         self._mcp_checked_at = 0.0
         self._models: dict[str, tuple[AiUserConfigData, AiService]] = {}
         self._lock = asyncio.Lock()
@@ -1701,45 +1703,55 @@ class AiServiceRegistry:
         async def load() -> list[dict[str, Any]]:
             async with AsyncSessionLocal() as db:
                 rows = await self._mcp_mapper.list_enabled_async(db)
-                return [{"id": row.id} for row in rows[:1]] or [{"id": None}]
+                return [{"ids": [row.id for row in rows]}]
 
         rows = (
-            await self._mcp_cache.get_entry_or_load(version, load)
+            await self._mcp_cache.get_entry_or_load(f"all:{version}", load)
             if version is not None
             else await load()
         )
-        active_id = rows[0]["id"] if rows else None
-        config = None
-        if active_id is not None:
+        active_ids = rows[0]["ids"] if rows else []
+        configs = []
+        if active_ids:
             async with AsyncSessionLocal() as db:
-                config = await db.get(McpServerConfig, active_id)
+                result = await db.scalars(
+                    select(McpServerConfig)
+                    .where(
+                        McpServerConfig.id.in_(active_ids), McpServerConfig.enabled == 1
+                    )
+                    .order_by(McpServerConfig.server_name)
+                )
+                configs = list(result)
+
         fingerprint = (
             version,
-            config.id if config and config.enabled else None,
-            config.updated_at if config and config.enabled else None,
+            tuple((config.id, config.updated_at) for config in configs),
         )
         self._mcp_checked_at = monotonic()
-        if self._mcp_fingerprint == fingerprint and self._active_tools is not None:
+        if (
+            self._mcp_fingerprint == fingerprint
+            and self._active_tools is not None
+            and not self._mcp_discovery_failed
+        ):
             return self._active_tools
-        factories = ()
-        if config is not None and config.enabled:
+
+        async def discover(config: McpServerConfig) -> tuple[str, Any] | None:
+            """限时发现单个 MCP 的工具，隔离连接失败"""
             try:
                 async with asyncio.timeout(5):
                     tools = await self._mcp_tools.discover_server_tools(config)
             except Exception:
-                tools = None
-            if tools is not None:
-                factories = (
-                    (
-                        config.server_name,
-                        lambda: SimpleNamespace(get_langchain_tools=lambda: tools),
-                    ),
-                )
-            else:
-                self._models.clear()
-                self._mcp_fingerprint = None
-                self._active_tools = None
-                return replace(self._tools, mcp_servers=())
+                return None
+            return config.server_name, SimpleNamespace(
+                get_langchain_tools=lambda: tools
+            )
+
+        discovered = await asyncio.gather(*(discover(config) for config in configs))
+        factories = tuple(
+            (name, lambda provider=provider: provider)
+            for name, provider in (item for item in discovered if item is not None)
+        )
+        self._mcp_discovery_failed = any(item is None for item in discovered)
         self._active_tools = replace(self._tools, mcp_servers=factories)
         self._mcp_fingerprint = fingerprint
         self._models.clear()

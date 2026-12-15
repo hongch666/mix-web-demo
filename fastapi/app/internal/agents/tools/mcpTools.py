@@ -1,6 +1,7 @@
 import asyncio
 import re
 from typing import Any, Optional, cast
+from urllib.parse import urlsplit
 
 from langchain_core.tools import BaseTool, StructuredTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -8,7 +9,6 @@ from langchain_mcp_adapters.sessions import Connection
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.base import Logger
-from app.core.config import load_config
 from app.core.constants import Messages
 from app.core.db import ASYNC_DATABASE_URL, AUTOCOMMIT
 from app.core.errors import BusinessException
@@ -22,25 +22,19 @@ MCP_SERVER_NAME_SANITIZE_PATTERN = re.compile(r"[^0-9a-zA-Z_]")
 
 
 def validate_mcp_connection(config: McpServerConfig) -> None:
-    """验证连接与运维批准的 MCP 档案一致"""
-    allowed = (load_config("agent") or {}).get("mcp") or {}
+    """按传输方式校验数据库档案的必填连接字段"""
     if config.transport_type == "stdio":
-        profile = (allowed.get("stdio_profiles") or {}).get(config.server_name) or {}
-        if (
-            config.command
-            and config.command == profile.get("command")
-            and (config.args_json or []) == (profile.get("args") or [])
-            and set(config.env_json or {}).issubset(profile.get("env_keys") or [])
-        ):
-            return
+        if not (config.command or "").strip():
+            raise BusinessException.bad_request("stdio MCP 需要配置命令")
     elif config.transport_type in {"sse", "streamable_http"}:
-        if (
-            config.url
-            and config.url.startswith(("https://", "http://"))
-            and config.url in (allowed.get("remote_urls") or [])
-        ):
-            return
-    raise BusinessException.bad_request("MCP 连接未在运维允许列表中")
+        try:
+            url = urlsplit(config.url or "")
+        except ValueError as error:
+            raise BusinessException.bad_request("远程 MCP 地址格式无效") from error
+        if url.scheme not in {"http", "https"} or not url.hostname:
+            raise BusinessException.bad_request("远程 MCP 需要有效的 HTTP(S) 地址")
+    else:
+        raise BusinessException.bad_request("MCP 传输方式不支持")
 
 
 class MCPServerTools:

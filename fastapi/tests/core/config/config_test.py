@@ -66,31 +66,3 @@ def test_load_config_returns_none_for_missing_section(config_file: Path) -> None
 # 未指定 section 时返回整份配置
 def test_load_config_returns_full_document(config_file: Path) -> None:
     assert load_config()["logs"]["file_level"] == "INFO"
-
-
-def test_mcp_allowlists_load_native_structures_from_env(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """验证真实 YAML 模板支持 JSON 允许列表并在未配置时默认拒绝"""
-    monkeypatch.delenv("MCP_STDIO_PROFILES", raising=False)
-    monkeypatch.delenv("MCP_REMOTE_URLS", raising=False)
-    assert not load_config("agent", "mcp")["stdio_profiles"]
-    assert load_config("agent", "mcp")["remote_urls"] == []
-
-    monkeypatch.setenv(
-        "MCP_STDIO_PROFILES",
-        '{"my_mcp":{"command":"/opt/mcp/server","args":["--quiet"],"env_keys":["TOKEN"]}}',
-    )
-    monkeypatch.setenv("MCP_REMOTE_URLS", '["https://mcp.example.com/mcp?mode=a:b"]')
-    clear_config_cache()
-
-    assert load_config("agent", "mcp") == {
-        "stdio_profiles": {
-            "my_mcp": {
-                "command": "/opt/mcp/server",
-                "args": ["--quiet"],
-                "env_keys": ["TOKEN"],
-            },
-        },
-        "remote_urls": ["https://mcp.example.com/mcp?mode=a:b"],
-    }

@@ -130,10 +130,6 @@ remote_call:
 
 # CloseAI 模型与聊天上下文预算
 agent:
-  # 共用 MCP 的受信任连接档案
-  mcp:
-    stdio_profiles: ${MCP_STDIO_PROFILES:null} # 按服务名登记命令、参数和允许覆盖的环境变量名
-    remote_urls: ${MCP_REMOTE_URLS:[]} # 允许连接的远程 MCP 完整 URL
   closeai:
     base_url: ${CLOSEAI_BASE_URL:https://api.openai-proxy.org/v1} # CloseAI 兼容接口地址
     api_key: ${CLOSEAI_API_KEY:}

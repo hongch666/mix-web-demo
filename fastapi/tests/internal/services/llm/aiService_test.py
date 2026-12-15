@@ -1,6 +1,7 @@
 import importlib
 import os
 from collections.abc import AsyncGenerator
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -12,6 +13,51 @@ from app.internal.services.llm import AiService, get_agent_prompt, initialize_ai
 from app.internal.services.llm.contextBudget import ContextBudgetConfig
 
 ai_module = importlib.import_module("app.internal.services.llm.aiService")
+
+
+@pytest.mark.anyio
+async def test_registry_shares_tools_from_all_reachable_mcp_profiles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """共用工具包含多个档案，单个连接失败时保留其他工具"""
+    servers = [
+        SimpleNamespace(id=index, server_name=name, updated_at=None)
+        for index, name in enumerate(("first", "broken", "last"), 1)
+    ]
+    session = MagicMock()
+    session.__aenter__.return_value.scalars = AsyncMock(return_value=servers)
+    monkeypatch.setattr(ai_module, "AsyncSessionLocal", lambda: session)
+    cache = MagicMock(L1_CACHE_TTL=30)
+    cache.version = AsyncMock(return_value="current")
+    cache.get_entry_or_load = AsyncMock(return_value=[{"ids": [1, 2, 3]}])
+    mcp = MagicMock()
+    mcp.discover_server_tools = AsyncMock(side_effect=[["a"], OSError(), ["b"]])
+    factory = ("unused", object)
+    defaults = AgentToolFactories(
+        sql_tools=(), rag=factory, neo4j=factory, mongodb=factory, warehouse=factory
+    )
+    registry = ai_module.AiServiceRegistry(
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        defaults,
+        MagicMock(),
+        MagicMock(),
+        cache,
+        MagicMock(),
+        mcp,
+    )
+
+    tools = await registry._resolve_tools()
+
+    assert [
+        (name, factory().get_langchain_tools()) for name, factory in tools.mcp_servers
+    ] == [
+        ("first", ["a"]),
+        ("last", ["b"]),
+    ]
+    assert await registry._resolve_tools() is tools
+    assert mcp.discover_server_tools.await_count == 3
 
 
 # ===== 测试替身 =====
