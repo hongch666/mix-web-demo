@@ -1,5 +1,6 @@
 package com.hcsy.spring.application.service.impl;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import com.hcsy.spring.application.service.TokenService;
 import com.hcsy.spring.application.task.TokenCleanupTask;
+import com.hcsy.spring.common.constants.RabbitQueues;
+import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.observability.MetricsRecorder;
@@ -29,9 +32,11 @@ class TaskServiceImplTest {
         when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(service.cleanupExpiredTokens()).thenReturn(Mono.empty());
         when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
+        RabbitMQUtil rabbitMQUtil = mock(RabbitMQUtil.class);
+        when(rabbitMQUtil.sendMessage(eq(RabbitQueues.TASK_RUN_RECORD), any())).thenReturn(Mono.empty());
 
         TaskServiceImpl taskService = new TaskServiceImpl(
-            new TokenCleanupTask(service, mock(SimpleLogger.class), lock, mock(MetricsRecorder.class)),
+            new TokenCleanupTask(service, mock(SimpleLogger.class), lock, mock(MetricsRecorder.class), rabbitMQUtil),
             mock(SimpleLogger.class));
 
         StepVerifier.create(taskService.triggerTokenCleanup())
