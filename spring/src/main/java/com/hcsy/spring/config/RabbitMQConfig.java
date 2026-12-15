@@ -34,6 +34,14 @@ public class RabbitMQConfig {
     }
 
     /**
+     * 声明持久化的任务执行记录队列
+     */
+    @Bean
+    Queue taskRunRecordQueue() {
+        return new Queue(RabbitQueues.TASK_RUN_RECORD, true);
+    }
+
+    /**
      * 装配基于 Reactor RabbitMQ 并复用现有连接工厂的响应式消息发送器
      */
     @Bean(destroyMethod = "close")

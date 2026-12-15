@@ -1,5 +1,6 @@
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { Module, Provider } from "@nestjs/common";
+import { VerificationCodeModule } from "src/module/system/verificationCode";
 import { createAliyunSmsClient, SmsClient } from "./sms.client";
 import { SmsController } from "./sms.controller";
 import { SmsService } from "./sms.service";
@@ -43,7 +44,7 @@ const smsClientProvider: Provider = {
  * 短信模块，基于配置创建阿里云短信认证客户端并注册短信控制器与服务
  */
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, VerificationCodeModule],
   controllers: [SmsController],
   providers: [smsClientProvider, SmsService],
 })

@@ -1,16 +1,21 @@
+import { AmqpConnection } from "@golevelup/nestjs-rabbitmq";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { InjectRepository } from "@nestjs/typeorm";
 import { Cron } from "@nestjs/schedule";
 import { trace } from "@opentelemetry/api";
+import { Repository } from "typeorm";
 import { Defaults, Messages, RedisKeys } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
 import { taskDuration, taskRuns } from "src/module/common/telemetry";
 import { ApiLogService } from "src/module/business/apiLog";
 import { RedisService } from "src/module/common/redis";
 import { OssObjectService } from "src/module/system/ossObject";
+import { Task } from "./entities/task.entity";
+import type { TaskRunInput } from "./task.interface";
 
 /**
- * 定时任务服务，通过 Cron 定时并配合 Redis 分布式锁清理过期的 API 日志与文章日志
+ * 定时任务服务，通过 Cron 定时并配合 Redis 分布式锁清理过期的 API 日志与文章日志，并投递任务执行记录
  */
 @Injectable()
 export class TaskService {
@@ -20,6 +25,9 @@ export class TaskService {
     private readonly logger: LoggerService,
     private readonly ossObjectService: OssObjectService,
     private readonly configService: ConfigService,
+    private readonly amqpConnection: AmqpConnection,
+    @InjectRepository(Task)
+    private readonly taskRepository: Repository<Task>,
   ) {}
 
   /**
@@ -36,7 +44,7 @@ export class TaskService {
       .getTracer(Defaults.OTEL_TRACER_NAME)
       .startActiveSpan("job:api-log-cleanup", async (span) => {
         try {
-          await this.runCleanupWithLock();
+          await this.runCleanupWithLock(Defaults.TASK_TRIGGER_SCHEDULED);
         } catch (error: unknown) {
           span.recordException(error as Error);
           throw error;
@@ -58,7 +66,7 @@ export class TaskService {
       .getTracer(Defaults.OTEL_TRACER_NAME)
       .startActiveSpan("job:oss-cleanup", async (span) => {
         try {
-          await this.runOssCleanupWithLock();
+          await this.runOssCleanupWithLock(Defaults.TASK_TRIGGER_SCHEDULED);
         } catch (error: unknown) {
           span.recordException(error as Error);
           throw error;
@@ -71,12 +79,12 @@ export class TaskService {
   /**
    * OSS 清理的完整流程：读取 dry-run 开关、分布式锁、指标与异常处理
    */
-  private async runOssCleanupWithLock(): Promise<void> {
+  private async runOssCleanupWithLock(triggerType: string): Promise<void> {
     const lockKey = RedisKeys.LOCK_TASK_OSS_CLEANUP;
     await this.redisService.runWithLock(
       lockKey,
       Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
-      () => this.executeOssCleanup(),
+      () => this.executeOssCleanup(triggerType),
       {
         wait: false,
         onLocked: () =>
@@ -98,26 +106,43 @@ export class TaskService {
   }
 
   /**
-   * 执行一次 OSS 清理并记录成功失败指标，供定时与手动触发共用
+   * 执行一次 OSS 清理，记录成功失败指标并投递任务执行记录
    */
-  private async executeOssCleanup(): Promise<void> {
+  private async executeOssCleanup(triggerType: string): Promise<void> {
     const startedAt: bigint = process.hrtime.bigint();
-    let result: string = "success";
+    const startedAtMillis: number = Date.now();
+    let result: string = Defaults.TASK_STATUS_SUCCESS;
+    let errorMessage: string | null = null;
+    let detail: Record<string, unknown> | null = null;
 
     try {
       const dryRun: boolean = this.isOssCleanupDryRun();
       this.logger.info(Messages.OSS_CLEANUP_START(dryRun));
-      await this.ossObjectService.cleanup(dryRun);
+      const outcome: unknown = await this.ossObjectService.cleanup(dryRun);
+      const outcomeRecord: Record<string, unknown> =
+        outcome && typeof outcome === "object"
+          ? (outcome as Record<string, unknown>)
+          : {};
+      detail = { dry_run: dryRun, ...outcomeRecord };
     } catch (error: unknown) {
-      result = "failure";
-      const errorMessage: string =
+      result = Defaults.TASK_STATUS_FAILURE;
+      const message: string =
         error instanceof Error ? error.message : String(error);
-      this.logger.error(Messages.OSS_CLEANUP_FAILED(errorMessage));
+      errorMessage = message;
+      this.logger.error(Messages.OSS_CLEANUP_FAILED(message));
     } finally {
       taskRuns.labels("oss-cleanup", result).inc();
       taskDuration
         .labels("oss-cleanup")
         .observe(Number(process.hrtime.bigint() - startedAt) / 1_000_000_000);
+      await this.publishTaskAudit(
+        Defaults.TASK_NAME_OSS_CLEANUP,
+        triggerType,
+        result,
+        startedAtMillis,
+        detail,
+        errorMessage,
+      );
     }
   }
 
@@ -137,12 +162,12 @@ export class TaskService {
   /**
    * 清理任务的完整流程：分布式锁获取与释放、运行次数与耗时指标、锁相关日志
    */
-  private async runCleanupWithLock(): Promise<void> {
+  private async runCleanupWithLock(triggerType: string): Promise<void> {
     const lockKey = RedisKeys.LOCK_TASK_API_LOG_CLEANUP;
     await this.redisService.runWithLock(
       lockKey,
       Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
-      () => this.executeApiLogCleanupWithMetrics(),
+      () => this.executeApiLogCleanupWithMetrics(triggerType),
       {
         wait: false,
         onLocked: () =>
@@ -164,24 +189,39 @@ export class TaskService {
   }
 
   /**
-   * 执行一次 API 日志清理并记录成功失败指标，供定时与手动触发共用
+   * 执行一次 API 日志清理并记录成功失败指标与任务执行记录，供定时与手动触发共用
    */
-  private async executeApiLogCleanupWithMetrics(): Promise<void> {
+  private async executeApiLogCleanupWithMetrics(
+    triggerType: string,
+  ): Promise<void> {
     const startedAt: bigint = process.hrtime.bigint();
-    let result: string = "success";
+    const startedAtMillis: number = Date.now();
+    let result: string = Defaults.TASK_STATUS_SUCCESS;
+    let errorMessage: string | null = null;
+    let detail: Record<string, unknown> | null = null;
 
     try {
-      await this.executeApiLogCleanup();
+      const deletedCount: number = await this.executeApiLogCleanup();
+      detail = { deleted_count: deletedCount };
     } catch (error: unknown) {
-      result = "failure";
-      const errorMessage: string =
+      result = Defaults.TASK_STATUS_FAILURE;
+      const message: string =
         error instanceof Error ? error.message : String(error);
-      this.logger.error(Messages.API_LOG_CLEANUP_FAILED(errorMessage));
+      errorMessage = message;
+      this.logger.error(Messages.API_LOG_CLEANUP_FAILED(message));
     } finally {
       taskRuns.labels("api-log-cleanup", result).inc();
       taskDuration
         .labels("api-log-cleanup")
         .observe(Number(process.hrtime.bigint() - startedAt) / 1_000_000_000);
+      await this.publishTaskAudit(
+        Defaults.TASK_NAME_API_LOG_CLEANUP,
+        triggerType,
+        result,
+        startedAtMillis,
+        detail,
+        errorMessage,
+      );
     }
   }
 
@@ -195,7 +235,8 @@ export class TaskService {
       .runWithLock(
         lockKey,
         Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
-        () => this.executeApiLogCleanupWithMetrics(),
+        () =>
+          this.executeApiLogCleanupWithMetrics(Defaults.TASK_TRIGGER_MANUAL),
         {
           wait: true,
           retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
@@ -232,7 +273,7 @@ export class TaskService {
       .runWithLock(
         lockKey,
         Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
-        () => this.executeOssCleanup(),
+        () => this.executeOssCleanup(Defaults.TASK_TRIGGER_MANUAL),
         {
           wait: true,
           retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
@@ -260,9 +301,9 @@ export class TaskService {
   }
 
   /**
-   * API 日志清理的业务逻辑，按保留期限计算过期时间点并分批删除过期日志，由定时调度入口调用
+   * API 日志清理的业务逻辑，按保留期限计算过期时间点并分批删除过期日志，返回删除条数
    */
-  async executeApiLogCleanup(): Promise<void> {
+  async executeApiLogCleanup(): Promise<number> {
     this.logger.info(Messages.TASK_CLEAN);
 
     // 计算保留期限对应的过期时间点
@@ -276,5 +317,70 @@ export class TaskService {
       await this.apiLogService.cleanupOldLogs(expireBefore);
 
     this.logger.info(Messages.API_LOG_CLEANUP_COMPLETED(deletedCount));
+    return deletedCount;
+  }
+
+  /**
+   * 写入一条任务执行记录，写入失败只记录日志不向上抛出
+   */
+  async writeTaskRun(input: TaskRunInput): Promise<void> {
+    try {
+      await this.taskRepository.insert({
+        service: input.service.slice(0, 32),
+        task_name: input.taskName.slice(0, 64),
+        trigger_type: input.triggerType.slice(0, 16),
+        status: input.status.slice(0, 16),
+        operator_id:
+          input.operatorId === null ? null : String(input.operatorId),
+        started_at: input.startedAt,
+        finished_at: input.finishedAt,
+        duration_ms: input.durationMs,
+        error_message: input.errorMessage
+          ? input.errorMessage.slice(0, 512)
+          : null,
+        detail: input.detail,
+        trace_id: input.traceId ? input.traceId.slice(0, 64) : null,
+      });
+    } catch (error: unknown) {
+      const errorMessage: string =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(Messages.TASK_RUN_SAVE_FAILED + errorMessage);
+    }
+  }
+
+  /**
+   * 投递任务执行记录到 MQ，投递失败只记录告警不影响任务主流程
+   */
+  private async publishTaskAudit(
+    taskName: string,
+    triggerType: string,
+    status: string,
+    startedAtMillis: number,
+    detail: Record<string, unknown> | null,
+    errorMessage: string | null,
+  ): Promise<void> {
+    try {
+      const finishedAtMillis: number = Date.now();
+      await this.amqpConnection.publish(
+        "",
+        Defaults.RABBITMQ_TASK_RUN_RECORD_QUEUE,
+        {
+          service: Defaults.TASK_SERVICE_NAME,
+          taskName,
+          triggerType,
+          status,
+          operatorId: null,
+          startedAt: new Date(startedAtMillis).toISOString(),
+          finishedAt: new Date(finishedAtMillis).toISOString(),
+          durationMs: Math.max(0, finishedAtMillis - startedAtMillis),
+          detail,
+          errorMessage: errorMessage ? errorMessage.slice(0, 512) : null,
+        },
+      );
+    } catch (error: unknown) {
+      const message: string =
+        error instanceof Error ? error.message : String(error);
+      this.logger.warning(Messages.TASK_RUN_PUBLISH_FAILED + message);
+    }
   }
 }

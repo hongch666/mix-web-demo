@@ -34,6 +34,9 @@ app/internal/agents     LangChain Agent 与工具
 - 注册范围只含**路由函数签名里直接出现**的依赖（DB 会话 + 服务 + agent 工具）；Client / Mapper / Cache 工厂不注册，只被 `provide_*` 与 `get_*_service` 消费
 - `@lru_cache` 工厂是承重墙：`provide_*` 每次请求都会执行，底层工厂漏 `@lru_cache` 会让 `get_xxx_service` 的缓存按新键无界累积
 - 非请求链路（APScheduler 任务）用 `resolve_xxx_service()` 复用同一组单例工厂，禁止 `cls(...)` 直接 new（会造出第二个实例、内部状态不共享）
+- **AI 调用记录器走装配层注入**：`internal/services/llm/aiCallRecorder.py` 提供 `@lru_cache` 工厂 `get_ai_call_recorder(session_factory)`，`dependencies/llm.py` 的 `provide_ai_call_recorder(session_factory: DbSessionFactoryDep)` 装配单例，并以 `Annotated[AiCallRecorder, Depends(provide_ai_call_recorder)]` 参数传给六个 `provide_*_service`，再由构造参数传入各模型服务；服务内部禁止自行实例化记录器，未注入时跳过记录
+- **新增 MySQL 模型必须登记自动建表引用**：除了在 `internal/models/__init__.py` 导出，还要在 `app/lifespan.py` 的 `SQLALCHEMY_MODELS` 中保留模型引用（例如 `AiCallRecord` 对应 `ai_call`），否则 `create_all` 启动时不会注册该表；SQL 镜像脚本同步放 `db/mysql/fastapi/<table>.sql`
+- **任务执行记录**：定时任务与手动 `/task/*` 任务统一用 `internal/tasks/taskRecord.py` 的 `run_recorded_task` 包装，手动任务通过 `TaskService` 的 `BackgroundTasks` 投递并从 contextvars 读取操作人，调度器任务复用 `resolve_*` 单例；记录经 `RabbitQueues.TASK_RUN_RECORD` 投递，失败只记录告警
 - 全异步：接口必须 `async def`；优先用 asyncio 生态；同步阻塞库（clickhouse_driver、连接池同步接口）用 `asyncio.to_thread(...)` 包裹后 `await`
 - 并行：独立 IO 用 `asyncio.gather`；循环内并行把每次迭代封装为内部 async 函数后 gather
 - `__init__.py` 导出：包内有 `__init__.py` 导出的功能，导入一律走包路径（`from app.internal.crud import UserAnalysisMapper`），禁止深入到文件路径；新增模块必须同步更新 `__init__.py` 导出。该约定由 `./mix lint` 里的 `scripts/quality/package-imports.py` 检查（目标目录没有 `__init__.py`、与目标同包、或导入方位于目标包导入链上时不受约束），历史违规可执行 `python scripts/quality/package-imports.py --fix fastapi` 批量整理

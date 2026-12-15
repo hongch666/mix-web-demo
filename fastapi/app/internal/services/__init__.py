@@ -13,6 +13,7 @@ from .generate import GenerateService, get_generate_service, get_tag_service
 from .graphSearch import GraphSearchService, get_graph_search_service
 from .task import TaskService, get_task_service
 from .llm import (
+    AiCallRecorder,
     BaseAiService,
     ClaudeService,
     DeepseekService,
@@ -21,6 +22,7 @@ from .llm import (
     GptService,
     QwenService,
     get_agent_prompt,
+    get_ai_call_recorder,
     get_claude_service,
     get_deepseek_service,
     get_gemini_service,
@@ -52,6 +54,8 @@ __all__: list[str] = [
     "GraphSearchService",
     "get_graph_search_service",
     "BaseAiService",
+    "AiCallRecorder",
+    "get_ai_call_recorder",
     "GeminiService",
     "GptService",
     "GlmService",

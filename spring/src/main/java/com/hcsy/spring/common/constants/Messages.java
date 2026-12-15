@@ -281,6 +281,8 @@ public class Messages {
     public static final String SESSION_CLEAN_LOG = "用户 %s 清理了 %d 个 Session";
     /** 定时任务清理过期会话完成的日志消息 */
     public static final String TOTAL_SESSION_CLEAN = "定时任务：清理完成，扫描 %d 个用户，共清除 %d 个过期 Session";
+    /** 任务执行记录投递 MQ 失败时的日志前缀 */
+    public static final String TASK_RECORD_PUBLISH_FAILED = "投递任务执行记录失败: ";
 
     // ===== AOP/权限 =====
 

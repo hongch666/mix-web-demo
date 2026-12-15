@@ -1,9 +1,11 @@
 import { ClsService } from "nestjs-cls";
 import { randomUUID } from "crypto";
+import { Repository } from "typeorm";
 import { Defaults, ErrorIds, Messages, RedisKeys } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 import { LoggerService } from "src/module/common/logger";
 import { RedisService } from "src/module/common/redis";
+import { OAuth2 } from "./oauth2.entity";
 import type {
   OAuthAuthorizeQuery,
   OAuthCallbackQuery,
@@ -29,6 +31,7 @@ export class OAuth2Service {
     private readonly logger: LoggerService,
     private readonly provider: OAuthProvider,
     private readonly cls?: ClsService,
+    private readonly oauth2Repository?: Repository<OAuth2>,
   ) {}
 
   /**
@@ -76,22 +79,33 @@ export class OAuth2Service {
    */
   async handleCallback(query: OAuthCallbackQuery): Promise<string> {
     let statePayload: OAuthStatePayload | undefined;
+    let resolvedUserId: number | undefined;
+    let failureReason = "oauth_failed";
+    let saved = false;
     try {
       this.provider.validateConfig();
       if (!query.state) {
+        failureReason = "missing_state";
         throw BusinessException.unauthorized(
           Messages.GITHUB_AUTH_PARAMS_MISSING,
         );
       }
       statePayload = await this.consumeState(query.state);
+      resolvedUserId = statePayload.userId;
       if (query.error) {
-        return statePayload.userId
-          ? this.bindingRedirect(
-              query.error === "access_denied" ? "cancelled" : "oauth_failed",
-            )
-          : this.buildFailureRedirectUrl();
+        const reason =
+          query.error === "access_denied" ? "cancelled" : "oauth_failed";
+        if (statePayload.userId) {
+          await this.saveCallback("bind", resolvedUserId, false, reason);
+          saved = true;
+          return this.bindingRedirect(reason);
+        }
+        await this.saveCallback("login", undefined, false, reason);
+        saved = true;
+        return this.buildFailureRedirectUrl();
       }
       if (!query.code) {
+        failureReason = "missing_code";
         throw BusinessException.unauthorized(
           Messages.GITHUB_AUTH_PARAMS_MISSING,
         );
@@ -102,27 +116,39 @@ export class OAuth2Service {
           statePayload.userId,
           identity,
         );
-        return this.bindingRedirect(
+        const reason =
           response.code === 200
-            ? undefined
+            ? "success"
             : response.code === 409
               ? "conflict"
-              : "oauth_failed",
+              : "oauth_failed";
+        await this.saveCallback(
+          "bind",
+          statePayload.userId,
+          response.code === 200,
+          reason,
         );
+        saved = true;
+        return this.bindingRedirect(response.code === 200 ? undefined : reason);
       }
       const response = await this.provider.findOrCreateUser(identity);
       if (response.code === 409) {
+        await this.saveCallback("login", undefined, false, "email_conflict");
+        saved = true;
         return this.buildFailureRedirectUrl("email_conflict");
       }
       const user = response.data as OAuthUser | undefined;
       if (!user?.id) {
+        failureReason = "ticket_failed";
         throw BusinessException.badGateway(
           Messages.GITHUB_SPRING_TOKEN_TICKET_FAILED,
           ErrorIds.GITHUB_TOKEN_TICKET_FAILED,
         );
       }
+      resolvedUserId = user.id;
       const ticketResult = await this.provider.createTicket(user.id, user.name);
       if (ticketResult.code !== 200) {
+        failureReason = "ticket_failed";
         throw BusinessException.badGateway(
           Messages.GITHUB_SPRING_TOKEN_TICKET_FAILED,
           ErrorIds.GITHUB_TOKEN_TICKET_FAILED,
@@ -130,17 +156,56 @@ export class OAuth2Service {
       }
       const ticket = ticketResult.data?.ticket;
       if (typeof ticket !== "string" || !ticket) {
+        failureReason = "ticket_missing";
         throw BusinessException.badGateway(
           Messages.GITHUB_SPRING_TOKEN_TICKET_MISSING,
           ErrorIds.GITHUB_TOKEN_TICKET_FAILED,
         );
       }
+      await this.saveCallback("login", user.id, true, "success");
+      saved = true;
       return this.buildSuccessRedirectUrl(ticket, statePayload.redirect);
     } catch (error) {
       this.logger.error(this.provider.failureMessage(error));
+      if (!saved) {
+        await this.saveCallback(
+          statePayload?.userId ? "bind" : "login",
+          resolvedUserId,
+          false,
+          failureReason,
+        );
+      }
       return statePayload?.userId
         ? this.bindingRedirect("oauth_failed")
         : this.buildFailureRedirectUrl();
+    }
+  }
+
+  /**
+   * 写入一条 OAuth2 回调记录，仓库未注入时跳过，写入异常只记日志不影响回调重定向
+   */
+  private async saveCallback(
+    intent: "login" | "bind",
+    userId: number | undefined,
+    success: boolean,
+    reason: string,
+  ): Promise<void> {
+    if (!this.oauth2Repository) {
+      return;
+    }
+    try {
+      await this.oauth2Repository.insert({
+        provider: this.provider.name,
+        intent,
+        user_id:
+          userId === undefined || userId === null ? null : String(userId),
+        success: success ? 1 : 0,
+        reason,
+      });
+    } catch (error: unknown) {
+      const errorMessage: string =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(Messages.OAUTH_CALLBACK_SAVE_FAILED + errorMessage);
     }
   }
 

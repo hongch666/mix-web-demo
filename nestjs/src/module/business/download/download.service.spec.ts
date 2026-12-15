@@ -18,6 +18,7 @@ function createService(
     getUserById: jest.Mock;
     isAdminUser: jest.Mock;
   };
+  downloadRepository: { insert: jest.Mock };
 } {
   const springClient = {
     getArticleById: jest.fn().mockResolvedValue({
@@ -36,6 +37,9 @@ function createService(
       .fn()
       .mockResolvedValue({ data: options.isAdmin ?? false }),
   };
+  const downloadRepository = {
+    insert: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new DownloadService(
     springClient as never,
     {} as never,
@@ -43,8 +47,9 @@ function createService(
     {} as never,
     { error: jest.fn(), info: jest.fn() } as never,
     { get: jest.fn(() => userId) } as never,
+    downloadRepository as never,
   );
-  return { service, springClient };
+  return { service, springClient, downloadRepository };
 }
 
 /**
@@ -67,6 +72,7 @@ describe("DownloadService", () => {
       {} as never,
       { error: jest.fn() } as never,
       { get: jest.fn() } as never,
+      { insert: jest.fn() } as never,
     );
     await expect(service.uploadFileToOSS("a.txt", "a.txt")).rejects.toThrow();
   });
@@ -137,5 +143,81 @@ describe("DownloadService", () => {
     await expect(service.exportMarkdownAndUpload(1)).rejects.toMatchObject({
       status: HttpCode.UNAUTHORIZED,
     });
+  });
+
+  // 验证下载成功后写入下载记录且记录中不包含任何链接字段
+  it("下载成功后记录格式与用户且不包含链接", async () => {
+    const { service, downloadRepository } = createService(7, 9, {
+      status: 1,
+    });
+    stubUpload(service);
+
+    await expect(service.exportMarkdownAndUpload(1)).resolves.toBe(
+      "https://oss/x.md",
+    );
+
+    expect(downloadRepository.insert).toHaveBeenCalledTimes(1);
+    const inserted: Record<string, unknown> = downloadRepository.insert.mock
+      .calls[0][0] as Record<string, unknown>;
+    expect(inserted).toEqual({
+      article_id: "1",
+      user_id: "7",
+      format: "markdown",
+      status: "success",
+      error_message: null,
+    });
+    expect(inserted).not.toHaveProperty("oss_url");
+    expect(inserted).not.toHaveProperty("oss_key");
+  });
+
+  // 验证公开文章匿名下载时记录的用户为空
+  it("匿名下载公开文章时记录用户为空", async () => {
+    const { service, downloadRepository } = createService(undefined, 9, {
+      status: 1,
+    });
+    stubUpload(service);
+
+    await service.exportMarkdownAndUpload(1);
+
+    expect(downloadRepository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        article_id: "1",
+        user_id: null,
+        status: "success",
+      }),
+    );
+  });
+
+  // 验证下载失败时记录失败结果并保留原异常
+  it("下载失败时记录失败状态并继续抛出异常", async () => {
+    const { service, downloadRepository } = createService(7, 9, {
+      status: 0,
+    });
+
+    await expect(service.exportMarkdownAndUpload(1)).rejects.toMatchObject({
+      status: HttpCode.FORBIDDEN,
+    });
+
+    expect(downloadRepository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        article_id: "1",
+        user_id: "7",
+        format: "markdown",
+        status: "failed",
+      }),
+    );
+  });
+
+  // 验证下载记录写入异常时不影响导出结果
+  it("下载记录写入失败时仍返回下载链接", async () => {
+    const { service, downloadRepository } = createService(7, 9, {
+      status: 1,
+    });
+    downloadRepository.insert.mockRejectedValue(new Error("db down"));
+    stubUpload(service);
+
+    await expect(service.exportMarkdownAndUpload(1)).resolves.toBe(
+      "https://oss/x.md",
+    );
   });
 });

@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { InjectRepository } from "@nestjs/typeorm";
 import dayjs from "dayjs";
+import { Repository } from "typeorm";
 import * as fs from "fs";
 import * as marked from "marked";
 import * as os from "os";
@@ -20,6 +22,7 @@ import { LoggerService } from "src/module/common/logger";
 import { OssService } from "src/module/integration/oss";
 import { WordService } from "src/module/common/word";
 import type { RemoteArticle, RemoteUser } from "./download.interface";
+import { Download } from "./entities/download.entity";
 
 /**
  * 导出中间文件目录：文档生成后立即上传 OSS 并删除，落在系统临时目录，不依赖静态目录的写权限
@@ -53,10 +56,35 @@ export class DownloadService {
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
     private readonly cls: ClsService,
+    @InjectRepository(Download)
+    private readonly downloadRepository: Repository<Download>,
   ) {}
 
-  // 生成word并保存到指定位置
+  /**
+   * 导出 Word 文档并返回 OSS 下载链接，同时记录下载结果
+   */
   async exportToWordAndSave(id: number): Promise<string> {
+    return this.runWithAudit("word", id, () => this.buildWordExport(id));
+  }
+
+  /**
+   * 导出 Markdown 文件并返回 OSS 下载链接，同时记录下载结果
+   */
+  async exportMarkdownAndUpload(id: number): Promise<string> {
+    return this.runWithAudit("markdown", id, () =>
+      this.buildMarkdownExport(id),
+    );
+  }
+
+  /**
+   * 导出 PDF 文件并返回 OSS 下载链接，同时记录下载结果
+   */
+  async exportToPdfAndSave(id: number): Promise<string> {
+    return this.runWithAudit("pdf", id, () => this.buildPdfExport(id));
+  }
+
+  // 生成word并保存到指定位置
+  private async buildWordExport(id: number): Promise<string> {
     const { article, user } = await this.loadArticleWithAuthor(id);
     const meta: ArticleExportMeta = this.buildExportMeta(article, user);
     const htmlContent: string = marked.parse(article.content || "");
@@ -117,7 +145,7 @@ export class DownloadService {
   }
 
   // 生成markdown文件并上传到OSS，返回下载链接
-  async exportMarkdownAndUpload(id: number): Promise<string> {
+  private async buildMarkdownExport(id: number): Promise<string> {
     const { article, user } = await this.loadArticleWithAuthor(id);
     const meta: ArticleExportMeta = this.buildExportMeta(article, user);
     // Markdown 结构模板统一由 ExportTemplate 常量类提供
@@ -137,7 +165,7 @@ export class DownloadService {
   }
 
   // 生成PDF文件并保存到指定位置
-  async exportToPdfAndSave(id: number): Promise<string> {
+  private async buildPdfExport(id: number): Promise<string> {
     const { article, user } = await this.loadArticleWithAuthor(id);
     const meta: ArticleExportMeta = this.buildExportMeta(article, user);
 
@@ -188,6 +216,54 @@ export class DownloadService {
     } finally {
       await browser.close();
       await fs.promises.unlink(savePath).catch(() => undefined);
+    }
+  }
+
+  /**
+   * 执行导出并在结束后记录下载结果，审计记录失败不影响导出返回
+   */
+  private async runWithAudit(
+    format: "word" | "markdown" | "pdf",
+    articleId: number,
+    exporter: () => Promise<string>,
+  ): Promise<string> {
+    try {
+      const url: string = await exporter();
+      await this.writeDownloadAudit(format, articleId, true, null);
+      return url;
+    } catch (error: unknown) {
+      const errorMessage: string =
+        error instanceof Error ? error.message : String(error);
+      await this.writeDownloadAudit(format, articleId, false, errorMessage);
+      throw error;
+    }
+  }
+
+  /**
+   * 写入下载记录，失败只记日志不中断下载，不保存任何文件链接
+   */
+  private async writeDownloadAudit(
+    format: "word" | "markdown" | "pdf",
+    articleId: number,
+    success: boolean,
+    errorMessage: string | null,
+  ): Promise<void> {
+    try {
+      const currentUserId: number | undefined = this.cls.get<number>("userId");
+      await this.downloadRepository.insert({
+        article_id: String(articleId),
+        user_id:
+          typeof currentUserId === "number" && currentUserId > 0
+            ? String(currentUserId)
+            : null,
+        format,
+        status: success ? "success" : "failed",
+        error_message: errorMessage ? errorMessage.slice(0, 255) : null,
+      });
+    } catch (error: unknown) {
+      const message: string =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(Messages.DOWNLOAD_SAVE_FAILED + message);
     }
   }
 

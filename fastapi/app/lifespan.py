@@ -37,7 +37,7 @@ from app.internal.cache import (
     stop_cache_invalidation_subscriber,
 )
 from app.internal.clients import get_nestjs_client, get_spring_client
-from app.internal.models import AiHistory, AiUserSummary, McpServerConfig
+from app.internal.models import AiCallRecord, AiHistory, AiUserSummary, McpServerConfig
 from app.internal.services import AnalyzeService
 from app.internal.tasks import resolve_task_enabled, start_scheduler
 
@@ -49,8 +49,10 @@ SERVER_MODE: str = str(server_config["mode"])
 
 # 导入并保留实体引用，确保模型已注册到 Base.metadata
 SQLALCHEMY_MODELS: tuple[
-    type[AiHistory] | type[AiUserSummary] | type[McpServerConfig], ...
+    type[AiCallRecord] | type[AiHistory] | type[AiUserSummary] | type[McpServerConfig],
+    ...,
 ] = (
+    AiCallRecord,
     AiHistory,
     AiUserSummary,
     McpServerConfig,

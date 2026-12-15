@@ -12,6 +12,8 @@ function buildService(
   redis: any,
   ossCleanup: any = { cleanup: jest.fn() },
   config: any = { get: jest.fn().mockReturnValue(true) },
+  amqp: any = { publish: jest.fn().mockResolvedValue(true) },
+  repository: any = { insert: jest.fn().mockResolvedValue(undefined) },
 ): TaskService {
   return new TaskService(
     api,
@@ -19,6 +21,8 @@ function buildService(
     { info: jest.fn(), error: jest.fn(), warning: jest.fn() } as any,
     ossCleanup,
     config,
+    amqp,
+    repository,
   );
 }
 
@@ -145,6 +149,131 @@ describe("TaskService", () => {
         wait: true,
         retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
       }),
+    );
+  });
+
+  // 验证手动触发清理后投递的任务执行记录包含正确任务名、触发方式与结果
+  it("手动触发 API 日志清理后投递任务执行记录", async () => {
+    const api = { cleanupOldLogs: jest.fn().mockResolvedValue(3) };
+    const redis = buildRedis();
+    const amqp = { publish: jest.fn().mockResolvedValue(true) };
+    const service = buildService(api, redis, undefined, undefined, amqp);
+
+    await service.triggerApiLogCleanup();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(amqp.publish).toHaveBeenCalledWith(
+      "",
+      Defaults.RABBITMQ_TASK_RUN_RECORD_QUEUE,
+      expect.objectContaining({
+        service: Defaults.TASK_SERVICE_NAME,
+        taskName: Defaults.TASK_NAME_API_LOG_CLEANUP,
+        triggerType: Defaults.TASK_TRIGGER_MANUAL,
+        status: Defaults.TASK_STATUS_SUCCESS,
+        detail: { deleted_count: 3 },
+      }),
+    );
+  });
+
+  // 验证清理失败时任务执行记录标记为失败并附带错误摘要
+  it("清理失败时投递失败状态的任务执行记录", async () => {
+    const cleanup = {
+      cleanup: jest.fn().mockRejectedValue(new Error("oss unavailable")),
+    };
+    const redis = buildRedis();
+    const amqp = { publish: jest.fn().mockResolvedValue(true) };
+    const service = buildService({}, redis, cleanup, undefined, amqp);
+
+    await service.cleanupOssObjects();
+
+    expect(amqp.publish).toHaveBeenCalledWith(
+      "",
+      Defaults.RABBITMQ_TASK_RUN_RECORD_QUEUE,
+      expect.objectContaining({
+        taskName: Defaults.TASK_NAME_OSS_CLEANUP,
+        triggerType: Defaults.TASK_TRIGGER_SCHEDULED,
+        status: Defaults.TASK_STATUS_FAILURE,
+        errorMessage: "oss unavailable",
+      }),
+    );
+  });
+
+  // 验证写入任务执行记录时转换字段与时间
+  it("写入任务执行记录并转换时间与操作人字段", async () => {
+    const repository = { insert: jest.fn().mockResolvedValue(undefined) };
+    const service = buildService(
+      {},
+      buildRedis(),
+      undefined,
+      undefined,
+      undefined,
+      repository,
+    );
+    const startedAt = new Date("2026-01-01T00:00:00.000Z");
+    const finishedAt = new Date("2026-01-01T00:00:01.000Z");
+
+    await service.writeTaskRun({
+      service: "fastapi",
+      taskName: "vector-sync",
+      triggerType: "manual",
+      status: "success",
+      operatorId: 7,
+      startedAt,
+      finishedAt,
+      durationMs: 1000,
+      errorMessage: null,
+      detail: { id_count: 3 },
+      traceId: "trace-1",
+    });
+
+    expect(repository.insert).toHaveBeenCalledWith({
+      service: "fastapi",
+      task_name: "vector-sync",
+      trigger_type: "manual",
+      status: "success",
+      operator_id: "7",
+      started_at: startedAt,
+      finished_at: finishedAt,
+      duration_ms: 1000,
+      error_message: null,
+      detail: { id_count: 3 },
+      trace_id: "trace-1",
+    });
+  });
+
+  // 验证任务执行记录写入异常时只记录错误日志不向上抛出
+  it("写入任务执行记录异常时只记录日志", async () => {
+    const repository = {
+      insert: jest.fn().mockRejectedValue(new Error("mysql down")),
+    };
+    const logger = { info: jest.fn(), error: jest.fn(), warning: jest.fn() };
+    const service = new TaskService(
+      {} as any,
+      buildRedis(),
+      logger as any,
+      { cleanup: jest.fn() } as any,
+      { get: jest.fn() } as any,
+      { publish: jest.fn() } as any,
+      repository as any,
+    );
+
+    await expect(
+      service.writeTaskRun({
+        service: "spring",
+        taskName: "token-cleanup",
+        triggerType: "scheduled",
+        status: "failure",
+        operatorId: null,
+        startedAt: null,
+        finishedAt: null,
+        durationMs: null,
+        errorMessage: "boom",
+        detail: null,
+        traceId: null,
+      }),
+    ).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("mysql down"),
     );
   });
 });

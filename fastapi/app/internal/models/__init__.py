@@ -1,3 +1,4 @@
+from .mysql.aiCallRecord import AiCallRecord
 from .mysql.aiHistory import AiHistory
 from .mysql.aiUserSummary import AiUserSummary
 from .mysql.mcpServerConfig import McpServerConfig
@@ -49,6 +50,7 @@ from .warehouse.base import (
 )
 
 __all__: list[str] = [
+    "AiCallRecord",
     "AiHistory",
     "AiUserSummary",
     "McpServerConfig",

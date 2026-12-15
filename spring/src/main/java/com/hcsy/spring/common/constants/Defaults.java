@@ -127,6 +127,12 @@ public class Defaults {
     public static final String SPRING_SERVICE_NAME = "spring";
     /** 过期 Token 清理任务的任务名，用于指标与 tracer */
     public static final String TOKEN_CLEANUP_TASK_NAME = "token-cleanup";
+    /** 任务执行记录的触发方式：定时调度 */
+    public static final String TASK_TRIGGER_SCHEDULED = "scheduled";
+    /** 任务执行记录的触发方式：手动触发 */
+    public static final String TASK_TRIGGER_MANUAL = "manual";
+    /** 任务执行记录中失败原因字段的最大字符数 */
+    public static final int TASK_RECORD_ERROR_MAX_LENGTH = 512;
 
     // ===== 启动 =====
 

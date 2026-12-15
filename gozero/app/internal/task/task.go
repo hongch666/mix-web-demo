@@ -7,6 +7,7 @@ import (
 
 	"app/common/constants"
 	"app/common/metrics"
+	"app/common/mq"
 	"app/common/redis"
 	"app/common/utils"
 	"app/internal/svc"
@@ -96,9 +97,30 @@ func runWithLock(svcCtx *svc.ServiceContext, lockFactory RedisLockFactory, cfg T
 
 	taskStartedAt := time.Now()
 	taskResult := constants.RESULT_SUCCESS
+	var runErr error
 	defer func() {
 		metrics.TaskRuns.WithLabelValues(cfg.Name, taskResult).Inc()
 		metrics.TaskDuration.WithLabelValues(cfg.Name).Observe(time.Since(taskStartedAt).Seconds())
+		finishedAt := time.Now()
+		errorMessage := ""
+		if runErr != nil {
+			errorMessage = runErr.Error()
+		}
+		taskRecord := mq.TaskRunRecordMessage{
+			Service:      constants.InternalTokenServiceName,
+			TaskName:     cfg.Name,
+			TriggerType:  constants.TASK_TRIGGER_SCHEDULED,
+			Status:       taskResult,
+			StartedAt:    taskStartedAt.UTC().Format(time.RFC3339Nano),
+			FinishedAt:   finishedAt.UTC().Format(time.RFC3339Nano),
+			DurationMs:   finishedAt.Sub(taskStartedAt).Milliseconds(),
+			ErrorMessage: errorMessage,
+		}
+		if svcCtx != nil && svcCtx.InfrastructureContext != nil && svcCtx.RabbitMQPublisher != nil {
+			if publishErr := mq.PublishTaskRunRecord(svcCtx.RabbitMQPublisher, taskRecord); publishErr != nil {
+				logger.Warning(fmt.Sprintf(constants.TASK_RUN_RECORD_PUBLISH_FAILED, publishErr))
+			}
+		}
 	}()
 
 	// 确保任务执行完毕后释放锁
@@ -115,8 +137,9 @@ func runWithLock(svcCtx *svc.ServiceContext, lockFactory RedisLockFactory, cfg T
 		}
 	}()
 
-	if runErr := cfg.Run(ctx, logger, svcCtx); runErr != nil {
+	if err := cfg.Run(ctx, logger, svcCtx); err != nil {
 		taskResult = constants.RESULT_FAILURE
+		runErr = err
 	}
 }
 

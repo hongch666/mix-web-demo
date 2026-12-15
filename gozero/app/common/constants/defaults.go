@@ -133,6 +133,10 @@ const (
 
 	// ES 同步定时任务的名称，用作监控指标与日志标签
 	TASK_ES_SYNC_NAME = "es-sync"
+	// 任务执行记录的触发方式：定时调度
+	TASK_TRIGGER_SCHEDULED = "scheduled"
+	// 任务执行记录的触发方式：手动触发
+	TASK_TRIGGER_MANUAL = "manual"
 	// 定时任务链路追踪 span 名称前缀
 	TASK_SPAN_PREFIX = "job:"
 	// 分布式锁被占用时等待重试的间隔

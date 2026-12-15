@@ -33,6 +33,8 @@ description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 My
 | NestJS MongoDB     | `*.schema.ts` 的 `Schema.index()` 声明 + `db/mongodb/*.js` 镜像脚本                   | `autoIndex` / `autoCreate` 已关闭，`DatabaseService` 只对不存在的集合建集合与索引；已有集合的索引走人工 DDL          |
 | GoZero ES          | `db/es/init.es` 与 `gozero/app/common/constants/scripts.go` 的 `ES_INDEX_MAPPING`    | 两处保持一致；字段类型不可原地修改，变更需重建索引                                                                  |
 
+- 新增审计表同样遵循上述建表入口：NestJS 实体必须通过被根模块加载的模块 `TypeOrmModule.forFeature` 注册，FastAPI 模型必须加入 `app/lifespan.py` 的 `SQLALCHEMY_MODELS`，否则启动自动建表不会创建；SQL 镜像脚本按 `db/mysql/<service>/<table>.sql` 同步维护
+
 ### 各存储的设计约束
 
 - **MySQL**：避免 `%LIKE%`（B-tree 结构性无效）；`ORDER BY` 列要进索引，否则 filesort；列表接口避免 `SELECT *` 带出 `LONGTEXT`

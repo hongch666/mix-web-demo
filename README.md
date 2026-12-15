@@ -180,6 +180,7 @@
   - [LangSmith 可观测性说明](#langsmith-可观测性说明)
   - [AI 用户说明](#ai-用户说明)
   - [分库分表说明](#分库分表说明)
+  - [审计记录说明](#审计记录说明)
   - [接口日志管道说明](#接口日志管道说明)
   - [数据同步与最终一致](#数据同步与最终一致)
   - [两级缓存说明](#两级缓存说明)
@@ -237,6 +238,7 @@
 27. 基于 OpenAPI 3.1 统一四个服务的接口文档
 28. 基于 GitHub Actions 和 GHCR 实现 CI/CD
 29. 基于 Docker Compose 一键拉起四个服务、APISIX 网关与基础中间件，并内置 Prometheus、Grafana、Loki、Tempo 可观测栈
+30. 基于 MySQL 审计表记录验证码发送结果、AI 调用元数据、OAuth2 回调、文章下载与定时/手动任务执行情况，敏感目标只保存摘要与脱敏值
 
 ### 服务说明
 
@@ -273,20 +275,20 @@
 | 项目     | 说明                                                                                                 |
 | -------- | ---------------------------------------------------------------------------------------------------- |
 | 框架     | NestJS + Fastify                                                                                     |
-| 数据库   | MySQL（TypeORM user_table_settings）、MongoDB（Mongoose 文章日志/API 日志/日志删除墓碑）             |
+| 数据库   | MySQL（TypeORM `user_table_settings`、`oss_object`、`download`、`oauth2`、`task`、`verification_code`）、MongoDB（Mongoose 文章日志/API 日志/日志删除墓碑） |
 | 缓存     | Redis（ioredis）                                                                                     |
 | 消息队列 | RabbitMQ                                                                                             |
 | 注册中心 | Nacos                                                                                                |
 | 运行时   | Node.js / Bun                                                                                        |
-| 主要功能 | 文章/API 操作日志、Word/PDF 下载、文件上传（OSS）、GitHub OAuth 登录、日志清理定时任务和服务测试接口 |
+| 主要功能 | 文章/API 操作日志、Word/PDF 下载、文件上传（OSS）、GitHub/Google OAuth 登录、日志清理定时任务、审计记录（验证码发送/OAuth2 回调/下载/任务执行）消费和服务测试接口 |
 | 代码位置 | `nestjs/`                                                                                            |
 
 NestJS 模块按职责划分为四个顶层聚合：
 
-- `src/module/common/`：通用能力模块，由 `CommonModule` 集中实例化 Telemetry、Logger、Redis、Cache、Nacos、Client；`WordModule` 保留在同目录，由消费方按需 import。
-- `src/module/integration/`：外部集成模块，由 `IntegrationModule` 聚合 GitHub、Google、邮件、短信、微信与 OSS；`OAuth2Service` 作为 GitHub/Google 的公共基类放在同目录、不单独建模块。
-- `src/module/system/`：系统运维模块，由 `SystemModule` 聚合日志删除、SQL/Mongo 工具、OSS 对象账本、定时任务和测试接口。
-- `src/module/business/`：用户业务模块，由 `BusinessModule` 聚合 API 日志、文章日志、文件上传、文章导出下载和用户表格列配置。
+- `src/module/common/`：通用能力模块，由 `CommonModule` 集中实例化 Telemetry、Logger、Redis、Cache、Nacos、Client；`WordModule` 与 `RabbitMQModule` 保留在同目录，其中 `RabbitMQModule` 由根模块直接引入并全局导出 `AmqpConnection`，统一声明 `api-log-queue`、`article-log-queue`、`task-record-queue`。
+- `src/module/integration/`：外部集成模块，由 `IntegrationModule` 聚合 GitHub、Google、邮件、短信、微信与 OSS；`OAuth2Module` 注册 `OAuth2` 回调记录实体并导出仓库，`OAuth2Service` 作为 GitHub/Google 的公共基类放在同目录，负责回调处理并写入回调记录。
+- `src/module/system/`：系统运维模块，由 `SystemModule` 聚合日志删除、SQL/Mongo 工具、OSS 对象账本、定时任务（含 `TaskConsumerService` 消费任务执行记录）、验证码发送记录 `verificationCode` 和测试接口。
+- `src/module/business/`：用户业务模块，由 `BusinessModule` 聚合 API 日志、文章日志、文件上传、文章导出下载（含 `Download` 下载记录实体）和用户表格列配置。
 
 依赖方向为 `Business → System → Integration → Common`，公共层不反向依赖上层。**唯一允许的反向边是 `system/task → business/apiLog`**（定时与 `/task/*` 手动触发的过期日志清理复用 `ApiLogService.cleanupOldLogs`），这条边已评估并在文档中豁免，不再尝试拆分或引入端口/事件解耦；除此之外禁止 `system → business`。四个聚合只做模块注册，不再新增二级子聚合模块。
 
@@ -295,11 +297,11 @@ NestJS 模块按职责划分为四个顶层聚合：
 | 项目     | 说明                                                                                                                                                                                                                                     |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 框架     | FastAPI + SQLAlchemy（MySQL、ClickHouse 异步 ORM）                                                                                                                                                                                       |
-| 数据库   | MySQL（SQLAlchemy，ai_history/ai_user_summary/mcp_server_config 表）、ClickHouse（SQLAlchemy ORM 数仓分析）、PostgreSQL + pgvector（RAG 向量存储）、Neo4j（NeoModel 异步 OGM 知识图谱）                                                  |
+| 数据库   | MySQL（SQLAlchemy，ai_call/ai_history/ai_user_summary/mcp_server_config 表）、ClickHouse（SQLAlchemy ORM 数仓分析）、PostgreSQL + pgvector（RAG 向量存储）、Neo4j（NeoModel 异步 OGM 知识图谱）                                                  |
 | 消息队列 | RabbitMQ                                                                                                                                                                                                                                 |
 | 注册中心 | Nacos                                                                                                                                                                                                                                    |
 | 运行时   | Python 3.12+                                                                                                                                                                                                                             |
-| 主要功能 | 数据分析与统计、RAG 文章检索增强、Neo4j 知识图谱（NeoModel OGM）、AI Agent（SQL/MongoDB/向量搜索/图谱查询/MCP 扩展工具）、多模型（GPT/Gemini/GLM/DeepSeek/Claude/Qwen）、LangSmith LLM 链路追踪、Agent 上下文压缩（预算裁剪 + 记忆摘要） |
+| 主要功能 | 数据分析与统计、RAG 文章检索增强、Neo4j 知识图谱（NeoModel OGM）、AI Agent（SQL/MongoDB/向量搜索/图谱查询/MCP 扩展工具）、多模型（GPT/Gemini/GLM/DeepSeek/Claude/Qwen）、AI 调用记录审计、LangSmith LLM 链路追踪、Agent 上下文压缩（预算裁剪 + 记忆摘要） |
 | 代码位置 | `fastapi/`                                                                                                                                                                                                                               |
 
 #### Apache APISIX 网关（端口 8080）
@@ -424,7 +426,7 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       subgraph SvcLayer["服务层"]
           SpringSvc["Spring 服务 (项目核心骨架)<br/>用户模块 / 文章模块 / 分类模块<br/>评论模块 / 关注模块 / 互动模块"]
           GoZeroSvc["GoZero 服务 (高并发支持)<br/>搜索模块 / 聊天模块 / 通知模块"]
-          NestJSSvc["NestJS 服务 (日志、系统工具与第三方集成)<br/>Common / Integration / System / Business 四类聚合<br/>文章日志 / 上传下载 / 表格设置 / OAuth 登录"]
+          NestJSSvc["NestJS 服务 (日志、系统工具与第三方集成)<br/>Common / Integration / System / Business 四类聚合<br/>文章日志 / 上传下载 / 表格设置 / OAuth 登录 / 审计记录"]
           FastAPISvc["FastAPI 服务 (AI 算法和数据分析)<br/>AI 模块 / 生成模块<br/>数据分析模块 / 算法模块"]
       end
 
@@ -2373,8 +2375,8 @@ docker system prune -af
 - `db/mysql/`：MySQL 建表脚本，按服务拆分为子目录（spring/gozero/nestjs/fastapi），每个服务只管理自己的表，每个表独立一个 SQL 文件：
   - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus
   - `gozero/`：chat_messages
-  - `nestjs/`：user_table_settings、oss_object
-  - `fastapi/`：ai_history、ai_user_summary、mcp_server_config
+  - `nestjs/`：user_table_settings、oss_object、download、oauth2、task、verification_code
+  - `fastapi/`：ai_call、ai_history、ai_user_summary、mcp_server_config
 - `db/postgresql/`：PostgreSQL 扩展与向量索引脚本，`extensions.sql` 启用 `pgvector`，`vector_index.sql` 建向量 ANN 索引与 `cmetadata ->> 'article_id'` 表达式索引，不含建库语句
 - `db/clickhouse/`：ClickHouse 初始化脚本，按数仓分层拆分为子目录（ods/dwd/dws/dim/ads），每个表独立一个 SQL 文件
 - `db/mongodb/`：MongoDB 初始化脚本，主要用于集合和索引创建
@@ -2999,7 +3001,7 @@ gh workflow run smoke.yml
 
 - Spring：`web` 负责 HTTP 入口与横切，`application/service` 放业务接口与实现，`infra` 放远程调用和响应式数据访问；构造器注入，基础设施 Bean 在 `config` 装配
 - GoZero：`.api` 优先并用 goctl 生成，`handler` / `logic` / `model` 分层，`svc` 作组合根，禁止包级运行态单例
-- NestJS：`module/system` 放业务模块、`module/common` 放公共能力、`module/integration` 放外部系统对接与外部 SDK 封装、`framework` 放全局横切；外部客户端由 Module Provider 注入
+- NestJS：`module/business` 放业务模块、`module/system` 放系统运维与审计模块、`module/common` 放公共能力（含全局 `RabbitMQModule`）、`module/integration` 放外部系统对接与外部 SDK 封装、`framework` 放全局横切；外部客户端由 Module Provider 注入
 - FastAPI：`internal/` 下分 `api` / `services` / `crud` / `clients` / `cache` / `tasks` / `agents`，依赖在 `app/dependencies/` 集中装配，非请求任务显式传依赖
 
 #### 返回与字段命名
@@ -3778,7 +3780,7 @@ sequenceDiagram
     Spring-->>前端: 返回访问和刷新令牌
 ```
 
-GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号安全页通过带认证的 `GET /{provider}/authorize?intent=bind` 发起绑定。绑定完成后回到配置的账号安全页，通过 `GET /users/me/authorizations` 查询结果。解绑使用 `POST /users/{provider}/unbind`。
+GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号安全页通过带认证的 `GET /{provider}/authorize?intent=bind` 发起绑定。绑定完成后回到配置的账号安全页，通过 `GET /users/me/authorizations` 查询结果。解绑使用 `POST /users/{provider}/unbind`。每次回调处理结果由 `OAuth2Service` 写入 MySQL `oauth2` 表（第三方平台、login/bind 意图、用户 ID、成功标志与原因码），不保存授权码、state 与令牌。
 
 #### 前置条件
 
@@ -3937,7 +3939,7 @@ sequenceDiagram
 
 NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ 邮箱授权码，以下为发送与校验环节的注意事项。
 
-1. 验证码由 Spring 使用 `SecureRandom` 生成并存 Redis，NestJS 不保存验证码；邮件发送是异步的，发信失败只记录日志，接口返回成功不代表邮件已送达。
+1. 验证码由 Spring 使用 `SecureRandom` 生成并存 Redis，NestJS 不保存验证码明文；邮件发送是异步的，发信失败只记录日志，接口返回成功不代表邮件已送达；NestJS 在邮件实际发送成功或失败后向 `verification_code` 写入发送记录（只保存目标摘要与脱敏邮箱）。
 2. `Defaults.EMAIL_CODE_TTL_MINUTES`（默认 10）会传给邮件模板用于展示有效期，必须与 `EMAIL_CODE_TTL_SECONDS`（默认 600 秒）保持一致。
 3. `POST /users/email-login` 同时校验图形验证码与邮箱验证码，任一失败即返回 401；图形验证码校验通过后立即删除，防止复用。
 4. 邮箱验证码登录**不会自动创建账号**，未注册的邮箱返回 404；手机号验证码登录则会在未注册时自动建号，两者行为不同。
@@ -3963,7 +3965,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 2. 请求固定使用 `returnVerifyCode=true`，让阿里云在响应中回传验证码；模板参数必须与实际模板完全一致，多传或漏传都会被判为模板变量非法。有效期分钟数由 `valid_time_seconds` 换算后填入模板变量。
 3. `SMS_VALID_TIME_SECONDS` 必须与 Spring 的 `Defaults.SMS_CODE_TTL_SECONDS` 保持一致（默认 300 秒）；发送间隔默认 60 秒，验证码位数默认 6 位。
 4. 阿里云凭证（`SMS_ACCESS_KEY_ID` / `SMS_ACCESS_KEY_SECRET`）留空时不会创建短信客户端，调用发送接口返回服务端错误，日志会提示配置不完整。
-5. `POST /users/sms/send` 是异步受理，返回成功不代表短信已送达；验证码校验成功后立即从 Redis 删除，防止重放。
+5. `POST /users/sms/send` 是异步受理，返回成功不代表短信已送达；NestJS 在实际调用阿里云得到成功或失败结果后向 `verification_code` 写入发送记录（只保存目标摘要与脱敏手机号），验证码校验成功后立即从 Redis 删除，防止重放。
 6. `POST /users/sms-login` 同时校验图形验证码与短信验证码，任一失败即返回 401；未注册手机号会自动建号，与邮箱登录行为不同。
 7. 手机号与验证码在 `@ApiLog` 的 `excludeFields` 中排除，日志中的手机号固定脱敏为前三后四位；发送失败返回 `502`，需按日志中的阿里云错误码排查。
 
@@ -3982,6 +3984,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
    ```bash
    npx puppeteer browsers install chrome
    ```
+6. 每次 Word/Markdown/PDF 导出都会由 `DownloadService` 向 MySQL `download` 表写入下载记录（文章、用户、格式、成功失败状态与失败摘要），不保存 OSS 链接和对象 key；记录写入失败只记日志，不影响导出返回。
 
 ### AI 说明
 
@@ -3990,6 +3993,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 3. 嵌入模型使用的是[阿里云百炼平台](https://bailian.console.aliyun.com/)的嵌入模型
 4. 上述的 API_KEY 应写在 `.env`中
 5. LangSmith 为 LLM 链路观测平台，`LANGSMITH_API_KEY` 同样配置在 `.env` 中，未配置时追踪自动关闭，详见下方"LangSmith 可观测性说明"
+6. AI 调用元数据由 `AiCallRecorder` 写入 MySQL `ai_call` 表，记录场景、模型提供方、模型名、是否流式、状态、耗时、输入输出字符数与失败摘要，不保存提问和回复正文；记录器通过 `app/dependencies/llm.py` 的 `provide_ai_call_recorder` 注入六个模型服务，写入失败只记录告警
 
 ### LangSmith 可观测性说明
 
@@ -4009,25 +4013,39 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 
 设计原则：
 
-1. **表级隔离**：每个服务拥有独立的数据库和表集合，服务之间不共享。例如 Spring 管理 `articles`/`user`/`comments` 等核心业务表，GoZero 管理 `chat_messages` 聊天表，NestJS 管理 `user_table_settings` 配置表与 `oss_object` 对象账本表，FastAPI 管理 `ai_history` AI 聊天记录、`ai_user_summary` 记忆摘要与 `mcp_server_config` MCP 配置表。
+1. **表级隔离**：每个服务拥有独立的数据库和表集合，服务之间不共享。例如 Spring 管理 `articles`/`user`/`comments` 等核心业务表，GoZero 管理 `chat_messages` 聊天表，NestJS 管理 `user_table_settings` 配置表、`oss_object` 对象账本表以及 `download`/`oauth2`/`task`/`verification_code` 审计表，FastAPI 管理 `ai_call` AI 调用记录、`ai_history` AI 聊天记录、`ai_user_summary` 记忆摘要与 `mcp_server_config` MCP 配置表。
 2. **SQL 工具白名单**：每个服务内置的 SQL Tools 均通过表名白名单限制访问范围，仅允许查询本服务归属的表，实现查询层面的隔离。
 3. **DDL 脚本组织**：建表脚本按服务拆分到 `db/mysql/<service>/` 子目录下，每个表一个独立 `.sql` 文件，文件名即表名，便于按服务独立初始化和维护。
 4. **跨服务数据访问**：服务间不直接访问对方的表，数据交互通过 REST API 或消息队列完成，保持服务边界清晰。
 
 当前分表策略：
 
-| 服务    | 归属表（共 15 张）                                                                                      | 说明                         |
+| 服务    | 归属表（共 20 张）                                                                                      | 说明                         |
 | ------- | ------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus（共 9 张） | 核心业务数据                 |
 | GoZero  | chat_messages（共 1 张）                                                                                | 聊天消息存储                 |
-| NestJS  | user_table_settings、oss_object（共 2 张）                                                              | 用户表格列设置与 OSS 账本    |
-| FastAPI | ai_history、ai_user_summary、mcp_server_config（共 3 张）                                               | AI 对话、记忆摘要与 MCP 配置 |
+| NestJS  | user_table_settings、oss_object、download、oauth2、task、verification_code（共 6 张）                   | 用户表格列设置、OSS 账本与审计记录 |
+| FastAPI | ai_call、ai_history、ai_user_summary、mcp_server_config（共 4 张）                                      | AI 对话、调用记录、记忆摘要与 MCP 配置 |
 
 > 各服务通过独立的数据库连接配置指向各自的库，DDL 脚本已按服务划分到 `db/mysql/<service>/` 子目录，拆分后只需修改各服务的数据库连接配置即可。
 
+### 审计记录说明
+
+审计表只保存调用或操作元数据，不保存验证码明文、对话正文、OAuth 授权码、state、令牌与文件链接；所有审计写入失败只记录日志，不影响主业务响应或任务执行结果。
+
+| 表名 | 归属服务 | 写入位置 | 主要字段与说明 |
+| ---- | -------- | -------- | -------------- |
+| `verification_code` | NestJS | `MailService` / `SmsService` 在邮件或短信**实际发送成功或失败后**调用 `VerificationCodeService.write` | `channel`、`target_hash`（SHA-256）、`target_masked`、`type`、`status`、`fail_reason`；Spring 只负责生成验证码与存 Redis，不再维护验证码审计表 |
+| `ai_call` | FastAPI | `AiCallRecorder` 经 `provide_ai_call_recorder` 依赖注入到六个模型服务，`BaseAiService` 在 `basic_chat`、`with_reference_chat`、`summarize_content`、`chat_send`、`chat_stream` 结束时写入 | `user_id`、`scene`、`provider`、`model`、`streaming`、`status`、`duration_ms`、`input_chars`、`output_chars`、`error_message`；不保存提问与回复正文 |
+| `oauth2` | NestJS | `OAuth2Service` 在 GitHub/Google 回调各结果分支写入，实体为 `oauth2.entity.ts` 的 `OAuth2` | `provider`、`intent`（login/bind）、`user_id`、`success`、`reason`；不保存授权码、state 与令牌 |
+| `download` | NestJS | `DownloadService` 对 Word/Markdown/PDF 导出统一写入，实体为 `download.entity.ts` 的 `Download` | `article_id`、`user_id`、`format`、`status`、`error_message`；不保存 OSS 链接与对象 key |
+| `task` | NestJS（消费维护） | Spring `TokenCleanupTask`、GoZero 定时/手动 ES 同步、FastAPI 定时任务与手动 `/task/*`、NestJS 日志与 OSS 清理统一投递 `task-record-queue`，由 `TaskConsumerService` 消费落库 | `service`、`task_name`、`trigger_type`（scheduled/manual）、`status`、`operator_id`、`started_at`、`finished_at`、`duration_ms`、`error_message`、`detail`、`trace_id` |
+
+自动建表：NestJS 四个审计实体通过各自模块的 `TypeOrmModule.forFeature` 注册，`SystemModule` 加载后由 `DatabaseService` 启动时补建缺失表与索引；FastAPI 的 `AiCallRecord` 已加入 `app/lifespan.py` 的 `SQLALCHEMY_MODELS`，随 `create_all` 自动创建 `ai_call` 表与索引。SQL 镜像脚本分别位于 `db/mysql/nestjs/{download,oauth2,task,verification_code}.sql` 与 `db/mysql/fastapi/ai_call.sql`。
+
 ### 接口日志管道说明
 
-四个服务用各自封装的日志标注记录接口调用，并异步投递到 RabbitMQ：Spring 用 `@ApiLog` 加 `ApiLogAspect`，GoZero 用 `ApplyApiLog` / `ApplyApiLogSkipMq` 中间件，NestJS 用 `@ApiLog` 加全局 `ApiLogInterceptor`，FastAPI 用 `log` / `logWithConfig` 装饰器。API 日志进入 `api-log-queue`，文章操作日志进入 `article-log-queue`，队列投递失败只记录本地错误，不影响业务响应。
+四个服务用各自封装的日志标注记录接口调用，并异步投递到 RabbitMQ：Spring 用 `@ApiLog` 加 `ApiLogAspect`，GoZero 用 `ApplyApiLog` / `ApplyApiLogSkipMq` 中间件，NestJS 用 `@ApiLog` 加全局 `ApiLogInterceptor`，FastAPI 用 `log` / `logWithConfig` 装饰器。API 日志进入 `api-log-queue`，文章操作日志进入 `article-log-queue`，队列投递失败只记录本地错误，不影响业务响应；任务执行记录进入 `task-record-queue`，消息契约与发布函数在 GoZero 侧统一收敛到 `common/mq/message.go`。
 
 NestJS 的 `ApiLogConsumerService` 消费队列后经 `BatchBuffer` 攒批写入 MongoDB：每批 100 条或每 1 秒刷新一次，缓冲上限 5000 条，失败最多重试 3 次，关闭时刷新余量。日志落在 `apilogs` 与 `articlelogs` 集合，删除操作先写 `logdeletions` 墓碑再删正文。FastAPI 的 `warehouse-sync` 任务每 10 分钟以 MongoDB ObjectId 为游标从 NestJS 内部接口拉取日志，写入 ClickHouse `ods_api_log`，水位保存在 `sync_watermark`。
 
@@ -4040,6 +4058,8 @@ MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 C
 定时任务提供全量兜底：GoZero 每小时执行 MySQL 到 ES 的同步，FastAPI 每 24 小时增量同步向量与 Neo4j、每 7 天做一次 Neo4j 全量清理、每 10 分钟同步数仓。向量同步用 Redis 中文章标题、内容与标签的 MD5 判断是否需要重建；增量数据用时间戳水位，日志表用 Mongo ObjectId 游标，水位统一落 ClickHouse `sync_watermark`。
 
 删除传播走墓碑机制：NestJS 删除日志前先写 `logdeletions`（`eventId + logType` 唯一，90 天 TTL），FastAPI 按游标拉取墓碑，清理 ClickHouse ODS 中的已删记录并重建受影响的 DWS/ADS 分区。业务数据的删除通过同步事件下发，因此读模型在同步完成前可能短暂滞后，属于最终一致而非事务一致。
+
+定时任务与手动同步任务的每次执行结果统一通过 RabbitMQ `task-record-queue` 上报，由 NestJS `TaskConsumerService` 写入 MySQL `task` 表；GoZero 的消息契约与发布函数集中在 `common/mq/message.go`，各服务队列名使用各自常量类维护。
 
 ### 两级缓存说明
 
