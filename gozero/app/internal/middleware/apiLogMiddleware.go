@@ -267,19 +267,19 @@ func sendApiLogToQueue(lgr *utils.ZeroLogger, publisher *mq.Publisher, userID in
 	queryParams map[string]any, requestBody any, responseTimeMs int64,
 ) {
 	// 构建 API 日志消息（统一格式：camelCase）
-	apiLogMessage := map[string]any{
-		"userId":         userID,
-		"username":       username,
-		"apiDescription": description,
-		"apiPath":        path,
-		"apiMethod":      method,
-		"queryParams":    queryParams,
-		"pathParams":     pathParams,
-		"requestBody":    requestBody,
-		"responseTime":   responseTimeMs,
+	apiLogMessage := mq.ApiLogMessage{
+		UserID:         userID,
+		Username:       username,
+		APIDescription: description,
+		APIPath:        path,
+		APIMethod:      method,
+		QueryParams:    queryParams,
+		PathParams:     pathParams,
+		RequestBody:    requestBody,
+		ResponseTime:   responseTimeMs,
 	}
 
-	if err := publisher.PublishJSON(constants.API_LOG_QUEUE, apiLogMessage); err != nil {
+	if err := mq.PublishApiLog(publisher, apiLogMessage); err != nil {
 		if lgr != nil {
 			lgr.Error(fmt.Sprintf(constants.SEND_API_LOG_FAIL_MESSAGE, err))
 		}

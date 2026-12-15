@@ -5,8 +5,10 @@ package task
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"app/common/constants"
+	"app/common/mq"
 	"app/common/utils"
 	"app/internal/svc"
 	"app/internal/task/logic"
@@ -47,11 +49,36 @@ func (l *SyncESLogic) SyncES(req *types.SyncESReq) (resp *types.SyncESResp, err 
 
 	// 在后台 goroutine 中异步执行 ES 同步，立刻返回成功，携带主键时按主键精确同步，主键为空时退化为全量同步
 	runSyncInBackground(l, func() {
+		startedAt := time.Now()
+		status := constants.RESULT_SUCCESS
+		errorMessage := ""
 		if syncErr := syncArticleESChangesFunc(l.svcCtx.Context, l.svcCtx, changeType, ids); syncErr != nil {
+			status = constants.RESULT_FAILURE
+			errorMessage = syncErr.Error()
 			l.Error(fmt.Sprintf("%s: %v", constants.TASK_SYNC_ES_FAILED_MESSAGE, syncErr))
-			return
+		} else {
+			l.Info(constants.TASK_SYNC_ES_COMPLETED_MESSAGE)
 		}
-		l.Info(constants.TASK_SYNC_ES_COMPLETED_MESSAGE)
+		finishedAt := time.Now()
+		taskRecord := mq.TaskRunRecordMessage{
+			Service:      constants.InternalTokenServiceName,
+			TaskName:     constants.TASK_ES_SYNC_NAME,
+			TriggerType:  constants.TASK_TRIGGER_MANUAL,
+			Status:       status,
+			StartedAt:    startedAt.UTC().Format(time.RFC3339Nano),
+			FinishedAt:   finishedAt.UTC().Format(time.RFC3339Nano),
+			DurationMs:   finishedAt.Sub(startedAt).Milliseconds(),
+			ErrorMessage: errorMessage,
+			Detail: map[string]any{
+				"changeType": changeType,
+				"idCount":    len(ids),
+			},
+		}
+		if l.svcCtx != nil && l.svcCtx.InfrastructureContext != nil && l.svcCtx.RabbitMQPublisher != nil {
+			if publishErr := mq.PublishTaskRunRecord(l.svcCtx.RabbitMQPublisher, taskRecord); publishErr != nil {
+				l.Error(fmt.Sprintf(constants.TASK_RUN_RECORD_PUBLISH_FAILED, publishErr))
+			}
+		}
 	})
 
 	return &types.SyncESResp{}, nil

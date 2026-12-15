@@ -12,6 +12,7 @@ import (
 	"app/common/exceptions"
 	"app/common/keys"
 	"app/common/metrics"
+	"app/common/mq"
 	"app/common/utils"
 	"app/internal/client/fastapiClient"
 	"app/internal/svc"
@@ -300,10 +301,10 @@ func (l *SearchArticlesLogic) publishSearchLog(req *types.SearchArticlesReq, pag
 		logUserID = int64(*req.UserId)
 	}
 
-	msg := map[string]any{
-		"action": "search",
-		"userId": logUserID,
-		"content": search.ArticleSearchDTO{
+	msg := mq.ArticleLogMessage{
+		Action: "search",
+		UserID: logUserID,
+		Content: search.ArticleSearchDTO{
 			Keyword:         keyword,
 			UserID:          req.UserId,
 			Username:        derefString(req.Username),
@@ -314,9 +315,9 @@ func (l *SearchArticlesLogic) publishSearchLog(req *types.SearchArticlesReq, pag
 			Page:            page,
 			Size:            size,
 		},
-		"msg": constants.SEARCH_MSG,
+		Msg: constants.SEARCH_MSG,
 	}
-	if err := l.svcCtx.RabbitMQPublisher.PublishJSON(constants.ARTICLE_LOG_QUEUE, msg); err != nil {
+	if err := mq.PublishArticleLog(l.svcCtx.RabbitMQPublisher, msg); err != nil {
 		l.Errorf(constants.SEARCH_ERR+": %v", err)
 	}
 }

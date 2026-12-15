@@ -386,6 +386,8 @@ const (
 	TASK_SCHEDULER_STARTED_MESSAGE = "[定时任务] 已启动"
 	// 定时任务开关关闭的日志消息
 	TASK_SCHEDULER_DISABLED_MESSAGE = "[定时任务] 定时任务开关已关闭，不注册本地调度任务"
+	// 任务执行记录投递失败的错误消息
+	TASK_RUN_RECORD_PUBLISH_FAILED = "投递任务执行记录失败：%v"
 	// 没有已发布文章可同步的日志消息
 	NO_PUBLISHED_ARTICLES_TO_SYNC_MESSAGE = "没有已发布的文章可同步"
 	// ES 索引存在性判断失败的日志消息

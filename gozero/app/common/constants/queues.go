@@ -8,4 +8,9 @@ const (
 	API_LOG_QUEUE = "api-log-queue"
 	// 文章操作日志队列，gozero 生产、nestjs 攒批落库 MongoDB
 	ARTICLE_LOG_QUEUE = "article-log-queue"
+
+	// ===== 任务记录队列 =====
+
+	// 任务执行记录队列，各服务生产、nestjs 消费落 MySQL
+	TASK_RUN_RECORD_QUEUE = "task-record-queue"
 )
