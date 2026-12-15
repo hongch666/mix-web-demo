@@ -1,8 +1,9 @@
 import warnings
 from functools import lru_cache
-from typing import Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
 
 from langchain_community.cache import InMemoryCache
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.documents import Document
 from langchain_core.globals import set_llm_cache
 from langchain_core.tools import Tool
@@ -11,9 +12,13 @@ from langchain_openai import ChatOpenAI
 from app.core.base import Logger
 from app.core.config import load_config
 from app.core.constants import Messages, Prompts
+from app.internal.agents.callbacks import AiCallCallbackHandler
 from app.internal.agents.langsmith.client import get_langsmith_context
 from app.internal.agents.model.modelParams import supports_temperature
 from app.internal.crud import DocScore, VectorMapper
+
+if TYPE_CHECKING:
+    from app.internal.services.llm.aiCallRecorder import AiCallRecorder
 
 # 抑制 PGVector 弃用警告
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -26,13 +31,18 @@ class RAGTools:
     HyDE 检索增强、Prompt 注入防御、元数据过滤、结果去重
     """
 
-    def __init__(self, vector_mapper: VectorMapper) -> None:
-        """初始化RAG组件"""
+    def __init__(
+        self,
+        vector_mapper: VectorMapper,
+        ai_call_recorder: Optional["AiCallRecorder"] = None,
+    ) -> None:
+        """初始化RAG组件并注入 AI 调用记录器供 HyDE 调用审计"""
 
         self.logger = Logger
         self.enabled: bool = True
         self._init_error_message: Optional[str] = None
         self._vector_mapper = vector_mapper
+        self._ai_call_recorder = ai_call_recorder
 
         # 启用 Embedding 缓存（避免重复计算相同文本的向量）
         try:
@@ -61,6 +71,15 @@ class RAGTools:
                     )
                     else {}
                 )
+                callbacks: Optional[list[BaseCallbackHandler]] = None
+                if self._ai_call_recorder is not None:
+                    callbacks = [
+                        AiCallCallbackHandler(
+                            recorder=self._ai_call_recorder,
+                            provider="CloseAI",
+                            model_name=hyde_model,
+                        )
+                    ]
                 self.hyde_llm = ChatOpenAI(
                     model=hyde_model,
                     api_key=agent_cfg["api_key"],
@@ -69,6 +88,7 @@ class RAGTools:
                     # langchain-openai 的 max_tokens 字段别名为 max_completion_tokens，按别名传入
                     max_completion_tokens=300,
                     timeout=10,
+                    callbacks=callbacks,
                 )
                 self.logger.info(Messages.HYDE_LLM_INITIALIZED())
             except Exception as hyde_error:
@@ -166,7 +186,10 @@ class RAGTools:
                 ):
                     try:
                         hyde_prompt = Prompts.HYDE_GENERATION_PROMPT(query)
-                        hypothetical_doc = await self.hyde_llm.ainvoke(hyde_prompt)
+                        hypothetical_doc = await self.hyde_llm.ainvoke(
+                            hyde_prompt,
+                            config={"metadata": {"scene": "rag_hyde"}},
+                        )
                         search_query = (
                             hypothetical_doc.content
                             if hasattr(hypothetical_doc, "content")
@@ -342,6 +365,9 @@ class RAGTools:
 
 
 @lru_cache
-def get_rag_tools(vector_mapper: VectorMapper) -> RAGTools:
+def get_rag_tools(
+    vector_mapper: VectorMapper,
+    ai_call_recorder: Optional["AiCallRecorder"] = None,
+) -> RAGTools:
     """获取RAG工具实例"""
-    return RAGTools(vector_mapper)
+    return RAGTools(vector_mapper, ai_call_recorder)

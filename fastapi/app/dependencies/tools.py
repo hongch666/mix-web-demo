@@ -27,9 +27,10 @@ from app.internal.agents import (
 )
 from app.internal.clients import GozeroClient, NestjsClient, SpringClient
 from app.internal.crud import McpServerConfigMapper, VectorMapper
+from app.internal.services import get_ai_call_recorder
 
 from .clients import GozeroClientDep, NestjsClientDep, SpringClientDep
-from .mappers import McpServerConfigMapperDep, VectorMapperDep
+from .mappers import AiCallMapperDep, McpServerConfigMapperDep, VectorMapperDep
 
 
 def provide_fastapi_sql_tool() -> FastapiSqlTool:
@@ -57,9 +58,12 @@ def provide_mongodb_tools(nestjs_client: NestjsClientDep) -> MongoDBTools:
     return get_mongodb_tools(nestjs_client)
 
 
-def provide_rag_tools(vector_mapper: VectorMapperDep) -> RAGTools:
-    """装配 RAG 检索工具单例，依赖向量库 Mapper"""
-    return get_rag_tools(vector_mapper)
+def provide_rag_tools(
+    vector_mapper: VectorMapperDep,
+    ai_call_mapper: AiCallMapperDep,
+) -> RAGTools:
+    """装配 RAG 检索工具单例，依赖向量库 Mapper 与 AI 调用记录器"""
+    return get_rag_tools(vector_mapper, get_ai_call_recorder(ai_call_mapper))
 
 
 def provide_neo4j_tools() -> Neo4jQueryTools:
@@ -87,6 +91,7 @@ def build_agent_tool_factories(
     nestjs_client: NestjsClient,
     vector_mapper: VectorMapper,
     mcp_mapper: McpServerConfigMapper,
+    ai_call_mapper: AiCallMapperDep,
 ) -> AgentToolFactories:
     """按稳定依赖单例构造一次工具工厂集合，供六个模型服务的 lru_cache 命中"""
     return AgentToolFactories(
@@ -96,7 +101,7 @@ def build_agent_tool_factories(
             (ToolLabels.SQL_GOZERO, partial(provide_gozero_sql_tool, gozero_client)),
             (ToolLabels.SQL_NESTJS, partial(provide_nestjs_sql_tool, nestjs_client)),
         ),
-        rag=("RAG", partial(provide_rag_tools, vector_mapper)),
+        rag=("RAG", partial(provide_rag_tools, vector_mapper, ai_call_mapper)),
         neo4j=(ToolLabels.NEO4J, provide_neo4j_tools),
         mongodb=(ToolLabels.MONGODB, partial(provide_mongodb_tools, nestjs_client)),
         warehouse=(ToolLabels.WAREHOUSE, provide_warehouse_tools),
@@ -110,6 +115,7 @@ def provide_agent_tool_factories(
     nestjs_client: NestjsClientDep,
     vector_mapper: VectorMapperDep,
     mcp_mapper: McpServerConfigMapperDep,
+    ai_call_mapper: AiCallMapperDep,
 ) -> AgentToolFactories:
     """装配 agent 工具组工厂集合
 
@@ -117,7 +123,12 @@ def provide_agent_tool_factories(
     从而保留单组失败隔离；集合本身按依赖单例缓存，避免每次请求新建 partial 破坏下游缓存
     """
     return build_agent_tool_factories(
-        spring_client, gozero_client, nestjs_client, vector_mapper, mcp_mapper
+        spring_client,
+        gozero_client,
+        nestjs_client,
+        vector_mapper,
+        mcp_mapper,
+        ai_call_mapper,
     )
 
 

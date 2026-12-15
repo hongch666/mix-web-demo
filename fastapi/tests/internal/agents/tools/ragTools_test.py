@@ -38,6 +38,7 @@ def _build_tools(
     monkeypatch: pytest.MonkeyPatch,
     mapper: _FakeMapper | None = None,
     config: dict | None = None,
+    recorder: object | None = None,
 ) -> tuple[RAGTools, _FakeMapper]:
     monkeypatch.setattr(
         rag_module,
@@ -47,7 +48,7 @@ def _build_tools(
     monkeypatch.setattr(rag_module, "set_llm_cache", Mock())
     monkeypatch.setattr(rag_module, "VectorMapper", _FakeVectorMapper)
     resolved_mapper = mapper if mapper is not None else _FakeMapper()
-    return RAGTools(resolved_mapper), resolved_mapper
+    return RAGTools(resolved_mapper, recorder), resolved_mapper
 
 
 def _doc(article_id: int, content: str) -> Document:
@@ -261,7 +262,7 @@ async def test_search_builds_single_pgvector_filter_for_tags_only(
     }
 
 
-# 启用 HyDE 时用生成的假设文档替换原查询
+# 启用 HyDE 时用生成的假设文档替换原查询并携带调用场景
 @pytest.mark.anyio
 async def test_search_replaces_query_with_hyde_document(
     monkeypatch: pytest.MonkeyPatch,
@@ -269,13 +270,37 @@ async def test_search_replaces_query_with_hyde_document(
     mapper = _FakeMapper()
     mapper.similarity_search_with_score.return_value = [(_doc(1, "内容"), 0.9)]
     tools, _ = _build_tools(monkeypatch, mapper)
-    tools.hyde_llm = SimpleNamespace(
+    hyde = SimpleNamespace(
         ainvoke=AsyncMock(return_value=SimpleNamespace(content="假设文档"))
     )
+    tools.hyde_llm = hyde
 
     await tools.search_similar_articles("原始问题")
 
     assert mapper.similarity_search_with_score.await_args.args[0] == "假设文档"
+    assert hyde.ainvoke.await_args.kwargs["config"]["metadata"]["scene"] == "rag_hyde"
+
+
+# 注入记录器时 HyDE 客户端挂载 AI 调用回调
+def test_init_hyde_attaches_ai_call_callback_when_recorder_injected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_client = Mock(name="ChatOpenAI")
+    monkeypatch.setattr(rag_module, "ChatOpenAI", fake_client)
+    config = {
+        "embedding": AGENT_CONFIG["embedding"],
+        "closeai": {
+            "api_key": "unit-test-key",
+            "base_url": "http://llm",
+            "model_name": "gpt-6-luna",
+        },
+    }
+
+    _build_tools(monkeypatch, config=config, recorder=AsyncMock())
+
+    callbacks = fake_client.call_args.kwargs["callbacks"]
+    assert len(callbacks) == 1
+    assert isinstance(callbacks[0], rag_module.AiCallCallbackHandler)
 
 
 # HyDE 失败时回退使用原始查询

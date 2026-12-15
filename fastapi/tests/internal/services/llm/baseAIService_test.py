@@ -463,9 +463,10 @@ async def test_load_chat_memory_compacts_and_persists_watermark() -> None:
     )
     # 候选轮数与记录数相同，命中上限时会额外读取水位线之后最早的一批
     mapper.get_oldest_ai_history_after_id_async = AsyncMock(return_value=[])
+    llm = _FakeStreamingLLM(invoke_result=_FakeResponse("合并摘要"))
     service = _make_service(
         ai_history_mapper=mapper,
-        llm=_FakeStreamingLLM(invoke_result=_FakeResponse("合并摘要")),
+        llm=llm,
         _context_budget=_wide_budget(
             window_tokens=220, keep_rounds=2, candidate_rounds=6
         ),
@@ -475,6 +476,7 @@ async def test_load_chat_memory_compacts_and_persists_watermark() -> None:
     summary, history = await service._load_chat_memory(7, "问题", "系统提示", db, True)
 
     assert summary == "合并摘要"
+    assert llm.invoke_calls[0]["config"]["metadata"]["scene"] == "memory_compact"
     assert history == [
         ("q3", "答" * 40),
         ("q4", "答" * 40),
@@ -1483,44 +1485,59 @@ def test_init_reads_model_key_with_default_fallback(
     assert service.model_name == "fallback-model"
 
 
-# 模型调用完成后向注入的记录器写入调用元数据
+# 模型调用携带场景元数据，供回调落库时区分调用场景
 @pytest.mark.anyio
-async def test_basic_chat_records_ai_call_metadata() -> None:
-    recorder = AsyncMock()
+async def test_basic_chat_passes_scene_metadata() -> None:
+    llm = _FakeStreamingLLM(invoke_result=_FakeResponse("reply"))
     service = _make_service(
-        llm=_FakeStreamingLLM(invoke_result=_FakeResponse("reply")),
+        llm=llm,
         model_name="unit-test-model",
         service_name="GPT",
-        _ai_call_recorder=recorder,
     )
 
     result = await service.basic_chat("hello")
 
     assert result == "reply"
-    recorder.record.assert_awaited_once()
-    kwargs = recorder.record.await_args.kwargs
-    assert kwargs["scene"] == "basic_chat"
-    assert kwargs["provider"] == "GPT"
-    assert kwargs["model"] == "unit-test-model"
-    assert kwargs["streaming"] is False
-    assert kwargs["status"] == "success"
-    assert kwargs["input_chars"] == 5
-    assert kwargs["output_chars"] == 5
-    assert kwargs["error_message"] is None
+    assert llm.invoke_calls[0]["config"]["metadata"]["scene"] == "basic_chat"
 
 
-# 审计记录写入异常时不影响模型调用结果
-@pytest.mark.anyio
-async def test_basic_chat_swallows_ai_call_record_failure() -> None:
-    recorder = AsyncMock()
-    recorder.record.side_effect = RuntimeError("mysql down")
-    service = _make_service(
-        llm=_FakeStreamingLLM(invoke_result=_FakeResponse("reply")),
-        model_name="unit-test-model",
-        _ai_call_recorder=recorder,
+# 注入记录器时初始化 ChatOpenAI 挂载 AI 调用回调
+def test_init_attaches_ai_call_callback_when_recorder_injected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_client = _patch_llm_stack(
+        monkeypatch,
+        {
+            "api_key": "unit-test-value",
+            "base_url": "https://llm.local/v1",
+            "model_name": "unit-test-model",
+        },
     )
 
-    result = await service.basic_chat("hello")
+    BaseAiService(
+        AsyncMock(),
+        ai_user_summary_mapper=AsyncMock(),
+        ai_call_recorder=AsyncMock(),
+    )
 
-    assert result == "reply"
-    recorder.record.assert_awaited_once()
+    callbacks = fake_client.call_args.kwargs["callbacks"]
+    assert len(callbacks) == 1
+    assert isinstance(callbacks[0], base_module.AiCallCallbackHandler)
+
+
+# 未注入记录器时初始化 ChatOpenAI 不挂载回调
+def test_init_skips_ai_call_callback_without_recorder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_client = _patch_llm_stack(
+        monkeypatch,
+        {
+            "api_key": "unit-test-value",
+            "base_url": "https://llm.local/v1",
+            "model_name": "unit-test-model",
+        },
+    )
+
+    BaseAiService(AsyncMock(), ai_user_summary_mapper=AsyncMock())
+
+    assert fake_client.call_args.kwargs["callbacks"] is None

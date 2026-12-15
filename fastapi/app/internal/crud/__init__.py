@@ -1,3 +1,4 @@
+from .aiCall import AiCallMapper, get_ai_call_mapper
 from .aiHistory import AiHistoryMapper, get_ai_history_mapper
 from .aiUserSummary import AiUserSummaryMapper, get_ai_user_summary_mapper
 from .apiLog import ApiLogMapper, get_api_log_mapper
@@ -16,6 +17,8 @@ __all__: list[str] = [
     "ArticleMapper",
     "get_api_log_mapper",
     "ApiLogMapper",
+    "get_ai_call_mapper",
+    "AiCallMapper",
     "get_ai_history_mapper",
     "AiHistoryMapper",
     "get_ai_user_summary_mapper",
