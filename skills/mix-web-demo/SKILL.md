@@ -163,3 +163,7 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
    - 网关 `block-internal` 按资源前缀整体拦截，不再逐条列具体路径：`/articles/internal/*`、`/users/internal/*`、`/comments/internal/*`、`/category/internal/*`、`/likes/internal/*`、`/collects/internal/*`、`/focus/internal/*`、`/warehouse/internal/*`、`/sql-tools/internal/*`、`/mongo-tools/internal/*`、`/api-logs/internal/*`、`/article-logs/internal/*`、`/log-deletions/internal/*`、`/email/internal/*`、`/sms/internal/*`、`/upload/internal`、`/oss/internal/*`、`/analyze/internal/*`，再加历史专用的 `/task/*`、`/logs`、`/ai_history`
    - 新增或调整内部接口时四处同步：接口声明、调用方客户端封装（FastAPI `internal/clients/`、Spring `infra/client/`、NestJS `module/common/client/`、GoZero `internal/client/`）、网关黑名单、`docs/` 与 Apifox；改完跑 `./mix swag` 与 `./mix swag-check`
    - `internal` 只写进接口路径，不要写进路由前缀：GoZero 的 `@server prefix` 只写资源名（`prefix: /sql-tools` + `get /internal/tables`），FastAPI 的 `APIRouter(prefix=...)` 与 NestJS 的 `@Controller(...)`、Spring 的类级 `@RequestMapping` 同样只写资源名，否则同资源后续新增对外接口时前缀被锁死
+
+22. **HTTP 接口路径参数统一放在末尾**：动作、状态或子资源写成固定路径段在前，资源 ID 作为最后一段收尾，例如 `/users/status/{id}`、`/users/force-logout/{user_id}`、`/articles/publish/{id}`、`/search/history/:user_id`、`/article-logs/internal/search-history/:user_id`；不要写成 `/users/{id}/status`、`/ai-users/{user_id}/enabled` 这种 ID 在中间、动作在后面的形式，多个固定段可叠加（`/ai-users/config/binding/{config_id}`）。CRUD 主资源路径（如 `PUT /users/{id}`）天然符合本规则
+   - 四个服务的接口路径已全部收敛为该写法，新增及调整接口一律按此写法，不要再引入参数在中间的形式
+   - 修改已上线接口路径属于破坏性变更：必须列出新旧路径对照同步给前端并一起发版，再按通用规则 16 重生成 OpenAPI、同步 Apifox；网关按资源前缀通配时无需改动
