@@ -40,7 +40,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * CategoryService 的实现，在事务中维护分类与子分类并级联删除子分类，通过多级缓存加速分类查询并在写操作后失效缓存
+ * CategoryService 的实现，在事务中维护分类与子分类并级联删除子分类及其权威参考文本，通过多级缓存加速分类查询并在写操作后失效缓存
  */
 @Service
 @RequiredArgsConstructor
@@ -87,20 +87,19 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     /**
-     * 实现在事务中删除分类并级联删除子分类，随后清缓存
+     * 实现删除分类并级联删除子分类及其权威参考文本，随后清缓存
      */
     @Override
     public Mono<Void> deleteCategory(Long id) {
         Mono<Void> databaseOperation = categoryRepository.findById(id)
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_CATEGORY)))
-            .flatMap(category -> subCategoryRepository.deleteByCategoryId(id)
-                .then(categoryRepository.deleteById(id)));
+            .flatMap(category -> cascadeDeleteCategory(id));
         return transactionalOperator.transactional(databaseOperation)
             .then(evictAllCategoryCaches());
     }
 
     /**
-     * 实现批量删除分类并级联删除各自子分类
+     * 实现批量删除分类并级联删除各自子分类及其权威参考文本
      */
     @Override
     public Mono<Void> deleteCategories(List<Long> ids) {
@@ -113,37 +112,42 @@ public class CategoryServiceImpl implements CategoryService {
             .filter(count -> count == distinctIds.size())
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_CATEGORIES)))
             .thenMany(Flux.fromIterable(distinctIds)
-                .concatMap(id -> subCategoryRepository.deleteByCategoryId(id)
-                    .then(categoryRepository.deleteById(id))))
+                .concatMap(this::cascadeDeleteCategory))
             .then();
         return transactionalOperator.transactional(databaseOperation)
             .then(evictAllCategoryCaches());
     }
 
     /**
-     * 实现新增子分类并清除分类缓存
+     * 实现新增子分类并校验所属分类存在后清除分类缓存
      */
     @Override
     public Mono<Long> addSubCategory(SubCategoryCreateDTO dto) {
         SubCategory subCategory = new SubCategory();
         subCategory.setName(dto.getName());
         subCategory.setCategoryId(dto.getCategoryId());
-        return transactionalOperator.transactional(subCategoryRepository.save(subCategory))
-            .flatMap(saved -> evictAllCategoryCaches().thenReturn(saved.getId()));
+        Mono<Long> databaseOperation = categoryRepository.findById(dto.getCategoryId())
+            .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_CATEGORY)))
+            .flatMap(category -> subCategoryRepository.save(subCategory))
+            .map(SubCategory::getId);
+        return transactionalOperator.transactional(databaseOperation)
+            .flatMap(savedId -> evictAllCategoryCaches().thenReturn(savedId));
     }
 
     /**
-     * 实现更新子分类名称与所属分类，子分类不存在时抛404异常
+     * 实现更新子分类名称与所属分类，子分类或所属分类不存在时抛404异常
      */
     @Override
     public Mono<Void> updateSubCategory(SubCategoryUpdateDTO dto) {
         Mono<Void> databaseOperation = subCategoryRepository.findById(dto.getId())
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_SUB_CATEGORY)))
-            .flatMap(subCategory -> {
-                subCategory.setName(dto.getName());
-                subCategory.setCategoryId(dto.getCategoryId());
-                return subCategoryRepository.save(subCategory);
-            })
+            .flatMap(subCategory -> categoryRepository.findById(dto.getCategoryId())
+                .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_CATEGORY)))
+                .flatMap(category -> {
+                    subCategory.setName(dto.getName());
+                    subCategory.setCategoryId(dto.getCategoryId());
+                    return subCategoryRepository.save(subCategory);
+                }))
             .then();
         return transactionalOperator.transactional(databaseOperation)
             .then(evictAllCategoryCaches());
@@ -300,6 +304,17 @@ public class CategoryServiceImpl implements CategoryService {
             .collectList()
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
+    /**
+     * 逻辑外键无数据库级联，删除分类时先清理其下子分类的权威参考文本，再删除子分类与分类
+     */
+    private Mono<Void> cascadeDeleteCategory(Long categoryId) {
+        return subCategoryRepository.findByCategoryIdOrderByIdAsc(categoryId)
+            .map(SubCategory::getId)
+            .concatMap(categoryReferenceRepository::deleteBySubCategoryId)
+            .then(Mono.defer(() -> subCategoryRepository.deleteByCategoryId(categoryId)))
+            .then(Mono.defer(() -> categoryRepository.deleteById(categoryId)));
+    }
+
     /**
      * 缓存未命中时从数据库加载分类详情并组装子分类列表
      */
