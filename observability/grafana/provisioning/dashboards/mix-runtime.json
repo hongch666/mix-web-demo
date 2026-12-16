@@ -73,9 +73,9 @@
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "sum(jvm_memory_used_bytes{service=\"spring\",area=\"heap\"})", "legendFormat": "Spring JVM heap", "refId": "A" },
-        { "expr": "go_memstats_heap_alloc_bytes{service=\"gozero\"}", "legendFormat": "GoZero Go heap", "refId": "B" },
-        { "expr": "nodejs_heap_size_used_bytes{service=\"nestjs\"}", "legendFormat": "NestJS V8 heap", "refId": "C" },
+        { "expr": "process_resident_memory_bytes{service=\"spring\"}", "legendFormat": "Spring RSS", "refId": "A" },
+        { "expr": "process_resident_memory_bytes{service=\"gozero\"}", "legendFormat": "GoZero RSS", "refId": "B" },
+        { "expr": "process_resident_memory_bytes{service=\"nestjs\"}", "legendFormat": "NestJS RSS", "refId": "C" },
         { "expr": "process_resident_memory_bytes{service=\"fastapi\"}", "legendFormat": "FastAPI RSS", "refId": "D" }
       ],
       "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },

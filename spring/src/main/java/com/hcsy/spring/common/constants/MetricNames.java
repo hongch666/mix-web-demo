@@ -25,4 +25,6 @@ public final class MetricNames {
     public static final String USER_LOGIN = "mix_user_login_total";
     /** 用户注册次数计数器 */
     public static final String USER_REGISTER = "mix_user_register_total";
+    /** 进程常驻内存字节数，与其它服务保持同一 Prometheus 指标名 */
+    public static final String PROCESS_RESIDENT_MEMORY_BYTES = "process_resident_memory_bytes";
 }
