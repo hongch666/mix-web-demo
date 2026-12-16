@@ -30,6 +30,7 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.CacheUtil;
 import com.hcsy.spring.entity.dto.CategoryCreateDTO;
 import com.hcsy.spring.entity.dto.CategoryUpdateDTO;
+import com.hcsy.spring.entity.dto.SubCategoryCreateDTO;
 import com.hcsy.spring.entity.dto.SubCategoryUpdateDTO;
 import com.hcsy.spring.entity.po.Category;
 import com.hcsy.spring.entity.po.SubCategory;
@@ -120,9 +121,11 @@ class CategoryServiceImplTest {
     }
 
     @Test
-    @DisplayName("删除分类时先清理子分类再删除分类并失效缓存")
+    @DisplayName("删除分类时先清理权威参考文本与子分类再删除分类并失效缓存")
     void deleteCategoryRemovesSubCategoriesFirst() {
         when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Mono.just(category()));
+        when(subCategoryRepository.findByCategoryIdOrderByIdAsc(CATEGORY_ID)).thenReturn(Flux.just(subCategory()));
+        when(categoryReferenceRepository.deleteBySubCategoryId(SUB_CATEGORY_ID)).thenReturn(Mono.empty());
         when(subCategoryRepository.deleteByCategoryId(CATEGORY_ID)).thenReturn(Mono.empty());
         when(categoryRepository.deleteById(CATEGORY_ID)).thenReturn(Mono.empty());
         stubTransactional();
@@ -130,8 +133,10 @@ class CategoryServiceImplTest {
 
         StepVerifier.create(categoryService.deleteCategory(CATEGORY_ID)).verifyComplete();
 
-        verify(subCategoryRepository).deleteByCategoryId(CATEGORY_ID);
-        verify(categoryRepository).deleteById(CATEGORY_ID);
+        InOrder inOrder = inOrder(categoryReferenceRepository, subCategoryRepository, categoryRepository);
+        inOrder.verify(categoryReferenceRepository).deleteBySubCategoryId(SUB_CATEGORY_ID);
+        inOrder.verify(subCategoryRepository).deleteByCategoryId(CATEGORY_ID);
+        inOrder.verify(categoryRepository).deleteById(CATEGORY_ID);
     }
 
     @Test
@@ -160,6 +165,23 @@ class CategoryServiceImplTest {
     }
 
     @Test
+    @DisplayName("新增子分类时所属分类不存在返回未找到且不落库")
+    void addSubCategoryRejectsMissingCategory() {
+        SubCategoryCreateDTO dto = new SubCategoryCreateDTO();
+        dto.setName("前端");
+        dto.setCategoryId(CATEGORY_ID);
+        when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Mono.empty());
+        stubTransactional();
+
+        StepVerifier.create(categoryService.addSubCategory(dto))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND,
+                Messages.UNDEFINED_CATEGORY))
+            .verify();
+
+        verify(subCategoryRepository, never()).save(any(SubCategory.class));
+    }
+
+    @Test
     @DisplayName("更新不存在的子分类返回未找到")
     void updateSubCategoryRejectsMissingSubCategory() {
         SubCategoryUpdateDTO dto = new SubCategoryUpdateDTO();
@@ -173,6 +195,26 @@ class CategoryServiceImplTest {
         StepVerifier.create(categoryService.updateSubCategory(dto))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND,
                 Messages.UNDEFINED_SUB_CATEGORY))
+            .verify();
+
+        verify(subCategoryRepository, never()).save(any(SubCategory.class));
+    }
+
+    @Test
+    @DisplayName("更新子分类时所属分类不存在返回未找到且不落库")
+    void updateSubCategoryRejectsMissingCategory() {
+        SubCategoryUpdateDTO dto = new SubCategoryUpdateDTO();
+        dto.setId(SUB_CATEGORY_ID);
+        dto.setName("新子分类");
+        dto.setCategoryId(CATEGORY_ID);
+        when(subCategoryRepository.findById(SUB_CATEGORY_ID)).thenReturn(Mono.just(subCategory()));
+        when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Mono.empty());
+        stubTransactional();
+        stubCategoryCacheEviction();
+
+        StepVerifier.create(categoryService.updateSubCategory(dto))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND,
+                Messages.UNDEFINED_CATEGORY))
             .verify();
 
         verify(subCategoryRepository, never()).save(any(SubCategory.class));

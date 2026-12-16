@@ -9,6 +9,5 @@ CREATE TABLE IF NOT EXISTS `category_reference` (
     `link` VARCHAR(255) COMMENT '权威参考文本链接',
     `pdf` VARCHAR(255) COMMENT '权威参考文本PDF链接（OSS）',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_sub_category` (`sub_category_id`),
-    CONSTRAINT `fk_category_reference_sub_category` FOREIGN KEY (`sub_category_id`) REFERENCES `sub_category` (`id`) ON DELETE CASCADE
+    UNIQUE KEY `uk_sub_category` (`sub_category_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '分类权威参考文本表';
