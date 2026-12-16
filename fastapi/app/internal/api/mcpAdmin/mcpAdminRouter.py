@@ -56,7 +56,7 @@ async def update_server(
 
 
 @router.patch(
-    "/{server_id}/enabled",
+    "/enabled/{server_id}",
     response_model=ApiResponse[McpConfigItem],
     summary="启停 MCP 档案",
 )
@@ -84,7 +84,7 @@ async def remove_server(
 
 
 @router.post(
-    "/{server_id}/test",
+    "/test/{server_id}",
     response_model=ApiResponse[McpTestResult],
     summary="测试 MCP 档案",
 )

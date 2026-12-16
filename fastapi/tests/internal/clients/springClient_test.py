@@ -234,6 +234,22 @@ async def test_delete_ai_comments_posts_and_returns_none(
     )
 
 
+# 替换文章 AI 评论以 POST 调用新路径并透传评论列表
+@pytest.mark.anyio
+async def test_replace_ai_comments_posts_to_new_path(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    comments = [{"user_id": 1001, "content": "评论"}]
+
+    assert await client.replace_ai_comments(3, comments) is None
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/comments/internal/ai/replace/3",
+        method="POST",
+        json={"comments": comments},
+    )
+
+
 # 图谱同步文章转发 updated_after 水位与 timeout 并解包 data
 @pytest.mark.anyio
 async def test_get_neo4j_sync_articles_forwards_watermark_and_timeout(

@@ -85,7 +85,7 @@ class SpringClient:
     ) -> None:
         await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/comments/internal/ai/{article_id}/replace",
+            path=f"/comments/internal/ai/replace/{article_id}",
             method="POST",
             json={"comments": comments},
         )

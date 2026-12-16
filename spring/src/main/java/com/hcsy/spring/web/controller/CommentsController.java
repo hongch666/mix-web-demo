@@ -234,7 +234,7 @@ public class CommentsController {
         return commentsService.save(comments).thenReturn(Result.<Void>success());
     }
 
-    @PostMapping("/internal/ai/{articleId}/replace")
+    @PostMapping("/internal/ai/replace/{articleId}")
     @Operation(summary = "按作者替换 AI 评论（内部）")
     @RequireInternalToken
     @ApiLog(value = "内部按作者替换 AI 评论", skipMq = true)

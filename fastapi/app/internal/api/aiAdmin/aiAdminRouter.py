@@ -8,6 +8,7 @@ from app.dependencies import AiServiceRegistryDep, AiUserAdminServiceDep, DbSess
 from app.internal.schemas import (
     AiEnabledUpdate,
     AiModelCreate,
+    AiSortUpdate,
     AiUserBinding,
     AiUserConfigData,
     AiUserCreate,
@@ -101,7 +102,7 @@ async def update_ai_user(
 
 
 @router.patch(
-    "/{user_id}/enabled",
+    "/enabled/{user_id}",
     response_model=ApiResponse[AiUserConfigData],
     summary="启停 AI 模型",
 )
@@ -116,8 +117,25 @@ async def toggle_ai_user(
     return success(await service.toggle(db, user_id, request.enabled))
 
 
+@router.patch(
+    "/sort/{user_id}",
+    response_model=ApiResponse[AiUserConfigData],
+    summary="调整 AI 模型展示顺序",
+)
+@log("调整 AI 模型展示顺序")
+@requireAdmin
+async def move_ai_user(
+    user_id: PositiveId,
+    request: AiSortUpdate,
+    service: AiUserAdminServiceDep,
+    db: DbSession,
+) -> ApiResponse[AiUserConfigData]:
+    """按展示顺序上移或下移 AI 模型配置"""
+    return success(await service.move(db, user_id, request.direction))
+
+
 @router.post(
-    "/{user_id}/config",
+    "/config/{user_id}",
     response_model=ApiResponse[AiUserConfigData],
     summary="补建 AI 模型配置",
 )
@@ -133,7 +151,7 @@ async def create_model_config(
 
 
 @router.put(
-    "/config/{config_id}/binding",
+    "/config/binding/{config_id}",
     response_model=ApiResponse[AiUserConfigData],
     summary="改绑 AI 用户",
 )
@@ -149,7 +167,7 @@ async def rebind_model(
 
 
 @router.delete(
-    "/{user_id}/config", response_model=ApiResponse[None], summary="移除 AI 模型配置"
+    "/config/{user_id}", response_model=ApiResponse[None], summary="移除 AI 模型配置"
 )
 @log("移除 AI 模型配置")
 @requireAdmin

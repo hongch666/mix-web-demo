@@ -1921,13 +1921,13 @@
         }
       }
     },
-    "/ai-users/{user_id}/enabled": {
+    "/ai-users/enabled/{user_id}": {
       "patch": {
         "tags": [
           "AI 管理"
         ],
         "summary": "启停 AI 模型",
-        "operationId": "toggle_ai_user_ai_users__user_id__enabled_patch",
+        "operationId": "toggle_ai_user_ai_users_enabled__user_id__patch",
         "parameters": [
           {
             "name": "user_id",
@@ -1994,13 +1994,87 @@
         }
       }
     },
-    "/ai-users/{user_id}/config": {
+    "/ai-users/sort/{user_id}": {
+      "patch": {
+        "tags": [
+          "AI 管理"
+        ],
+        "summary": "调整 AI 模型展示顺序",
+        "description": "按展示顺序上移或下移 AI 模型配置",
+        "operationId": "move_ai_user_ai_users_sort__user_id__patch",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSortUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AiUserConfigData_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-users/config/{user_id}": {
       "post": {
         "tags": [
           "AI 管理"
         ],
         "summary": "补建 AI 模型配置",
-        "operationId": "create_model_config_ai_users__user_id__config_post",
+        "operationId": "create_model_config_ai_users_config__user_id__post",
         "parameters": [
           {
             "name": "user_id",
@@ -2071,7 +2145,7 @@
           "AI 管理"
         ],
         "summary": "移除 AI 模型配置",
-        "operationId": "remove_model_ai_users__user_id__config_delete",
+        "operationId": "remove_model_ai_users_config__user_id__delete",
         "parameters": [
           {
             "name": "user_id",
@@ -2128,13 +2202,13 @@
         }
       }
     },
-    "/ai-users/config/{config_id}/binding": {
+    "/ai-users/config/binding/{config_id}": {
       "put": {
         "tags": [
           "AI 管理"
         ],
         "summary": "改绑 AI 用户",
-        "operationId": "rebind_model_ai_users_config__config_id__binding_put",
+        "operationId": "rebind_model_ai_users_config_binding__config_id__put",
         "parameters": [
           {
             "name": "config_id",
@@ -2458,13 +2532,13 @@
         }
       }
     },
-    "/mcp-servers/{server_id}/enabled": {
+    "/mcp-servers/enabled/{server_id}": {
       "patch": {
         "tags": [
           "MCP 管理"
         ],
         "summary": "启停 MCP 档案",
-        "operationId": "toggle_server_mcp_servers__server_id__enabled_patch",
+        "operationId": "toggle_server_mcp_servers_enabled__server_id__patch",
         "parameters": [
           {
             "name": "server_id",
@@ -2531,13 +2605,13 @@
         }
       }
     },
-    "/mcp-servers/{server_id}/test": {
+    "/mcp-servers/test/{server_id}": {
       "post": {
         "tags": [
           "MCP 管理"
         ],
         "summary": "测试 MCP 档案",
-        "operationId": "test_server_mcp_servers__server_id__test_post",
+        "operationId": "test_server_mcp_servers_test__server_id__post",
         "parameters": [
           {
             "name": "server_id",
@@ -3808,6 +3882,25 @@
           "service_key"
         ],
         "title": "AiModelCreate"
+      },
+      "AiSortUpdate": {
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Direction",
+            "description": "移动方向，up 上移一位，down 下移一位"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction"
+        ],
+        "title": "AiSortUpdate",
+        "description": "AI 模型展示顺序调整参数"
       },
       "AiUserBinding": {
         "properties": {

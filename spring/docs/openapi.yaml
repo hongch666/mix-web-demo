@@ -2803,7 +2803,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /comments/internal/ai/{articleId}/replace:
+  /comments/internal/ai/replace/{articleId}:
     post:
       tags:
       - "评论模块"

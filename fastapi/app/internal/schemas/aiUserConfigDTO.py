@@ -63,6 +63,14 @@ class AiEnabledUpdate(BaseModel):
     enabled: Literal[0, 1] = Field(description="启停状态")
 
 
+class AiSortUpdate(BaseModel):
+    """AI 模型展示顺序调整参数"""
+
+    direction: Literal["up", "down"] = Field(
+        description="移动方向，up 上移一位，down 下移一位"
+    )
+
+
 class AiUserBinding(BaseModel):
     user_id: int = Field(gt=0, description="Spring AI 用户 ID")
 

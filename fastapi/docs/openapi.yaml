@@ -951,12 +951,12 @@ paths:
         '500':
           description: 服务器内部错误
           content: *id028
-  /ai-users/{user_id}/enabled:
+  /ai-users/enabled/{user_id}:
     patch:
       tags:
       - AI 管理
       summary: 启停 AI 模型
-      operationId: toggle_ai_user_ai_users__user_id__enabled_patch
+      operationId: toggle_ai_user_ai_users_enabled__user_id__patch
       parameters:
       - name: user_id
         in: path
@@ -990,12 +990,52 @@ paths:
         '500':
           description: 服务器内部错误
           content: *id029
-  /ai-users/{user_id}/config:
+  /ai-users/sort/{user_id}:
+    patch:
+      tags:
+      - AI 管理
+      summary: 调整 AI 模型展示顺序
+      description: 按展示顺序上移或下移 AI 模型配置
+      operationId: move_ai_user_ai_users_sort__user_id__patch
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          exclusiveMinimum: 0
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiSortUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse_AiUserConfigData_'
+        '400':
+          description: 请求参数校验失败
+          content: &id030
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 用户未登录或登录已失效
+          content: *id030
+        '500':
+          description: 服务器内部错误
+          content: *id030
+  /ai-users/config/{user_id}:
     post:
       tags:
       - AI 管理
       summary: 补建 AI 模型配置
-      operationId: create_model_config_ai_users__user_id__config_post
+      operationId: create_model_config_ai_users_config__user_id__post
       parameters:
       - name: user_id
         in: path
@@ -1019,21 +1059,21 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_AiUserConfigData_'
         '400':
           description: 请求参数校验失败
-          content: &id030
+          content: &id031
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id030
+          content: *id031
         '500':
           description: 服务器内部错误
-          content: *id030
+          content: *id031
     delete:
       tags:
       - AI 管理
       summary: 移除 AI 模型配置
-      operationId: remove_model_ai_users__user_id__config_delete
+      operationId: remove_model_ai_users_config__user_id__delete
       parameters:
       - name: user_id
         in: path
@@ -1051,22 +1091,22 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '400':
           description: 请求参数校验失败
-          content: &id031
+          content: &id032
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id031
+          content: *id032
         '500':
           description: 服务器内部错误
-          content: *id031
-  /ai-users/config/{config_id}/binding:
+          content: *id032
+  /ai-users/config/binding/{config_id}:
     put:
       tags:
       - AI 管理
       summary: 改绑 AI 用户
-      operationId: rebind_model_ai_users_config__config_id__binding_put
+      operationId: rebind_model_ai_users_config_binding__config_id__put
       parameters:
       - name: config_id
         in: path
@@ -1090,16 +1130,16 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_AiUserConfigData_'
         '400':
           description: 请求参数校验失败
-          content: &id032
+          content: &id033
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id032
+          content: *id033
         '500':
           description: 服务器内部错误
-          content: *id032
+          content: *id033
   /mcp-servers:
     get:
       tags:
@@ -1124,16 +1164,16 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_McpConfigPage_'
         '400':
           description: 请求参数校验失败
-          content: &id033
+          content: &id034
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id033
+          content: *id034
         '500':
           description: 服务器内部错误
-          content: *id033
+          content: *id034
     post:
       tags:
       - MCP 管理
@@ -1154,16 +1194,16 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_McpConfigItem_'
         '400':
           description: 请求参数校验失败
-          content: &id034
+          content: &id035
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id034
+          content: *id035
         '500':
           description: 服务器内部错误
-          content: *id034
+          content: *id035
   /mcp-servers/{server_id}:
     put:
       tags:
@@ -1193,16 +1233,16 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_McpConfigItem_'
         '400':
           description: 请求参数校验失败
-          content: &id035
+          content: &id036
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id035
+          content: *id036
         '500':
           description: 服务器内部错误
-          content: *id035
+          content: *id036
     delete:
       tags:
       - MCP 管理
@@ -1225,22 +1265,22 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '400':
           description: 请求参数校验失败
-          content: &id036
+          content: &id037
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id036
+          content: *id037
         '500':
           description: 服务器内部错误
-          content: *id036
-  /mcp-servers/{server_id}/enabled:
+          content: *id037
+  /mcp-servers/enabled/{server_id}:
     patch:
       tags:
       - MCP 管理
       summary: 启停 MCP 档案
-      operationId: toggle_server_mcp_servers__server_id__enabled_patch
+      operationId: toggle_server_mcp_servers_enabled__server_id__patch
       parameters:
       - name: server_id
         in: path
@@ -1264,22 +1304,22 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_McpConfigItem_'
         '400':
           description: 请求参数校验失败
-          content: &id037
+          content: &id038
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id037
+          content: *id038
         '500':
           description: 服务器内部错误
-          content: *id037
-  /mcp-servers/{server_id}/test:
+          content: *id038
+  /mcp-servers/test/{server_id}:
     post:
       tags:
       - MCP 管理
       summary: 测试 MCP 档案
-      operationId: test_server_mcp_servers__server_id__test_post
+      operationId: test_server_mcp_servers_test__server_id__post
       parameters:
       - name: server_id
         in: path
@@ -1297,16 +1337,16 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_McpTestResult_'
         '400':
           description: 请求参数校验失败
-          content: &id038
+          content: &id039
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 用户未登录或登录已失效
-          content: *id038
+          content: *id039
         '500':
           description: 服务器内部错误
-          content: *id038
+          content: *id039
   /ai_history/list:
     get:
       tags:
@@ -1330,19 +1370,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_list_AiHistoryResponse__'
         '403':
           description: 无权限访问
-          content: &id039
+          content: &id040
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id039
+          content: *id040
         '401':
           description: 用户未登录或登录已失效
-          content: *id039
+          content: *id040
         '500':
           description: 服务器内部错误
-          content: *id039
+          content: *id040
   /ai_history/{user_id}:
     delete:
       tags:
@@ -1366,25 +1406,25 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
           description: 无权限访问
-          content: &id040
+          content: &id041
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: 用户不存在
-          content: *id040
+          content: *id041
         '502':
           description: 校验用户的 Spring 调用失败
-          content: *id040
+          content: *id041
         '400':
           description: 请求参数校验失败
-          content: *id040
+          content: *id041
         '401':
           description: 用户未登录或登录已失效
-          content: *id040
+          content: *id041
         '500':
           description: 服务器内部错误
-          content: *id040
+          content: *id041
   /analyze/user/new-followers:
     get:
       tags:
@@ -1415,19 +1455,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_UserFollowerResponse_'
         '403':
           description: 无权限访问
-          content: &id041
+          content: &id042
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id041
+          content: *id042
         '401':
           description: 用户未登录或登录已失效
-          content: *id041
+          content: *id042
         '500':
           description: 服务器内部错误
-          content: *id041
+          content: *id042
   /analyze/user/article-view-distribution:
     get:
       tags:
@@ -1452,19 +1492,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_ArticleViewDistributionResponse_'
         '403':
           description: 无权限访问
-          content: &id042
+          content: &id043
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id042
+          content: *id043
         '401':
           description: 用户未登录或登录已失效
-          content: *id042
+          content: *id043
         '500':
           description: 服务器内部错误
-          content: *id042
+          content: *id043
   /analyze/user/author-follow-statistics:
     get:
       tags:
@@ -1488,42 +1528,6 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_AuthorFollowStatisticsResponse_'
         '403':
           description: 无权限访问
-          content: &id043
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '400':
-          description: 请求参数校验失败
-          content: *id043
-        '401':
-          description: 用户未登录或登录已失效
-          content: *id043
-        '500':
-          description: 服务器内部错误
-          content: *id043
-  /analyze/user/monthly-comment-trend:
-    get:
-      tags:
-      - 用户个人数据分析模块
-      summary: 获取本月评论趋势
-      description: 按天统计用户本月的评论数量趋势
-      operationId: get_monthly_comment_trend_analyze_user_monthly_comment_trend_get
-      parameters:
-      - name: user_id
-        in: query
-        required: true
-        schema:
-          type: integer
-          title: User Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse_ActionTrendResponse_'
-        '403':
-          description: 无权限访问
           content: &id044
             application/json:
               schema:
@@ -1537,13 +1541,13 @@ paths:
         '500':
           description: 服务器内部错误
           content: *id044
-  /analyze/user/monthly-like-trend:
+  /analyze/user/monthly-comment-trend:
     get:
       tags:
       - 用户个人数据分析模块
-      summary: 获取本月点赞趋势
-      description: 按天统计用户本月的点赞数量趋势
-      operationId: get_monthly_like_trend_analyze_user_monthly_like_trend_get
+      summary: 获取本月评论趋势
+      description: 按天统计用户本月的评论数量趋势
+      operationId: get_monthly_comment_trend_analyze_user_monthly_comment_trend_get
       parameters:
       - name: user_id
         in: query
@@ -1573,13 +1577,13 @@ paths:
         '500':
           description: 服务器内部错误
           content: *id045
-  /analyze/user/monthly-collect-trend:
+  /analyze/user/monthly-like-trend:
     get:
       tags:
       - 用户个人数据分析模块
-      summary: 获取本月收藏趋势
-      description: 按天统计用户本月的收藏数量趋势
-      operationId: get_monthly_collect_trend_analyze_user_monthly_collect_trend_get
+      summary: 获取本月点赞趋势
+      description: 按天统计用户本月的点赞数量趋势
+      operationId: get_monthly_like_trend_analyze_user_monthly_like_trend_get
       parameters:
       - name: user_id
         in: query
@@ -1609,6 +1613,42 @@ paths:
         '500':
           description: 服务器内部错误
           content: *id046
+  /analyze/user/monthly-collect-trend:
+    get:
+      tags:
+      - 用户个人数据分析模块
+      summary: 获取本月收藏趋势
+      description: 按天统计用户本月的收藏数量趋势
+      operationId: get_monthly_collect_trend_analyze_user_monthly_collect_trend_get
+      parameters:
+      - name: user_id
+        in: query
+        required: true
+        schema:
+          type: integer
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse_ActionTrendResponse_'
+        '403':
+          description: 无权限访问
+          content: &id047
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: 请求参数校验失败
+          content: *id047
+        '401':
+          description: 用户未登录或登录已失效
+          content: *id047
+        '500':
+          description: 服务器内部错误
+          content: *id047
   /analyze/user/profile:
     get:
       tags:
@@ -1632,25 +1672,25 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_UserProfileResponse_'
         '403':
           description: 无权限访问
-          content: &id047
+          content: &id048
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '502':
           description: 下游 Spring 服务调用失败
-          content: *id047
+          content: *id048
         '503':
           description: 下游服务不可用或熔断降级
-          content: *id047
+          content: *id048
         '400':
           description: 请求参数校验失败
-          content: *id047
+          content: *id048
         '401':
           description: 用户未登录或登录已失效
-          content: *id047
+          content: *id048
         '500':
           description: 服务器内部错误
-          content: *id047
+          content: *id048
   /graph-search/internal/enhance:
     post:
       tags:
@@ -1673,19 +1713,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_GraphSearchEnhanceResp_'
         '403':
           description: 无权限访问
-          content: &id048
+          content: &id049
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id048
+          content: *id049
         '401':
           description: 用户未登录或登录已失效
-          content: *id048
+          content: *id049
         '500':
           description: 服务器内部错误
-          content: *id048
+          content: *id049
   /vector-search/internal/enhance:
     post:
       tags:
@@ -1708,22 +1748,22 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_VectorSearchEnhanceResp_'
         '403':
           description: 无权限访问
-          content: &id049
+          content: &id050
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: Embedding 配置缺失或模型初始化失败
-          content: *id049
+          content: *id050
         '400':
           description: 请求参数校验失败
-          content: *id049
+          content: *id050
         '401':
           description: 用户未登录或登录已失效
-          content: *id049
+          content: *id050
         '500':
           description: 服务器内部错误
-          content: *id049
+          content: *id050
   /algorithm/internal/search/weights:
     get:
       tags:
@@ -1740,19 +1780,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_SearchWeightsResponse_'
         '403':
           description: 无权限访问
-          content: &id050
+          content: &id051
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id050
+          content: *id051
         '401':
           description: 用户未登录或登录已失效
-          content: *id050
+          content: *id051
         '500':
           description: 服务器内部错误
-          content: *id050
+          content: *id051
   /algorithm/internal/search/script:
     get:
       tags:
@@ -1769,19 +1809,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_SearchScriptResponse_'
         '403':
           description: 无权限访问
-          content: &id051
+          content: &id052
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id051
+          content: *id052
         '401':
           description: 用户未登录或登录已失效
-          content: *id051
+          content: *id052
         '500':
           description: 服务器内部错误
-          content: *id051
+          content: *id052
   /algorithm/internal/search/script-params:
     get:
       tags:
@@ -1798,19 +1838,19 @@ paths:
                 $ref: '#/components/schemas/ApiResponse_ScriptParamsResponse_'
         '403':
           description: 无权限访问
-          content: &id052
+          content: &id053
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 请求参数校验失败
-          content: *id052
+          content: *id053
         '401':
           description: 用户未登录或登录已失效
-          content: *id052
+          content: *id053
         '500':
           description: 服务器内部错误
-          content: *id052
+          content: *id053
 components:
   schemas:
     ActionTrendResponse:
@@ -1932,6 +1972,20 @@ components:
       - closeai_model_id
       - service_key
       title: AiModelCreate
+    AiSortUpdate:
+      properties:
+        direction:
+          type: string
+          enum:
+          - up
+          - down
+          title: Direction
+          description: 移动方向，up 上移一位，down 下移一位
+      type: object
+      required:
+      - direction
+      title: AiSortUpdate
+      description: AI 模型展示顺序调整参数
     AiUserBinding:
       properties:
         user_id:

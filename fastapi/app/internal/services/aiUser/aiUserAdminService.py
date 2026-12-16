@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -119,6 +120,31 @@ class AiUserAdminService:
         row = await self._require_config(db, user_id)
         row.enabled = enabled
         return await self._save(db, row)
+
+    async def move(
+        self, db: AsyncSession, user_id: int, direction: Literal["up", "down"]
+    ) -> AiUserConfigData:
+        """按展示顺序上移或下移 AI 模型配置并重排 sort_order"""
+        configs = sorted(
+            await self._mapper.list_all(db),
+            key=lambda config: (config.sort_order, config.user_id),
+        )
+        target = next((config for config in configs if config.user_id == user_id), None)
+        if target is None:
+            raise BusinessException.not_found("模型配置不存在")
+        index = configs.index(target)
+        adjacent = index - 1 if direction == "up" else index + 1
+        if not 0 <= adjacent < len(configs):
+            return AiUserConfigData.model_validate(target)
+        configs[index], configs[adjacent] = configs[adjacent], configs[index]
+        for order, config in enumerate(configs):
+            config.sort_order = order
+        await db.flush()
+        await db.refresh(target)
+        data = AiUserConfigData.model_validate(target)
+        await db.commit()
+        await self._cache.invalidate()
+        return data
 
     async def rebind(
         self, db: AsyncSession, config_id: int, user_id: int
