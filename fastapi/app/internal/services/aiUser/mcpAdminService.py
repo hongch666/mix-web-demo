@@ -98,7 +98,9 @@ class McpAdminService:
         await db.commit()
         await self._cache.invalidate()
 
-    async def toggle(self, db: AsyncSession, row_id: int, enabled: int) -> McpConfigItem:
+    async def toggle(
+        self, db: AsyncSession, row_id: int, enabled: int
+    ) -> McpConfigItem:
         """独立启停指定档案并失效共用工具缓存"""
         row = await self._require_row(db, row_id, lock=True)
         if enabled:
