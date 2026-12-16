@@ -400,24 +400,32 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
 
 ### 设计图
 
-> 本章节正文以 mermaid 源码内嵌，便于随代码 review 差异。另附 drawio 导出的 PNG 版本，存放于 `docs/diagrams/`，用于 Apifox 等不渲染 mermaid 的场景；各图表达的内容与使用场景见 [项目结构与流程说明](docs/architecture.md)。
->
-> [系统架构图](docs/diagrams/architecture.drawio.png) · [ER 图](docs/diagrams/er.drawio.png) · [项目功能结构图](docs/diagrams/structure.drawio.png) · [管理员用例图](docs/diagrams/uml_admin.drawio.png) · [用户用例图](docs/diagrams/uml_user.drawio.png)
-
 - 系统架构图
 
   ```mermaid
   flowchart TB
+      subgraph Android["安卓层"]
+          AndroidPage["安卓端页面"]
+      end
+
       subgraph Browser["浏览器层"]
           React["React 前端页面"]
       end
 
-      subgraph GatewayLayer["应用网关层"]
+      subgraph MiniProgram["小程序层"]
+          MiniProgramPage["微信小程序页面"]
+      end
+
+      subgraph PC["PC层"]
+          PCPage["PC端页面"]
+      end
+
+      subgraph GatewayLayer["API网关层"]
           APISIX["APISIX 网关路由"]
           Auth["端口资源校验 (Spring 内部接口校验)"]
       end
 
-      subgraph CommLayer["服务治理层"]
+      subgraph CommLayer["微服务通信层"]
           Nacos["Nacos 注册中心"]
           Restful["Restful API 远程调用"]
           RabbitMQ["RabbitMQ 异步消息队列"]
@@ -426,16 +434,18 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       subgraph SvcLayer["服务层"]
           SpringSvc["Spring 服务 (项目核心骨架)<br/>用户模块 / 文章模块 / 分类模块<br/>评论模块 / 关注模块 / 互动模块"]
           GoZeroSvc["GoZero 服务 (高并发支持)<br/>搜索模块 / 聊天模块 / 通知模块"]
-          NestJSSvc["NestJS 服务 (日志、系统工具与第三方集成)<br/>Common / Integration / System / Business 四类聚合<br/>文章日志 / 上传下载 / 表格设置 / OAuth 登录 / 审计记录"]
+          NestJSSvc["NestJS 服务 (日志和第三方工具功能)<br/>文章日志 / API 日志 / 上传下载<br/>用户设置 / 邮件 / GitHub"]
           FastAPISvc["FastAPI 服务 (AI 算法和数据分析)<br/>AI 模块 / 生成模块<br/>数据分析模块 / 算法模块"]
       end
 
       subgraph ThirdParty["第三方服务层"]
-          LLM["LangChain API + MCP (GPT/Gemini/GLM/DeepSeek/Claude/Qwen)"]
+          LLM["LangChain API + MCP<br/>(GPT/Claude/Gemini/GLM/DeepSeek/Qwen)"]
           LangSmith["LangSmith 日志监控"]
           OSS["阿里云 OSS 对象存储"]
-          GithubAPI["Github API 调用"]
-          Email["邮件服务调用"]
+          SMS["阿里云短信服务"]
+          OAuth2["OAuth2 授权 (Github/Google)"]
+          WeChat["微信服务"]
+          Email["SMTP 邮件服务"]
       end
 
       subgraph Monitor["监控层"]
@@ -457,7 +467,10 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
           MySQL["MySQL 数据库 (核心数据存储)"]
       end
 
+      AndroidPage <-->|响应/请求| APISIX
       React <-->|响应/请求| APISIX
+      MiniProgramPage <-->|响应/请求| APISIX
+      PCPage <-->|响应/请求| APISIX
       APISIX <-->|响应/请求| Auth
       Auth -->|鉴权 token| SpringSvc
 
@@ -480,7 +493,7 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       Prometheus -->|统一查询| Grafana
 
       SpringSvc <-->|请求/响应| Redis
-      Redis <-->|缓存读写| MySQL
+      Redis <-->|数据持久化| MySQL
       GoZeroSvc <-->|请求/响应| ES
       NestJSSvc <-->|请求/响应| MongoDB
       FastAPISvc <-->|请求/响应| ClickHouse
@@ -491,652 +504,6 @@ Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置
       MySQL -->|数仓同步| ClickHouse
       MySQL -->|向量同步| Postgres
       MySQL -->|图谱同步| Neo4j
-  ```
-
-- ER 图
-
-  ```mermaid
-  erDiagram
-      %% ===== MySQL：核心业务库 =====
-      USER ||--o{ AUTHORIZATION : "绑定"
-      USER }o--o{ FOCUS : "关注"
-      USER ||--o{ USER_TABLE_SETTING : "列设置"
-      USER ||--o{ OSS_OBJECT : "上传"
-      USER ||--o{ AI_HISTORY : "提问"
-      USER ||--o{ AI_HISTORY_SUMMARY : "压缩"
-      USER }o--o{ CHAT_MESSAGE : "聊天"
-      USER ||--o{ ARTICLE : "创建"
-      USER ||--o{ LIKES : "点赞"
-      USER ||--o{ COLLECTS : "收藏"
-      USER ||--o{ COMMENTS : "评论"
-      ARTICLE ||--o{ LIKES : "被点赞"
-      ARTICLE ||--o{ COLLECTS : "被收藏"
-      ARTICLE ||--o{ COMMENTS : "被评论"
-      CATEGORY ||--o{ SUB_CATEGORY : "包含"
-      SUB_CATEGORY ||--o{ ARTICLE : "归属"
-      SUB_CATEGORY ||--|| CATEGORY_REFERENCE : "权威文章"
-
-      %% ===== MongoDB：日志库 =====
-      USER ||--o{ APILOGS : "日志写入"
-      ARTICLE ||--o{ ARTICLELOG : "日志写入"
-      APILOGS ||--o| LOGDELETION : "删除墓碑"
-      ARTICLELOG ||--o| LOGDELETION : "删除墓碑"
-
-      %% ===== Neo4j：知识图谱 =====
-      NEO_USER ||--o{ NEO_ARTICLE : "PUBLISHED_BY"
-      NEO_SUBCATEGORY ||--o{ NEO_ARTICLE : "BELONGS_TO"
-      NEO_CATEGORY ||--o{ NEO_SUBCATEGORY : "BELONGS_TO"
-      NEO_ARTICLE }o--o{ NEO_TAG : "TAGGED_AS"
-      NEO_USER }o--o{ NEO_ARTICLE : "LIKES"
-      NEO_USER }o--o{ NEO_ARTICLE : "COLLECTS"
-      NEO_USER }o--o{ NEO_ARTICLE : "COMMENTED_ON"
-      NEO_USER }o--o{ NEO_USER : "FOLLOWS"
-
-      %% ===== ClickHouse：ODS -> DIM/DWD -> DWS -> ADS =====
-      CH_ODS_USER ||--|| CH_DIM_USER : "维度加工"
-      CH_ODS_CATEGORY ||--o{ CH_DIM_CATEGORY : "维度加工"
-      CH_ODS_SUB_CATEGORY ||--o{ CH_DIM_CATEGORY : "维度加工"
-      CH_ODS_ARTICLES ||--o{ CH_DWD_ARTICLE_EVENT : "明细加工"
-      CH_DIM_CATEGORY ||--o{ CH_DWD_ARTICLE_EVENT : "补维度"
-      CH_ODS_ARTICLE_LOG ||--o{ CH_DWD_USER_ACTION : "行为明细"
-      CH_ODS_LIKES ||--o{ CH_DWD_USER_ACTION : "行为明细"
-      CH_ODS_COLLECTS ||--o{ CH_DWD_USER_ACTION : "行为明细"
-      CH_ODS_COMMENTS ||--o{ CH_DWD_USER_ACTION : "行为明细"
-      CH_ODS_FOCUS ||--o{ CH_DWD_USER_ACTION : "行为明细"
-      CH_ODS_API_LOG ||--o{ CH_DWD_API_CALL : "调用明细"
-      CH_DWD_USER_ACTION ||--o{ CH_DWS_ARTICLE_DAY : "日聚合"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_DWS_ARTICLE_DAY : "补维度"
-      CH_DWD_USER_ACTION ||--o{ CH_DWS_USER_DAY : "日聚合"
-      CH_DWD_API_CALL ||--o{ CH_DWS_API_DAY : "日聚合"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_TOP10_ARTICLES : "排行"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_CATEGORY_STATS : "分类统计"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_MONTHLY_PUBLISH : "月度统计"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_PLATFORM_STATS : "平台统计"
-      CH_DWD_USER_ACTION ||--o{ CH_ADS_PLATFORM_STATS : "互动统计"
-      CH_DWD_USER_ACTION ||--o{ CH_ADS_USER_DAY : "日活"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_USER_DAY : "日活"
-      CH_DWD_USER_ACTION ||--o{ CH_ADS_USER_VIEW_ARTICLES : "浏览"
-      CH_DWD_ARTICLE_EVENT ||--o{ CH_ADS_USER_VIEW_ARTICLES : "浏览"
-      CH_ODS_ARTICLE_LOG ||--o{ CH_ADS_SEARCH_KEYWORDS : "搜索词"
-      CH_DWD_USER_ACTION ||--o{ CH_ADS_USER_STATS : "用户统计"
-      CH_DIM_USER ||--o{ CH_ADS_USER_STATS : "用户统计"
-      CH_DWS_API_DAY ||--o{ CH_ADS_API_AVERAGE_SPEED : "API统计"
-      CH_DWS_API_DAY ||--o{ CH_ADS_API_CALLED_COUNT : "API统计"
-
-      %% ===== Elasticsearch：文章搜索索引 =====
-      ARTICLE ||--o{ ES_ARTICLES : "同步索引"
-
-      %% ===== MySQL 实体 =====
-      USER {
-          bigint id PK
-          varchar name
-          varchar password
-          varchar email
-          varchar phone
-          int age
-          varchar role
-          varchar img
-          varchar signature
-          varchar auth_provider
-          datetime last_login_at
-          datetime create_at
-          datetime update_at
-      }
-      AUTHORIZATION {
-          bigint id PK
-          bigint user_id FK
-          varchar provider
-          varchar provider_user_id
-          varchar provider_login
-          varchar provider_name
-          varchar provider_url
-          varchar avatar_url
-          varchar email
-          json provider_data
-          datetime create_at
-          datetime bound_at
-          datetime update_at
-          tinyint deleted
-          varchar active_provider_user_id
-          bigint active_user_id
-      }
-      FOCUS {
-          bigint id PK
-          bigint user_id FK
-          bigint focus_id FK
-          timestamp created_time
-      }
-      USER_TABLE_SETTING {
-          bigint id PK
-          bigint user_id FK
-          varchar table_key
-          json columns
-          datetime create_at
-          datetime update_at
-      }
-      OSS_OBJECT {
-          bigint id PK
-          varchar oss_key
-          varchar oss_url
-          varchar prefix_type
-          varchar source
-          bigint uploader_user_id FK
-          bigint file_size
-          datetime last_verified_at
-          datetime create_at
-          datetime update_at
-      }
-      ARTICLE {
-          bigint id PK
-          varchar title
-          longtext content
-          bigint user_id FK
-          bigint sub_category_id FK
-          varchar tags
-          tinyint status
-          int views
-          datetime create_at
-          datetime update_at
-      }
-      LIKES {
-          bigint id PK
-          bigint article_id FK
-          bigint user_id FK
-          timestamp created_time
-      }
-      COLLECTS {
-          bigint id PK
-          bigint article_id FK
-          bigint user_id FK
-          timestamp created_time
-      }
-      COMMENTS {
-          bigint id PK
-          text content
-          double star
-          bigint user_id FK
-          bigint article_id FK
-          datetime create_time
-          datetime update_time
-      }
-      CATEGORY {
-          bigint id PK
-          varchar name
-          datetime create_time
-          datetime update_time
-      }
-      SUB_CATEGORY {
-          bigint id PK
-          varchar name
-          bigint category_id FK
-          datetime create_time
-          datetime update_time
-      }
-      CATEGORY_REFERENCE {
-          bigint id PK
-          bigint sub_category_id FK
-          varchar type
-          varchar link
-          varchar pdf
-      }
-      CHAT_MESSAGE {
-          bigint id PK
-          bigint sender_id FK
-          bigint receiver_id FK
-          text content
-          tinyint is_read
-          datetime created_at
-          bigint conversation_low
-          bigint conversation_high
-      }
-      AI_HISTORY {
-          bigint id PK
-          bigint user_id FK
-          text ask
-          text reply
-          text thinking
-          varchar ai_type
-          datetime created_at
-          datetime updated_at
-      }
-      AI_HISTORY_SUMMARY {
-          bigint id PK
-          bigint user_id FK
-          text summary
-          bigint last_summarized_history_id
-          int summarized_count
-          datetime created_at
-          datetime updated_at
-      }
-      AI_USER_CONFIG {
-          bigint id PK
-          varchar service_key UK
-          bigint user_id UK
-          varchar closeai_model_id
-          int enabled
-          int sort_order
-          varchar remark
-          datetime created_at
-          datetime updated_at
-      }
-      MCP_SERVER_CONFIG {
-          bigint id PK
-          varchar server_name
-          varchar transport_type
-          varchar command
-          json args_json
-          varchar url
-          json env_json
-          json headers_json
-          varchar description
-          tinyint enabled
-          datetime created_at
-          datetime updated_at
-      }
-
-      %% ===== MongoDB 实体 =====
-      APILOGS {
-          objectid _id PK
-          number userId FK
-          string username
-          string apiDescription
-          string apiPath
-          string apiPathLower
-          string apiMethod
-          object queryParams
-          object pathParams
-          object requestBody
-          number responseTime
-          date createdAt
-          date updatedAt
-      }
-      ARTICLELOG {
-          objectid _id PK
-          number userId FK
-          number articleId FK
-          string action
-          object content
-          string msg
-          date createdAt
-          date updatedAt
-      }
-      LOGDELETION {
-          objectid _id PK
-          string logType
-          string eventId FK
-          date logCreatedAt
-          number __v
-          date createdAt
-          date updatedAt
-      }
-
-      %% ===== Neo4j 实体 =====
-      NEO_ARTICLE {
-          int id PK
-          string title
-          string tags
-          string status
-          int views
-          string contentHash
-          string createAt
-          string updateAt
-      }
-      NEO_USER {
-          int id PK
-          string name
-          int age
-          string email
-          string phone
-          string role
-          string img
-          string signature
-          string createdAt
-          string updatedAt
-      }
-      NEO_CATEGORY {
-          int id PK
-          string name
-          string updatedAt
-      }
-      NEO_SUBCATEGORY {
-          int id PK
-          string name
-          int categoryId
-          string updatedAt
-      }
-      NEO_TAG {
-          string name PK
-      }
-
-      %% ===== ClickHouse ODS 贴源层 =====
-      CH_ODS_ARTICLES {
-          Int64 id PK
-          String title
-          String content
-          Int64 user_id
-          Int64 sub_category_id
-          String tags
-          Int8 status
-          Int32 views
-          DateTime create_at
-          DateTime update_at
-      }
-      CH_ODS_USER {
-          Int64 id PK
-          String name
-          String email
-          String phone
-          Int32 age
-          String role
-          String img
-          String signature
-          String auth_provider
-          DateTime last_login_at
-          DateTime create_at
-          DateTime update_at
-      }
-      CH_ODS_CATEGORY {
-          Int64 id PK
-          String name
-          DateTime create_time
-          DateTime update_time
-      }
-      CH_ODS_SUB_CATEGORY {
-          Int64 id PK
-          String name
-          Int64 category_id
-          DateTime create_time
-          DateTime update_time
-      }
-      CH_ODS_LIKES {
-          Int64 id PK
-          Int64 article_id
-          Int64 user_id
-          DateTime created_time
-      }
-      CH_ODS_COLLECTS {
-          Int64 id PK
-          Int64 article_id
-          Int64 user_id
-          DateTime created_time
-      }
-      CH_ODS_COMMENTS {
-          Int64 id PK
-          Int64 user_id
-          Int64 article_id
-          Float64 star
-          String content
-          DateTime create_time
-          DateTime update_time
-      }
-      CH_ODS_FOCUS {
-          Int64 id PK
-          Int64 user_id
-          Int64 focus_id
-          DateTime created_time
-      }
-      CH_ODS_ARTICLE_LOG {
-          String event_id PK
-          Int64 user_id
-          Int64 article_id
-          String action
-          String content
-          DateTime created_at
-      }
-      CH_ODS_API_LOG {
-          String event_id PK
-          Int64 user_id
-          String username
-          String api_description
-          String api_path
-          String api_method
-          Float64 response_time
-          DateTime created_at
-      }
-      CH_SYNC_WATERMARK {
-          String table_name PK
-          String last_watermark
-          DateTime updated_at
-      }
-
-      %% ===== ClickHouse DIM 维度层 =====
-      CH_DIM_USER {
-          Int64 id PK
-          String name
-          String role
-          String img
-          String signature
-          DateTime create_at
-          DateTime update_at
-      }
-      CH_DIM_CATEGORY {
-          Int64 sub_category_id PK
-          String sub_category_name
-          Int64 parent_category_id
-          String parent_category_name
-          DateTime update_time
-      }
-
-      %% ===== ClickHouse DWD 明细层 =====
-      CH_DWD_ARTICLE_EVENT {
-          Int64 id PK
-          String title
-          Int64 user_id
-          Int32 views
-          Int8 status
-          Int64 sub_category_id
-          Int64 parent_category_id
-          String parent_category_name
-          Date create_date
-          DateTime create_at
-          DateTime update_at
-      }
-      CH_DWD_USER_ACTION {
-          String event_id PK
-          String source_type
-          Int64 source_id
-          String action_type
-          Int64 user_id
-          Int64 article_id
-          Date action_date
-          DateTime action_time
-      }
-      CH_DWD_API_CALL {
-          String event_id PK
-          String api_path
-          String api_method
-          String api_description
-          Int64 user_id
-          String username
-          Float64 response_time
-          Date action_date
-          DateTime action_time
-      }
-
-      %% ===== ClickHouse DWS 汇总层 =====
-      CH_DWS_ARTICLE_DAY {
-          Date stat_date PK
-          Int64 article_id PK
-          Int64 user_id
-          Int64 parent_category_id
-          Int64 views
-          Int64 like_count
-          Int64 collect_count
-          Int64 comment_count
-          Int64 view_count
-      }
-      CH_DWS_USER_DAY {
-          Date stat_date PK
-          Int64 user_id PK
-          Int64 like_count
-          Int64 collect_count
-          Int64 comment_count
-          Int64 focus_count
-          UInt64 liked_articles
-          DateTime last_active_time
-      }
-      CH_DWS_API_DAY {
-          Date action_date PK
-          String api_path PK
-          String api_method PK
-          String api_description
-          Int64 call_count
-          Float64 total_response_time
-          Float64 max_response_time
-      }
-
-      %% ===== ClickHouse ADS 应用层 =====
-      CH_ADS_TOP10_ARTICLES {
-          Int64 id PK
-          String title
-          String tags
-          Int8 status
-          Int32 views
-          DateTime create_at
-          DateTime update_at
-          Int64 user_id
-          String user_name
-          Int64 sub_category_id
-          DateTime stat_time
-      }
-      CH_ADS_CATEGORY_STATS {
-          Int64 parent_category_id PK
-          String category_name
-          Int64 article_count
-          DateTime stat_time
-      }
-      CH_ADS_MONTHLY_PUBLISH {
-          String year_month PK
-          Int64 article_count
-          DateTime stat_time
-      }
-      CH_ADS_PLATFORM_STATS {
-          UInt8 id PK
-          DateTime stat_time
-          Int64 total_views
-          Int64 total_articles
-          UInt64 active_authors
-          Float64 average_views
-          Int64 total_likes
-          Float64 average_likes
-          Int64 total_collects
-          Float64 average_collects
-      }
-      CH_ADS_SEARCH_KEYWORDS {
-          String keyword PK
-          UInt64 search_count
-          DateTime stat_time
-      }
-      CH_ADS_USER_DAY {
-          Date stat_date PK
-          Int64 user_id PK
-          Int64 like_count
-          Int64 collect_count
-          Int64 comment_count
-          Int64 focus_count
-          Int64 view_count
-          DateTime last_active_time
-          DateTime stat_time
-      }
-      CH_ADS_USER_VIEW_ARTICLES {
-          Int64 user_id PK
-          Int64 article_id PK
-          String article_title
-          Int64 view_count
-          DateTime stat_time
-      }
-      CH_ADS_USER_STATS {
-          Int64 user_id PK
-          Int64 total_likes_given
-          Int64 total_collects_given
-          Int64 total_comments
-          Int64 total_focus
-          Int64 total_views_given
-          Int64 total_articles
-          Int64 total_views_received
-          Int64 total_likes_received
-          Int64 total_collects_received
-          Int64 total_followers
-          DateTime last_active_time
-          DateTime stat_time
-      }
-      CH_ADS_API_AVERAGE_SPEED {
-          String api_path PK
-          String api_method PK
-          String api_description
-          Float64 avg_response_time
-          Int64 call_count
-          DateTime stat_time
-      }
-      CH_ADS_API_CALLED_COUNT {
-          String api_path PK
-          String api_method PK
-          String api_description
-          Int64 call_count
-          Float64 avg_response_time
-          DateTime stat_time
-      }
-
-      %% ===== Elasticsearch 索引 =====
-      ES_ARTICLES {
-          long id PK
-          text title
-          text content
-          long user_id
-          keyword username
-          keyword category_name
-          keyword sub_category_name
-          text tags
-          integer status
-          integer views
-          integer like_count
-          integer collect_count
-          integer author_follow_count
-          date create_at
-          date update_at
-          float ai_score
-          float user_score
-          integer ai_comment_count
-          integer user_comment_count
-      }
-  ```
-
-- 系统架构流程图
-
-  ```mermaid
-  flowchart LR
-    Client[客户端] --> APISIX[Apache APISIX :8080]
-
-    APISIX --> Spring[Spring :8081]
-    APISIX --> GoZero[GoZero :8082]
-    APISIX --> Nest[NestJS :8083]
-    APISIX --> FastAPI[FastAPI :8084]
-
-    Spring --> MySQL[(MySQL)]
-    GoZero --> MySQL
-    Nest --> MySQL
-    FastAPI --> MySQL
-
-    Spring --> Redis[(Redis)]
-    GoZero --> Redis
-    Nest --> Redis
-    FastAPI --> Redis
-
-    GoZero --> ES[(Elasticsearch)]
-    Nest --> Mongo[(MongoDB)]
-    FastAPI --> PG[(PostgreSQL + pgvector)]
-    FastAPI --> CH[(ClickHouse)]
-    FastAPI --> Neo4j[(Neo4j)]
-
-    Spring -.-> Nacos[Nacos]
-    APISIX -.-> Nacos
-    GoZero -.-> Nacos
-    Nest -.-> Nacos
-    FastAPI -.-> Nacos
-
-    Spring -.-> MQ[RabbitMQ]
-    Nest -.-> MQ
-    FastAPI -.-> MQ
   ```
 
 ### 技术栈
@@ -3747,27 +3114,6 @@ async function sha256Hex(password) {
 
 #### OAuth2 登录流程
 
-```mermaid
-sequenceDiagram
-    participant 前端 as 前端
-    participant NestJS as NestJS
-    participant Provider as GitHub 或 Google
-    participant Spring as Spring
-    participant Redis as Redis
-
-    前端->>NestJS: GET /{provider}/authorize?redirect=/profile
-    NestJS-->>前端: 返回 authorize_url
-    前端->>Provider: 跳转并授权
-    Provider-->>NestJS: GET /{provider}/callback
-    NestJS->>Spring: 创建或读取本地账号
-    NestJS->>Spring: POST /users/{provider}/token-ticket
-    Spring->>Redis: 缓存票据（60 秒）
-    Spring-->>NestJS: 返回票据
-    NestJS-->>前端: HTTP 302 回跳，携带 ticket
-    前端->>Spring: POST /users/{provider}/token
-    Spring-->>前端: 返回访问和刷新令牌
-```
-
 GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号安全页通过带认证的 `GET /{provider}/authorize?intent=bind` 发起绑定。绑定完成后回到配置的账号安全页，通过 `GET /users/me/authorizations` 查询结果。解绑使用 `POST /users/{provider}/unbind`。每次回调处理结果由 `OAuth2Service` 写入 MySQL `oauth2` 表（第三方平台、login/bind 意图、用户 ID、成功标志与原因码），不保存授权码、state 与令牌。
 
 #### 前置条件
@@ -3795,38 +3141,6 @@ GitHub 使用现有回跳格式，Google 回跳携带 `provider=google`。账号
 
 登录链路分布在 NestJS（小程序码、扫码状态、换取 openid、签发票据）与 Spring（查找或创建用户、签发站内 JWT）两侧，相关实现位于 `nestjs/src/module/integration/wechat/`、`spring/src/main/java/com/hcsy/spring/web/controller/UserController.java`。
 
-```mermaid
-sequenceDiagram
-    participant 网页 as 浏览器
-    participant NestJS as NestJS
-    participant 微信 as 微信接口
-    participant 小程序 as 微信小程序
-    participant Spring as Spring
-
-    网页->>NestJS: GET /wechat/qrcode?redirect=/profile
-    NestJS->>NestJS: 生成 ticket 与 32 位 scene，Redis 写入 pending
-    NestJS->>微信: getUnlimitedQRCode(scene, pages/login/confirm)
-    微信-->>NestJS: 小程序码图片
-    NestJS-->>网页: ticket、qrcode、expiresIn
-    loop 前端轮询
-      网页->>NestJS: GET /wechat/qrcode/status?ticket=
-      NestJS-->>网页: pending / scanned / confirmed / bound / failed
-    end
-    小程序->>小程序: 扫码进入 pages/login/confirm
-    小程序->>微信: wx.login 获取一次性 code
-    小程序->>NestJS: POST /wechat/miniprogram/login {code, scene}
-    NestJS->>微信: code2Session(code) 换取 openid
-    NestJS->>NestJS: Lua 原子迁移 pending 到 scanned，签发 confirmToken
-    NestJS-->>小程序: confirmToken
-    小程序->>NestJS: POST /wechat/miniprogram/confirm {scene, confirmToken, action}
-    NestJS->>Spring: POST /users/internal/wechat-miniprogram-user
-    NestJS->>Spring: POST /users/internal/wechat-miniprogram/token-ticket
-    Spring-->>NestJS: 一次性票据（60 秒）
-    NestJS->>NestJS: Lua 迁移 scanned 到 confirmed，写入票据
-    网页->>Spring: POST /users/wechat-miniprogram/token {ticket}
-    Spring-->>网页: 访问令牌与刷新令牌
-```
-
 `intent=bind` 走同一套扫码流程，但出码接口要求已登录：确认阶段改为调用 `POST /users/internal/wechat-miniprogram/bind` 绑定当前账号，轮询终态为 `bound` 或 `failed`（`conflict` / `oauth_failed`）；解绑使用 `POST /users/wechat-miniprogram/unbind`。`action=cancel` 终止本次扫码，终态为 `cancelled`。
 
 | 接口                                    | 网关鉴权                       | 作用                                                   |
@@ -3844,34 +3158,6 @@ sequenceDiagram
 
 `POST /users/email/send` 生成 6 位验证码后写入 Redis key `email:verify:{type}:{email}`（10 分钟），再经内部接口 `POST /email/internal/send-code` 交给 NestJS 异步发信，邮件主题与模板按 `type` 区分。`POST /users/email-login` 并行校验图形验证码与邮箱验证码，通过后再按邮箱查找用户并创建会话；邮箱不存在时直接返回 404，**不会自动注册**。
 
-```mermaid
-sequenceDiagram
-    participant 前端 as 前端
-    participant Spring as Spring
-    participant Redis as Redis
-    participant Mail as NestJS 邮件服务
-    participant SMTP as SMTP 服务器
-    participant MySQL as MySQL
-
-    前端->>Spring: GET /users/captcha 获取图形验证码
-    前端->>Spring: POST /users/email/send {email, type=login}
-    Spring->>Spring: SecureRandom 生成 6 位验证码
-    Spring->>Redis: SET email:verify:login:{email}，TTL 600 秒
-    Spring->>Mail: POST /email/internal/send-code（内部令牌）
-    Mail->>SMTP: sendMail 异步发信
-    Mail-->>Spring: 受理成功
-    Spring-->>前端: 发送受理成功
-    前端->>Spring: POST /users/email-login {email, verificationCode, captchaId, captchaText}
-    par 图形验证码校验
-        Spring->>Redis: 校验 captchaId 与 captchaText
-    and 邮箱验证码校验
-        Spring->>Redis: compareAndDelete email:verify:login:{email}
-    end
-    Spring->>MySQL: findByEmail，不存在返回 404
-    Spring->>Redis: 删除图形验证码并创建登录会话
-    Spring-->>前端: UserLoginVO（访问令牌与刷新令牌）
-```
-
 | 接口                               | 用途                                                           |
 | ---------------------------------- | -------------------------------------------------------------- |
 | `POST /users/email/send`           | 发送验证码，支持 `register`、`login`、`reset`、`bind` 四种场景 |
@@ -3886,35 +3172,6 @@ sequenceDiagram
 实现位于 `nestjs/src/module/integration/sms/` 与 `spring/src/main/java/com/hcsy/spring/application/service/impl/SmsVerificationServiceImpl.java`。验证码由阿里云号码认证服务生成，Spring 保存并校验。
 
 `POST /users/sms/send` 校验手机号与 `type`（`login`、`reset`、`bind`）后异步受理，经内部接口 `POST /sms/internal/send-code` 调用 NestJS，NestJS 调阿里云 `SendSmsVerifyCode` 并在响应中取回 `verifyCode`，回传 Spring 写入 Redis key `sms:verify:{type}:{phone}`。`POST /users/sms-login` 同样并行校验图形验证码与短信验证码，通过后按手机号查找或创建用户，再创建会话返回 JWT。
-
-```mermaid
-sequenceDiagram
-    participant 前端 as 前端
-    participant Spring as Spring
-    participant Redis as Redis
-    participant NestJS as NestJS
-    participant 阿里云 as 阿里云号码认证
-    participant MySQL as MySQL
-
-    前端->>Spring: GET /users/captcha 获取图形验证码
-    前端->>Spring: POST /users/sms/send {phone, type=login}
-    Spring->>Spring: 异步受理发送任务
-    Spring->>NestJS: POST /sms/internal/send-code（内部令牌）
-    NestJS->>阿里云: SendSmsVerifyCode（固定签名与模板，returnVerifyCode=true）
-    阿里云-->>NestJS: verifyCode
-    NestJS-->>Spring: code
-    Spring->>Redis: SET sms:verify:login:{phone}，TTL 300 秒
-    Spring-->>前端: 发送受理成功
-    前端->>Spring: POST /users/sms-login {phone, verificationCode, captchaId, captchaText}
-    par 图形验证码校验
-        Spring->>Redis: 校验 captchaId 与 captchaText
-    and 短信验证码校验
-        Spring->>Redis: compareAndDelete sms:verify:login:{phone}
-    end
-    Spring->>MySQL: findOrCreatePhoneUser，未注册时建号
-    Spring->>Redis: 删除图形验证码并创建登录会话
-    Spring-->>前端: UserLoginVO（访问令牌与刷新令牌）
-```
 
 | 接口                             | 用途                                                     |
 | -------------------------------- | -------------------------------------------------------- |
