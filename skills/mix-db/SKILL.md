@@ -1,6 +1,6 @@
 ---
 name: mix-db
-description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 MySQL/MongoDB/ClickHouse/ES/pgvector 的建表位置、索引登记、设计约束与验证方法。涉及建表、查询、索引变更时加载
+description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 MySQL/MongoDB/ClickHouse/ES/pgvector 的建表位置、索引登记、逻辑外键、设计约束与验证方法。涉及建表、查询、索引变更时加载
 ---
 
 # mix-db 数据库与索引设计
@@ -34,6 +34,15 @@ description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 My
 | GoZero ES          | `db/es/init.es` 与 `gozero/app/common/constants/scripts.go` 的 `ES_INDEX_MAPPING`    | 两处保持一致；字段类型不可原地修改，变更需重建索引                                                                  |
 
 - 新增审计表同样遵循上述建表入口：NestJS 实体必须通过被根模块加载的模块 `TypeOrmModule.forFeature` 注册，FastAPI 模型必须加入 `app/lifespan.py` 的 `SQLALCHEMY_MODELS`，否则启动自动建表不会创建；SQL 镜像脚本按 `db/mysql/<service>/<table>.sql` 同步维护
+
+### 外键（逻辑外键）
+
+**所有 MySQL 表之间的关联一律使用逻辑外键，禁止声明物理外键**：
+
+- 建表 DDL、框架实体与迁移脚本中都不得出现 `FOREIGN KEY` / `REFERENCES` 约束（含 `CONSTRAINT ... FOREIGN KEY`），也不使用 `ON DELETE CASCADE`
+- 关联列按真实查询设计索引，复合索引左前缀能覆盖时不再额外建单列索引
+- 完整性由应用层在业务事务中保证：新增或修改子记录前校验被引用记录存在，不存在返回 404 业务异常；删除被引用记录时先按依赖顺序清理下游记录（含再下一层引用）再删除自身，不依赖数据库级联
+- 已有库若存在物理外键，用人工 DDL 执行 `ALTER TABLE ... DROP FOREIGN KEY ...` 删除，并清理外键自动生成的冗余单列索引（已被复合索引左前缀覆盖时）
 
 ### 各存储的设计约束
 
