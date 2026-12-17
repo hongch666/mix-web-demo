@@ -383,7 +383,7 @@ public class UserServiceImpl implements UserService {
                 .errorMessage(Messages.GITHUB_TOKEN_TICKET_EMPTY).build());
         }
         String key = RedisKeys.oauthTokenTicket(provider, ticket);
-        return redisUtil.getAndDelete(key)
+        Mono<UserLoginVO> exchange = redisUtil.getAndDelete(key)
             .switchIfEmpty(Mono.error(unauthorized(Messages.GITHUB_TOKEN_TICKET_EXPIRED)))
             .flatMap(json -> Mono.fromCallable(() -> objectMapper.readValue(json, UserLoginVO.class)))
             .onErrorMap(error -> error instanceof BusinessException
@@ -392,6 +392,14 @@ public class UserServiceImpl implements UserService {
                     .httpStatus(HttpCode.INTERNAL_SERVER_ERROR)
                     .errorMessage(Messages.GITHUB_TOKEN_TICKET_PARSE_FAILED)
                     .cause(error).build());
+        if ("wechat_miniprogram".equals(provider)) {
+            return exchange
+                .doOnNext(ignored -> metricsRecorder.increment(MetricNames.WECHAT_EVENTS, "stage", "exchange",
+                    "result", "success"))
+                .doOnError(ignored -> metricsRecorder.increment(MetricNames.WECHAT_EVENTS, "stage", "exchange",
+                    "result", "failure"));
+        }
+        return exchange;
     }
 
     /**

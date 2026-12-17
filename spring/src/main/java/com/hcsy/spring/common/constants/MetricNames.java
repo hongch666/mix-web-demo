@@ -21,6 +21,10 @@ public final class MetricNames {
     public static final String TASK_RUNS = "mix_task_runs_total";
     /** 定时任务执行耗时直方图 */
     public static final String TASK_DURATION = "mix_task_duration_seconds";
+    /** 定时任务最后成功时间 */
+    public static final String TASK_LAST_SUCCESS = "mix_task_last_success_timestamp_seconds";
+    /** 微信登录票据兑换结果 */
+    public static final String WECHAT_EVENTS = "mix_wechat_login_events_total";
     /** 用户登录次数计数器 */
     public static final String USER_LOGIN = "mix_user_login_total";
     /** 用户注册次数计数器 */
