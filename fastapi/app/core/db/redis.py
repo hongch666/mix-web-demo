@@ -5,13 +5,39 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Lock
+from time import perf_counter
 from typing import Any, Optional
 
 import redis.asyncio as redis
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.core.base import Logger
 from app.core.config import load_config
 from app.core.constants import Defaults, Messages
+from app.core.telemetry.metrics import redis_duration
+
+
+class MeasuredRedis(redis.Redis):
+    """在 Redis 客户端边界记录命令耗时与超时"""
+
+    async def execute_command(self, *args: Any, **options: Any) -> Any:
+        """记录固定命令名称，排除密钥和命令参数"""
+        command = str(args[0]).split(" ", 1)[0].lower() if args else "other"
+        started_at = perf_counter()
+        outcome = "success"
+        try:
+            return await super().execute_command(*args, **options)
+        except (RedisTimeoutError, TimeoutError):
+            outcome = "timeout"
+            raise
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        except Exception:
+            outcome = "failure"
+            raise
+        finally:
+            redis_duration.labels(command, outcome).observe(perf_counter() - started_at)
 
 
 class RedisClient:
@@ -79,7 +105,7 @@ class RedisClient:
 
             pool_params: dict[str, Any] = self._build_pool_params()
             self._pool = redis.ConnectionPool(**pool_params)
-            self._client = redis.Redis(connection_pool=self._pool)
+            self._client = MeasuredRedis(connection_pool=self._pool)
             self._client_loop_id = loop_id
 
             Logger.info(

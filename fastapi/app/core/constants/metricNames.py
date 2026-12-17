@@ -21,6 +21,8 @@ class MetricNames:
     """定时任务执行次数计数器"""
     TASK_DURATION = "mix_task_duration_seconds"
     """定时任务执行耗时直方图"""
+    TASK_LAST_SUCCESS = "mix_task_last_success_timestamp_seconds"
+    """定时任务最后成功时间"""
     # ===== 运行时指标 =====
 
     ASYNCIO_TASKS = "mix_asyncio_tasks"
@@ -28,3 +30,16 @@ class MetricNames:
     ASYNCIO_EVENT_LOOP_LAG = "mix_asyncio_event_loop_lag_seconds"
     """FastAPI 事件循环调度延迟直方图"""
     # ===== 资源与 AI 指标 =====
+
+    DB_POOL = "mix_db_pool_connections"
+    """数据库连接池使用和容量"""
+    REDIS_DURATION = "mix_redis_operation_duration_seconds"
+    """Redis 操作耗时和结果"""
+    SSE_ACTIVE = "mix_chat_sse_active"
+    """活跃聊天流数量"""
+    SSE_FIRST_CONTENT = "mix_chat_sse_first_content_seconds"
+    """首个正文分片耗时"""
+    SSE_DURATION = "mix_chat_sse_duration_seconds"
+    """聊天流持续时间"""
+    SSE_RESULTS = "mix_chat_sse_results_total"
+    """聊天流结束结果计数"""

@@ -11,10 +11,12 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from app.core.base import Logger
 from app.core.config import load_config
 from app.core.constants import Messages, Scripts
+from app.core.telemetry.metrics import db_pool
 
 Base = declarative_base()
 
@@ -59,6 +61,11 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
     class_=AsyncSession,
 )
+
+if isinstance(async_engine.pool, AsyncAdaptedQueuePool):
+    db_pool.labels("mysql", "used").set_function(async_engine.pool.checkedout)
+    if POOL_SIZE > 0 and MAX_OVERFLOW >= 0:
+        db_pool.labels("mysql", "limit").set(POOL_SIZE + MAX_OVERFLOW)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

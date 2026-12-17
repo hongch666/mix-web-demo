@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.base import Logger
 from app.core.constants import Messages
-from app.core.telemetry.metrics import task_duration, task_runs
+from app.core.telemetry.metrics import task_duration, task_last_success, task_runs
 from app.internal.clients import NestjsClient, SpringClient
 
 from .logic.analyzeCacheTask import update_analyze_caches_async
@@ -39,7 +39,12 @@ async def _run_measured_task(
     with tracer.start_as_current_span(f"job:{task_name}") as span:
         span.set_attribute("job.name", task_name)
         try:
-            return await run_recorded_task(task_name, "scheduled", task_func)
+            value = await run_recorded_task(task_name, "scheduled", task_func)
+            task_last_success.labels(task_name).set_to_current_time()
+            return value
+        except asyncio.CancelledError:
+            result = "cancelled"
+            raise
         except Exception as error:
             result = "failure"
             span.record_exception(error)
