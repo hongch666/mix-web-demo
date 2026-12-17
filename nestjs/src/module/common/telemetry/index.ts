@@ -6,6 +6,7 @@ export { httpDuration } from "./metrics";
 export { clientRequests } from "./metrics";
 export { clientDuration } from "./metrics";
 export { taskRuns } from "./metrics";
+export { taskLastSuccess, wechatEvents } from "./metrics";
 export { taskDuration } from "./metrics";
 export { TelemetryLifecycleService } from "./telemetry.lifecycle.service";
 export { TelemetryModule } from "./telemetry.module";

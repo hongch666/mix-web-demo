@@ -7,7 +7,11 @@ import { trace } from "@opentelemetry/api";
 import { Repository } from "typeorm";
 import { Defaults, Messages, RedisKeys } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
-import { taskDuration, taskRuns } from "src/module/common/telemetry";
+import {
+  taskDuration,
+  taskLastSuccess,
+  taskRuns,
+} from "src/module/common/telemetry";
 import { ApiLogService } from "src/module/business/apiLog";
 import { RedisService } from "src/module/common/redis";
 import { OssObjectService } from "src/module/system/ossObject";
@@ -132,6 +136,9 @@ export class TaskService {
       this.logger.error(Messages.OSS_CLEANUP_FAILED(message));
     } finally {
       taskRuns.labels("oss-cleanup", result).inc();
+      if (result === Defaults.TASK_STATUS_SUCCESS) {
+        taskLastSuccess.labels("oss-cleanup").setToCurrentTime();
+      }
       taskDuration
         .labels("oss-cleanup")
         .observe(Number(process.hrtime.bigint() - startedAt) / 1_000_000_000);
@@ -211,6 +218,9 @@ export class TaskService {
       this.logger.error(Messages.API_LOG_CLEANUP_FAILED(message));
     } finally {
       taskRuns.labels("api-log-cleanup", result).inc();
+      if (result === Defaults.TASK_STATUS_SUCCESS) {
+        taskLastSuccess.labels("api-log-cleanup").setToCurrentTime();
+      }
       taskDuration
         .labels("api-log-cleanup")
         .observe(Number(process.hrtime.bigint() - startedAt) / 1_000_000_000);

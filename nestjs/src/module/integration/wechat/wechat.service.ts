@@ -14,6 +14,7 @@ import { BusinessException } from "src/common/exceptions";
 import { SpringClientService } from "src/module/common/client";
 import { LoggerService } from "src/module/common/logger";
 import { RedisService } from "src/module/common/redis";
+import { wechatEvents } from "src/module/common/telemetry";
 import type {
   WechatMiniProgramConfirmDto,
   WechatMiniProgramLoginDto,
@@ -87,6 +88,9 @@ export class WechatService {
         expiresIn,
       ),
     );
+    wechatEvents
+      .labels(intent === "bind" ? "bind_create" : "create", "success")
+      .inc();
     return mode === "release"
       ? { ticket, mode, qrcode, expiresIn }
       : { ticket, mode: "preview", qrcode, scene, expiresIn };
@@ -357,7 +361,7 @@ export class WechatService {
     ttl = 0,
   ): Promise<string | null> {
     const now = Math.floor(Date.now() / 1000);
-    return this.withRedis(
+    const result = await this.withRedis(
       `transition:${action}`,
       async (redis) =>
         (await redis.eval(
@@ -371,6 +375,10 @@ export class WechatService {
           now,
         )) as string | null,
     );
+    if (action !== "poll") {
+      wechatEvents.labels(action, result ? "success" : "rejected").inc();
+    }
+    return result;
   }
 
   /** 读取正整数形式的会话过期时间 */

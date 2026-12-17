@@ -16,4 +16,8 @@ export class MetricNames {
   static readonly TASK_RUNS = "mix_task_runs_total";
   /** 定时任务执行耗时直方图 */
   static readonly TASK_DURATION = "mix_task_duration_seconds";
+  /** 定时任务最后成功时间 */
+  static readonly TASK_LAST_SUCCESS = "mix_task_last_success_timestamp_seconds";
+  /** 微信扫码各阶段计数 */
+  static readonly WECHAT_EVENTS = "mix_wechat_login_events_total";
 }
