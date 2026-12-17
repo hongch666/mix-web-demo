@@ -55,7 +55,7 @@ services:
       - alertmanager-data:/alertmanager
     networks: [hcsy]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9093/-/ready"]
+      test: ["CMD", "wget", "-Y", "off", "-S", "-O", "-", "http://127.0.0.1:9093/-/ready"]
       interval: 5s
       timeout: 3s
       retries: 5

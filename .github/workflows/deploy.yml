@@ -317,7 +317,15 @@ jobs:
           [ -f observability/alertmanager/render-config.py ] || exit 0
           python3 observability/alertmanager/render-config.py
           docker compose up -d --no-deps blackbox-exporter
-          docker compose up -d --no-deps --force-recreate --wait --wait-timeout 30 alertmanager
+          docker compose up -d --no-deps --force-recreate --wait --wait-timeout 30 alertmanager || {
+            status=$?
+            docker compose ps -a alertmanager || true
+            if cid="$(docker compose ps -aq alertmanager)" && [ -n "$cid" ]; then
+              docker inspect --format '状态={{.State.Status}} 退出码={{.State.ExitCode}} 重启次数={{.RestartCount}}' "$cid" || true
+              docker inspect --format '{{json .State.Health}}' "$cid" || true
+            fi
+            exit "$status"
+          }
 
       - name: 登录镜像仓库（GHCR）
         if: steps.sync.outputs.tag && steps.plan.outputs.services != 'none'
