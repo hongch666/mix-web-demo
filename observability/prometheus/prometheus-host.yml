@@ -2,6 +2,11 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
 rule_files:
   - rules/*.yml
 
@@ -33,3 +38,27 @@ scrape_configs:
       - targets: [host.docker.internal:9091]
         labels:
           service: gateway
+  - job_name: gateway-probe
+    metrics_path: /probe
+    params:
+      module: [http_health]
+    static_configs:
+      - targets: [http://host.docker.internal:8080/swagger/spring.json]
+        labels:
+          service: gateway
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+  - job_name: alertmanager
+    static_configs:
+      - targets: [alertmanager:9093]
+  - job_name: rabbitmq
+    metrics_path: /metrics/per-object
+    static_configs:
+      - targets: [mq:15692]
+        labels:
+          service: rabbitmq

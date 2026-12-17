@@ -1,0 +1,36 @@
+groups:
+  - name: mix-http
+    rules:
+      - record: mix:http_requests:rate5m
+        expr: |
+          sum by (service) (rate(mix_http_requests_total{service=~"nestjs|fastapi"}[5m]))
+          or
+          sum by (service) (rate(http_server_requests_seconds_count{service="spring"}[5m]))
+          or
+          sum by (service) (rate(http_server_requests_code_total{service="gozero"}[5m]))
+          or
+          sum by (service) (rate(apisix_http_status{service="gateway"}[5m]))
+      - record: mix:http_5xx:rate5m
+        expr: |
+          sum by (service) (rate(mix_http_requests_total{service=~"nestjs|fastapi",status=~"5.."}[5m]))
+          or
+          sum by (service) (rate(http_server_requests_seconds_count{service="spring",status=~"5.."}[5m]))
+          or
+          sum by (service) (rate(http_server_requests_code_total{service="gozero",code=~"5.."}[5m]))
+          or
+          sum by (service) (rate(apisix_http_status{service="gateway",code=~"5.."}[5m]))
+          or on (service) (mix:http_requests:rate5m * 0)
+      - record: mix:http_p95:seconds
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(mix_http_request_duration_seconds_bucket{service=~"nestjs|fastapi"}[5m])))
+          or
+          histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket{service="spring"}[5m])))
+          or
+          (histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_duration_ms_bucket{service="gozero"}[5m]))) / 1000)
+      - record: mix:http_p99:seconds
+        expr: |
+          histogram_quantile(0.99, sum by (service, le) (rate(mix_http_request_duration_seconds_bucket{service=~"nestjs|fastapi"}[5m])))
+          or
+          histogram_quantile(0.99, sum by (service, le) (rate(http_server_requests_seconds_bucket{service="spring"}[5m])))
+          or
+          (histogram_quantile(0.99, sum by (service, le) (rate(http_server_requests_duration_ms_bucket{service="gozero"}[5m]))) / 1000)

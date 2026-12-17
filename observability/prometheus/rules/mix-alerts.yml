@@ -10,16 +10,21 @@ groups:
           summary: "{{ $labels.service }} 指标端点不可用"
       - alert: MixHighHttpErrorRate
         expr: |
-          sum by (service) (rate(mix_http_requests_total{status=~"5.."}[5m]))
-          /
-          clamp_min(sum by (service) (rate(mix_http_requests_total[5m])), 0.001) > 0.05
+          (mix:http_5xx:rate5m{service!="gateway"} / mix:http_requests:rate5m > 0.05)
+          and on (service) (mix:http_requests:rate5m * 300 >= 20)
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "{{ $labels.service }} HTTP 5xx 比例超过 5%"
       - alert: MixDownstreamFailures
-        expr: sum by (service, target_service) (rate(mix_client_requests_total{outcome="failure"}[5m])) > 0
+        expr: |
+          (
+            sum by (service, target_service) (increase(mix_client_requests_total{outcome="failure"}[5m]))
+            / sum by (service, target_service) (increase(mix_client_requests_total[5m])) > 0.1
+          )
+          and on (service, target_service)
+          (sum by (service, target_service) (increase(mix_client_requests_total[5m])) >= 10)
         for: 5m
         labels:
           severity: warning
@@ -27,9 +32,8 @@ groups:
           summary: "{{ $labels.service }} 下游调用持续失败"
       - alert: MixGatewayErrorRate
         expr: |
-          sum(rate(apisix_http_status{service="gateway",code=~"5.."}[5m]))
-          /
-          clamp_min(sum(rate(apisix_http_status{service="gateway"}[5m])), 0.001) > 0.05
+          (mix:http_5xx:rate5m{service="gateway"} / mix:http_requests:rate5m > 0.05)
+          and on (service) (mix:http_requests:rate5m * 300 >= 20)
         for: 5m
         labels:
           severity: warning
@@ -42,3 +46,90 @@ groups:
           severity: warning
         annotations:
           summary: "APISIX 网关限流拒绝速率超过每秒 1 次"
+      - alert: MixGatewayProbeFailed
+        expr: probe_success{job="gateway-probe"} == 0 or up{job="gateway-probe"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "经过 APISIX 的业务探测失败"
+      - alert: MixHighHttpLatency
+        expr: |
+          ((mix:http_p95:seconds{service=~"spring|gozero|nestjs"} > 0.75)
+          or (mix:http_p95:seconds{service="fastapi"} > 2))
+          and on (service) (mix:http_requests:rate5m * 300 >= 20)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} HTTP P95 延迟持续偏高"
+      - alert: MixRabbitQueueBacklog
+        expr: rabbitmq_queue_messages_ready{queue=~"api-log-queue|article-log-queue|task-record-queue"} > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ 队列 {{ $labels.queue }} 持续积压"
+      - alert: MixRabbitMetricsUnavailable
+        expr: up{job="rabbitmq"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ 指标端点不可用，检查 broker 和 Prometheus 插件"
+      - alert: MixRabbitQueueWithoutConsumer
+        expr: |
+          rabbitmq_queue_messages_ready{queue=~"api-log-queue|article-log-queue|task-record-queue"} > 0
+          and on (instance, vhost, queue) (rabbitmq_queue_consumers == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ 队列 {{ $labels.queue }} 有积压且无消费者"
+      - alert: MixAlertmanagerDown
+        expr: up{job="alertmanager"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager 不可用，检查告警投递"
+      - alert: MixTaskOverdue
+        expr: |
+          (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="spring",task="token-cleanup"}) > 300)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="nestjs",task="api-log-cleanup"}) > 1800)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="nestjs",task="oss-cleanup"}) > 93600)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="gozero",task="es-sync"}) > 7200)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="fastapi",task=~"analyze-cache-refresh|warehouse-sync"}) > 1800)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="fastapi",task=~"vector-sync|neo4j-sync"}) > 93600)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="fastapi",task="neo4j-full-sync"}) > 691200)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 的 {{ $labels.task }} 超过预期时间未成功"
+      - alert: MixChatSseFailures
+        expr: sum by (service) (increase(mix_chat_sse_results_total{result="failure"}[10m])) >= 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "聊天 SSE 持续失败"
+      - alert: MixRedisTimeouts
+        expr: sum by (service) (increase(mix_redis_operation_duration_seconds_count{outcome="timeout"}[5m])) >= 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 的 Redis 调用持续超时"
+      - alert: MixMysqlPoolPressure
+        expr: |
+          (
+            mix_db_pool_connections{state="used"}
+            / ignoring (state) mix_db_pool_connections{state="limit"} > 0.9
+          )
+          or (r2dbc_pool_pending > 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 的 MySQL 连接池持续繁忙"
