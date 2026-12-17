@@ -47,6 +47,25 @@ http_duration = Histogram(
     "HTTP 请求耗时",
     ["method", "route"],
 )
+task_last_success = Gauge(
+    MetricNames.TASK_LAST_SUCCESS, "定时任务最后成功时间", ["task"]
+)
+sse_active = Gauge(MetricNames.SSE_ACTIVE, "活跃聊天流数量")
+sse_first_content = Histogram(
+    MetricNames.SSE_FIRST_CONTENT,
+    "首个正文分片耗时",
+    buckets=(0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60),
+)
+sse_duration = Histogram(
+    MetricNames.SSE_DURATION,
+    "聊天流持续时间",
+    buckets=(0.5, 1, 2, 5, 10, 30, 60, 120, 300),
+)
+sse_results = Counter(MetricNames.SSE_RESULTS, "聊天流结束结果", ["result"])
+db_pool = Gauge(MetricNames.DB_POOL, "数据库连接池状态", ["database", "state"])
+redis_duration = Histogram(
+    MetricNames.REDIS_DURATION, "Redis 操作耗时", ["operation", "outcome"]
+)
 
 
 def record_asyncio_task_count() -> None:

@@ -140,6 +140,8 @@ func runWithLock(svcCtx *svc.ServiceContext, lockFactory RedisLockFactory, cfg T
 	if err := cfg.Run(ctx, logger, svcCtx); err != nil {
 		taskResult = constants.RESULT_FAILURE
 		runErr = err
+	} else {
+		metrics.TaskLastSuccess.WithLabelValues(cfg.Name).SetToCurrentTime()
 	}
 }
 

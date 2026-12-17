@@ -25,6 +25,10 @@ var (
 		Help:    constants.METRIC_HELP_TASK_DURATION,
 		Buckets: prometheus.DefBuckets,
 	}, []string{LabelTask})
+	TaskLastSuccess = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: NameTaskLastSuccess,
+		Help: "定时任务最后成功时间",
+	}, []string{LabelTask})
 	SearchRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: NameSearchRequests,
 		Help: constants.METRIC_HELP_SEARCH_REQUESTS,
@@ -38,5 +42,5 @@ var (
 
 // Init 将客户端调用、定时任务与搜索等全部 Prometheus 指标注册到默认注册表
 func Init() {
-	prometheus.MustRegister(ClientRequests, ClientDuration, TaskRuns, TaskDuration, SearchRequests, SearchDuration)
+	prometheus.MustRegister(ClientRequests, ClientDuration, TaskRuns, TaskDuration, TaskLastSuccess, SearchRequests, SearchDuration)
 }

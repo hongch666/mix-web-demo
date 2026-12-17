@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import time
 import uuid
@@ -24,6 +25,12 @@ from app.core.config import load_config
 from app.core.constants import Defaults, Messages
 from app.core.db import get_db
 from app.core.middleware import get_current_user_id
+from app.core.telemetry.metrics import (
+    sse_active,
+    sse_duration,
+    sse_first_content,
+    sse_results,
+)
 from app.internal.agents import (
     build_chat_metadata,
     build_chat_tags,
@@ -277,9 +284,53 @@ class ChatApplicationService:
         openai_format: bool,
     ) -> AsyncGenerator[str, None]:
         """将聊天事件转换为项目或 OpenAI 兼容的 SSE 帧"""
+        started_at = time.perf_counter()
+        result = "disconnected"
+        first_content = True
+        sse_active.inc()
+        try:
+            async with (
+                aclosing(events),
+                aclosing(
+                    ChatApplicationService._format_frames(
+                        context, events, openai_format
+                    )
+                ) as frames,
+            ):
+                async for frame, event in frames:
+                    if event is not None:
+                        if event.kind == Defaults.STREAM_TYPE_ERROR:
+                            result = "failure"
+                        elif (
+                            first_content
+                            and event.kind == Defaults.STREAM_TYPE_CONTENT
+                            and event.content
+                        ):
+                            sse_first_content.observe(time.perf_counter() - started_at)
+                            first_content = False
+                    yield frame
+            if result != "failure":
+                result = "success"
+        except (asyncio.CancelledError, GeneratorExit):
+            raise
+        except Exception:
+            result = "failure"
+            raise
+        finally:
+            sse_active.dec()
+            sse_duration.observe(time.perf_counter() - started_at)
+            sse_results.labels(result).inc()
+
+    @staticmethod
+    async def _format_frames(
+        context: StreamFrameContext,
+        events: AsyncGenerator[ChatStreamEvent, None],
+        openai_format: bool,
+    ) -> AsyncGenerator[tuple[str, ChatStreamEvent | None], None]:
+        """生成响应帧并保留来源事件，供流式指标使用"""
         accumulated_message = ""
         if openai_format:
-            yield build_openai_start_frame(context)
+            yield build_openai_start_frame(context), None
 
         async with aclosing(events):
             async for event in events:
@@ -289,10 +340,15 @@ class ChatApplicationService:
                     if not event.content:
                         continue
                     if event.kind == Defaults.STREAM_TYPE_ERROR:
-                        yield build_openai_error_frame(message=event.content)
+                        yield build_openai_error_frame(message=event.content), event
                     else:
-                        yield build_openai_chunk_frame(
-                            context=context, chunk_type=event.kind, chunk=event.content
+                        yield (
+                            build_openai_chunk_frame(
+                                context=context,
+                                chunk_type=event.kind,
+                                chunk=event.content,
+                            ),
+                            event,
                         )
                     continue
 
@@ -303,17 +359,20 @@ class ChatApplicationService:
                     context=context,
                 )
                 Logger.debug(Messages.SSE_PACKET_SIZE(len(frame)))
-                yield frame
+                yield frame, event
 
         if openai_format:
-            yield build_openai_finish_frame(context)
-            yield build_openai_done_frame()
+            yield build_openai_finish_frame(context), None
+            yield build_openai_done_frame(), None
         elif not accumulated_message:
-            yield build_native_frame(
-                accumulated_message="",
-                message_type=Defaults.STREAM_TYPE_DONE,
-                chunk="",
-                context=context,
+            yield (
+                build_native_frame(
+                    accumulated_message="",
+                    message_type=Defaults.STREAM_TYPE_DONE,
+                    chunk="",
+                    context=context,
+                ),
+                None,
             )
 
 

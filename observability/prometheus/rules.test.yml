@@ -1,0 +1,62 @@
+rule_files:
+  - rules/mix-recording.yml
+  - rules/mix-alerts.yml
+
+evaluation_interval: 1m
+group_eval_order: [mix-http, mix-service-alerts]
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{service="spring",status="200"}'
+        values: '0+20x20'
+      - series: 'http_server_requests_seconds_count{service="spring",status="500"}'
+        values: '0+5x20'
+      - series: 'http_server_requests_code_total{service="gozero",code="200"}'
+        values: '0+20x20'
+      - series: 'http_server_requests_code_total{service="gozero",code="500"}'
+        values: '0+5x20'
+      - series: 'mix_http_requests_total{service="nestjs",status="200"}'
+        values: '0+20x20'
+      - series: 'mix_http_requests_total{service="nestjs",status="500"}'
+        values: '0+5x20'
+      - series: 'mix_http_requests_total{service="fastapi",status="200"}'
+        values: '0+20x20'
+      - series: 'mix_http_requests_total{service="fastapi",status="500"}'
+        values: '0+5x20'
+      - series: 'apisix_http_status{service="gateway",code="200"}'
+        values: '0+20x20'
+      - series: 'apisix_http_status{service="gateway",code="500"}'
+        values: '0+5x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MixHighHttpErrorRate
+        exp_alerts:
+          - exp_labels: {service: spring, severity: warning}
+            exp_annotations: {summary: "spring HTTP 5xx 比例超过 5%"}
+          - exp_labels: {service: gozero, severity: warning}
+            exp_annotations: {summary: "gozero HTTP 5xx 比例超过 5%"}
+          - exp_labels: {service: nestjs, severity: warning}
+            exp_annotations: {summary: "nestjs HTTP 5xx 比例超过 5%"}
+          - exp_labels: {service: fastapi, severity: warning}
+            exp_annotations: {summary: "fastapi HTTP 5xx 比例超过 5%"}
+      - eval_time: 15m
+        alertname: MixGatewayErrorRate
+        exp_alerts:
+          - exp_labels: {service: gateway, severity: warning}
+            exp_annotations: {summary: "APISIX 网关 5xx 比例超过 5%"}
+  - interval: 1m
+    input_series:
+      - series: 'mix_http_requests_total{service="nestjs",status="200"}'
+        values: '0+20x20'
+      - series: 'http_server_requests_code_total{service="gozero",code="500"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MixHighHttpErrorRate
+    promql_expr_test:
+      - expr: 'mix:http_5xx:rate5m{service="nestjs"}'
+        eval_time: 15m
+        exp_samples:
+          - labels: 'mix:http_5xx:rate5m{service="nestjs"}'
+            value: 0

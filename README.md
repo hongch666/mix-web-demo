@@ -338,6 +338,8 @@ NestJS 模块按职责划分为四个顶层聚合：
 | Grafana                 | `grafana/grafana:11.4.0`                       | 统一查询入口，预置 Loki/Tempo/Prometheus 数据源，支持日志与 Trace 互跳       |
 | Prometheus              | `prom/prometheus:v2.55.1`                      | 抓取四个服务的指标端点，HTTP 接口 9090                                       |
 | APISIX OpenTelemetry    | APISIX 3.11 内置插件                           | 网关侧生成 Trace，并把 `trace_id` 写入 access.log                            |
+| Alertmanager            | `prom/alertmanager:v0.31.0`                    | 接收 Prometheus 告警，配置 SMTP 后发送告警与恢复邮件                         |
+| Blackbox Exporter       | `prom/blackbox-exporter:v0.26.0`               | 通过 APISIX 探测 Spring 的公开路由                                           |
 
 配置文件位置：
 
@@ -374,9 +376,9 @@ Prometheus 通过静态配置抓取四个服务的指标端点，抓取间隔 15
 
 | 服务    | 指标端点               | 端口 | 说明                                                         |
 | ------- | ---------------------- | ---- | ------------------------------------------------------------ |
-| Spring  | `/actuator/prometheus` | 9101 | Micrometer Prometheus 注册表，随 `OTEL_ENABLED` 开关启用     |
+| Spring  | `/actuator/prometheus` | 9101 | Micrometer Prometheus 注册表，设置 `METRICS_ENABLED=true` 启用，默认关闭 |
 | GoZero  | `/metrics`             | 9102 | go-zero 内置 Prometheus 服务                                 |
-| NestJS  | `/metrics`             | 9103 | `@opentelemetry/exporter-prometheus`，随 `OTEL_ENABLED` 启用 |
+| NestJS  | `/metrics`             | 9103 | `prom-client`，随 `OTEL_ENABLED` 启用 |
 | FastAPI | `/metrics`             | 9104 | `prometheus_client`，随 `OTEL_ENABLED` 启用                  |
 
 指标端口由各服务的 `METRICS_PORT` 控制（GoZero 为 `PROMETHEUS_PORT`），Compose 中只 `expose` 给容器网络，不映射宿主机端口。
@@ -387,6 +389,20 @@ Prometheus 通过静态配置抓取四个服务的指标端点，抓取间隔 15
 - `observability/prometheus/prometheus-host.yml`：`observability/docker-compose.yml` 使用，配合 `host.docker.internal` 抓取宿主机上 `./mix dev` 启动的服务
 
 Grafana 的 Prometheus 数据源预置了 `exemplarTraceIdDestinations`，配置了 Exemplar 的指标可直接跳转到对应 Trace。
+
+#### 告警与 RabbitMQ 监控
+
+`observability/prometheus/rules/mix-recording.yml` 统一记录 HTTP 请求速率、5xx 速率和四个业务服务的 P95/P99 延迟。告警覆盖指标抓取失败、HTTP 5xx 和慢请求、下游调用失败、网关限流、任务超期、聊天流失败、Redis 超时、MySQL 连接池压力及 RabbitMQ 队列状态。
+
+Blackbox Exporter 通过 APISIX 请求 `/swagger/spring.json`，检查网关到 Spring 的转发。Prometheus 将触发和恢复事件交给 Alertmanager，邮件配置见[需要的仓库配置](#需要的仓库配置)。
+
+两套 Prometheus 配置默认从 `http://mq:15692/metrics/per-object` 抓取 RabbitMQ 队列指标。MQ 和 Prometheus 通过 `hcsy` 网络通信，指标端口无需映射到宿主机。仓库脚本创建新 MQ 容器时会启用 `rabbitmq_prometheus`。已有容器可在部署机执行以下命令，容器名按实际情况替换。
+
+```bash
+docker exec mq rabbitmq-plugins enable rabbitmq_prometheus
+```
+
+启用后在 Prometheus 查询 `up{job="rabbitmq"}`，值为 `1` 表示抓取成功。插件未启用时，消息收发照常，队列积压和无消费者告警缺少指标，连续抓取失败 5 分钟会触发 `MixRabbitMetricsUnavailable`。如果使用独立 MQ，将两套抓取配置的目标改成 Prometheus 可访问的实际地址。
 
 #### 开关与访问地址
 
@@ -1829,9 +1845,10 @@ FastAPI 的同步任务会自动创建约束并将 MySQL 业务数据同步为�
 - `OTEL_TRACES_SAMPLER` 与 `OTEL_TRACES_SAMPLER_ARG`（NestJS、FastAPI）、`OTEL_TRACES_SAMPLER_RATIO`（GoZero）、`OTEL_DISABLED`（GoZero）：采样策略与比例
 - `APISIX_OTEL_ENABLED`：网关侧开关，由 `render-config.sh` 转换为 APISIX 的采样器配置
 
-Prometheus 指标端口同样通过环境变量覆盖，与上面的追踪开关相互独立：
+Prometheus 指标端口可通过环境变量覆盖：
 
-- `METRICS_PORT`：指标端点端口，Spring 默认 9101、NestJS 默认 9103、FastAPI 默认 9104；Spring 的指标端点随 `OTEL_ENABLED` 开关启用
+- `METRICS_PORT`：指标端点端口，Spring 默认 9101、NestJS 默认 9103、FastAPI 默认 9104
+- `METRICS_ENABLED`（Spring）：Prometheus 端点独立开关，默认 `false`；生产环境可在 Nacos 的 `spring.env.docker` 中设置为 `true`
 - `PROMETHEUS_PORT` / `PROMETHEUS_PATH`（GoZero）：go-zero 内置指标服务的端口（默认 9102）与路径（默认 `/metrics`）
 
 > `.env.docker` 不会被脚本自动创建，需要从对应的 `.env.example` 复制后按容器环境填写（容器内主机名与本地不同，如 `mysql`、`redis`、`nacos`、`pgvector-db`）。
@@ -2314,7 +2331,7 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | `deploy-config.yml` | 生成最小可运行目录并推送到配置仓库 `mix-web-demo-deploy`，`deploy-manifest.txt` 记录镜像 tag 与重建服务；`push prod` 命中生成范围时跑，另提供 `workflow_call` 供 `release.yml` 手工重建后补写同一源码提交的清单（否则 `Deploy` 反查不到清单会等到超时失败）                                                                                                                                                                                                                                                                                                          |
 | `smoke.yml`         | 手动冒烟：验证 runner 连通、docker/compose 可用、部署目录与 `.env` 就绪                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `apifox-sync.yml`   | `openapi.json` / `openapi.yaml` 与 `README.md` 变更后分别同步接口与 README 到 Apifox，详见 [Apifox 文档同步](#apifox-文档同步)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `notify.yml`        | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_SERVER` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                                                                                                                                                                   |
+| `notify.yml`        | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_HOST` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                                                                                                                                                                   |
 
 #### 需要的仓库配置
 
@@ -2325,11 +2342,24 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | `production`                       | Environment       | `deploy.yml` 的部署环境，可在此配置审批人与保护规则                                     |
 | `APIFOX_ACCESS_TOKEN` / `APIFOX_*` | Secret / Variable | 仅 `apifox-sync.yml` 需要，见 Apifox 章节                                               |
 | `GITHUB_TOKEN`                     | 内置              | 推拉 GHCR 镜像、上传 SARIF、回写基线，无需自建                                          |
-| `MAIL_HOST` / `MAIL_PORT`          | Variable          | 流水线通知邮件的 SMTP 服务器与端口，变量名与 NestJS 的 `mail.*` 配置一致，端口默认 465  |
+| `MAIL_HOST` / `MAIL_PORT`          | Variable          | 流水线和运行告警邮件的 SMTP 服务器与端口，变量名与 NestJS 的 `mail.*` 配置一致，端口默认 465  |
 | `MAIL_SECURE`                      | Variable          | 是否隐式 SSL，465 填 `true`；留空时按端口自动判断（465 走 SSL，其它端口走 STARTTLS）    |
-| `MAIL_FROM` / `MAIL_FROM_NAME`     | Variable          | 发件地址与发件人显示名；多数邮箱要求发件地址与登录账号一致                              |
+| `MAIL_FROM` / `MAIL_FROM_NAME`     | Variable          | 发件地址与 CI 邮件发件人显示名；多数邮箱要求发件地址与登录账号一致                              |
 | `MAIL_TO`                          | Variable          | 收件地址，多个用逗号分隔；留空即关闭全部邮件通知                                        |
-| `MAIL_USERNAME` / `MAIL_PASSWORD`  | Secret            | SMTP 登录账号与授权码（授权码不是登录密码），仅 `notify.yml` 使用                       |
+| `MAIL_USERNAME` / `MAIL_PASSWORD`  | Secret            | SMTP 登录账号与授权码（授权码不是登录密码），由 CI 邮件和 Alertmanager 共用                       |
+
+生产部署的 Nacos 参数可以配置在 GitHub **Settings → Environments → production**，也可以由仓库级 Actions Variables 和 Secrets 提供。
+
+| 名称 | 类型 | 用途 |
+| --- | --- | --- |
+| `NACOS_CONFIG_URL` | Variable | 部署机可访问的 Nacos 地址 |
+| `NACOS_CONFIG_GROUP` | Variable | 配置分组，默认 `DEFAULT_GROUP` |
+| `NACOS_CONFIG_NAMESPACE` | Variable | 命名空间 ID，公共命名空间可填 `public` |
+| `NACOS_CONFIG_USERNAME` / `NACOS_CONFIG_PASSWORD` | Secret | Nacos 认证凭证，通过 GitHub 注入时须成对填写 |
+
+部署脚本按 GitHub 注入的环境变量、部署机 `.env`、`.env.example`、默认值的顺序读取参数。业务配置仍以 Nacos 为来源，部署时导出为临时 `*.env.docker` 文件，结束后清理。
+
+Alertmanager 复用上表中已有的 SMTP 配置，收件人直接使用 `MAIL_TO`。部署时在目标机生成权限受限的运行配置，告警和恢复邮件在运行时由 Alertmanager 发送。缺少 `MAIL_HOST` 或 `MAIL_TO` 时，邮件接收器停用。
 
 #### 常用操作
 

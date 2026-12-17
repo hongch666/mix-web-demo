@@ -1,12 +1,18 @@
 package com.hcsy.spring.observability;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Component;
 
+import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.MetricNames;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -17,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class MetricsRecorder {
 
     private final MeterRegistry meterRegistry;
+    private final ConcurrentHashMap<String, AtomicLong> lastSuccess = new ConcurrentHashMap<>();
 
     /**
      * 记录微服务间调用的请求次数与耗时指标
@@ -47,5 +54,10 @@ public class MetricsRecorder {
         meterRegistry.counter(MetricNames.TASK_RUNS, "task", task, "result", result).increment();
         meterRegistry.timer(MetricNames.TASK_DURATION, "task", task)
             .record(durationNanos, TimeUnit.NANOSECONDS);
+        if (Defaults.METRIC_STATUS_SUCCESS.equals(result)) {
+            lastSuccess.computeIfAbsent(task, name -> meterRegistry.gauge(
+                MetricNames.TASK_LAST_SUCCESS, List.of(Tag.of("task", name)),
+                new AtomicLong())).set(Instant.now().getEpochSecond());
+        }
     }
 }

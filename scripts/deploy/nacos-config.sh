@@ -21,9 +21,14 @@ show_help() {
     sed -n '3,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
-# 读取根目录 .env 的配置项，缺失时回退 .env.example，再回退默认值
+# 优先读取部署注入的变量，缺失时依次读取本地配置和默认值
 setting() {
     local key="$1" default="${2:-}" val=""
+    val="${!key:-}"
+    if [ -n "$val" ]; then
+        printf '%s' "$val"
+        return
+    fi
     if [ -f "$WORKDIR/.env" ]; then
         val="$(grep -E "^${key}=" "$WORKDIR/.env" | tail -n 1 | cut -d= -f2-)" || true
     fi
@@ -55,6 +60,11 @@ NACOS_CONFIG_GROUP="$(setting NACOS_CONFIG_GROUP DEFAULT_GROUP)"
 NACOS_CONFIG_NAMESPACE="$(setting NACOS_CONFIG_NAMESPACE)"
 # public 命名空间的真实 ID 是空字符串，填 public 会写到同名的幽灵命名空间
 [ "$NACOS_CONFIG_NAMESPACE" = "public" ] && NACOS_CONFIG_NAMESPACE=""
+if [ "${1:-}" != "clean" ] && [ -n "${NACOS_CONFIG_USERNAME:-}${NACOS_CONFIG_PASSWORD:-}" ] &&
+    { [ -z "${NACOS_CONFIG_USERNAME:-}" ] || [ -z "${NACOS_CONFIG_PASSWORD:-}" ]; }; then
+    echo "错误: 环境变量中的 Nacos 用户名和密码必须成对配置" >&2
+    exit 1
+fi
 NACOS_CONFIG_USERNAME="$(setting NACOS_CONFIG_USERNAME)"
 NACOS_CONFIG_PASSWORD="$(setting NACOS_CONFIG_PASSWORD)"
 NACOS_CONFIG_DATA_ID_PREFIX="$(setting NACOS_CONFIG_DATA_ID_PREFIX)"
@@ -205,7 +215,7 @@ cmd_ensure() {
 cmd_clean() {
     local svc
     for svc in "$@"; do
-        rm -f "$(target_of "$svc")"
+        rm -f "$(target_of "$svc")" || return 1
     done
     echo "已删除临时配置: $*"
 }
@@ -244,7 +254,7 @@ case "$COMMAND" in
         else
             TARGETS="$SERVICES"
         fi
-        nacos_login || exit 1
+        if [ "$COMMAND" != "clean" ]; then nacos_login || exit 1; fi
         case "$COMMAND" in
             export) cmd_export $TARGETS ;;
             ensure) cmd_ensure $TARGETS ;;

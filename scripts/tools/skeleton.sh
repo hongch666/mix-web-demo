@@ -275,6 +275,8 @@ write_gitignore() {
 # 真实运行配置由 Nacos 导出为临时文件，启动完成后删除，禁止入库
 .env
 *.env.docker
+/observability/alertmanager/runtime.json
+/observability/alertmanager/.runtime-*
 
 # 运行期数据：容器日志与上传文件，目录被反复替换时仍需保留
 logs/

@@ -62,6 +62,12 @@ jobs:
     name: 部署到生产（WSL）
     runs-on: [self-hosted, linux, x64, deploy]
     environment: production
+    env:
+      NACOS_CONFIG_URL: ${{ vars.NACOS_CONFIG_URL }}
+      NACOS_CONFIG_GROUP: ${{ vars.NACOS_CONFIG_GROUP }}
+      NACOS_CONFIG_NAMESPACE: ${{ vars.NACOS_CONFIG_NAMESPACE }}
+      NACOS_CONFIG_USERNAME: ${{ secrets.NACOS_CONFIG_USERNAME }}
+      NACOS_CONFIG_PASSWORD: ${{ secrets.NACOS_CONFIG_PASSWORD }}
     timeout-minutes: 30
     # 供邮件通知使用：成功邮件要带出本次部署的版本与服务范围
     outputs:
@@ -293,6 +299,25 @@ jobs:
           for svc in spring gozero nestjs fastapi; do
             [ -s "$svc.env.docker" ] || { echo "::error::缺少 $svc.env.docker，Nacos 未提供该服务配置"; exit 1; }
           done
+
+      - name: 准备告警邮件配置
+        if: steps.sync.outputs.tag
+        env:
+          MAIL_HOST: ${{ vars.MAIL_HOST }}
+          MAIL_PORT: ${{ vars.MAIL_PORT }}
+          MAIL_SECURE: ${{ vars.MAIL_SECURE }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_TO: ${{ vars.MAIL_TO }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd "${{ steps.sync.outputs.deploy_dir }}"
+          # 旧配置提交可能早于告警组件，保留手工回滚能力
+          [ -f observability/alertmanager/render-config.py ] || exit 0
+          python3 observability/alertmanager/render-config.py
+          docker compose up -d --no-deps blackbox-exporter
+          docker compose up -d --no-deps --force-recreate --wait --wait-timeout 30 alertmanager
 
       - name: 登录镜像仓库（GHCR）
         if: steps.sync.outputs.tag && steps.plan.outputs.services != 'none'
@@ -544,6 +569,7 @@ jobs:
           restart_svc loki           observability/loki/
           restart_svc promtail       observability/promtail/
           restart_svc prometheus     observability/prometheus/
+          restart_svc blackbox-exporter observability/blackbox/
           restart_svc otel-collector observability/otel-collector/
           restart_svc tempo          observability/tempo/
 
