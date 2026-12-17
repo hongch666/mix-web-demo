@@ -237,6 +237,8 @@ _*.txt
 !/nacos/custom.env.example
 ### 最小目录部署时由 Nacos 导出的临时服务配置，根目录仅部署仓库使用
 /*.env.docker
+/observability/alertmanager/runtime.json
+/observability/alertmanager/.runtime-*
 
 ### Apifox 本地状态（CLI 状态与数据模型指纹，运行期生成，不入库）
 /.apifox/*

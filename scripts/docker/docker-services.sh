@@ -633,7 +633,9 @@ create_rabbitmq() {
         -d \
         rabbitmq:3.8-management
 
-    log_info "RabbitMQ 容器创建成功 (端口 5672, 15672)"
+    docker exec mq rabbitmq-plugins enable --offline rabbitmq_prometheus &&
+        docker restart mq >/dev/null || return 1
+    log_info "RabbitMQ 容器创建成功 (端口 5672, 15672；内部指标端口 15692)"
 }
 
 # ClickHouse 容器

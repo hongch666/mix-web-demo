@@ -40,6 +40,34 @@ services:
           cpus: "0.5"
           memory: 512M
 
+  alertmanager:
+    image: prom/alertmanager:v0.31.0
+    user: "0:0"
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        config=/etc/alertmanager/default.yml
+        if [ -s /etc/alertmanager/runtime.json ]; then config=/etc/alertmanager/runtime.json; fi
+        exec /bin/alertmanager --config.file="$$config" --storage.path=/alertmanager --cluster.listen-address=
+    volumes:
+      - ./observability/alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    networks: [hcsy]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9093/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.26.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./observability/blackbox:/etc/blackbox:ro
+    networks: [hcsy]
+
   prometheus:
     image: prom/prometheus:v2.55.1
     container_name: prometheus
@@ -462,6 +490,7 @@ networks:
     external: true
 
 volumes:
+  alertmanager-data:
   loki-data:
   promtail-data:
   grafana-data:
