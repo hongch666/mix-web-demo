@@ -96,8 +96,8 @@ groups:
       - alert: MixTaskOverdue
         expr: |
           (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="spring",task="token-cleanup"}) > 300)
-          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="nestjs",task="api-log-cleanup"}) > 1800)
-          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="nestjs",task="oss-cleanup"}) > 93600)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="nestjs",task="api-log-cleanup"}) > 93600)
+          or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="nestjs",task="oss-cleanup"}) > 1800)
           or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="gozero",task="es-sync"}) > 7200)
           or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="fastapi",task=~"analyze-cache-refresh|warehouse-sync"}) > 1800)
           or (time() - max by (service, task) (mix_task_last_success_timestamp_seconds{service="fastapi",task=~"vector-sync|neo4j-sync"}) > 93600)
