@@ -224,6 +224,6 @@ NestJS 默认 OSS 单元测试必须使用显式假配置、Mock OSS Client/Adap
 - 测试日志没有凭据和隐私数据
 - 没有为了覆盖率测试生成代码、DTO、getter 或第三方库实现
 - 只运行受影响服务的格式、静态检查、构建和全量单元测试；外部基础设施场景进入独立集成测试
-- **新增业务 logic / notification / task 接口与模型必须同步补对应 `*_test.go` 或服务单测**：参照同类现有测试，覆盖成功、参数/状态异常、存储失败与模型未初始化降级；GoZero 新增 MQ 拓扑声明需补 `common/mq/topology_test.go` 这类纯数据/参数测试，新增实时逻辑需覆盖连接 context 取消后仍可用、补发分页与 `FormatSSEMessage` 指针/值帧；Spring 新增队列配置需补配置 Bean 测试，避免只依赖真实 MQ/DB 的集成环境；同步事件 MQ 消费需用 fake channel/queue/message 覆盖监听方拓扑完整声明、非法消息死信、首次失败重投与重投失败丢弃、重连重新声明，发送方 Spring 单测校验队列与 `SyncEventMessage` 字段
+- **新增业务 logic / notification / task 接口与模型必须同步补对应 `*_test.go` 或服务单测**：参照同类现有测试，覆盖成功、参数/状态异常、存储失败与模型未初始化降级；GoZero 新增 MQ 拓扑声明需补 `common/mq/topology_test.go` 这类纯数据/参数测试，新增实时逻辑需覆盖连接 context 取消后仍可用、补发分页与 `FormatSSEMessage` 指针/值帧；Spring 新增队列配置需补配置 Bean 测试，避免只依赖真实 MQ/DB 的集成环境；同步事件 MQ 消费需用 fake channel/queue/message 覆盖监听方主队列声明、非法消息丢弃、首次失败重投与重投失败丢弃、重连重新声明，发送方 Spring 单测校验队列与 `SyncEventMessage` 字段
 - **测试替身写法**：GoZero 模型测试替身可嵌入对应生成的 model 接口以只实现被测方法（参考 `internal/testkit` 与 `audit_test.go`）；事务测试需要 `sqlx.Session` 时让 fake conn 实现 `TransactCtx` 并调用回调，验证 `txModel` 行为；不得在单测中连接真实 RabbitMQ/MySQL/Redis
 - **新增模型/迁移校验**：`realtimeConnectionsModel.go` / `realtimeUserCursorsModel.go` 等自定义模型保持生成文件与 `gozero/script/sql` 一致，修改 DDL 后需跑 `./mix lint gozero` 的生成产物校验；新增表或字段时同步更新 DDL 镜像与启动建表常量
