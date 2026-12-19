@@ -17,8 +17,6 @@ public class Defaults {
     public static final String DEFAULT_ARTICLE = "未知文章";
     /** 用户信息缺失时使用的兜底名称 */
     public static final String DEFAULT_USER = "未知用户";
-    /** 用户信息缺失时使用的兜底用户 ID */
-    public static final String DEFAULT_USER_ID = "0";
     /** AI 用户信息缺失时使用的兜底名称 */
     public static final String DEFAULT_AI = "未知AI";
     /** 服务连通性测试返回的固定消息 */

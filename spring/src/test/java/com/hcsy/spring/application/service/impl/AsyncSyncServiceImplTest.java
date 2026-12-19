@@ -1,8 +1,11 @@
 package com.hcsy.spring.application.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,14 +17,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.hcsy.spring.common.utils.Result;
+import com.hcsy.spring.common.constants.RabbitQueues;
+import com.hcsy.spring.common.constants.SyncAction;
+import com.hcsy.spring.common.constants.SyncChangeType;
+import com.hcsy.spring.common.constants.SyncResource;
+import com.hcsy.spring.common.constants.SyncTarget;
+import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.entity.event.ChangeEvent;
-import com.hcsy.spring.infra.client.FastAPIClient;
-import com.hcsy.spring.infra.client.GoZeroClient;
+import com.hcsy.spring.entity.event.SyncEventMessage;
 
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -33,9 +41,7 @@ class AsyncSyncServiceImplTest {
     private static final String USERNAME = "alice";
 
     @Mock
-    private GoZeroClient goZeroClient;
-    @Mock
-    private FastAPIClient fastAPIClient;
+    private RabbitMQUtil rabbitMQUtil;
     @Mock
     private SimpleLogger logger;
 
@@ -43,93 +49,123 @@ class AsyncSyncServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        asyncSyncService = new AsyncSyncServiceImpl(goZeroClient, fastAPIClient, logger);
+        asyncSyncService = new AsyncSyncServiceImpl(rabbitMQUtil, logger);
+        lenient().when(rabbitMQUtil.sendMessage(anyString(), any())).thenReturn(Mono.empty());
     }
 
     @Test
-    @DisplayName("文章变更同时开启 ES 与向量同步时触发三个下游任务")
-    void syncArticleTriggersAllRequestedTargets() {
+    @DisplayName("文章变更按开关发布到 ES、向量与数仓队列并共享同一事件标识")
+    void syncArticlePublishesTargetedQueuesWithSharedEventId() {
         ChangeEvent event = changeEvent();
-        when(goZeroClient.syncES(event)).thenReturn(okResult());
-        when(fastAPIClient.syncVector(event)).thenReturn(okResult());
-        when(fastAPIClient.syncWarehouse(eq(Set.of("articles")), any())).thenReturn(okResult());
 
         StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, true, true, event))
             .verifyComplete();
 
-        verify(goZeroClient).syncES(event);
-        verify(fastAPIClient).syncVector(event);
-        verify(fastAPIClient).syncWarehouse(eq(Set.of("articles")), any());
+        SyncEventMessage esMessage = captureMessage(RabbitQueues.ES_SYNC);
+        SyncEventMessage vectorMessage = captureMessage(RabbitQueues.VECTOR_SYNC);
+        SyncEventMessage warehouseMessage = captureMessage(RabbitQueues.WAREHOUSE_SYNC);
+        assertEquals(SyncTarget.ES, esMessage.target());
+        assertEquals(SyncTarget.VECTOR, vectorMessage.target());
+        assertEquals(SyncTarget.WAREHOUSE, warehouseMessage.target());
+        assertEventFields(esMessage);
+        assertEventFields(vectorMessage);
+        assertEventFields(warehouseMessage);
+        assertEquals(event.getEventId(), esMessage.eventId());
+        assertEquals(esMessage.eventId(), vectorMessage.eventId());
+        assertEquals(esMessage.eventId(), warehouseMessage.eventId());
+        verify(rabbitMQUtil, never()).sendMessage(eq(RabbitQueues.NEO4J_SYNC), any());
     }
 
     @Test
-    @DisplayName("文章变更关闭 ES 与向量同步时只刷新数仓")
-    void syncArticleOnlyRefreshesWarehouseWhenTargetsDisabled() {
-        ChangeEvent event = changeEvent();
-        when(fastAPIClient.syncWarehouse(eq(Set.of("articles")), any())).thenReturn(okResult());
-
-        StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, false, false, event))
+    @DisplayName("文章变更关闭 ES 与向量开关时只发布数仓事件")
+    void syncArticleOnlyPublishesWarehouseWhenSwitchesDisabled() {
+        StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, false, false, changeEvent()))
             .verifyComplete();
 
-        verify(goZeroClient, never()).syncES(any());
-        verify(fastAPIClient, never()).syncVector(any());
-        verify(fastAPIClient).syncWarehouse(eq(Set.of("articles")), any());
+        verify(rabbitMQUtil, never()).sendMessage(eq(RabbitQueues.ES_SYNC), any());
+        verify(rabbitMQUtil, never()).sendMessage(eq(RabbitQueues.VECTOR_SYNC), any());
+        assertEquals(SyncTarget.WAREHOUSE, captureMessage(RabbitQueues.WAREHOUSE_SYNC).target());
     }
 
     @Test
-    @DisplayName("下游返回非成功错误码时同步链路报错")
-    void syncArticleFailsWhenDownstreamReturnsErrorCode() {
-        ChangeEvent event = changeEvent();
-        when(goZeroClient.syncES(event)).thenReturn(failedResult("es boom"));
-        when(fastAPIClient.syncWarehouse(eq(Set.of("articles")), any())).thenReturn(okResult());
+    @DisplayName("单队列发布失败时其他同步队列仍正常发布")
+    void publishFailureOnOneQueueDoesNotBlockOtherQueues() {
+        when(rabbitMQUtil.sendMessage(eq(RabbitQueues.ES_SYNC), any()))
+            .thenReturn(Mono.error(new IllegalStateException("mq down")));
 
-        StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, true, false, event))
-            .expectErrorMatches(error -> error instanceof IllegalStateException
-                && "es boom".equals(error.getMessage()))
-            .verify();
-    }
-
-    @Test
-    @DisplayName("数仓同步按传入资源集合触发下游")
-    void syncWarehouseForwardsResourceSet() {
-        Set<String> resources = Set.of("likes", "focus");
-        when(fastAPIClient.syncWarehouse(eq(resources), any())).thenReturn(okResult());
-
-        StepVerifier.create(asyncSyncService.syncWarehouseAsync(USER_ID, USERNAME, resources)).verifyComplete();
-
-        verify(fastAPIClient).syncWarehouse(eq(resources), any());
-    }
-
-    @Test
-    @DisplayName("图谱同步提交成功后正常完成")
-    void syncNeo4jCompletesOnSuccess() {
-        ChangeEvent event = changeEvent();
-        when(fastAPIClient.syncNeo4j(List.of(event))).thenReturn(okResult());
-
-        StepVerifier.create(asyncSyncService.syncNeo4jAsync("createArticle", "新增文章", event)).verifyComplete();
-
-        verify(fastAPIClient).syncNeo4j(List.of(event));
-    }
-
-    @Test
-    @DisplayName("图谱同步提交失败时降级完成而不是向外抛错")
-    void syncNeo4jDegradesOnFailure() {
-        when(fastAPIClient.syncNeo4j(anyList()))
-            .thenReturn(Mono.error(new IllegalStateException("neo4j down")));
-
-        StepVerifier.create(asyncSyncService.syncNeo4jAsync("createArticle", "新增文章", changeEvent()))
+        StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, true, true, changeEvent()))
             .verifyComplete();
+
+        verify(rabbitMQUtil).sendMessage(eq(RabbitQueues.ES_SYNC), any());
+        verify(rabbitMQUtil).sendMessage(eq(RabbitQueues.VECTOR_SYNC), any());
+        verify(rabbitMQUtil).sendMessage(eq(RabbitQueues.WAREHOUSE_SYNC), any());
+    }
+
+    @Test
+    @DisplayName("数仓同步事件发布到数仓队列并携带资源与变更类型")
+    void syncWarehousePublishesWarehouseQueue() {
+        ChangeEvent event = ChangeEvent.of(SyncResource.COMMENTS, SyncChangeType.DELETE, List.of(42L), "delete");
+
+        StepVerifier
+            .create(asyncSyncService.syncWarehouseAsync(USER_ID, USERNAME, Set.of(SyncResource.COMMENTS), event))
+            .verifyComplete();
+
+        SyncEventMessage message = captureMessage(RabbitQueues.WAREHOUSE_SYNC);
+        assertEquals(SyncTarget.WAREHOUSE, message.target());
+        assertEquals(SyncResource.COMMENTS, message.resource());
+        assertEquals(SyncChangeType.DELETE.value(), message.changeType());
+        assertEquals(List.of(42L), message.ids());
+    }
+
+    @Test
+    @DisplayName("图谱同步事件发布到 Neo4j 队列并在发布失败时降级完成")
+    void syncNeo4jPublishesQueueAndDegradesOnFailure() {
+        ChangeEvent event = changeEvent();
+        when(rabbitMQUtil.sendMessage(eq(RabbitQueues.NEO4J_SYNC), any()))
+            .thenReturn(Mono.error(new IllegalStateException("mq down")));
+
+        StepVerifier.create(asyncSyncService.syncNeo4jAsync("createArticle", "新增文章", event))
+            .verifyComplete();
+
+        SyncEventMessage message = captureMessage(RabbitQueues.NEO4J_SYNC);
+        assertEquals(SyncTarget.NEO4J, message.target());
+        assertEquals(event.getEventId(), message.eventId());
+    }
+
+    @Test
+    @DisplayName("空事件不产生任何 MQ 发布")
+    void nullEventPublishesNothing() {
+        StepVerifier.create(asyncSyncService.syncArticleAsync(USER_ID, USERNAME, true, true, null))
+            .verifyComplete();
+
+        verify(rabbitMQUtil, never()).sendMessage(anyString(), any());
+    }
+
+    private SyncEventMessage captureMessage(String queue) {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(rabbitMQUtil).sendMessage(eq(queue), captor.capture());
+        SyncEventMessage message = (SyncEventMessage) captor.getValue();
+        assertNotNull(message);
+        return message;
+    }
+
+    private void assertEventFields(SyncEventMessage message) {
+        assertEquals(SyncEventMessage.CURRENT_SCHEMA_VERSION, message.schemaVersion());
+        assertNotNull(message.eventId());
+        assertEquals(SyncResource.ARTICLES, message.resource());
+        assertEquals(SyncChangeType.UPDATE.value(), message.changeType());
+        assertEquals(List.of(23304L), message.ids());
+        assertEquals(SyncAction.EDIT.value(), message.action());
+        assertEquals(7L, message.triggerUserId());
+        assertEquals("alice", message.triggerUsername());
+        assertNotNull(message.occurredAt());
     }
 
     private ChangeEvent changeEvent() {
-        return ChangeEvent.builder().resource("articles").changeType("create").ids(List.of(1L)).build();
-    }
-
-    private Mono<Result<?>> okResult() {
-        return Mono.just(Result.success());
-    }
-
-    private Mono<Result<?>> failedResult(String message) {
-        return Mono.just(Result.error(message));
+        ChangeEvent event = ChangeEvent.of(SyncResource.ARTICLES, SyncChangeType.UPDATE, List.of(23304L),
+            SyncAction.EDIT.value());
+        event.setTriggerUserId(7L);
+        event.setTriggerUsername("alice");
+        return event;
     }
 }

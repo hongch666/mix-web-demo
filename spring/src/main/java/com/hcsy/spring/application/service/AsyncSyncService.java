@@ -31,19 +31,6 @@ public interface AsyncSyncService {
     Mono<Void> syncArticleAsync(Long userId, String username, boolean syncES, boolean syncVector, ChangeEvent event);
 
     /**
-     * 异步同步 ClickHouse 数仓
-     * 供非文章类的写操作使用，按资源名精确定位需要刷新的源表
-     *
-     * @param userId
-     *                      触发同步的用户ID（用于日志记录）
-     * @param username
-     *                      触发同步的用户名（用于日志记录）
-     * @param resources
-     *                      本次变更涉及的源表资源名集合
-     */
-    Mono<Void> syncWarehouseAsync(Long userId, String username, Set<String> resources);
-
-    /**
      * 异步同步 ClickHouse 数仓，携带本次变更事件以支持按资源名和主键删除快照
      *
      * @param userId

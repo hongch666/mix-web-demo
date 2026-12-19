@@ -3,6 +3,7 @@ package com.hcsy.spring.entity.event;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 
 import com.hcsy.spring.common.constants.SyncChangeType;
 
@@ -23,6 +24,10 @@ import lombok.NoArgsConstructor;
 public class ChangeEvent {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
+
+    /** 事件唯一标识，用于跨目标追踪与幂等排查 */
+    @JsonProperty("event_id")
+    private String eventId;
 
     /** 资源名，见 SyncResource */
     private String resource;
@@ -51,6 +56,7 @@ public class ChangeEvent {
 
     public static ChangeEvent of(String resource, SyncChangeType changeType, List<Long> ids, String action) {
         return ChangeEvent.builder()
+            .eventId(UUID.randomUUID().toString())
             .resource(resource)
             .changeType(changeType.value())
             .ids(ids == null ? List.of() : ids)
