@@ -2398,6 +2398,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /task/article-notify-outbox:
+    post:
+      tags:
+      - "定时任务模块"
+      summary: "手动执行文章通知 outbox 投递"
+      description: "手动触发文章通知 outbox 投递任务"
+      operationId: "executeArticleNotificationOutbox"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /sql-tools/internal/query:
     post:
       tags:
@@ -4376,6 +4414,65 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResultListFocusSyncVO"
+        "403":
+          description: "内部接口禁止外部访问"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "请求参数校验失败"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "用户未登录或登录已失效"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "服务器内部错误"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /focus/internal/follower-ids/{user_id}:
+    get:
+      tags:
+      - "用户关注模块"
+      summary: "内部获取作者粉丝ID"
+      description: "按关注记录游标分页返回作者的粉丝用户ID"
+      operationId: "getFollowerIds"
+      parameters:
+      - name: "user_id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "int64"
+      - name: "after_id"
+        in: "query"
+        required: false
+        schema:
+          type: "integer"
+          format: "int64"
+          default: 0
+      - name: "limit"
+        in: "query"
+        required: false
+        schema:
+          type: "integer"
+          format: "int32"
+          default: 500
+      responses:
+        "200":
+          description: "OK"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultFocusFollowerIdsVO"
         "403":
           description: "内部接口禁止外部访问"
           content:
@@ -9285,6 +9382,44 @@ components:
           description: "返回数据"
           items:
             $ref: "#/components/schemas/FocusSyncVO"
+      required:
+      - "code"
+      - "msg"
+    FocusFollowerIdsVO:
+      description: "作者粉丝ID游标分页结果"
+      properties:
+        ids:
+          type:
+          - "array"
+          - "null"
+          description: "粉丝用户ID列表"
+          items:
+            type: "integer"
+            format: "int64"
+        next_cursor:
+          type:
+          - "integer"
+          - "null"
+          format: "int64"
+          description: "下一页关注记录游标"
+        has_more:
+          type:
+          - "boolean"
+          - "null"
+          description: "是否还有后续粉丝"
+    ResultFocusFollowerIdsVO:
+      description: "统一响应"
+      properties:
+        code:
+          type: "integer"
+          format: "int32"
+          description: "响应码"
+        msg:
+          type: "string"
+          description: "响应信息"
+        data:
+          $ref: "#/components/schemas/FocusFollowerIdsVO"
+          description: "返回数据"
       required:
       - "code"
       - "msg"

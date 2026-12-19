@@ -10,4 +10,9 @@ public interface TaskService {
      * 手动触发一次过期Token清理任务，任务流程在后台异步执行并立即返回Mono空信号
      */
     Mono<Void> triggerTokenCleanup();
+
+    /**
+     * 手动触发一次文章通知 outbox 投递任务，任务流程在后台异步执行并立即返回Mono空信号
+     */
+    Mono<Void> triggerArticleNotificationOutbox();
 }

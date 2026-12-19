@@ -129,8 +129,6 @@ public class Messages {
     public static final String UNDEFINED_SUB_CATEGORY_AUTHOR_ID = "文章子分类不存在，ID：";
     /** 子分类的父分类不存在并附带 ID 的日志前缀 */
     public static final String UNDEFINED_CATEGORY_AUTHOR_ID = "文章子分类的父分类不存在，ID：";
-    /** 发布失败时文章不存在或更新失败的提示 */
-    public static final String PUBLISH_ARTICLE = "发布失败：文章不存在或更新失败";
     /** 文章未发布无法增加阅读量的提示 */
     public static final String UNPUBLISH_ADD_VIEW = "文章未发布，无法增加阅读量";
     /** 文章未发布无法点赞收藏评论的提示 */
@@ -352,6 +350,14 @@ public class Messages {
     public static final String TRANSFORM_MSG_FAIL = "消息转换失败";
     /** RabbitMQ 消息未确认的日志消息 */
     public static final String RABBITMQ_MESSAGE_UNCONFIRMED = "RabbitMQ 未确认消息";
+
+    /** 作者粉丝游标分页参数不合法的错误提示 */
+    public static final String FOLLOWER_CURSOR_PARAM_INVALID = "作者粉丝游标分页参数不合法";
+
+    /** 文章通知 outbox 重试投递失败日志前缀 */
+    public static final String ARTICLE_NOTIFY_OUTBOX_RETRY = "文章通知 outbox 投递失败，等待重试: ";
+    /** 文章通知 outbox 扫描失败日志前缀 */
+    public static final String ARTICLE_NOTIFY_OUTBOX_SCAN_FAIL = "文章通知 outbox 扫描失败: ";
     /** API 日志异步发送成功的日志消息 */
     public static final String ASYNC_API_LOG_SEND_SUCCESS = "API 日志异步发送成功";
     /** API 日志异步发送失败的日志消息 */

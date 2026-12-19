@@ -23,6 +23,7 @@ import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.entity.dto.FocusDTO;
 import com.hcsy.spring.entity.vo.CountVO;
 import com.hcsy.spring.entity.vo.FocusCheckVO;
+import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
@@ -50,6 +51,20 @@ import reactor.core.publisher.Mono;
 public class FocusController {
 
     private final FocusService focusService;
+
+    /**
+     * 按关注记录游标返回作者粉丝 ID，供 GoZero 关注作者通知消费者分批读取
+     */
+    @GetMapping("/internal/follower-ids/{user_id}")
+    @Operation(summary = "内部获取作者粉丝ID", description = "按关注记录游标分页返回作者的粉丝用户ID")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取作者粉丝ID列表", skipMq = true)
+    public Mono<Result<FocusFollowerIdsVO>> getFollowerIds(
+        @PathVariable("user_id") Long authorId,
+        @RequestParam(name = "after_id", defaultValue = "0") long afterId,
+        @RequestParam(defaultValue = "500") int limit) {
+        return focusService.getFollowerIds(authorId, afterId, limit).map(Result::success);
+    }
 
     /** 为指定用户新增一条关注记录，重复关注时返回409冲突 */
     @PostMapping

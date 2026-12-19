@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +26,7 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.r2dbc.core.RowsFetchSpec;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
+import com.hcsy.spring.application.service.ArticleNotificationOutboxService;
 import com.hcsy.spring.application.service.AsyncSyncService;
 import com.hcsy.spring.application.service.CategoryService;
 import com.hcsy.spring.application.service.UserService;
@@ -35,6 +37,7 @@ import com.hcsy.spring.common.constants.Scripts;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.ArticleCreateDTO;
 import com.hcsy.spring.entity.dto.ArticleUpdateDTO;
+import com.hcsy.spring.entity.event.ArticlePublishedNotificationEvent;
 import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.projection.ArticleExcelRow;
@@ -67,6 +70,8 @@ class ArticleServiceImplTest {
     @Mock
     private AsyncSyncService asyncSyncService;
     @Mock
+    private ArticleNotificationOutboxService articleNotificationOutboxService;
+    @Mock
     private UserRepository userRepository;
     @Mock
     private UserService userService;
@@ -87,7 +92,7 @@ class ArticleServiceImplTest {
     void setUp() {
         articleService = new ArticleServiceImpl(articleRepository, articleLikeRepository, articleCollectRepository,
             commentsRepository, userRepository, userService, categoryService, asyncSyncService,
-            transactionalOperator, databaseClient);
+            articleNotificationOutboxService, transactionalOperator, databaseClient);
     }
 
     @Test
@@ -363,7 +368,6 @@ class ArticleServiceImplTest {
     @DisplayName("发布不存在的文章返回未找到")
     void publishRejectsMissingArticle() {
         when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.empty());
-        when(articleRepository.publishById(ARTICLE_ID)).thenReturn(Mono.just(0));
         stubTransactional();
 
         StepVerifier.create(articleService.publishArticle(ARTICLE_ID))
@@ -374,16 +378,42 @@ class ArticleServiceImplTest {
     }
 
     @Test
-    @DisplayName("发布时更新行数为零返回不可处理错误")
-    void publishRejectsWhenNoRowUpdated() {
+    @DisplayName("已发布文章重复发布不重复创建通知事件")
+    void publishSkipsNotificationForAlreadyPublishedArticle() {
         when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article()));
-        when(articleRepository.publishById(ARTICLE_ID)).thenReturn(Mono.just(0));
         stubTransactional();
 
         StepVerifier.create(articleService.publishArticle(ARTICLE_ID))
-            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNPROCESSABLE_ENTITY,
-                Messages.PUBLISH_ARTICLE))
-            .verify();
+            .verifyComplete();
+
+        verify(articleNotificationOutboxService, never()).enqueue(any(ArticlePublishedNotificationEvent.class));
+    }
+
+    @Test
+    @DisplayName("首次发布在同一事务写入持久通知事件")
+    void publishEnqueuesNotificationForFirstTransition() {
+        Article article = article();
+        article.setStatus(0);
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(article));
+        when(articleRepository.publishById(ARTICLE_ID)).thenReturn(Mono.just(1));
+        User author = new User();
+        author.setId(USER_ID);
+        author.setName("alice");
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(author));
+        when(articleNotificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
+            .thenReturn(Mono.empty());
+        stubTransactional();
+
+        StepVerifier.create(articleService.publishArticle(ARTICLE_ID))
+            .verifyComplete();
+
+        ArgumentCaptor<ArticlePublishedNotificationEvent> eventCaptor = ArgumentCaptor
+            .forClass(ArticlePublishedNotificationEvent.class);
+        verify(articleNotificationOutboxService).enqueue(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().articleId()).isEqualTo(ARTICLE_ID);
+        assertThat(eventCaptor.getValue().authorId()).isEqualTo(USER_ID);
+        assertThat(eventCaptor.getValue().authorName()).isEqualTo("alice");
+        assertThat(eventCaptor.getValue().eventId()).startsWith("article-published:");
     }
 
     @Test
