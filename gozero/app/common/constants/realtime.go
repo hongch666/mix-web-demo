@@ -21,6 +21,8 @@ const (
 	NotificationNoticeFrameType = "notice"
 	// NotificationArticlePublishedType 关注作者发布文章通知类型
 	NotificationArticlePublishedType = "article_published"
+	// NotificationChatMessageType 聊天来消息通知类型
+	NotificationChatMessageType = "chat_message"
 	// ChatMessageFrameType 聊天消息下行帧类型
 	ChatMessageFrameType = "message"
 	// RealtimeConnectedFrameType 实时连接初始状态帧类型
@@ -31,6 +33,8 @@ const (
 	RealtimeChatReadEvent = "chat.read"
 	// RealtimeArticlePublishedEvent 跨实例文章通知实时事件类型
 	RealtimeArticlePublishedEvent = "article_published"
+	// RealtimeChatNotificationEvent 跨实例聊天消息通知实时事件类型
+	RealtimeChatNotificationEvent = "chat_message"
 	// RealtimeNotificationReadEvent 跨实例通知已读实时事件类型
 	RealtimeNotificationReadEvent = "notification.read"
 

@@ -188,16 +188,20 @@ type GraphRelation struct {
 }
 
 type NotificationListItem struct {
-	Id          uint64 `json:"id"`           // 通知 ID
-	Seq         uint64 `json:"seq"`          // 用户通知序号
-	Type        string `json:"type"`         // 通知类型
-	ArticleId   int64  `json:"article_id"`   // 文章 ID
-	Title       string `json:"title"`        // 文章标题
-	AuthorId    int64  `json:"author_id"`    // 作者 ID
-	AuthorName  string `json:"author_name"`  // 作者名称
-	PublishedAt string `json:"published_at"` // 发布时间
-	IsRead      bool   `json:"is_read"`      // 是否已读
-	CreatedAt   string `json:"created_at"`   // 通知创建时间
+	Id          uint64 `json:"id"`                   // 通知 ID
+	Seq         uint64 `json:"seq"`                  // 用户通知序号
+	Type        string `json:"type"`                 // 通知类型
+	ArticleId   int64  `json:"article_id"`           // 文章 ID
+	Title       string `json:"title"`                // 文章标题
+	AuthorId    int64  `json:"author_id"`            // 作者 ID
+	AuthorName  string `json:"author_name"`          // 作者名称
+	PublishedAt string `json:"published_at"`         // 发布时间
+	SenderId    int64  `json:"sender_id,optional"`   // 聊天发送者用户 ID
+	SenderName  string `json:"sender_name,optional"` // 聊天发送者名称
+	MessageId   uint64 `json:"message_id,optional"`  // 聊天消息 ID
+	Content     string `json:"content,optional"`     // 聊天消息内容
+	IsRead      bool   `json:"is_read"`              // 是否已读
+	CreatedAt   string `json:"created_at"`           // 通知创建时间
 }
 
 type NotificationListReq struct {
@@ -214,15 +218,19 @@ type NotificationListResp struct {
 }
 
 type NotificationNotice struct {
-	NotificationId  uint64 `json:"notification_id"`  // 通知 ID
-	NotificationSeq uint64 `json:"notification_seq"` // 用户通知序号
-	Type            string `json:"type"`             // 通知类型
-	ArticleId       int64  `json:"article_id"`       // 文章 ID
-	Title           string `json:"title"`            // 文章标题
-	AuthorId        int64  `json:"author_id"`        // 作者 ID
-	AuthorName      string `json:"author_name"`      // 作者名称
-	PublishedAt     string `json:"published_at"`     // 发布时间
-	UnreadCount     int64  `json:"unread_count"`     // 通知未读数
+	NotificationId  uint64 `json:"notification_id"`      // 通知 ID
+	NotificationSeq uint64 `json:"notification_seq"`     // 用户通知序号
+	Type            string `json:"type"`                 // 通知类型
+	ArticleId       int64  `json:"article_id"`           // 文章 ID
+	Title           string `json:"title"`                // 文章标题
+	AuthorId        int64  `json:"author_id"`            // 作者 ID
+	AuthorName      string `json:"author_name"`          // 作者名称
+	PublishedAt     string `json:"published_at"`         // 发布时间
+	SenderId        int64  `json:"sender_id,optional"`   // 聊天发送者用户 ID
+	SenderName      string `json:"sender_name,optional"` // 聊天发送者名称
+	MessageId       uint64 `json:"message_id,optional"`  // 聊天消息 ID
+	Content         string `json:"content,optional"`     // 聊天消息内容
+	UnreadCount     int64  `json:"unread_count"`         // 通知未读数
 }
 
 type NotificationReadAllReq struct {

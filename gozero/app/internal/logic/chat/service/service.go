@@ -13,6 +13,7 @@ import (
 	"app/internal/hub"
 	"app/internal/types"
 	"app/model/chatMessages"
+	"app/model/userNotifications"
 )
 
 type (
@@ -30,6 +31,10 @@ type (
 	RealtimeDispatcher interface {
 		Handle(context.Context, []byte)
 	}
+	// NotificationModel 聊天消息通知持久化能力
+	NotificationModel interface {
+		CreateIdempotentBatch(context.Context, []*userNotifications.UserNotifications) ([]*userNotifications.UserNotifications, error)
+	}
 	// Result 聊天消息发送结果
 	Result struct {
 		MessageID   uint64
@@ -40,10 +45,11 @@ type (
 	}
 	// Service 统一承接 HTTP 与 WebSocket 的消息校验、幂等落库和实时事件发布
 	Service struct {
-		model      MessageModel
-		bus        RealtimeBus
-		dispatcher RealtimeDispatcher
-		logger     *utils.ZeroLogger
+		model         MessageModel
+		notifications NotificationModel
+		bus           RealtimeBus
+		dispatcher    RealtimeDispatcher
+		logger        *utils.ZeroLogger
 	}
 )
 
@@ -54,6 +60,14 @@ func NewService(model MessageModel, bus RealtimeBus, dispatcher RealtimeDispatch
 		service.logger = logger[0]
 	}
 	return service
+}
+
+// WithNotificationModel 注入聊天消息通知持久化模型
+func (s *Service) WithNotificationModel(model NotificationModel) *Service {
+	if s != nil {
+		s.notifications = model
+	}
+	return s
 }
 
 // MarkChatRead 将当前用户收到的指定会话消息标记为已读并广播最新未读状态
@@ -132,6 +146,7 @@ func (s *Service) SendChatMessage(
 	if !created {
 		return result, nil
 	}
+	s.createChatNotification(ctx, message)
 
 	unreadCounts, unreadErr := s.model.GetAllUnreadCounts(ctx, receiverID)
 	if unreadErr != nil {
@@ -152,6 +167,28 @@ func (s *Service) SendChatMessage(
 	}
 	s.publish(ctx, senderEvent)
 	return result, nil
+}
+
+// createChatNotification 为新建聊天消息写入接收者的用户通知记录，失败只记录日志不阻断消息发送
+func (s *Service) createChatNotification(ctx context.Context, message *chatMessages.ChatMessages) {
+	if s == nil || s.notifications == nil || message == nil || message.Id == 0 || message.ReceiverId <= 0 {
+		return
+	}
+	payload, err := json.Marshal(hub.ChatNotificationPayload{
+		MessageID: message.Id, SenderID: message.SenderId, Content: message.Content,
+	})
+	if err != nil {
+		s.logError(fmt.Sprintf(constants.NOTIFICATION_CHAT_MESSAGE_WRITE_FAILED, err))
+		return
+	}
+	notification := &userNotifications.UserNotifications{
+		EventId: fmt.Sprintf(constants.NOTIFICATION_CHAT_MESSAGE_EVENT_ID_FORMAT, message.Id),
+		UserId:  message.ReceiverId, Type: constants.NotificationChatMessageType,
+		Payload: string(payload), IsRead: 0,
+	}
+	if _, err := s.notifications.CreateIdempotentBatch(ctx, []*userNotifications.UserNotifications{notification}); err != nil {
+		s.logError(fmt.Sprintf(constants.NOTIFICATION_CHAT_MESSAGE_WRITE_FAILED, err))
+	}
 }
 
 // buildMessageFrames 构造聊天消息的 WebSocket 与 SSE 下行帧

@@ -51,6 +51,10 @@ type (
 		AuthorId    int64  `json:"author_id"` // 作者 ID
 		AuthorName  string `json:"author_name"` // 作者名称
 		PublishedAt string `json:"published_at"` // 发布时间
+		SenderId    int64  `json:"sender_id,optional"` // 聊天发送者用户 ID
+		SenderName  string `json:"sender_name,optional"` // 聊天发送者名称
+		MessageId   uint64 `json:"message_id,optional"` // 聊天消息 ID
+		Content     string `json:"content,optional"` // 聊天消息内容
 		IsRead      bool   `json:"is_read"` // 是否已读
 		CreatedAt   string `json:"created_at"` // 通知创建时间
 	}

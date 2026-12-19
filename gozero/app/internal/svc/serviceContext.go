@@ -78,7 +78,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	// 实时通信组件先于业务回调装配，确保发送服务使用同一条跨实例消息总线
 	setupRealtime(serviceContext, serviceCtx.HubContext, infrastructure.RedisClient, zLogger)
 	if models.ChatMessagesModel != nil && models.UserNotificationsModel != nil {
-		chatService := chatservice.NewService(models.ChatMessagesModel, serviceCtx.RealtimeBus, serviceCtx.RealtimeDispatcher, zLogger)
+		chatService := chatservice.NewService(models.ChatMessagesModel, serviceCtx.RealtimeBus, serviceCtx.RealtimeDispatcher, zLogger).
+			WithNotificationModel(models.UserNotificationsModel)
 		serviceCtx.ChatHub.ConfigureReadMarker(chatService.MarkChatRead)
 		serviceCtx.ChatHub.ConfigureMessageSender(func(
 			ctx context.Context,

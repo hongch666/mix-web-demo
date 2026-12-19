@@ -26,7 +26,6 @@ import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
-import com.hcsy.spring.entity.vo.FocusFollowerCursorVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.infra.repository.FocusRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
@@ -164,11 +163,17 @@ class FocusServiceImplTest {
     @Test
     @DisplayName("作者粉丝游标分页只返回本页粉丝并提供下一游标")
     void getFollowerIdsReturnsCursorPage() {
+        Focus first = new Focus();
+        first.setId(11L);
+        first.setUserId(20L);
+        Focus second = new Focus();
+        second.setId(12L);
+        second.setUserId(21L);
+        Focus third = new Focus();
+        third.setId(13L);
+        third.setUserId(22L);
         when(focusRepository.findFollowerIdsAfterId(TARGET_ID, 10L, 3))
-            .thenReturn(Flux.just(
-                new FocusFollowerCursorVO(11L, 20L),
-                new FocusFollowerCursorVO(12L, 21L),
-                new FocusFollowerCursorVO(13L, 22L)));
+            .thenReturn(Flux.just(first, second, third));
 
         StepVerifier.create(focusService.getFollowerIds(TARGET_ID, 10L, 2))
             .assertNext(page -> {

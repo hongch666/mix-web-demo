@@ -21,7 +21,6 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
-import com.hcsy.spring.entity.vo.FocusFollowerCursorVO;
 import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
@@ -210,10 +209,10 @@ public class FocusServiceImpl implements FocusService {
         });
     }
 
-    private FocusFollowerIdsVO toFollowerIds(List<FocusFollowerCursorVO> rows, int limit) {
+    private FocusFollowerIdsVO toFollowerIds(List<Focus> rows, int limit) {
         boolean hasMore = rows.size() > limit;
-        List<FocusFollowerCursorVO> page = hasMore ? rows.subList(0, limit) : rows;
-        List<Long> ids = page.stream().map(FocusFollowerCursorVO::getUserId).toList();
+        List<Focus> page = hasMore ? rows.subList(0, limit) : rows;
+        List<Long> ids = page.stream().map(Focus::getUserId).toList();
         long nextCursor = page.isEmpty() ? 0 : page.get(page.size() - 1).getId();
         return new FocusFollowerIdsVO(ids, nextCursor, hasMore);
     }

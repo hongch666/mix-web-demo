@@ -41,6 +41,10 @@ const (
 	NOTIFICATION_PAYLOAD_INVALID_ERROR = "通知载荷解析失败: %v"
 	// 通知写入参数缺失的错误消息
 	NOTIFICATION_WRITE_INVALID_ERROR = "通知写入参数非法"
+	// 聊天消息通知事件 ID 的格式串
+	NOTIFICATION_CHAT_MESSAGE_EVENT_ID_FORMAT = "chat-message:%d"
+	// 写入聊天消息通知失败的错误格式串
+	NOTIFICATION_CHAT_MESSAGE_WRITE_FAILED = "写入聊天消息通知失败: %v"
 	// RabbitMQ 消费者初始化参数非法的错误消息
 	MQ_CONSUMER_CONFIG_INVALID_ERROR = "RabbitMQ 消费者参数不能为空"
 	// RabbitMQ 消费者未初始化的错误消息

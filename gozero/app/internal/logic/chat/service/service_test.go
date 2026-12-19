@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"app/common/constants"
 	"app/internal/hub"
 	"app/model/chatMessages"
+	"app/model/userNotifications"
 )
 
 type messageModelFake struct {
@@ -60,6 +62,27 @@ type realtimeDispatcherFake struct {
 
 func (d *realtimeDispatcherFake) Handle(_ context.Context, payload []byte) {
 	d.payloads = append(d.payloads, append([]byte(nil), payload...))
+}
+
+type notificationModelFake struct {
+	rows []*userNotifications.UserNotifications
+	err  error
+}
+
+func (m *notificationModelFake) CreateIdempotentBatch(
+	_ context.Context,
+	items []*userNotifications.UserNotifications,
+) ([]*userNotifications.UserNotifications, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	for _, item := range items {
+		item.Id = uint64(len(m.rows) + 1)
+		item.UserSeq = uint64(len(m.rows) + 1)
+		item.CreatedAt = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+		m.rows = append(m.rows, item)
+	}
+	return items, nil
 }
 
 func TestSendChatMessagePublishesReceiverAndSenderFramesOnce(t *testing.T) {
@@ -137,6 +160,53 @@ func TestSendChatMessageRejectsContentOverLimit(t *testing.T) {
 	}
 }
 
+func TestSendChatMessageWritesReceiverNotificationOnce(t *testing.T) {
+	model := &messageModelFake{unread: map[int64]int64{8: 1}}
+	notifications := &notificationModelFake{}
+	service := NewService(model, nil, nil).WithNotificationModel(notifications)
+
+	if _, err := service.SendChatMessage(context.Background(), 5, 8, "你好", "client-1"); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	if len(notifications.rows) != 1 {
+		t.Fatalf("应写入一条聊天消息通知，实际 %d 条", len(notifications.rows))
+	}
+	row := notifications.rows[0]
+	if row.EventId != "chat-message:47" || row.UserId != 8 || row.Type != constants.NotificationChatMessageType || row.IsRead != 0 {
+		t.Fatalf("聊天消息通知字段不正确: %+v", row)
+	}
+	var payload hub.ChatNotificationPayload
+	if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+		t.Fatalf("聊天消息通知载荷不合法: %v", err)
+	}
+	if payload.MessageID != 47 || payload.SenderID != 5 || payload.Content != "你好" {
+		t.Fatalf("聊天消息通知载荷不正确: %+v", payload)
+	}
+
+	if _, err := service.SendChatMessage(context.Background(), 5, 8, "你好", "client-1"); err != nil {
+		t.Fatalf("幂等重试失败: %v", err)
+	}
+	if len(notifications.rows) != 1 {
+		t.Fatalf("幂等重试不应重复写入通知，实际 %d 条", len(notifications.rows))
+	}
+}
+
+func TestSendChatMessageIgnoresNotificationWriteFailure(t *testing.T) {
+	model := &messageModelFake{unread: map[int64]int64{}}
+	notifications := &notificationModelFake{err: errors.New("write failed")}
+	bus := &realtimePublisherFake{}
+	service := NewService(model, bus, nil).WithNotificationModel(notifications)
+
+	result, err := service.SendChatMessage(context.Background(), 5, 8, "你好", "client-1")
+	if err != nil || result == nil || !result.Created {
+		t.Fatalf("通知写入失败不应阻断消息发送: %+v, %v", result, err)
+	}
+	if len(bus.payloads) != 2 {
+		t.Fatalf("通知写入失败后仍应发布消息事件，实际 %d 条", len(bus.payloads))
+	}
+}
+
 var _ MessageModel = (*messageModelFake)(nil)
+var _ NotificationModel = (*notificationModelFake)(nil)
 var _ RealtimeBus = (*realtimePublisherFake)(nil)
 var _ RealtimeDispatcher = (*realtimeDispatcherFake)(nil)

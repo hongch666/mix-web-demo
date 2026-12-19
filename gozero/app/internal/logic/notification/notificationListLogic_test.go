@@ -62,6 +62,34 @@ func TestNotificationListReturnsItemsAndUnreadCount(t *testing.T) {
 	}
 }
 
+// TestNotificationListMapsChatMessageFields 校验聊天消息通知载荷映射到发送者、消息 ID 与内容字段
+func TestNotificationListMapsChatMessageFields(t *testing.T) {
+	createdAt := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	model := &testkit.NotificationModelFake{
+		Rows: []*userNotifications.UserNotifications{{
+			Id: 3, UserId: 7, UserSeq: 13, Type: constants.NotificationChatMessageType,
+			Payload: `{"message_id":47,"sender_id":5,"content":"你好"}`,
+			IsRead:  0, CreatedAt: createdAt,
+		}},
+		Unread: 1,
+	}
+	svcCtx := testkit.NewNotificationTestContext(t, model)
+	logic := NewNotificationListLogic(context.Background(), svcCtx)
+
+	response, err := logic.NotificationList(&types.NotificationListReq{UserId: 7})
+	if err != nil {
+		t.Fatalf("查询聊天通知列表失败: %v", err)
+	}
+	if len(response.Items) != 1 {
+		t.Fatalf("聊天通知列表条数不正确: %+v", response.Items)
+	}
+	item := response.Items[0]
+	if item.Type != constants.NotificationChatMessageType || item.SenderId != 5 ||
+		item.MessageId != 47 || item.Content != "你好" || item.Seq != 13 {
+		t.Fatalf("聊天通知字段映射不正确: %+v", item)
+	}
+}
+
 // TestNotificationListReportsQueryFailure 校验列表或未读数查询失败时返回错误
 func TestNotificationListReportsQueryFailure(t *testing.T) {
 	t.Run("列表查询失败", func(t *testing.T) {
