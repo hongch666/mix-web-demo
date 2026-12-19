@@ -41,6 +41,8 @@ const (
 	HeaderCacheControl = "Cache-Control"
 	// 连接控制请求头
 	HeaderConnection = "Connection"
+	// SSE 响应缓冲控制请求头
+	HeaderXAccelBuffering = "X-Accel-Buffering"
 )
 
 // ===== 目标服务名与请求体类型 =====

@@ -8,6 +8,7 @@ import (
 
 // Client 定义 GoZero 使用的 Spring 调用契约，便于业务层隔离远程依赖
 type Client interface {
+	GetFollowerIDs(context.Context, int64, uint64, int) (FollowerIDs, error)
 	GetPublishedArticles(context.Context, int, int) (client.Result, error)
 	FetchArticleStats(context.Context, []int64, []int64) (ArticleStats, error)
 	GetArticlesByIDs(context.Context, []int64) (client.Result, error)
@@ -15,6 +16,13 @@ type Client interface {
 	GetUsersByIDs(context.Context, []int64) (client.Result, error)
 	GetCategoriesByIDs(context.Context, []int64) (client.Result, error)
 	GetSubCategoriesByIDs(context.Context, []int64) (client.Result, error)
+}
+
+// FollowerIDs 描述作者粉丝 ID 的游标分页结果
+type FollowerIDs struct {
+	IDs        []int64 `json:"ids"`
+	NextCursor uint64  `json:"next_cursor"`
+	HasMore    bool    `json:"has_more"`
 }
 
 // ArticleVO 文章视图对象

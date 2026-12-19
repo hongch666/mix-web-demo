@@ -266,12 +266,19 @@ public final class RedisKeys {
 
     /** 过期 Token 清理任务的分布式锁 key */
     private static final String LOCK_TASK_TOKEN_CLEANUP = "lock:task:token:cleanup";
+    /** 文章通知 outbox 投递任务的分布式锁 key */
+    private static final String LOCK_TASK_ARTICLE_NOTIFY_OUTBOX = "lock:task:article:notify:outbox";
     /** 刷新令牌换发锁 key 的前缀 */
     private static final String LOCK_TOKEN_REFRESH_PREFIX = "lock:token:refresh:";
 
     /** 返回过期 Token 清理锁的 key */
     public static String lockTaskTokenCleanup() {
         return LOCK_TASK_TOKEN_CLEANUP;
+    }
+
+    /** 返回文章通知 outbox 投递锁的 key */
+    public static String lockTaskArticleNotifyOutbox() {
+        return LOCK_TASK_ARTICLE_NOTIFY_OUTBOX;
     }
 
     /**

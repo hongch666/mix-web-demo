@@ -297,6 +297,9 @@ def add_chinese_tags_to_dict(swagger_data):
     # 网关 block-internal 拦截的接口补 403（须在统一错误体补齐之前）
     add_gateway_internal_responses(swagger_data)
 
+    # 接口级业务响应：HTTP 消息幂等键冲突与 SSE 连接数超限
+    add_realtime_error_responses(swagger_data)
+
     # 全局通用错误响应（400/401/500）对所有接口通用，统一注入（必须在 wrap_unified_responses
     # 之后，否则会被当成业务数据再包一层 code/msg/data 外壳）
     add_common_error_responses(swagger_data)
@@ -537,6 +540,28 @@ def add_common_error_responses(swagger_data):
                     and is_error_status(code)
                 ):
                     response["content"] = error_content
+
+
+def add_realtime_error_responses(swagger_data):
+    """为实时通信 HTTP 接口声明幂等冲突和连接数超限响应。"""
+    paths = swagger_data.get("paths")
+    if not isinstance(paths, dict):
+        return
+
+    scoped_responses = {
+        ("/user-chat/send", "post"): {"409": "幂等键已用于不同的消息内容"},
+        ("/sse", "get"): {"429": "当前用户的实时连接数已达上限"},
+    }
+    for (path, method), responses in scoped_responses.items():
+        path_item = paths.get(path)
+        if not isinstance(path_item, dict):
+            continue
+        operation = path_item.get(method)
+        if not isinstance(operation, dict):
+            continue
+        operation_responses = operation.setdefault("responses", {})
+        for code, description in responses.items():
+            operation_responses.setdefault(code, {"description": description})
 
 
 def to_pascal_name(raw):

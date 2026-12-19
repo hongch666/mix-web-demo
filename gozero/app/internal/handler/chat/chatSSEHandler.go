@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"app/common/constants"
+	"app/common/exceptions"
 	"app/common/utils"
 	"app/internal/logic/chat"
 	"app/internal/middleware"
@@ -30,11 +31,15 @@ func ChatSSEHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			utils.HandleError(w, err)
 			return
 		}
+		if !svcCtx.SSEHub.CanAcceptConnection(userID) {
+			utils.HandleError(w, exceptions.NewBusinessErrorSame(constants.HttpTooManyRequests, constants.REALTIME_CONNECTION_LIMIT_ERROR))
+			return
+		}
 
 		// 用带请求上下文的 logger，避免与根 logger（context.Background）一样丢失 trace_id
 		l.Info(constants.SSE_CONNECTION_ESTABLISHED_MESSAGE)
 
 		// 委托给 SSEHub 处理连接的完整生命周期
-		svcCtx.SSEHub.HandleConnection(w, r, userID)
+		svcCtx.SSEHub.HandleConnection(w, r, userID, req.LastMessageSeq, req.LastNotificationSeq)
 	}, "SSE连接")
 }

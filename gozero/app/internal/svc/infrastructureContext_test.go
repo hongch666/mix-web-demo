@@ -1,9 +1,12 @@
 package svc
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,8 +15,45 @@ import (
 	"app/internal/config"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"github.com/zeromicro/go-zero/rest"
 )
+
+// execRecordConn 记录启动期建表 SQL，未使用的方法由嵌入的接口兜底
+type execRecordConn struct {
+	sqlx.SqlConn
+	queries []string
+}
+
+// ExecCtx 记录执行的 DDL 语句并返回成功结果
+func (c *execRecordConn) ExecCtx(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	c.queries = append(c.queries, query)
+	return nil, nil
+}
+
+// TestInitRealtimeTablesCreatesAllRealtimeSchemas 启动初始化应依次创建聊天、游标、通知与连接审计表
+func TestInitRealtimeTablesCreatesAllRealtimeSchemas(t *testing.T) {
+	conn := &execRecordConn{}
+	logger := newTestLogger(t)
+
+	initChatMessagesTable(logger, conn)
+	initRealtimeTables(logger, conn)
+
+	if len(conn.queries) != 4 {
+		t.Fatalf("应执行 4 条建表语句，实际执行 %d 条", len(conn.queries))
+	}
+	expectedTables := []string{
+		"CREATE TABLE IF NOT EXISTS chat_messages",
+		"CREATE TABLE IF NOT EXISTS realtime_user_cursors",
+		"CREATE TABLE IF NOT EXISTS user_notifications",
+		"CREATE TABLE IF NOT EXISTS realtime_connections",
+	}
+	for index, table := range expectedTables {
+		if !strings.Contains(conn.queries[index], table) {
+			t.Fatalf("第 %d 条建表语句缺少 %s: %s", index, table, conn.queries[index])
+		}
+	}
+}
 
 // fakeNacosRegistrar 记录注册调用次数与参数，按预设错误序列返回结果
 type fakeNacosRegistrar struct {

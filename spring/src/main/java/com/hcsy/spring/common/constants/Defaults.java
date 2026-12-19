@@ -170,6 +170,8 @@ public class Defaults {
 
     /** 过期 Token 清理任务的分布式锁过期秒数 */
     public static final long LOCK_TASK_TOKEN_CLEANUP_EXPIRE = 3600L;
+    /** 文章通知 outbox 投递任务的分布式锁过期秒数 */
+    public static final long LOCK_TASK_ARTICLE_NOTIFY_OUTBOX_EXPIRE = 300L;
     /** 等待分布式锁释放时的重试间隔（毫秒） */
     public static final long LOCK_WAIT_INTERVAL_MS = 100L;
     /** 刷新令牌换发锁的过期秒数 */
@@ -202,4 +204,9 @@ public class Defaults {
      * 全量同步仅取最近若干条，避免一次性加载全部导致耗时过长
      */
     public static final int NEO4J_SYNC_LIMIT = 10_000;
+
+    // ===== 实时通知 outbox =====
+
+    /** 文章通知 outbox 扫描间隔（毫秒） */
+    public static final long ARTICLE_NOTIFY_OUTBOX_POLL_INTERVAL_MS = 5_000L;
 }

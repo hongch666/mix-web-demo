@@ -21,6 +21,8 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.vo.FocusFollowerCursorVO;
+import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
@@ -42,6 +44,20 @@ public class FocusServiceImpl implements FocusService {
     private final FocusRepository focusRepository;
     private final UserRepository userRepository;
     private final TransactionalOperator transactionalOperator;
+
+    /**
+     * 按关注记录 ID 游标获取粉丝 ID，并用额外一条记录判断是否还有后续结果
+     */
+    @Override
+    public Mono<FocusFollowerIdsVO> getFollowerIds(Long authorId, long afterId, int limit) {
+        if (authorId == null || authorId <= 0 || afterId < 0 || limit < 1 || limit > 500) {
+            return Mono.error(BusinessException.builder().httpStatus(HttpCode.BAD_REQUEST)
+                .errorMessage(Messages.FOLLOWER_CURSOR_PARAM_INVALID).build());
+        }
+        return focusRepository.findFollowerIdsAfterId(authorId, afterId, limit + 1)
+            .collectList()
+            .map(rows -> toFollowerIds(rows, limit));
+    }
 
     /**
      * 实现关注用户，在事务中查重后写入关注记录，已关注返回 false
@@ -192,6 +208,14 @@ public class FocusServiceImpl implements FocusService {
             pageDTO.setRecords(result.getT1());
             return pageDTO;
         });
+    }
+
+    private FocusFollowerIdsVO toFollowerIds(List<FocusFollowerCursorVO> rows, int limit) {
+        boolean hasMore = rows.size() > limit;
+        List<FocusFollowerCursorVO> page = hasMore ? rows.subList(0, limit) : rows;
+        List<Long> ids = page.stream().map(FocusFollowerCursorVO::getUserId).toList();
+        long nextCursor = page.isEmpty() ? 0 : page.get(page.size() - 1).getId();
+        return new FocusFollowerIdsVO(ids, nextCursor, hasMore);
     }
 
     /**

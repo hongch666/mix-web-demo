@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
@@ -14,6 +15,11 @@ import reactor.core.publisher.Mono;
  * 用户关注业务接口，定义关注与取关、关注与粉丝列表分页查询、关注数粉丝数统计、趋势分析及Neo4j同步数据获取等响应式操作
  */
 public interface FocusService {
+    /**
+     * 按关注关系主键游标分页获取作者的粉丝用户 ID
+     */
+    Mono<FocusFollowerIdsVO> getFollowerIds(Long authorId, long afterId, int limit);
+
     /**
      * 让用户关注目标用户，已关注时返回 false
      */

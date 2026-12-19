@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS `focus` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_focus` (`user_id`, `focus_id`),
     KEY `idx_focus_created` (`focus_id`, `created_time`),
+    KEY `idx_focus_id_id` (`focus_id`, `id`),
     KEY `idx_user_created` (`user_id`, `created_time`),
     KEY `idx_created_time_id` (`created_time`, `id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '关注表';

@@ -15,6 +15,87 @@ const (
 
 // 消息类常量 — 日志消息、用户提示、状态描述
 const (
+	// ===== 实时通信错误 =====
+
+	// 聊天数据模型未初始化的错误消息
+	CHAT_MODEL_NOT_INITIALIZED_ERROR = "聊天数据模型未初始化"
+	// 聊天消息对象为空的错误消息
+	CHAT_MESSAGE_INVALID_ERROR = "聊天消息不能为空"
+	// WebSocket 聊天发送参数非法的错误消息
+	WS_SEND_REQUEST_INVALID_ERROR = "聊天发送参数非法"
+	// 聊天内容超过字符限制的错误消息
+	WS_SEND_CONTENT_TOO_LONG_ERROR = "聊天内容超过长度限制"
+	// 聊天幂等键为空或超长的错误消息
+	WS_SEND_CLIENT_MSG_ID_INVALID_ERROR = "聊天幂等键非法"
+	// 聊天幂等键与首次请求载荷不一致的冲突消息
+	CHAT_IDEMPOTENCY_CONFLICT_ERROR = "客户端消息幂等键与原请求内容不一致"
+	// 通知数据模型或远程服务未初始化的错误消息
+	NOTIFICATION_SERVICE_UNAVAILABLE_ERROR = "通知服务暂不可用"
+	// 文章通知事件必填字段缺失的错误消息
+	NOTIFICATION_EVENT_INVALID_ERROR = "文章通知事件参数非法"
+	// 通知事件 JSON 序列化失败的错误格式串
+	NOTIFICATION_EVENT_SERIALIZE_ERROR = "文章通知事件序列化失败: %v"
+	// Spring 粉丝游标无进展或数据非法的错误消息
+	NOTIFICATION_FOLLOWER_CURSOR_INVALID_ERROR = "作者粉丝分页游标非法"
+	// 通知 JSON 载荷非法的错误格式串
+	NOTIFICATION_PAYLOAD_INVALID_ERROR = "通知载荷解析失败: %v"
+	// 通知写入参数缺失的错误消息
+	NOTIFICATION_WRITE_INVALID_ERROR = "通知写入参数非法"
+	// RabbitMQ 消费者初始化参数非法的错误消息
+	MQ_CONSUMER_CONFIG_INVALID_ERROR = "RabbitMQ 消费者参数不能为空"
+	// RabbitMQ 消费者未初始化的错误消息
+	MQ_CONSUMER_NOT_INITIALIZED_ERROR = "RabbitMQ 消费者未初始化"
+	// RabbitMQ 拓扑声明连接失败的错误格式串
+	MQ_TOPOLOGY_CONNECT_FAILED = "连接 RabbitMQ 声明队列/交换机失败: %v"
+	// RabbitMQ 拓扑声明信道打开失败的错误格式串
+	MQ_TOPOLOGY_CHANNEL_FAILED = "打开 RabbitMQ 声明信道失败: %v"
+	// RabbitMQ 队列声明失败的错误格式串
+	MQ_QUEUE_DECLARE_FAILED = "声明 RabbitMQ 队列 %s 失败: %v"
+	// RabbitMQ 交换机声明失败的错误格式串
+	MQ_EXCHANGE_DECLARE_FAILED = "声明 RabbitMQ 交换机 %s 失败: %v"
+	// RabbitMQ 队列绑定失败的错误格式串
+	MQ_QUEUE_BIND_FAILED = "绑定 RabbitMQ 队列 %s 到交换机 %s 失败: %v"
+	// 文章通知消息反序列化失败的日志格式串
+	ARTICLE_NOTIFY_MESSAGE_PARSE_FAIL = "文章通知消息解析失败: %v"
+	// 文章通知业务处理失败的日志格式串
+	ARTICLE_NOTIFY_PROCESS_FAIL = "文章通知处理失败: %v"
+	// 文章通知消费者停止的日志格式串
+	ARTICLE_NOTIFY_CONSUMER_STOPPED = "文章通知消费者停止: %v"
+	// 连接审计启动时收口旧连接失败的日志格式串
+	REALTIME_AUDIT_STARTUP_CLEANUP_FAIL = "连接审计启动收口失败: %v"
+	// 连接审计写入器未初始化的错误消息
+	REALTIME_AUDIT_NOT_INITIALIZED_ERROR = "连接审计写入器未初始化"
+	// 连接审计队列已满的警告消息
+	REALTIME_AUDIT_QUEUE_FULL_WARNING = "连接审计队列繁忙，连接事件未入队"
+	// 连接审计批量写入失败的日志格式串
+	REALTIME_AUDIT_FLUSH_FAIL = "连接审计批量写入失败: %v"
+	// 连接审计过期连接清理失败的日志格式串
+	REALTIME_AUDIT_CLEANUP_FAIL = "连接审计过期清理失败: %v"
+	// 等待 SSE 连接退出的超时警告
+	SSE_CLOSE_WAIT_TIMEOUT_WARNING = "等待 SSE 连接关闭超时，仍有连接未退出"
+	// RabbitMQ 消费者重试启动的警告格式串
+	RABBITMQ_CONSUMER_RETRY_WARNING = "文章通知消费者初始化失败，稍后重试: %v"
+	// 通知列表查询失败的错误消息
+	NOTIFICATION_LIST_FAILED_ERROR = "获取通知列表失败"
+	// 通知未读数查询失败的错误消息
+	NOTIFICATION_UNREAD_COUNT_FAILED_ERROR = "获取通知未读数失败"
+	// 通知已读更新失败的错误消息
+	NOTIFICATION_READ_FAILED_ERROR = "更新通知已读状态失败"
+	// WebSocket 发送队列已满的失败回执说明
+	WS_SEND_QUEUE_FULL_ERROR = "发送队列繁忙，请稍后重试"
+	// WebSocket 发送服务未就绪的失败回执说明
+	CHAT_SEND_SERVICE_UNAVAILABLE_ERROR = "聊天发送服务暂不可用"
+	// WebSocket 补发服务未就绪的错误消息
+	CHAT_SYNC_SERVICE_UNAVAILABLE_ERROR = "实时补发服务暂不可用"
+	// WebSocket 补发处理失败的错误格式串
+	WS_SYNC_HANDLE_FAIL = "WebSocket补发处理失败: %v"
+	// 聊天未读统计查询失败的日志格式串
+	GET_UNREAD_COUNT_MESSAGE_ERROR = "获取未读数失败: %v"
+	// Redis 实时消息发布失败的日志格式串
+	REDIS_REALTIME_PUBLISH_ERROR = "Redis实时消息发布失败: %v"
+	// 单用户实时连接数超过上限的错误消息
+	REALTIME_CONNECTION_LIMIT_ERROR = "实时连接数已达到上限"
+
 	// ===== 测试/启动 =====
 
 	// 服务连通性测试返回的固定消息
@@ -102,8 +183,6 @@ const (
 	WS_SERIALIZE_MESSAGE_ERROR = "序列化WebSocket消息失败: %v"
 	// 序列化 WebSocket 心跳响应失败的日志消息
 	WS_HEARTBEAT_RESPONSE_FAIL = "序列化WebSocket心跳响应失败: %v"
-	// 消息发送失败的日志消息
-	MESSAGE_SEND_ERROR = "消息发送失败"
 	// 标记消息已读失败的日志消息
 	MARK_READ_FAIL = "标记消息 %d 为已读失败"
 	// WebSocket 错误的日志消息
@@ -136,9 +215,6 @@ const (
 	WS_READ_RECEIPT_INVALID = "已读回执缺少有效的发送者或消息ID"
 	// 处理 WebSocket 已读回执失败的日志消息
 	WS_READ_RECEIPT_HANDLE_FAIL = "处理WebSocket已读回执失败: %v"
-	// 发送 WebSocket 已读确认失败的日志消息
-	WS_READ_RECEIPT_ACK_FAIL = "发送WebSocket已读确认失败"
-
 	// ===== SSE =====
 
 	// SSE 连接已建立的日志消息
@@ -164,8 +240,6 @@ const (
 	GET_UNREAD_COUNT_ERROR = "获取两个用户间未读消息数错误"
 	// 获取全部用户未读消息数失败的日志消息
 	GET_ALL_UNREAD_COUNTS_ERROR = "获取用户与其他所有人的未读消息数错误"
-	// 获取未读消息数失败的日志消息
-	GET_UNREAD_COUNT_MESSAGE_ERROR = "获取未读消息数失败: %v"
 	// 聊天消息发送成功的日志消息
 	CHAT_MESSAGE_SEND_SUCCESS = "聊天消息发送成功"
 	// 获取聊天历史成功的日志消息
@@ -194,8 +268,6 @@ const (
 	SSE_SEND_SUCCESS_MESSAGE = "SSE通知已发送"
 	// 无法发送 SSE 通知的告警
 	SSE_SEND_FAIL_WARNING_MESSAGE = "无法发送SSE通知，通道已满"
-	// 未找到 SSE 客户端的告警
-	SSE_CLIENT_NOT_FOUND_WARNING_MESSAGE = "SSE客户端未找到"
 	// SSE 广播成功的日志消息
 	SSE_BROADCAST_SUCCESS_MESSAGE = "广播消息已发送"
 	// SSE 广播失败的告警
@@ -244,6 +316,10 @@ const (
 	ENSURE_CHAT_MESSAGES_TABLE_FAIL = "确保 chat_messages 表存在失败: %v"
 	// 确认 chat_messages 表就绪的日志消息
 	ENSURE_CHAT_MESSAGES_TABLE_SUCCESS = "已确保 chat_messages 表存在"
+	// 确保实时通信表存在失败的日志格式串
+	ENSURE_REALTIME_TABLES_FAIL = "确保实时通信表 %s 存在失败: %v"
+	// 确认实时通信表就绪的日志消息
+	ENSURE_REALTIME_TABLES_SUCCESS = "已确保实时通信表存在"
 	// 确保 ES 文章索引存在失败的错误消息
 	ENSURE_ES_INDEX_FAIL = "确保 ES 文章索引存在失败: %v"
 	// 确认 ES 文章索引就绪的日志消息
@@ -325,8 +401,6 @@ const (
 	// 未登录用户的操作日志消息
 	ANONYMOUS_USER_LOG_MESSAGE = "匿名用户 %s %s: %s"
 
-	// ===== 搜索校验字段名 =====
-
 	// ===== API日志 =====
 
 	// API 日志投递失败的错误消息
@@ -380,6 +454,10 @@ const (
 	TASK_SYNC_ES_COMPLETED_MESSAGE = "[定时任务] 同步成功"
 	// 定时任务同步 ES 失败的日志消息
 	TASK_SYNC_ES_FAILED_MESSAGE = "[定时任务] 同步文章到 ElasticSearch 失败：%v"
+	// 定时任务开始清理连接审计的日志消息
+	TASK_REALTIME_AUDIT_CLEANUP_STARTED_MESSAGE = "[定时任务] 开始清理超时未断开的实时连接"
+	// 定时任务完成清理连接审计的日志消息
+	TASK_REALTIME_AUDIT_CLEANUP_COMPLETED_MESSAGE = "[定时任务] 实时连接审计清理完成"
 	// 定时任务注册失败的日志消息
 	TASK_REGISTER_FAILED_MESSAGE = "[定时任务] 注册任务 %s 失败：%v"
 	// 定时任务调度器启动的日志消息
@@ -476,8 +554,6 @@ const (
 	// Redis 实时消息
 	// 订阅 Redis 实时消息失败的错误消息
 	REDIS_REALTIME_SUBSCRIBE_ERROR = "订阅 Redis 实时消息失败: %v"
-	// 发布 Redis 实时消息失败的错误消息
-	REDIS_REALTIME_PUBLISH_ERROR = "发布 Redis 实时消息失败: %v"
 	// 处理 Redis 实时消息失败的错误消息
 	REDIS_REALTIME_MESSAGE_ERROR = "处理 Redis 实时消息失败: %v"
 	// Redis 实时消息总线未初始化的错误消息
@@ -507,6 +583,8 @@ const (
 	// 异步任务描述（SafeGo）
 	// 同步 ES 异步任务的名称
 	SAFE_GO_SYNC_ES_DATA = "同步ES数据"
+	// 清理实时连接审计异步任务的名称
+	SAFE_GO_REALTIME_AUDIT_CLEANUP = "清理实时连接审计"
 
 	// ===== 多级缓存 =====
 

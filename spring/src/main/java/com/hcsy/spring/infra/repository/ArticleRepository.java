@@ -89,7 +89,7 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
      * 将指定文章状态更新为已发布，用于文章发布操作
      */
     @Modifying
-    @Query("UPDATE articles SET status = 1 WHERE id = :id")
+    @Query("UPDATE articles SET status = 1 WHERE id = :id AND COALESCE(status, 0) <> 1")
     Mono<Integer> publishById(@Param("id") Long id);
 
     /**

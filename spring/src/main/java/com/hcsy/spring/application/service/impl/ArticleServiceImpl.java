@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
@@ -15,6 +16,7 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
+import com.hcsy.spring.application.service.ArticleNotificationOutboxService;
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.application.service.AsyncSyncService;
 import com.hcsy.spring.application.service.CategoryService;
@@ -30,6 +32,7 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.ArticleCreateDTO;
 import com.hcsy.spring.entity.dto.ArticleUpdateDTO;
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.event.ArticlePublishedNotificationEvent;
 import com.hcsy.spring.entity.event.ChangeEvent;
 import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.projection.ArticleExcelRow;
@@ -67,6 +70,7 @@ public class ArticleServiceImpl implements ArticleService {
     private final UserService userService;
     private final CategoryService categoryService;
     private final AsyncSyncService asyncSyncService;
+    private final ArticleNotificationOutboxService articleNotificationOutboxService;
     private final TransactionalOperator transactionalOperator;
     private final DatabaseClient databaseClient;
 
@@ -249,10 +253,29 @@ public class ArticleServiceImpl implements ArticleService {
     public Mono<Void> publishArticle(Long id) {
         Mono<Void> operation = articleRepository.findById(id)
             .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_ARTICLE)))
-            .then(articleRepository.publishById(id))
-            .filter(updated -> updated > 0)
-            .switchIfEmpty(Mono.error(unprocessable(Messages.PUBLISH_ARTICLE)))
-            .then();
+            .flatMap(article -> {
+                if (isPublished(article)) {
+                    return Mono.empty();
+                }
+                if (article.getUserId() == null) {
+                    return Mono.error(unprocessable(Messages.UNDEFINED_USER));
+                }
+                LocalDateTime publishedAt = LocalDateTime.now();
+                Mono<String> authorName = userRepository.findById(article.getUserId())
+                    .map(user -> user.getName() == null ? "" : user.getName())
+                    .defaultIfEmpty("");
+                return Mono.zip(articleRepository.publishById(id), authorName)
+                    .flatMap(result -> result.getT1() == 0
+                        ? Mono.empty()
+                        : articleNotificationOutboxService.enqueue(new ArticlePublishedNotificationEvent(
+                            "article-published:" + UUID.randomUUID(),
+                            id,
+                            article.getUserId(),
+                            result.getT2(),
+                            article.getTitle() == null ? "" : article.getTitle(),
+                            publishedAt.toString())))
+                    .then();
+            });
         return transactionalOperator.transactional(operation);
     }
 

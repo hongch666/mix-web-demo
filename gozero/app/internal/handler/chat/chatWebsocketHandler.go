@@ -6,7 +6,9 @@ import (
 	"net/http"
 
 	"app/common/constants"
+	"app/common/exceptions"
 	"app/common/utils"
+	"app/internal/hub"
 	"app/internal/logic/chat"
 	"app/internal/middleware"
 	"app/internal/svc"
@@ -37,6 +39,10 @@ func ChatWebsocketHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			utils.HandleError(w, err)
 			return
 		}
+		if !svcCtx.ChatHub.CanAcceptConnection(userID) {
+			utils.HandleError(w, exceptions.NewBusinessErrorSame(constants.HttpTooManyRequests, constants.REALTIME_CONNECTION_LIMIT_ERROR))
+			return
+		}
 
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -47,6 +53,11 @@ func ChatWebsocketHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 
 		l.Info(constants.WEBSOCKET_CONNECTION_ESTABLISHED_MESSAGE)
 
-		svcCtx.ChatHub.HandleWebSocketConnection(r.Context(), conn, userID)
+		svcCtx.ChatHub.HandleWebSocketConnection(r.Context(), conn, userID, hub.WebSocketConnectionOptions{
+			LastMessageSeq:      req.LastMessageSeq,
+			LastNotificationSeq: req.LastNotificationSeq,
+			RemoteAddr:          utils.ResolveClientIP(r),
+			UserAgent:           r.UserAgent(),
+		})
 	}, "WebSocket连接")
 }

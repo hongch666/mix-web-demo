@@ -13,6 +13,13 @@ service App {
 	)
 	@handler SyncESHandler
 	post /syncer (SyncESReq) returns (SyncESResp)
+
+	@doc (
+		summary:     "手动触发连接审计超时清理任务"
+		description: "手动触发连接审计超时清理任务，将超期未断开的连接标记为 assumed_dead"
+	)
+	@handler RealtimeAuditCleanupHandler
+	post /realtime-audit-cleanup (RealtimeAuditCleanupReq) returns (RealtimeAuditCleanupResp)
 }
 
 type (
@@ -22,5 +29,7 @@ type (
 		Ids        []int64 `json:"ids,optional"` // 受影响文章 ID，为空时退化为全量同步
 	}
 	SyncESResp  {}
+	RealtimeAuditCleanupReq  {}
+	RealtimeAuditCleanupResp  {}
 )
 

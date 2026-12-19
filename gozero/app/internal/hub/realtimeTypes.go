@@ -6,6 +6,7 @@ import "app/internal/types"
 type ChatRealtimeEvent struct {
 	Type             string                `json:"type"`
 	ReceiverID       int64                 `json:"receiver_id"`
+	SelfSent         bool                  `json:"self_sent,omitempty"`
 	WebSocketMessage *types.ChatWsMessage  `json:"websocket_message,omitempty"`
 	SSENotification  *types.ChatSSEMessage `json:"sse_notification,omitempty"`
 }

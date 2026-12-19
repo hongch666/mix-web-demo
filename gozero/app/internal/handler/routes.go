@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	chat "app/internal/handler/chat"
+	notification "app/internal/handler/notification"
 	search "app/internal/handler/search"
 	sqlTools "app/internal/handler/sqlTools"
 	task "app/internal/handler/task"
@@ -89,6 +90,39 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 
 	server.AddRoutes(
 		rest.WithMiddlewares(
+			[]rest.Middleware{serverCtx.UserContextMiddleware, serverCtx.RecoveryMiddleware, serverCtx.AllowSelfMiddleware},
+			[]rest.Route{
+				{
+					// 获取通知列表
+					Method:  http.MethodGet,
+					Path:    "/",
+					Handler: notification.NotificationListHandler(serverCtx),
+				},
+				{
+					// 标记通知已读
+					Method:  http.MethodPost,
+					Path:    "/read",
+					Handler: notification.NotificationReadHandler(serverCtx),
+				},
+				{
+					// 标记全部通知已读
+					Method:  http.MethodPost,
+					Path:    "/read-all",
+					Handler: notification.NotificationReadAllHandler(serverCtx),
+				},
+				{
+					// 获取通知未读数
+					Method:  http.MethodGet,
+					Path:    "/unread-count",
+					Handler: notification.NotificationUnreadCountHandler(serverCtx),
+				},
+			}...,
+		),
+		rest.WithPrefix("/notifications"),
+	)
+
+	server.AddRoutes(
+		rest.WithMiddlewares(
 			[]rest.Middleware{serverCtx.UserContextMiddleware, serverCtx.RecoveryMiddleware},
 			[]rest.Route{
 				{
@@ -142,6 +176,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		rest.WithMiddlewares(
 			[]rest.Middleware{serverCtx.UserContextMiddleware, serverCtx.RecoveryMiddleware, serverCtx.InternalServiceMiddleware},
 			[]rest.Route{
+				{
+					// 手动触发连接审计超时清理任务
+					Method:  http.MethodPost,
+					Path:    "/realtime-audit-cleanup",
+					Handler: task.RealtimeAuditCleanupHandler(serverCtx),
+				},
 				{
 					// 手动触发同步ES任务
 					Method:  http.MethodPost,

@@ -3,6 +3,7 @@ package svc
 import (
 	"context"
 	"database/sql"
+	"sync"
 
 	"app/common/cache"
 	"app/common/mq"
@@ -16,6 +17,7 @@ import (
 	"app/internal/types"
 	"app/model/chatMessages"
 	"app/model/search"
+	"app/model/userNotifications"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/olivere/elastic/v7"
@@ -43,12 +45,17 @@ type InfrastructureContext struct {
 	RabbitMQPublisher *mq.Publisher
 	RedisClient       *goredis.Client
 	NamingClient      naming_client.INamingClient
+	// ArticleNotifyConsumer 文章通知 MQ 消费者，由后台任务装配并通过互斥锁读写
+	ArticleNotifyConsumer *mq.Consumer
+	consumerMu            sync.Mutex
+	infrastructureClosed  bool
 }
 
 // ModelContext 保存业务模型依赖
 type ModelContext struct {
-	ChatMessagesModel chatMessages.ChatMessagesModel
-	SearchModel       search.SearchModel
+	ChatMessagesModel      chatMessages.ChatMessagesModel
+	UserNotificationsModel userNotifications.UserNotificationsModel
+	SearchModel            search.SearchModel
 	// SearchResultCache 搜索结果两级缓存，未装配（无 Redis）时为 nil，搜索链路直接回源
 	SearchResultCache *cache.MultiLevelCache[*types.SearchArticlesResp]
 }
@@ -59,6 +66,7 @@ type HubContext struct {
 	SSEHub             *hub.SSEHubManager
 	RealtimeBus        *redis.PubSub
 	RealtimeDispatcher *hub.ChatRealtimeDispatcher
+	RealtimeAudit      *hub.AuditWriter
 }
 
 // ClientContext 保存内部服务客户端

@@ -10,6 +10,7 @@ import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.vo.DateCountVO;
+import com.hcsy.spring.entity.vo.FocusFollowerCursorVO;
 import com.hcsy.spring.entity.vo.IdCountVO;
 
 import reactor.core.publisher.Flux;
@@ -19,6 +20,15 @@ import reactor.core.publisher.Mono;
  * 负责用户关注关系实体（Focus）的响应式数据访问，含关注与粉丝的查询统计及同步抓取
  */
 public interface FocusRepository extends ReactiveCrudRepository<Focus, Long> {
+    /**
+     * 按关注关系主键游标查询作者粉丝 ID，避免重复扫描已处理关注记录
+     */
+    @Query("SELECT id, user_id AS userId FROM focus WHERE focus_id = :authorId AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    Flux<FocusFollowerCursorVO> findFollowerIdsAfterId(
+        @Param("authorId") Long authorId,
+        @Param("afterId") Long afterId,
+        @Param("limit") int limit);
+
     /**
      * 判断用户是否已关注指定用户
      */

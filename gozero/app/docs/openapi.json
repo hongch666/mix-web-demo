@@ -7,6 +7,275 @@
     "x-author": "hongch666"
   },
   "paths": {
+    "/notifications": {
+      "get": {
+        "description": "按通知序号游标分页获取当前用户通知",
+        "tags": [
+          "notification"
+        ],
+        "summary": "获取通知列表",
+        "operationId": "notificationNotificationListHandler",
+        "parameters": [
+          {
+            "description": "当前用户 ID",
+            "name": "user_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "向前翻页的通知序号",
+            "name": "before_seq",
+            "in": "query",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "返回条数",
+            "name": "limit",
+            "in": "query",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GozeroNotificationsGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/read": {
+      "post": {
+        "description": "将指定通知标记为已读并同步所有在线连接",
+        "tags": [
+          "notification"
+        ],
+        "summary": "标记通知已读",
+        "operationId": "notificationNotificationReadHandler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GozeroNotificationsReadPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GozeroNotificationsReadPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "description": "将指定通知序号及之前的通知标记为已读并同步所有在线连接",
+        "tags": [
+          "notification"
+        ],
+        "summary": "标记全部通知已读",
+        "operationId": "notificationNotificationReadAllHandler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GozeroNotificationsReadAllPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GozeroNotificationsReadAllPostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "description": "获取当前用户的通知未读数",
+        "tags": [
+          "notification"
+        ],
+        "summary": "获取通知未读数",
+        "operationId": "notificationNotificationUnreadCountHandler",
+        "parameters": [
+          {
+            "description": "当前用户 ID",
+            "name": "user_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GozeroNotificationsUnreadCountGetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/search": {
       "get": {
         "description": "根据关键词、用户ID、用户名、发布时间范围等条件搜索文章（支持分页）",
@@ -414,6 +683,24 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "description": "聊天接收游标，可选",
+            "name": "last_message_seq",
+            "in": "query",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "通知接收游标，可选",
+            "name": "last_notification_seq",
+            "in": "query",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -424,8 +711,50 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "has_more": {
+                      "description": "是否仍有后续补发数据",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "SSE 事件 ID",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_message_seq": {
+                      "description": "聊天游标基线",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "last_notification_seq": {
+                      "description": "通知游标基线",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "max_notification_id": {
+                      "description": "全部已读边界",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "max_notification_seq": {
+                      "description": "全部已读通知序号边界",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "message": {
-                      "description": "聊天消息体，无消息时省略",
+                      "description": "聊天消息体",
                       "type": [
                         "object",
                         "null"
@@ -459,21 +788,168 @@
                           "description": "接收方用户 ID",
                           "type": "integer"
                         },
+                        "receiver_seq": {
+                          "description": "接收者补发游标",
+                          "type": "integer"
+                        },
                         "sender_id": {
                           "description": "发送方用户 ID",
                           "type": "integer"
                         }
                       }
                     },
-                    "type": {
-                      "description": "帧类型，消息通知为 message",
+                    "message_id": {
+                      "description": "已读消息 ID",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "next_message_seq": {
+                      "description": "当前批次聊天游标",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "next_notification_seq": {
+                      "description": "当前批次通知游标",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "notice": {
+                      "description": "业务通知体",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "notification_id",
+                        "notification_seq",
+                        "type",
+                        "article_id",
+                        "title",
+                        "author_id",
+                        "author_name",
+                        "published_at",
+                        "unread_count"
+                      ],
+                      "properties": {
+                        "article_id": {
+                          "description": "文章 ID",
+                          "type": "integer"
+                        },
+                        "author_id": {
+                          "description": "作者 ID",
+                          "type": "integer"
+                        },
+                        "author_name": {
+                          "description": "作者名称",
+                          "type": "string"
+                        },
+                        "notification_id": {
+                          "description": "通知 ID",
+                          "type": "integer"
+                        },
+                        "notification_seq": {
+                          "description": "用户通知序号",
+                          "type": "integer"
+                        },
+                        "published_at": {
+                          "description": "发布时间",
+                          "type": "string"
+                        },
+                        "title": {
+                          "description": "文章标题",
+                          "type": "string"
+                        },
+                        "type": {
+                          "description": "通知类型",
+                          "type": "string"
+                        },
+                        "unread_count": {
+                          "description": "通知未读数",
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "notification_ids": {
+                      "description": "指定已读通知 ID",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "notification_unread": {
+                      "description": "当前通知未读数",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "需要客户端回退时的原因",
                       "type": [
                         "string",
                         "null"
                       ]
                     },
+                    "receiver_id": {
+                      "description": "已读回执的消息接收者",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "replayed": {
+                      "description": "是否为补发帧",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "self_sent": {
+                      "description": "是否为发送者多端同步帧",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "sender_id": {
+                      "description": "已读回执的消息发送者",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "ts": {
+                      "description": "事件时间",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "帧类型",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unread_count": {
+                      "description": "通知未读数",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "unread_counts": {
-                      "description": "与各对端的未读数，key 为对端用户 ID",
+                      "description": "与各对端的未读数",
                       "type": [
                         "object",
                         "null"
@@ -497,8 +973,50 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "has_more": {
+                      "description": "是否仍有后续补发数据",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "SSE 事件 ID",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_message_seq": {
+                      "description": "聊天游标基线",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "last_notification_seq": {
+                      "description": "通知游标基线",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "max_notification_id": {
+                      "description": "全部已读边界",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "max_notification_seq": {
+                      "description": "全部已读通知序号边界",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "message": {
-                      "description": "聊天消息体，无消息时省略",
+                      "description": "聊天消息体",
                       "type": [
                         "object",
                         "null"
@@ -532,21 +1050,168 @@
                           "description": "接收方用户 ID",
                           "type": "integer"
                         },
+                        "receiver_seq": {
+                          "description": "接收者补发游标",
+                          "type": "integer"
+                        },
                         "sender_id": {
                           "description": "发送方用户 ID",
                           "type": "integer"
                         }
                       }
                     },
-                    "type": {
-                      "description": "帧类型，消息通知为 message",
+                    "message_id": {
+                      "description": "已读消息 ID",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "next_message_seq": {
+                      "description": "当前批次聊天游标",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "next_notification_seq": {
+                      "description": "当前批次通知游标",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "notice": {
+                      "description": "业务通知体",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "notification_id",
+                        "notification_seq",
+                        "type",
+                        "article_id",
+                        "title",
+                        "author_id",
+                        "author_name",
+                        "published_at",
+                        "unread_count"
+                      ],
+                      "properties": {
+                        "article_id": {
+                          "description": "文章 ID",
+                          "type": "integer"
+                        },
+                        "author_id": {
+                          "description": "作者 ID",
+                          "type": "integer"
+                        },
+                        "author_name": {
+                          "description": "作者名称",
+                          "type": "string"
+                        },
+                        "notification_id": {
+                          "description": "通知 ID",
+                          "type": "integer"
+                        },
+                        "notification_seq": {
+                          "description": "用户通知序号",
+                          "type": "integer"
+                        },
+                        "published_at": {
+                          "description": "发布时间",
+                          "type": "string"
+                        },
+                        "title": {
+                          "description": "文章标题",
+                          "type": "string"
+                        },
+                        "type": {
+                          "description": "通知类型",
+                          "type": "string"
+                        },
+                        "unread_count": {
+                          "description": "通知未读数",
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "notification_ids": {
+                      "description": "指定已读通知 ID",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "notification_unread": {
+                      "description": "当前通知未读数",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "需要客户端回退时的原因",
                       "type": [
                         "string",
                         "null"
                       ]
                     },
+                    "receiver_id": {
+                      "description": "已读回执的消息接收者",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "replayed": {
+                      "description": "是否为补发帧",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "self_sent": {
+                      "description": "是否为发送者多端同步帧",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "sender_id": {
+                      "description": "已读回执的消息发送者",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "ts": {
+                      "description": "事件时间",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "帧类型",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unread_count": {
+                      "description": "通知未读数",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "unread_counts": {
-                      "description": "与各对端的未读数，key 为对端用户 ID",
+                      "description": "与各对端的未读数",
                       "type": [
                         "object",
                         "null"
@@ -579,6 +1244,78 @@
           },
           "403": {
             "description": "无权访问该资源",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "当前用户的实时连接数已达上限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户未登录或登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/task/realtime-audit-cleanup": {
+      "post": {
+        "description": "手动触发连接审计超时清理任务，将超期未断开的连接标记为 assumed_dead",
+        "tags": [
+          "定时任务模块"
+        ],
+        "summary": "手动触发连接审计超时清理任务",
+        "operationId": "taskRealtimeAuditCleanupHandler",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GozeroTaskRealtimeAuditCleanupPostResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "内部接口禁止外部访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败",
             "content": {
               "application/json": {
                 "schema": {
@@ -1123,6 +1860,16 @@
               }
             }
           },
+          "409": {
+            "description": "幂等键已用于不同的消息内容",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "请求参数校验失败",
             "content": {
@@ -1277,6 +2024,245 @@
           },
           "data": {
             "type": "null",
+            "description": "响应数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "GozeroNotificationsGetResponse": {
+        "type": "object",
+        "description": "GoZero 统一响应",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "has_more": {
+                "description": "是否仍有更早通知",
+                "type": "boolean"
+              },
+              "items": {
+                "description": "通知列表",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "seq",
+                    "type",
+                    "article_id",
+                    "title",
+                    "author_id",
+                    "author_name",
+                    "published_at",
+                    "is_read",
+                    "created_at"
+                  ],
+                  "properties": {
+                    "article_id": {
+                      "description": "文章 ID",
+                      "type": "integer"
+                    },
+                    "author_id": {
+                      "description": "作者 ID",
+                      "type": "integer"
+                    },
+                    "author_name": {
+                      "description": "作者名称",
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "description": "通知创建时间",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "通知 ID",
+                      "type": "integer"
+                    },
+                    "is_read": {
+                      "description": "是否已读",
+                      "type": "boolean"
+                    },
+                    "published_at": {
+                      "description": "发布时间",
+                      "type": "string"
+                    },
+                    "seq": {
+                      "description": "用户通知序号",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "文章标题",
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "通知类型",
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "next_cursor": {
+                "description": "下一页游标",
+                "type": "integer"
+              },
+              "unread_count": {
+                "description": "当前未读数",
+                "type": "integer"
+              }
+            },
+            "description": "响应数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "GozeroNotificationsReadPostRequest": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "notification_ids"
+        ],
+        "properties": {
+          "notification_ids": {
+            "description": "要标记已读的通知 ID",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            }
+          },
+          "user_id": {
+            "description": "当前用户 ID",
+            "type": "integer"
+          }
+        }
+      },
+      "GozeroNotificationsReadPostResponse": {
+        "type": "object",
+        "description": "GoZero 统一响应",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "unread_count": {
+                "description": "当前未读数",
+                "type": "integer"
+              },
+              "updated": {
+                "description": "本次更新条数",
+                "type": "integer"
+              }
+            },
+            "description": "响应数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "GozeroNotificationsReadAllPostRequest": {
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "max_seq": {
+            "description": "已读至该通知序号，缺省时使用当前最高序号",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "user_id": {
+            "description": "当前用户 ID",
+            "type": "integer"
+          }
+        }
+      },
+      "GozeroNotificationsReadAllPostResponse": {
+        "type": "object",
+        "description": "GoZero 统一响应",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "unread_count": {
+                "description": "当前未读数",
+                "type": "integer"
+              },
+              "updated": {
+                "description": "本次更新条数",
+                "type": "integer"
+              }
+            },
+            "description": "响应数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
+      "GozeroNotificationsUnreadCountGetResponse": {
+        "type": "object",
+        "description": "GoZero 统一响应",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "unread_count": {
+                "description": "当前未读数",
+                "type": "integer"
+              }
+            },
             "description": "响应数据"
           }
         },
@@ -1758,6 +2744,30 @@
           "data"
         ]
       },
+      "GozeroTaskRealtimeAuditCleanupPostResponse": {
+        "type": "object",
+        "description": "GoZero 统一响应",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "响应码，与 HTTP 状态码一致"
+          },
+          "msg": {
+            "type": "string",
+            "description": "响应消息"
+          },
+          "data": {
+            "type": "null",
+            "description": "响应数据"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ]
+      },
       "GozeroTaskSyncerPostRequest": {
         "type": "object",
         "properties": {
@@ -1955,6 +2965,10 @@
                       "description": "接收方用户 ID",
                       "type": "integer"
                     },
+                    "receiver_seq": {
+                      "description": "接收者补发游标",
+                      "type": "integer"
+                    },
                     "sender_id": {
                       "description": "发送方用户 ID",
                       "type": "integer"
@@ -2113,8 +3127,15 @@
           "content"
         ],
         "properties": {
+          "client_msg_id": {
+            "description": "客户端幂等键",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content": {
-            "description": "消息内容，不能为空白",
+            "description": "消息内容，不能为空白且最多8000个字符",
             "type": "string"
           },
           "receiver_id": {
@@ -2143,6 +3164,10 @@
           "data": {
             "type": "object",
             "properties": {
+              "client_msg_id": {
+                "description": "客户端幂等键",
+                "type": "string"
+              },
               "message_id": {
                 "description": "已保存的消息 ID",
                 "type": "integer"

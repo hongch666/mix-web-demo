@@ -2,6 +2,7 @@ package com.hcsy.spring.application.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,7 @@ import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.vo.FocusFollowerCursorVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.infra.repository.FocusRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
@@ -157,6 +159,35 @@ class FocusServiceImplTest {
                 assertThat(vo.getCreatedTime()).isEqualTo(CREATED_TIME);
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("作者粉丝游标分页只返回本页粉丝并提供下一游标")
+    void getFollowerIdsReturnsCursorPage() {
+        when(focusRepository.findFollowerIdsAfterId(TARGET_ID, 10L, 3))
+            .thenReturn(Flux.just(
+                new FocusFollowerCursorVO(11L, 20L),
+                new FocusFollowerCursorVO(12L, 21L),
+                new FocusFollowerCursorVO(13L, 22L)));
+
+        StepVerifier.create(focusService.getFollowerIds(TARGET_ID, 10L, 2))
+            .assertNext(page -> {
+                assertThat(page.getIds()).containsExactly(20L, 21L);
+                assertThat(page.getNextCursor()).isEqualTo(12L);
+                assertThat(page.isHasMore()).isTrue();
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("作者粉丝游标参数超出范围时拒绝查询")
+    void getFollowerIdsRejectsInvalidLimit() {
+        StepVerifier.create(focusService.getFollowerIds(TARGET_ID, 0L, 501))
+            .expectErrorMatches(
+                error -> isBusinessError(error, HttpCode.BAD_REQUEST, Messages.FOLLOWER_CURSOR_PARAM_INVALID))
+            .verify();
+
+        verify(focusRepository, never()).findFollowerIdsAfterId(any(Long.class), any(Long.class), anyInt());
     }
 
     private void stubTransactional() {

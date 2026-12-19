@@ -52,6 +52,7 @@ module/business/  用户业务模块（apiLog、articleLog、download、tableSet
   - 批量任务逐项降级（参考 `module/system/sqlTools/sqlTools.service.ts` 并行查多表行数）：`results.map((r, i) => r.status === "fulfilled" ? r.value : 降级值)`，用索引 `i` 关联回输入项
   - 多个独立调用中区分必选与可选（参考 `module/integration/github/github.service.ts` 并行拉 profile 与 email）：解构后分别判断，必选项 `rejected` 直接 `throw reason`，可选项 `fulfilled` 才取值、否则走兜底
 - 尽可能使用 TypeScript 类型标注（接口、泛型、联合类型），即使编译通过也补全类型
+- **RabbitMQ 队列声明统一在 `module/common/rabbitmq/rabbitmq.module.ts`**：`GolevelupRabbitMQModule` 的 `queues` 声明全部消费队列（`api-log-queue`、`article-log-queue`、`task-record-queue`），固定 `options: { durable: true }`；新增消费队列必须同步 `common/constants/defaults.constants.ts` 与 `RabbitMQModule`，队列名与 Spring `RabbitQueues` / GoZero `queues.go` / FastAPI `rabbitQueues.py` 保持一致；生产方与消费方的自动声明契约见 `mix-web-demo` 通用规则 23
 - 遵循项目 `eslint.config.mjs`，提交前通过 lint
 - Swagger 用 `@nestjs/swagger`：`@ApiOperation({ summary, description })`、`@ApiTags`，注解参数直接写字面量，不抽常量
 - **响应模型必须显式声明**：TypeScript 泛型会在运行时擦除，不能只依赖 `Promise<ApiResponse<T>>` 生成 Swagger schema。对统一响应使用 `common/utils/swaggerResponse.ts` 的 `ApiResponseModel`，为 `data` 传入具体的 `SchemaObject`；空响应使用 `SwaggerNullData`，字符串、数组和对象响应分别声明对应结构。OAuth 重定向等非 JSON 响应使用 `ApiRedirectResponse`，不要套统一响应包装体

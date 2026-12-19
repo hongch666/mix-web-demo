@@ -34,15 +34,16 @@ description: mix-web-demo 的 go-zero API-First 服务专项编码规范，覆�
 app/internal/boot        启动（Run/CreateServer）
 app/internal/config      配置结构体
 app/internal/handler     goctl 生成的路由与 handler（routes.go 挂中间件）
-app/internal/logic       业务逻辑（按业务分目录：chat、search、sqlTools、task）
+app/internal/logic       业务逻辑（按业务分目录：chat、notification、search、sqlTools、task）
 app/internal/middleware  中间件（usercontext、internalservice、recovery、apilog）
 app/internal/svc         ServiceContext 组合根（分域上下文 + dependencyManifest 依赖清单校验）
 app/internal/client      按服务封装的远程客户端（fastapiClient、nestjsClient、springClient）
 app/internal/types       请求响应类型（goctl 生成的 types.go，校验标签在 .api 声明）
-app/internal/hub         实时通信（chatHub、sseHub、chatRealtimeDispatcher、realtimeTypes）
-app/internal/task        定时任务（cron 调度器 + logic/esSyncerTask）
+app/internal/hub         实时通信（chatHub、sseHub、chatRealtimeDispatcher、realtimeTypes、realtimesync、audit）
+app/internal/mq          MQ 监听器（articleNotifyConsumer：消费启动/停止、重试与消息解析）
+app/internal/task        定时任务（cron 调度器 + logic/esSyncerTask、logic/realtimeAuditCleanup）
 app/common/constants     常量（messages.go、defaults.go、validations.go、httpCode.go、sqlTools.go、scripts.go、redisKeys.go、queues.go）
-app/common/mq            RabbitMQ 通用发布器与消息契约（publisher.go、message.go）
+app/common/mq            RabbitMQ 通用发布器、消费者、拓扑声明与消息契约（publisher.go、consumer.go、declarations.go、message.go）
 app/common/keys          context key（未导出类型）
 app/common/client        ServiceDiscovery 统一远程调用（rest/httpc 发送 + Nacos 轮询 + 退避重试）
 app/common/validation    请求参数校验器（httpx.Validator 适配器、自定义规则与中文消息）
@@ -56,6 +57,8 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 
 - **分层方向单向**：`internal/*` 可依赖 `common/*`，`common/*` **不得**依赖 `internal/*`。实时帧类型定义在 `.api` → `internal/types`，hub 因此放在 `internal/hub`；若放 `common/hub` 就会产生反向依赖
 - logic 中禁止 SQL：数据访问全部封装在 `app/model/`，logic 通过 `l.svcCtx.XxxModel.Method(l.ctx, ...)` 调用；model 方法第一个参数是 `ctx`
+- **Model 生成与业务 SQL 分层**：`model/<table>/` 必须保留 goctl 生成的 `*_gen.go` + `vars.go` 和手写 `<table>Model.go`；手写结构嵌入生成的 `*default*Model` 或生成接口，业务 SQL 全部放 model 方法。事务内用 `sqlx.NewSqlConnFromSession(session)` 构造 `txModel` 并调用模型方法，禁止在事务回调里直接写 `session.ExecCtx` / `session.QueryRowsCtx`；错误分支用哨兵错误（`errors.Is`）或 `BusinessError`，禁止比较 `err.Error()` 文案。新增表同时维护 `gozero/script/sql/<table>.sql`（goctl 生成输入）与 `db/mysql/gozero/<table>.sql`，并同步 `common/constants/scripts.go` 启动建表 SQL
+- **定时任务与手动触发**：定时任务统一在 `internal/task/task.go` 注册（锁 key 放 `common/constants/redisKeys.go`，业务实现放 `internal/task/logic/` 或复用的领域逻辑），即使任务暂未启用也必须在 `api/task/task.api` 保留 `/task/*` 内部触发接口；手动触发接口异步执行、立即返回并记录 `TaskRunRecordMessage`，错误只记日志或记录失败状态。现有任务示例：`/task/syncer`、`/task/realtime-audit-cleanup`
 - svc 分域：`ServiceContext` 匿名嵌入 `RuntimeContext`、`InfrastructureContext`、`ModelContext`、`HubContext`、`ClientContext`、`LoggerContext`、`MiddlewareContext`；新增依赖加入对应分域，在 `serviceComponentsContext.go` 组装，禁止往 ServiceContext 平铺字段
 - **定时任务调度器挂在 `RuntimeContext.TaskScheduler`**（从包级变量收口）：`internal/task` 提供 `NewTaskScheduler(svcCtx, lockFactory) *cron.Cron`，Redis 锁工厂由 `boot/server.go` 传入，任务每次运行通过工厂创建锁对象；返回值由 boot 赋给 `ctx.TaskScheduler`。停止统一由 `ServiceContext.Close()` 承担（先 `TaskScheduler.Stop()` 再 `Cancel()`），`boot/init.go` 的关闭入口调 `ctx.Close()` 而非直接操作调度器。**不要再引入包级调度器变量**（测试无法替换、生命周期不受 Close 管理）。cron 表达式用标准 5 字段（分 时 日 月 周），"每小时"是 `0 * * * *`，写成 `* * */1 * *` 会变成每分钟执行
 - 实时 Hub 由组合根创建：`newHubContext` 创建 `SSEHub` 和 `ChatHub`，`ChatHub` 持有自己的 `ChatQueue`；禁止恢复包级 Hub、队列或其他运行态单例。需要在连接生命周期中清理状态时，Client 必须持有所属 Hub 引用
@@ -112,6 +115,17 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - **不要采用 `sse_handler.tpl` 的「每请求 chan + handler 内 flush 循环」单机模式**：跨实例广播依赖 `internal/hub` + `common/pubsub/redisPubSub.go` 的 Redis Pub/Sub，照模板改会丢掉多副本下的消息投递。Handler 保留 `upgrader.Upgrade` 与升级前的身份解析，升级后将连接交给 Hub；SSE Handler 将连接生命周期交给 `SSEHub.HandleConnection`。Hub 的消息已读回调由 `ServiceContext` 装配，不让 Handler 直接接触数据模型；接管前不得写 `w`。当前 `.api` 的 `/sse` 与 `/ws` 都是普通 `get` 路由，goctl 实际走 `handler.tpl` 生成
 - **`common/pubsub.RedisPubSub` 是「一个实例一个频道」**：频道在 `NewRedisPubSub(client, logger, channel)` 构造时绑定，`Publish` / `Start` 都不收频道参数。内部只持有单个 `*redis.PubSub` 引用，所以**同一个实例不能订阅第二个频道**（会覆盖前一个订阅的引用、造成连接泄漏与丢消息）。需要新频道就新建实例，频道常量统一放 `common/constants/redisKeys.go`
 - 心跳与初始帧属协议内容：SSE 连接建立时下发 `{"type":"connected"}`，WS 收到 `{"type":"ping"}` 回 `{"type":"pong"}`
+- **连接级 context 与关闭语义**：`HandleWebSocketConnection` 必须用 `context.WithCancel(context.WithoutCancel(ctx))` 生成连接级 context（`Shutdown` 时 cancel），HTTP handler 返回后异步发送、已读回执、补发与审计不能继续使用请求 `r.Context()`；SSE `CloseAll` 使用缓冲关闭信号并等待所有连接处理器退出后再 flush 审计，审计关闭入队使用 `context.WithoutCancel`，关闭原因统一走 `common/constants/realtime.go` 常量
+- **客户端地址与实例标识**：连接审计客户端地址统一使用 `common/utils` 的 `ResolveClientIP(r)`（`X-Forwarded-For` 第一段 → `X-Real-IP` → `RemoteAddr`）；实例标识从配置 `realtime.instanceId` 读取（支持 `SERVER_INSTANCE_ID` 环境变量），禁止在业务代码直接 `os.Getenv`
+- **SSE 补发与帧格式**：补发必须循环分页直到 `has_more=false`（并响应关闭信号），`FormatSSEMessage` 同时支持 `ChatSSEMessage` 值与指针，补发帧必须保留 SSE `id:` 行
+
+### MQ 拓扑声明与消费
+
+- `common/mq/declarations.go` 是 GoZero 队列/交换机/绑定声明的唯一入口：统一使用 `topologySpec` + `declareTopology`，发送方与消费方共享幂等声明与错误常量，不在业务代码重复拼 AMQP 声明语句
+- `publisherTopology()` 声明 GoZero 生产队列 `api-log-queue`、`article-log-queue`、`task-record-queue`（durable）；`NewPublisher` 启动即声明，避免接收方未启动时消息无法路由
+- `articleNotifyTopology(...)` 声明文章通知主队列（durable + `x-dead-letter-exchange` / `x-dead-letter-routing-key`）、DLX direct durable、死信队列 `article-notify-dead-letter-queue` 与绑定；`NewConsumer` 调用统一声明并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明
+- 队列名、死信交换机、死信队列与路由键必须在 `common/constants/queues.go` 维护，并与 Spring `RabbitQueues` / NestJS `Defaults` / FastAPI `RabbitQueues` 对齐；文章通知死信队列名固定 `article-notify-dead-letter-queue`
+- `common/mq/message.go` 只维护消息结构与发布函数；`common/mq/consumer.go` 负责消费确认语义（服务关闭/ctx 取消时 `NackRequeue`，仅在 `discard || delivery.Redelivered` 时 `NackDiscard`）；`internal/mq/` 负责监听器生命周期与消息解析，禁止把监听逻辑放进通用 `common/mq` 或业务 `logic`
 
 ### 搜索链路
 
@@ -130,7 +144,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - **禁止用错误文案做控制流**（重试 / 降级判定）：用类型化错误 + `errors.As`。`common/client/clientErrors.go` 的 `httpStatusError{StatusCode, Body}` 承载下游状态码，`shouldRetry` 集中判定（context 取消/超时、5xx、超时、拨号失败、EOF → 可重试；4xx、业务错误、读连接被重置 → 不重试）
 - **平台约束**：Windows 的 `syscall` 只声明 `WSAE*`，没有 `syscall.ECONNREFUSED` 等哨兵，网络错误判定用 `net.OpError.Op == "dial"` 与 `net.Error.Timeout()`
 - 依赖清单：`internal/svc/dependencyManifest.go` 的 `validateDependencies` 在基础设施装配后执行——`nacos` / `mysql` / `elasticsearch` 缺失直接 panic 拒绝启动，`rabbitmq` / `redis` / `mysql_raw` 缺失聚合一条降级警告。新增必需依赖需在清单登记
-- **MQ 消息契约统一放 `common/mq/message.go`**：`ApiLogMessage`、`ArticleLogMessage`、`TaskRunRecordMessage` 与对应的 `PublishApiLog` / `PublishArticleLog` / `PublishTaskRunRecord` 集中维护，业务与中间件只组装消息结构并调用发布函数；队列名常量放在 `common/constants/queues.go`，任务执行记录由定时任务与手动 `/task/syncer` 投递到 `TASK_RUN_RECORD_QUEUE`，发布失败只记录日志
+- **MQ 消息契约统一放 `common/mq/message.go`**：`ApiLogMessage`、`ArticleLogMessage`、`TaskRunRecordMessage` 与对应的 `PublishApiLog` / `PublishArticleLog` / `PublishTaskRunRecord` 集中维护，业务与中间件只组装消息结构并调用发布函数；队列名常量放在 `common/constants/queues.go`，任务执行记录由定时任务与手动 `/task/*`（如 `/task/syncer`、`/task/realtime-audit-cleanup`）投递到 `TASK_RUN_RECORD_QUEUE`，发布失败只记录日志
 - **工具链与依赖版本锁定**：`go.mod` 的 `go` 指令是 `1.24.0`，`Dockerfile` 用 `golang:1.24-alpine3.20` 且 `GOTOOLCHAIN=local`。因此 `validator/v10` 必须停在 **v10.30.0**（v10.30.1 起要求 go 1.25），`golang.org/x/*` 也压在对应版本（crypto v0.46.0 / net v0.47.0 / sync v0.19.0 / sys v0.39.0 / text v0.32.0），否则 Docker 构建会报 `go.mod requires go >= 1.25.0`。**升级依赖后必须用 `GOTOOLCHAIN=local go build ./...` 复核**：默认的 `GOTOOLCHAIN=auto` 会静默下载并使用更高的 toolchain，让版本漂移在本地完全看不出来，本仓库踩过一次、是 Docker 构建失败才暴露的
 
 ### Swagger 文档

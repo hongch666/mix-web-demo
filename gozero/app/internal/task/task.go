@@ -47,6 +47,15 @@ func NewTaskScheduler(svcCtx *svc.ServiceContext, lockFactory RedisLockFactory) 
 		Timeout:    30 * time.Minute,
 		Run:        executeESSync,
 	})
+	// 每 10 分钟清理超过阈值仍未关闭的实时连接审计记录
+	addTask(scheduler, svcCtx, lockFactory, TaskConfig{
+		Name:       constants.TASK_REALTIME_AUDIT_CLEANUP_NAME,
+		Schedule:   "*/10 * * * *",
+		LockKey:    constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP,
+		LockExpire: constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP_EXPIRE,
+		Timeout:    30 * time.Second,
+		Run:        executeRealtimeAuditCleanup,
+	})
 
 	scheduler.Start()
 	if svcCtx.Logger != nil {
@@ -153,5 +162,16 @@ func executeESSync(ctx context.Context, logger *utils.ZeroLogger, svcCtx *svc.Se
 		return err
 	}
 	logger.Info(constants.TASK_SYNC_ES_COMPLETED_MESSAGE)
+	return nil
+}
+
+// executeRealtimeAuditCleanup 执行连接审计超时清理任务
+func executeRealtimeAuditCleanup(ctx context.Context, logger *utils.ZeroLogger, svcCtx *svc.ServiceContext) error {
+	logger.Info(constants.TASK_REALTIME_AUDIT_CLEANUP_STARTED_MESSAGE)
+	if err := logic.CleanupExpiredConnections(ctx, svcCtx); err != nil {
+		logger.Error(fmt.Sprintf(constants.REALTIME_AUDIT_CLEANUP_FAIL, err))
+		return err
+	}
+	logger.Info(constants.TASK_REALTIME_AUDIT_CLEANUP_COMPLETED_MESSAGE)
 	return nil
 }

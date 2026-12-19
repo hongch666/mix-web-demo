@@ -9,6 +9,10 @@ const (
 	HttpMultipleChoices = 300
 	// 参数或请求体不合法
 	HttpBadRequest = 400
+	// 请求内容与已有幂等结果冲突
+	HttpConflict = 409
+	// 请求频率或连接队列超过限制
+	HttpTooManyRequests = 429
 	// 未认证或令牌失效
 	HttpUnauthorized = 401
 	// 已认证但无权限

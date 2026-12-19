@@ -52,11 +52,11 @@ func (d *ChatRealtimeDispatcher) Handle(ctx context.Context, payload []byte) {
 		return
 	}
 
-	if d.chatHub != nil && d.chatHub.SendMessageToQueue(ctx, event.ReceiverID, messageBytes) {
-		return
+	if d.chatHub != nil && event.WebSocketMessage != nil {
+		d.chatHub.SendMessageToQueue(ctx, event.ReceiverID, messageBytes)
 	}
 
-	if d.sseHub != nil {
+	if d.sseHub != nil && event.SSENotification != nil {
 		d.sseHub.SendNotificationToUser(ctx, event.ReceiverID, event.SSENotification)
 	}
 }

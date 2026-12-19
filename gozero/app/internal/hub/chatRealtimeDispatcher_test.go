@@ -21,9 +21,9 @@ func marshalRealtimeEventForTest(t *testing.T, event ChatRealtimeEvent) []byte {
 	return payload
 }
 
-// 在线 WebSocket 连接命中队列时应优先走 WS 投递，且不再重复发送 SSE 通知
+// 在线 WebSocket 与 SSE 连接均应接收实时帧
 
-func TestRealtimeDispatcherPrefersWebSocketDelivery(t *testing.T) {
+func TestRealtimeDispatcherSendsToWebSocketAndSSE(t *testing.T) {
 	resetChatQueueForTest(t)
 	chatHub := &ChatHub{}
 	wsClient := &Client{
@@ -51,8 +51,8 @@ func TestRealtimeDispatcherPrefersWebSocketDelivery(t *testing.T) {
 	if len(wsClient.Send) != 1 {
 		t.Fatal("在线 WebSocket 应收到实时消息")
 	}
-	if len(sseMessages) != 0 {
-		t.Fatal("WebSocket 投递成功后不应重复发送 SSE 通知")
+	if len(sseMessages) != 1 {
+		t.Fatal("WebSocket 投递成功时仍应向 SSE 连接发送通知")
 	}
 }
 

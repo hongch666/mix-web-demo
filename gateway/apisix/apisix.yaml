@@ -328,7 +328,7 @@ routes:
     upstream_id: spring
     plugins: *auth
   - id: gozero
-    uris: [/test/gozero, /search, /search/*, /user-chat, /user-chat/*]
+    uris: [/test/gozero, /search, /search/*, /user-chat, /user-chat/*, /notifications, /notifications/*]
     upstream_id: gozero
     plugins: *auth
   - id: oauth-bind-authorize

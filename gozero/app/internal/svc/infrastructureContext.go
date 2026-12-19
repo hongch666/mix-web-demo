@@ -41,6 +41,7 @@ var nacosBackgroundRunner = func(logger *utils.ZeroLogger, taskName string, task
 func newInfrastructureContext(c config.Config, logger *utils.ZeroLogger) *InfrastructureContext {
 	mysqlConn := initSqlx(c, logger)
 	initChatMessagesTable(logger, mysqlConn)
+	initRealtimeTables(logger, mysqlConn)
 
 	esClient := initES(c, logger)
 	ensureESIndexes(logger, esClient)
@@ -72,8 +73,35 @@ func initRawMysql(c config.Config, logger *utils.ZeroLogger) *sql.DB {
 	return rawDB
 }
 
+// SetArticleNotifyConsumer 装配文章通知消费者，基础设施已关闭时直接关闭新消费者避免泄漏
+func (ic *InfrastructureContext) SetArticleNotifyConsumer(consumer *mq.Consumer) {
+	if ic == nil || consumer == nil {
+		return
+	}
+	ic.consumerMu.Lock()
+	if ic.infrastructureClosed {
+		ic.consumerMu.Unlock()
+		consumer.Close()
+		return
+	}
+	ic.ArticleNotifyConsumer = consumer
+	ic.consumerMu.Unlock()
+}
+
 // Close 关闭基础设施连接
 func (ic *InfrastructureContext) Close() {
+	if ic == nil {
+		return
+	}
+	ic.consumerMu.Lock()
+	ic.infrastructureClosed = true
+	consumer := ic.ArticleNotifyConsumer
+	ic.ArticleNotifyConsumer = nil
+	ic.consumerMu.Unlock()
+	if consumer != nil {
+		consumer.Close()
+	}
+
 	// ES 客户端有 sniff/healthcheck 后台协程，必须显式停止
 	if ic.ESClient != nil {
 		ic.ESClient.Stop()
@@ -134,6 +162,35 @@ func initChatMessagesTable(logger *utils.ZeroLogger, conn sqlx.SqlConn) {
 	}
 
 	logger.Info(constants.ENSURE_CHAT_MESSAGES_TABLE_SUCCESS)
+}
+
+func initRealtimeTables(logger *utils.ZeroLogger, conn sqlx.SqlConn) {
+	if conn == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), constants.DDLOperationTimeout)
+	defer cancel()
+	tables := []struct {
+		name string
+		ddl  string
+	}{
+		{name: "realtime_user_cursors", ddl: constants.CREATE_REALTIME_USER_CURSORS_TABLE_SQL},
+		{name: "user_notifications", ddl: constants.CREATE_USER_NOTIFICATIONS_TABLE_SQL},
+		{name: "realtime_connections", ddl: constants.CREATE_REALTIME_CONNECTIONS_TABLE_SQL},
+	}
+	allSucceeded := true
+	for _, table := range tables {
+		if _, err := conn.ExecCtx(ctx, table.ddl); err != nil {
+			allSucceeded = false
+			if logger != nil {
+				logger.Errorf(constants.ENSURE_REALTIME_TABLES_FAIL, table.name, err)
+			}
+			continue
+		}
+	}
+	if allSucceeded && logger != nil {
+		logger.Info(constants.ENSURE_REALTIME_TABLES_SUCCESS)
+	}
 }
 
 // ensureESIndexes 在启动期确保文章索引存在
@@ -233,17 +290,7 @@ func initRabbitMQ(c config.Config, logger *utils.ZeroLogger) *mq.Publisher {
 		return nil
 	}
 
-	vhost := mqConf.Vhost
-	if vhost == "" {
-		vhost = "/"
-	}
-	url := fmt.Sprintf("amqp://%s:%s@%s:%d/%s",
-		mqConf.Username,
-		mqConf.Password,
-		mqConf.Host,
-		mqConf.Port,
-		trimSlashPrefix(vhost),
-	)
+	url := buildRabbitMQURL(mqConf)
 
 	publisher, err := mq.NewPublisher(url)
 	if err != nil {
@@ -253,6 +300,15 @@ func initRabbitMQ(c config.Config, logger *utils.ZeroLogger) *mq.Publisher {
 
 	logger.Info(constants.RABBITMQ_CONNECT_SUCCESS)
 	return publisher
+}
+
+func buildRabbitMQURL(mqConf config.MQConfig) string {
+	vhost := mqConf.Vhost
+	if vhost == "" {
+		vhost = "/"
+	}
+	return fmt.Sprintf("amqp://%s:%s@%s:%d/%s",
+		mqConf.Username, mqConf.Password, mqConf.Host, mqConf.Port, trimSlashPrefix(vhost))
 }
 
 // 初始化 Nacos 客户端并注册当前实例
