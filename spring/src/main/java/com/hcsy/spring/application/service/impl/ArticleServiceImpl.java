@@ -113,7 +113,11 @@ public class ArticleServiceImpl implements ArticleService {
                 article.setUserId(user.getId());
                 article.setViews(0);
                 article.setStatus(dto.getStatus() == null ? 0 : dto.getStatus());
-                return saveArticle(article);
+                Mono<Article> saveAndNotify = articleRepository.save(article)
+                    .flatMap(saved -> isPublished(saved)
+                        ? enqueuePublishedNotification(saved, user.getName(), LocalDateTime.now()).thenReturn(saved)
+                        : Mono.just(saved));
+                return transactionalOperator.transactional(saveAndNotify);
             });
     }
 
@@ -138,6 +142,7 @@ public class ArticleServiceImpl implements ArticleService {
                         .errorMessage(Messages.ARTICLE_STATUS_ADMIN_ONLY).build());
                 }
                 boolean unpublish = isPublished(existing) && !isPublished(article);
+                boolean publish = !isPublished(existing) && isPublished(article);
                 Mono<Void> operation = articleRepository.updateArticle(
                     article.getId(),
                     article.getTitle(),
@@ -147,7 +152,10 @@ public class ArticleServiceImpl implements ArticleService {
                     article.getStatus(),
                     article.getSubCategoryId(),
                     article.getUpdateAt())
-                    .then(unpublish ? clearArticleInteractions(article.getId()) : Mono.empty());
+                    .then(unpublish ? clearArticleInteractions(article.getId()) : Mono.empty())
+                    .then(publish
+                        ? enqueuePublishedNotification(article, relations.getT2().getName(), LocalDateTime.now())
+                        : Mono.empty());
                 return transactionalOperator.transactional(operation)
                     .thenReturn(true)
                     .flatMap(updated -> unpublish
@@ -267,13 +275,7 @@ public class ArticleServiceImpl implements ArticleService {
                 return Mono.zip(articleRepository.publishById(id), authorName)
                     .flatMap(result -> result.getT1() == 0
                         ? Mono.empty()
-                        : articleNotificationOutboxService.enqueue(new ArticlePublishedNotificationEvent(
-                            "article-published:" + UUID.randomUUID(),
-                            id,
-                            article.getUserId(),
-                            result.getT2(),
-                            article.getTitle() == null ? "" : article.getTitle(),
-                            publishedAt.toString())))
+                        : enqueuePublishedNotification(article, result.getT2(), publishedAt))
                     .then();
             });
         return transactionalOperator.transactional(operation);
@@ -475,6 +477,24 @@ public class ArticleServiceImpl implements ArticleService {
      */
     private boolean isPublished(Article article) {
         return article != null && Integer.valueOf(1).equals(article.getStatus());
+    }
+
+    /**
+     * 在发布事务内写入文章发布通知 outbox 事件，首次发布与审核通过共用同一入口
+     */
+    private Mono<Void> enqueuePublishedNotification(Article article, String authorName, LocalDateTime publishedAt) {
+        if (article == null || article.getId() == null || article.getUserId() == null) {
+            return Mono.empty();
+        }
+        String normalizedAuthorName = authorName == null ? "" : authorName;
+        String title = article.getTitle() == null ? "" : article.getTitle();
+        return articleNotificationOutboxService.enqueue(new ArticlePublishedNotificationEvent(
+            "article-published:" + UUID.randomUUID(),
+            article.getId(),
+            article.getUserId(),
+            normalizedAuthorName,
+            title,
+            publishedAt.toString()));
     }
 
     /**

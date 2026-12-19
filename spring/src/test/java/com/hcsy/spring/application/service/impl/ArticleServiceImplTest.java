@@ -108,6 +108,8 @@ class ArticleServiceImplTest {
                 saved.setId(ARTICLE_ID);
                 return Mono.just(saved);
             });
+        when(articleNotificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
+            .thenReturn(Mono.empty());
         stubTransactional();
 
         StepVerifier.create(articleService.createArticle(dto))
@@ -117,6 +119,13 @@ class ArticleServiceImplTest {
                 assertThat(saved.getViews()).isZero();
             })
             .verifyComplete();
+
+        ArgumentCaptor<ArticlePublishedNotificationEvent> eventCaptor = ArgumentCaptor
+            .forClass(ArticlePublishedNotificationEvent.class);
+        verify(articleNotificationOutboxService).enqueue(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().articleId()).isEqualTo(ARTICLE_ID);
+        assertThat(eventCaptor.getValue().authorId()).isEqualTo(USER_ID);
+        assertThat(eventCaptor.getValue().title()).isEqualTo("标题");
     }
 
     @Test
@@ -259,6 +268,39 @@ class ArticleServiceImplTest {
         verify(articleCollectRepository).deleteByArticleId(ARTICLE_ID);
         verify(commentsRepository).deleteByArticleId(ARTICLE_ID);
         verify(asyncSyncService).syncNeo4jAsync(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("管理员审核通过草稿时写入发布通知 outbox")
+    void updateArticleFromDraftToPublishedEnqueuesNotification() {
+        Article existing = article();
+        existing.setStatus(0);
+        ArticleUpdateDTO dto = new ArticleUpdateDTO(ARTICLE_ID);
+        dto.setTitle("审核通过文章");
+        dto.setContent("内容");
+        dto.setUsername("alice");
+        dto.setStatus(1);
+        dto.setSubCategoryId(2);
+        User author = new User();
+        author.setId(USER_ID);
+        author.setName("alice");
+        when(articleRepository.findById(ARTICLE_ID)).thenReturn(Mono.just(existing));
+        when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
+        when(articleRepository.updateArticle(eq(ARTICLE_ID), eq("审核通过文章"), eq("内容"), eq(USER_ID),
+            any(), eq(1), eq(2), any())).thenReturn(Mono.just(1));
+        when(articleNotificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
+            .thenReturn(Mono.empty());
+        stubTransactional();
+
+        StepVerifier.create(articleService.updateArticle(dto, true)).expectNext(true).verifyComplete();
+
+        ArgumentCaptor<ArticlePublishedNotificationEvent> eventCaptor = ArgumentCaptor
+            .forClass(ArticlePublishedNotificationEvent.class);
+        verify(articleNotificationOutboxService).enqueue(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().articleId()).isEqualTo(ARTICLE_ID);
+        assertThat(eventCaptor.getValue().authorId()).isEqualTo(USER_ID);
+        assertThat(eventCaptor.getValue().authorName()).isEqualTo("alice");
+        assertThat(eventCaptor.getValue().title()).isEqualTo("审核通过文章");
     }
 
     @Test
