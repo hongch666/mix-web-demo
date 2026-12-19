@@ -592,13 +592,8 @@ paths:
       tags:
       - 定时任务模块
       summary: 手动触发向量数据库同步任务
-      description: 手动触发同步文章数据PostgreSQL向量数据库的定时任务
+      description: 手动触发同步文章数据PostgreSQL向量数据库的兜底对账任务，增量事件由MQ消费处理
       operationId: task_export_vector_task_vector_post
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/VectorSyncDTO'
       responses:
         '200':
           description: Successful Response
@@ -685,8 +680,7 @@ paths:
       tags:
       - 定时任务模块
       summary: 手动触发同步 MySQL 到 Neo4j 知识图谱任务
-      description: 手动触发同步 MySQL 数据到 Neo4j 知识图谱的定时任务，force_full=true 时执行全量同步（含安全清理，用于兜底清理
-        MySQL 已删除数据）
+      description: 手动触发同步 MySQL 数据到 Neo4j 知识图谱的兜底任务，force_full=true 时执行全量同步（含安全清理），增量事件由MQ消费处理
       operationId: task_sync_neo4j_task_sync_neo4j_post
       parameters:
       - name: force_full
@@ -694,15 +688,10 @@ paths:
         required: false
         schema:
           type: boolean
-          description: 是否全量同步（含清理），默认增量同步
+          description: 是否全量同步（含清理），默认增量兜底同步
           default: false
           title: Force Full
-        description: 是否全量同步（含清理），默认增量同步
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Neo4jSyncDTO'
+        description: 是否全量同步（含清理），默认增量兜底同步
       responses:
         '200':
           description: Successful Response
@@ -730,13 +719,8 @@ paths:
       tags:
       - 定时任务模块
       summary: 手动触发 ClickHouse 数仓同步任务
-      description: 通过 Spring 和 NestJS 内部接口同步业务数据到 ClickHouse，并刷新数仓汇总表
+      description: 通过 Spring 和 NestJS 内部接口同步业务数据到 ClickHouse，并刷新数仓汇总表，增量事件由MQ消费处理
       operationId: task_sync_warehouse_task_sync_warehouse_post
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WarehouseSyncDTO'
       responses:
         '200':
           description: Successful Response
@@ -3084,50 +3068,6 @@ components:
       - article_count
       title: CategoryArticleCountResponse
       description: 单个分类文章数量统计项的响应模型
-    ChangeEventDTO:
-      properties:
-        resource:
-          type: string
-          title: Resource
-          description: 资源名，如 articles、comments
-          default: ''
-        change_type:
-          type: string
-          title: Change Type
-          description: 变更类型：insert、update、delete
-          default: ''
-        ids:
-          items:
-            type: integer
-          type: array
-          title: Ids
-          description: 受影响的主键集合
-        action:
-          type: string
-          title: Action
-          description: 原始操作类型
-          default: ''
-        trigger_user_id:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Trigger User Id
-          description: 触发变更的用户ID
-        trigger_username:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Trigger Username
-          description: 触发变更的用户名
-        occurred_at:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Occurred At
-          description: 事件产生时间
-      type: object
-      title: ChangeEventDTO
-      description: 数据变更事件，与 Spring 下发的精确同步事件结构对应
     ChatModelMetadata:
       properties:
         service_key:
@@ -3692,22 +3632,6 @@ components:
       - count
       title: MonthlyPublishCountResponse
       description: 单个月份文章发布数量的响应模型
-    Neo4jSyncDTO:
-      properties:
-        events:
-          items:
-            $ref: '#/components/schemas/ChangeEventDTO'
-          type: array
-          title: Events
-          description: 变更事件列表
-        force_full:
-          type: boolean
-          title: Force Full
-          description: 是否全量同步（含清理）
-          default: false
-      type: object
-      title: Neo4jSyncDTO
-      description: Neo4j 精确同步请求，携带一批变更事件
     OpenAIStreamChoice:
       properties:
         index:
@@ -4138,56 +4062,6 @@ components:
       type: object
       title: VectorSearchEnhanceResp
       description: 向量搜索增强响应
-    VectorSyncDTO:
-      properties:
-        resource:
-          type: string
-          title: Resource
-          description: 资源名，固定 articles
-          default: articles
-        change_type:
-          type: string
-          title: Change Type
-          description: 变更类型：insert、update、delete
-          default: ''
-        ids:
-          items:
-            type: integer
-          type: array
-          title: Ids
-          description: 受影响文章ID
-        trigger_user_id:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Trigger User Id
-          description: 触发变更的用户ID
-        occurred_at:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Occurred At
-          description: 事件产生时间
-      type: object
-      title: VectorSyncDTO
-      description: 向量同步请求，携带变更类型与文章主键
-    WarehouseSyncDTO:
-      properties:
-        resources:
-          items:
-            type: string
-          type: array
-          title: Resources
-          description: 本次变更涉及的源表资源名，为空时全表同步
-        events:
-          items:
-            $ref: '#/components/schemas/ChangeEventDTO'
-          type: array
-          title: Events
-          description: 变更事件列表，删除时按资源名与主键清理数仓快照
-      type: object
-      title: WarehouseSyncDTO
-      description: 数仓同步请求，按资源名与变更事件定位需要刷新或删除的数据
     ErrorResponse:
       type: object
       description: 统一错误响应

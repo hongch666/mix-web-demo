@@ -692,6 +692,40 @@ class Messages:
         return f"发送消息失败: {error}"
 
     @staticmethod
+    def SYNC_EVENT_INVALID(target: str, error: str) -> str:
+        """构造同步事件契约校验失败的警告消息"""
+        return f"同步事件校验失败，target={target}: {error}"
+
+    @staticmethod
+    def SYNC_EVENT_RETRY(target: str, event_id: str, error: Exception) -> str:
+        """构造同步事件处理失败进入重试的警告消息"""
+        return (
+            f"同步事件处理失败准备重投，target={target}，event_id={event_id}: {error}"
+        )
+
+    @staticmethod
+    def SYNC_EVENT_HANDLER_FAILED(target: str, event_id: str, error: Exception) -> str:
+        """构造同步事件重投仍失败进入死信队列的错误消息"""
+        return (
+            f"同步事件处理失败进入死信，target={target}，event_id={event_id}: {error}"
+        )
+
+    @staticmethod
+    def SYNC_EVENT_CONSUMER_STARTED(target: str) -> str:
+        """构造同步事件消费者启动成功的日志消息"""
+        return f"同步事件消费者已启动，target={target}"
+
+    @staticmethod
+    def SYNC_EVENT_CONSUMER_START_FAILED(error: Exception) -> str:
+        """构造同步事件消费者启动失败的错误消息"""
+        return f"同步事件消费者启动失败: {error}"
+
+    @staticmethod
+    def SYNC_EVENT_RECONNECT_FAILED(error: Exception) -> str:
+        """构造同步事件消费者重连恢复失败的错误消息"""
+        return f"同步事件消费者重连恢复失败: {error}"
+
+    @staticmethod
     def REFERENCE_EXTRACTOR_ERROR(action: str, error: Exception) -> str:
         """构造参考内容提取步骤失败的错误消息"""
         return f"{action}: {error}"
@@ -2191,8 +2225,6 @@ class Messages:
     )
     """带权威参考文本的 AI 评论任务已提交的日志消息"""
 
-    # ===== 缓存 =====
-
     # ===== RabbitMQ =====
 
     RABBITMQ_CONNECTED_AUTO_RECONNECT: str = "RabbitMQ 连接成功（自动重连已启用）"
@@ -2204,6 +2236,9 @@ class Messages:
     RABBITMQ_CLIENT_NOT_INITIALIZED_MESSAGE: str = "RabbitMQ 客户端未初始化"
     """RabbitMQ 客户端未初始化的日志消息"""
 
+    SYNC_EVENT_INVALID_ERROR: str = "同步事件消息不符合契约"
+    """同步事件消息契约校验失败的通用错误消息"""
+
     RABBITMQ_CONNECTION_CLOSED_MESSAGE: str = "RabbitMQ 连接已关闭"
     """RabbitMQ 连接已关闭的日志消息"""
 
@@ -2212,8 +2247,6 @@ class Messages:
 
     API_RABBITMQ_LOGGING_FAILURE: str = "API 日志发送到队列失败"
     """API 日志投递失败的日志消息"""
-
-    # ===== Redis =====
 
     # ===== Nacos =====
 
@@ -2224,8 +2257,6 @@ class Messages:
 
     EXCEPTION_HANDLER_MESSAGE: str = "FastAPI服务器错误"
     """全局异常处理器兜底输出的消息"""
-
-    # ===== 分布式锁 =====
 
     # ===== 调度器 =====
 
@@ -2248,10 +2279,6 @@ class Messages:
 
     AI_CHAT_NO_INSTANCE_MESSAGE: str = "找不到可用的服务实例"
     """找不到可用服务实例的降级文案"""
-
-    # ===== 向量搜索 =====
-
-    # ===== 图谱搜索 =====
 
     # ===== Agent =====
 
@@ -2939,8 +2966,6 @@ class Messages:
 
     SQL_TOOL_DB_SESSION_UNAVAILABLE: str = "数据库会话不可用"
     """数据库会话不可用的提示"""
-
-    # ===== SQL 代理工具输入参数描述 =====
 
     # ===== SQL 代理工具名 =====
 

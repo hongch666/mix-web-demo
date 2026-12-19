@@ -608,6 +608,7 @@ async def _sync_warehouse(
     nestjs_client: Optional[NestjsClient] = None,
     resources: Optional[set[str]] = None,
     events: Optional[list[dict[str, Any]]] = None,
+    raise_errors: bool = False,
 ) -> None:
     """执行数仓全链路同步：并发拉取 ODS 源表、同步日志表并刷新快照表与脏分区"""
     await create_warehouse_tables_async()
@@ -669,6 +670,8 @@ async def _sync_warehouse(
     except Exception as error:
         Logger.error(Messages.WAREHOUSE_REFRESH_FAILED(error))
         Logger.debug(traceback.format_exc())
+        if raise_errors:
+            raise
 
 
 async def sync_warehouse_async(
@@ -698,13 +701,10 @@ async def sync_warehouse_async(
 async def sync_warehouse_manually_async(
     spring_client: Optional[SpringClient] = None,
     nestjs_client: Optional[NestjsClient] = None,
-    resources: Optional[list[str]] = None,
-    events: Optional[list[dict[str, Any]]] = None,
 ) -> None:
-    """手动触发数仓同步，使用 Redis 分布式锁等待上一个任务完成后执行"""
+    """手动触发数仓全表兜底同步，使用 Redis 分布式锁等待上一个任务完成后执行"""
     if spring_client is None:
         return
-    resource_set: Optional[set[str]] = set(resources) if resources else None
     redis_client = get_redis_client()
     lock_key: str = RedisKeys.LOCK_TASK_WAREHOUSE
     async with distributed_lock_waiting(
@@ -713,4 +713,27 @@ async def sync_warehouse_manually_async(
         RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
     ):
-        await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
+        await _sync_warehouse(spring_client, nestjs_client)
+
+
+async def sync_warehouse_event_async(
+    spring_client: Optional[SpringClient],
+    nestjs_client: Optional[NestjsClient],
+    event: dict[str, Any],
+) -> None:
+    """按 MQ 增量事件同步对应数仓资源，失败向上抛出供消费重试"""
+    if spring_client is None or not event:
+        return
+    resource = str(event.get("resource") or "").strip()
+    resources = {resource} if resource else None
+    redis_client = get_redis_client()
+    lock_key: str = RedisKeys.LOCK_TASK_WAREHOUSE
+    async with distributed_lock_waiting(
+        redis_client,
+        lock_key,
+        RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+    ):
+        await _sync_warehouse(
+            spring_client, nestjs_client, resources, [event], raise_errors=True
+        )

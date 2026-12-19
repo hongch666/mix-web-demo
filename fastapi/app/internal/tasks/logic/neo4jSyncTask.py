@@ -1207,13 +1207,14 @@ def get_knowledge_graph_sync_service() -> KnowledgeGraphSyncService:
 
 
 async def _sync_neo4j_changes(events: list[dict[str, Any]]) -> None:
-    """执行 Neo4j 精确同步并记录结果与异常"""
+    """执行 Neo4j 精确同步并记录结果，异常向上抛出供 MQ 重试"""
     try:
         service = get_knowledge_graph_sync_service()
         result = await service.sync_changes(events)
         Logger.info(f"{Messages.SYNC_NEO4J_EXACT_COMPLETED}: {result}")
     except Exception as e:
         Logger.error(Messages.NEO4J_MYSQL_SYNC_FAILED(e))
+        raise
 
 
 async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
@@ -1231,14 +1232,8 @@ async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
         await _sync_neo4j_changes(events)
 
 
-async def sync_neo4j_manually_async(
-    events: list[dict[str, Any]], force_full: bool
-) -> None:
-    """根据手动触发请求选择精确同步或常规同步，使用 Redis 分布式锁等待上一个任务完成"""
-    if events and not force_full:
-        await sync_neo4j_changes_async(events)
-        return
-
+async def sync_neo4j_manually_async(force_full: bool) -> None:
+    """手动触发 Neo4j 增量兜底或全量重建，使用 Redis 分布式锁等待上一个任务完成"""
     redis_client = get_redis_client()
     lock_key: str = RedisKeys.LOCK_TASK_NEO4J_SYNC
     async with distributed_lock_waiting(

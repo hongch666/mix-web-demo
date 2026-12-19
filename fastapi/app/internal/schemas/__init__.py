@@ -44,7 +44,7 @@ from .graphSearchDTO import (
     GraphSearchEnhanceResp,
 )
 from .mcpAdminDTO import McpConfigInput, McpConfigItem, McpConfigPage, McpTestResult
-from .syncEventDTO import ChangeEventDTO, Neo4jSyncDTO, VectorSyncDTO, WarehouseSyncDTO
+from .syncEventDTO import SyncEventMessage
 from .userDTO import (
     ActionTrendResponse,
     ArticleViewDistributionResponse,
@@ -100,10 +100,7 @@ __all__: list[str] = [
     "GraphSearchEnhanceItemDTO",
     "GraphSearchEnhanceReq",
     "GraphSearchEnhanceResp",
-    "ChangeEventDTO",
-    "Neo4jSyncDTO",
-    "VectorSyncDTO",
-    "WarehouseSyncDTO",
+    "SyncEventMessage",
     "ActionTrendResponse",
     "ArticleViewDistributionResponse",
     "AuthorFollowStatisticsResponse",

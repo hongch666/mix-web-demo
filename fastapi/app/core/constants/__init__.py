@@ -12,6 +12,7 @@ from .rabbitQueues import RabbitQueues
 from .redisKeys import RedisKeys
 from .scripts import Scripts
 from .swaggerConfig import SwaggerConfig
+from .sync import SyncConstants
 from .telemetry import TelemetryConstants
 from .toolLabels import ToolLabels
 from .vector import VectorConstants
@@ -28,6 +29,7 @@ __all__ = [
     "RabbitQueues",
     "RedisKeys",
     "SwaggerConfig",
+    "SyncConstants",
     "HttpCode",
     "HeaderNames",
     "PostgreSQLExtension",
