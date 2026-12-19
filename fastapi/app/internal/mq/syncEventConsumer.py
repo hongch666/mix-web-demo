@@ -5,10 +5,8 @@ from contextlib import suppress
 from functools import partial
 from typing import Any, Optional
 
-import aio_pika
 from aio_pika.abc import (
     AbstractChannel,
-    AbstractExchange,
     AbstractIncomingMessage,
     AbstractQueue,
     AbstractRobustConnection,
@@ -33,50 +31,20 @@ class SyncEventInvalidError(ValueError):
     """同步事件消息格式或契约字段非法"""
 
 
-def _sync_queue_definitions() -> tuple[tuple[str, str, str, str], ...]:
-    """返回同步消费队列、死信队列、死信路由键与目标标识定义"""
+def _sync_queue_definitions() -> tuple[tuple[str, str], ...]:
+    """返回同步消费队列与目标标识定义"""
     return (
-        (
-            RabbitQueues.VECTOR_SYNC,
-            RabbitQueues.VECTOR_SYNC_DLQ,
-            RabbitQueues.VECTOR_SYNC_DLQ_ROUTING_KEY,
-            SyncConstants.TARGET_VECTOR,
-        ),
-        (
-            RabbitQueues.NEO4J_SYNC,
-            RabbitQueues.NEO4J_SYNC_DLQ,
-            RabbitQueues.NEO4J_SYNC_DLQ_ROUTING_KEY,
-            SyncConstants.TARGET_NEO4J,
-        ),
-        (
-            RabbitQueues.WAREHOUSE_SYNC,
-            RabbitQueues.WAREHOUSE_SYNC_DLQ,
-            RabbitQueues.WAREHOUSE_SYNC_DLQ_ROUTING_KEY,
-            SyncConstants.TARGET_WAREHOUSE,
-        ),
+        (RabbitQueues.VECTOR_SYNC, SyncConstants.TARGET_VECTOR),
+        (RabbitQueues.NEO4J_SYNC, SyncConstants.TARGET_NEO4J),
+        (RabbitQueues.WAREHOUSE_SYNC, SyncConstants.TARGET_WAREHOUSE),
     )
 
 
 async def declare_sync_topology(channel: AbstractChannel) -> dict[str, AbstractQueue]:
-    """声明同步共享死信交换机、三个主队列、死信队列与绑定，返回按目标索引的主队列"""
-    exchange: AbstractExchange = await channel.declare_exchange(
-        RabbitQueues.SYNC_DLX,
-        aio_pika.ExchangeType.DIRECT,
-        durable=True,
-    )
+    """声明三个同步主持久队列，返回按目标索引的主队列"""
     queues: dict[str, AbstractQueue] = {}
-    for queue_name, dlq_name, routing_key, target in _sync_queue_definitions():
-        dead_letter_queue = await channel.declare_queue(dlq_name, durable=True)
-        await dead_letter_queue.bind(exchange, routing_key=routing_key)
-        queue = await channel.declare_queue(
-            queue_name,
-            durable=True,
-            arguments={
-                "x-dead-letter-exchange": RabbitQueues.SYNC_DLX,
-                "x-dead-letter-routing-key": routing_key,
-            },
-        )
-        queues[target] = queue
+    for queue_name, target in _sync_queue_definitions():
+        queues[target] = await channel.declare_queue(queue_name, durable=True)
     return queues
 
 
@@ -174,7 +142,7 @@ class SyncEventConsumerManager:
         self._channel = channel
         await channel.set_qos(prefetch_count=1)
         queues = await declare_sync_topology(channel)
-        for _, _, _, target in _sync_queue_definitions():
+        for _, target in _sync_queue_definitions():
             queue = queues[target]
             callback = partial(self._consume_message, target=target)
             consumer_tag = await queue.consume(callback, no_ack=False)

@@ -3350,20 +3350,22 @@ MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 C
 
 ### RabbitMQ 队列自动声明
 
-所有消息队列的发送方与接收方都必须各自幂等声明队列，不能依赖对方先启动；队列名、`durable`、死信交换机与死信路由键在各服务常量中保持一致：
+所有消息队列的发送方与接收方都必须各自幂等声明队列，不能依赖对方先启动；队列名与 `durable` 在各服务常量中保持一致。当前不启用死信交换机/死信队列，处理失败按各消费方的重试/丢弃策略记录日志：
 
 | 队列 | 发送方自动声明 | 接收方自动声明 |
 | ---- | -------------- | -------------- |
 | `api-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `apiLogQueue` Bean；FastAPI `RabbitMQClient.send_message_async` 发送前 `declare_queue` | NestJS `RabbitMQModule` |
 | `article-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `logQueue` Bean | NestJS `RabbitMQModule` |
 | `task-record-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `taskRunRecordQueue` Bean；FastAPI 发送前声明 | NestJS `RabbitMQModule` |
-| `article-notify-queue` | Spring `RabbitMQConfig` 声明主队列（带 `x-dead-letter-exchange` / `x-dead-letter-routing-key`）、DLX、DLQ 与绑定 | GoZero `NewConsumer` 统一声明主队列、`article-notify-dlx`、`article-notify-dead-letter-queue` 及死信绑定 |
-| `es-sync-queue` | Spring `RabbitMQConfig` 声明主队列（死信 `sync-dlx`）、`sync-dlx`、`es-sync-dead-letter-queue` 与绑定 | GoZero `esSyncConsumer` 启动/重试时通过 `common/mq.NewConsumer` 完整声明队列、DLX、DLQ 与绑定 |
-| `vector-sync-queue` | Spring `RabbitMQConfig` 声明主队列、`sync-dlx`、`vector-sync-dead-letter-queue` 与绑定 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 完整声明 |
-| `neo4j-sync-queue` | Spring `RabbitMQConfig` 声明主队列、`sync-dlx`、`neo4j-sync-dead-letter-queue` 与绑定 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 完整声明 |
-| `warehouse-sync-queue` | Spring `RabbitMQConfig` 声明主队列、`sync-dlx`、`warehouse-sync-dead-letter-queue` 与绑定 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 完整声明 |
+| `article-notify-queue` | Spring `RabbitMQConfig` 声明持久主队列 | GoZero `NewConsumer` 统一声明持久主队列 |
+| `es-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | GoZero `esSyncConsumer` 启动/重试时通过 `common/mq.NewConsumer` 声明持久主队列 |
+| `vector-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
+| `neo4j-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
+| `warehouse-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
 
-GoZero 的声明统一收敛在 `common/mq/declarations.go` 的 `topologySpec` + `declareTopology`：发送方 `NewPublisher` 声明 `api-log-queue`、`article-log-queue`、`task-record-queue`，消费方 `NewConsumer` 声明文章通知与 ES 同步队列完整拓扑并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；Spring 所有队列统一使用 `QueueBuilder.durable(...).build()` 由 RabbitAdmin 声明（含同步共享死信交换机 `sync-dlx` 与四个同步死信队列）；NestJS 统一在 `RabbitMQModule` 声明全部消费队列；FastAPI 每次发送前声明队列，并由 `SyncEventConsumerManager` 在听同步队列时声明完整队列/DLX/DLQ/绑定拓扑。`article-notify-queue` 的发布由 Spring `ArticleNotificationOutboxService` 完成，事件采用驼峰 JSON（`@JsonNaming(LowerCamelCaseStrategy)`）；同步事件 `SyncEventMessage` 采用 snake_case JSON，跨服务字段契约一致，消费失败按有限重试后进入死信策略处理。
+GoZero 的声明统一收敛在 `common/mq/declarations.go` 的 `topologySpec` + `declareTopology`：发送方 `NewPublisher` 声明 `api-log-queue`、`article-log-queue`、`task-record-queue`，消费方 `NewConsumer` 声明文章通知与 ES 同步主队列并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；Spring 所有队列统一使用 `QueueBuilder.durable(...).build()` 由 RabbitAdmin 声明；NestJS 统一在 `RabbitMQModule` 声明全部消费队列；FastAPI 每次发送前声明队列，并由 `SyncEventConsumerManager` 在监听同步队列时声明主队列。`article-notify-queue` 的发布由 Spring `ArticleNotificationOutboxService` 完成，事件采用驼峰 JSON（`@JsonNaming(LowerCamelCaseStrategy)`）；同步事件 `SyncEventMessage` 采用 snake_case JSON，跨服务字段契约一致，消费失败按有限重试后丢弃并记录日志。
+
+RabbitMQ 队列的 `x-dead-letter-*` 参数不可原地修改；本次代码移除死信拓扑后，已有队列仍带旧参数时会在声明阶段触发 `PRECONDITION_FAILED`。部署时需在停服窗口确认队列空闲后删除并重建同名主队列，再由各服务启动时按新声明创建；旧 DLX/DLQ 可在确认无消息后单独清理。
 
 ### 实时通信与通知
 

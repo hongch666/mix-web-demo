@@ -36,9 +36,6 @@ func StartArticleNotifyConsumer(sc *svc.ServiceContext) {
 			consumer, err := commonmq.NewConsumer(
 				buildConsumerRabbitMQURL(mqConfig),
 				constants.ARTICLE_NOTIFY_QUEUE,
-				constants.ARTICLE_NOTIFY_DLX,
-				constants.ARTICLE_NOTIFY_DLQ,
-				constants.ARTICLE_NOTIFY_DLQ_ROUTING_KEY,
 			)
 			if err != nil {
 				if sc.Logger != nil {

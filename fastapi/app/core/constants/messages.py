@@ -705,10 +705,8 @@ class Messages:
 
     @staticmethod
     def SYNC_EVENT_HANDLER_FAILED(target: str, event_id: str, error: Exception) -> str:
-        """构造同步事件重投仍失败进入死信队列的错误消息"""
-        return (
-            f"同步事件处理失败进入死信，target={target}，event_id={event_id}: {error}"
-        )
+        """构造同步事件重投仍失败并丢弃的错误消息"""
+        return f"同步事件处理失败并丢弃，target={target}，event_id={event_id}: {error}"
 
     @staticmethod
     def SYNC_EVENT_CONSUMER_STARTED(target: str) -> str:
