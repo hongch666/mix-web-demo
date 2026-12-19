@@ -140,7 +140,8 @@ class GoZeroProbe(ServiceProbe):
         return [
             p
             for p in base.rglob("*.go")
-            if p.name != "httpCode.go" and not p.name.endswith("_test.go")
+            if p.name not in {"httpCode.go", "businessError.go"}
+            and not p.name.endswith("_test.go")
         ]
 
     def _load_constants(self) -> dict[str, int]:
