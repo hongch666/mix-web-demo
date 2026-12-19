@@ -181,47 +181,29 @@ def _manager_with_handlers(
 
 
 @pytest.mark.anyio
-async def test_declare_sync_topology_declares_complete_dual_side_contract() -> None:
+async def test_declare_sync_topology_declares_three_durable_queues() -> None:
     channel = _FakeChannel()
 
     queues = await declare_sync_topology(channel)
 
-    assert len(channel.exchanges) == 1
-    exchange = channel.exchanges[0]
-    assert exchange.name == RabbitQueues.SYNC_DLX == "sync-dlx"
-    assert exchange.durable is True
+    assert channel.exchanges == []
     expected = {
-        SyncConstants.TARGET_VECTOR: (
-            RabbitQueues.VECTOR_SYNC,
-            RabbitQueues.VECTOR_SYNC_DLQ,
-            RabbitQueues.VECTOR_SYNC_DLQ_ROUTING_KEY,
-            "vector-sync-queue",
-        ),
-        SyncConstants.TARGET_NEO4J: (
-            RabbitQueues.NEO4J_SYNC,
-            RabbitQueues.NEO4J_SYNC_DLQ,
-            RabbitQueues.NEO4J_SYNC_DLQ_ROUTING_KEY,
-            "neo4j-sync-queue",
-        ),
+        SyncConstants.TARGET_VECTOR: (RabbitQueues.VECTOR_SYNC, "vector-sync-queue"),
+        SyncConstants.TARGET_NEO4J: (RabbitQueues.NEO4J_SYNC, "neo4j-sync-queue"),
         SyncConstants.TARGET_WAREHOUSE: (
             RabbitQueues.WAREHOUSE_SYNC,
-            RabbitQueues.WAREHOUSE_SYNC_DLQ,
-            RabbitQueues.WAREHOUSE_SYNC_DLQ_ROUTING_KEY,
             "warehouse-sync-queue",
         ),
     }
     assert set(queues) == set(expected)
-    for target, (queue_name, dlq_name, routing_key, _) in expected.items():
+    for target, (queue_name, _) in expected.items():
         main_queue = queues[target]
-        dead_letter_queue = channel.queues[dlq_name]
         assert main_queue.name == queue_name
         assert main_queue.durable is True
-        assert main_queue.arguments == {
-            "x-dead-letter-exchange": RabbitQueues.SYNC_DLX,
-            "x-dead-letter-routing-key": routing_key,
-        }
-        assert dead_letter_queue.durable is True
-        assert dead_letter_queue.bindings == [(exchange, routing_key)]
+        assert main_queue.arguments is None
+    assert {queue.name for queue in channel.declared} == {
+        queue_name for queue_name, _ in expected.values()
+    }
 
 
 def test_parse_and_validate_sync_event_contract() -> None:
@@ -338,7 +320,7 @@ async def test_consume_rejects_invalid_event_without_requeue() -> None:
 
 
 @pytest.mark.anyio
-async def test_consume_retries_first_failure_and_dead_letters_redelivery() -> None:
+async def test_consume_retries_first_failure_and_discards_redelivery() -> None:
     handler = AsyncMock(side_effect=RuntimeError("sync failed"))
     manager, _, connection = _manager_with_handlers(
         {SyncConstants.TARGET_VECTOR: handler}
