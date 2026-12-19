@@ -2,7 +2,6 @@ package hub
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
@@ -45,13 +44,6 @@ type (
 	SyncService struct {
 		chat          SyncChatModel
 		notifications SyncNotificationModel
-	}
-	syncNoticePayload struct {
-		ArticleID   int64  `json:"article_id"`
-		AuthorID    int64  `json:"author_id"`
-		AuthorName  string `json:"author_name"`
-		Title       string `json:"title"`
-		PublishedAt string `json:"published_at"`
 	}
 )
 
@@ -202,23 +194,29 @@ func (s *SyncService) Sync(ctx context.Context, userID int64, chatSeq, notificat
 		result.NextChatSeq = message.ReceiverSeq
 	}
 	for _, notification := range notifications {
-		var payload syncNoticePayload
-		if err := json.Unmarshal([]byte(notification.Payload), &payload); err != nil {
+		fields, err := ParseNotificationPayload(notification.Type, notification.Payload)
+		if err != nil {
 			return SyncResult{}, fmt.Errorf(constants.NOTIFICATION_PAYLOAD_INVALID_ERROR, err)
 		}
 		notice := &types.NotificationNotice{
 			NotificationId: notification.Id, NotificationSeq: notification.UserSeq,
-			Type: notification.Type, ArticleId: payload.ArticleID,
-			Title: payload.Title, AuthorId: payload.AuthorID,
-			AuthorName: payload.AuthorName, PublishedAt: payload.PublishedAt,
+			Type: notification.Type, ArticleId: fields.ArticleID,
+			Title: fields.Title, AuthorId: fields.AuthorID,
+			AuthorName: fields.AuthorName, PublishedAt: fields.PublishedAt,
+			SenderId: fields.SenderID, SenderName: fields.SenderName,
+			MessageId: fields.MessageID, Content: fields.Content,
 			UnreadCount: notificationUnread,
+		}
+		sseType := constants.NotificationArticlePublishedType
+		if notification.Type == constants.NotificationChatMessageType {
+			sseType = constants.NotificationChatMessageType
 		}
 		result.WSFrames = append(result.WSFrames, types.ChatWsMessage{
 			Type: constants.NotificationNoticeFrameType, Notice: notice, Replayed: true,
 		})
 		result.SSEFrames = append(result.SSEFrames, types.ChatSSEMessage{
 			Id:     fmt.Sprintf("notice:%d", notification.UserSeq),
-			Type:   constants.NotificationArticlePublishedType,
+			Type:   sseType,
 			Ts:     notification.CreatedAt.Format(constants.DateTimeFormat),
 			UserId: userID, Notice: notice, Replayed: true,
 		})

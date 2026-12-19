@@ -849,6 +849,14 @@
                           "description": "作者名称",
                           "type": "string"
                         },
+                        "content": {
+                          "description": "聊天消息内容",
+                          "type": "string"
+                        },
+                        "message_id": {
+                          "description": "聊天消息 ID",
+                          "type": "integer"
+                        },
                         "notification_id": {
                           "description": "通知 ID",
                           "type": "integer"
@@ -859,6 +867,14 @@
                         },
                         "published_at": {
                           "description": "发布时间",
+                          "type": "string"
+                        },
+                        "sender_id": {
+                          "description": "聊天发送者用户 ID",
+                          "type": "integer"
+                        },
+                        "sender_name": {
+                          "description": "聊天发送者名称",
                           "type": "string"
                         },
                         "title": {
@@ -1111,6 +1127,14 @@
                           "description": "作者名称",
                           "type": "string"
                         },
+                        "content": {
+                          "description": "聊天消息内容",
+                          "type": "string"
+                        },
+                        "message_id": {
+                          "description": "聊天消息 ID",
+                          "type": "integer"
+                        },
                         "notification_id": {
                           "description": "通知 ID",
                           "type": "integer"
@@ -1121,6 +1145,14 @@
                         },
                         "published_at": {
                           "description": "发布时间",
+                          "type": "string"
+                        },
+                        "sender_id": {
+                          "description": "聊天发送者用户 ID",
+                          "type": "integer"
+                        },
+                        "sender_name": {
+                          "description": "聊天发送者名称",
                           "type": "string"
                         },
                         "title": {
@@ -2083,6 +2115,10 @@
                       "description": "作者名称",
                       "type": "string"
                     },
+                    "content": {
+                      "description": "聊天消息内容",
+                      "type": "string"
+                    },
                     "created_at": {
                       "description": "通知创建时间",
                       "type": "string"
@@ -2095,8 +2131,20 @@
                       "description": "是否已读",
                       "type": "boolean"
                     },
+                    "message_id": {
+                      "description": "聊天消息 ID",
+                      "type": "integer"
+                    },
                     "published_at": {
                       "description": "发布时间",
+                      "type": "string"
+                    },
+                    "sender_id": {
+                      "description": "聊天发送者用户 ID",
+                      "type": "integer"
+                    },
+                    "sender_name": {
+                      "description": "聊天发送者名称",
                       "type": "string"
                     },
                     "seq": {

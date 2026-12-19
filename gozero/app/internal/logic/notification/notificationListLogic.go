@@ -4,13 +4,12 @@ package notification
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 
 	"app/common/constants"
 	"app/common/exceptions"
 	"app/common/utils"
-
+	"app/internal/hub"
 	"app/internal/svc"
 	"app/internal/types"
 	"app/model/userNotifications"
@@ -62,15 +61,17 @@ func (l *NotificationListLogic) NotificationList(req *types.NotificationListReq)
 	}
 	items := make([]types.NotificationListItem, 0, len(rows))
 	for _, row := range rows {
-		var payload notificationPayload
-		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+		fields, err := hub.ParseNotificationPayload(row.Type, row.Payload)
+		if err != nil {
 			return nil, exceptions.NewInternalServerError(constants.NOTIFICATION_PAYLOAD_INVALID_ERROR, err.Error())
 		}
 		items = append(items, types.NotificationListItem{
 			Id: row.Id, Seq: row.UserSeq, Type: row.Type,
-			ArticleId: payload.ArticleID, Title: payload.Title,
-			AuthorId: payload.AuthorID, AuthorName: payload.AuthorName,
-			PublishedAt: payload.PublishedAt, IsRead: row.IsRead != 0,
+			ArticleId: fields.ArticleID, Title: fields.Title,
+			AuthorId: fields.AuthorID, AuthorName: fields.AuthorName,
+			PublishedAt: fields.PublishedAt, SenderId: fields.SenderID,
+			SenderName: fields.SenderName, MessageId: fields.MessageID,
+			Content: fields.Content, IsRead: row.IsRead != 0,
 			CreatedAt: row.CreatedAt.Format(constants.DateTimeFormat),
 		})
 	}
@@ -79,12 +80,4 @@ func (l *NotificationListLogic) NotificationList(req *types.NotificationListReq)
 		nextCursor = rows[len(rows)-1].UserSeq
 	}
 	return &types.NotificationListResp{Items: items, HasMore: hasMore, NextCursor: nextCursor, UnreadCount: unreadCount}, nil
-}
-
-type notificationPayload struct {
-	ArticleID   int64  `json:"article_id"`
-	AuthorID    int64  `json:"author_id"`
-	AuthorName  string `json:"author_name"`
-	Title       string `json:"title"`
-	PublishedAt string `json:"published_at"`
 }

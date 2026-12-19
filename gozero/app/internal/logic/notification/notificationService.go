@@ -38,13 +38,6 @@ type (
 		Title       string `json:"title"`
 		PublishedAt string `json:"publishedAt"`
 	}
-	articleNoticePayload struct {
-		ArticleID   int64  `json:"article_id"`
-		AuthorID    int64  `json:"author_id"`
-		AuthorName  string `json:"author_name"`
-		Title       string `json:"title"`
-		PublishedAt string `json:"published_at"`
-	}
 	// NotificationService 负责文章通知的粉丝分页、幂等存储、实时分发与通知已读广播
 	NotificationService struct {
 		model      NotificationModel
@@ -78,7 +71,7 @@ func (s *NotificationService) ProcessArticlePublished(ctx context.Context, event
 	if event.EventID == "" || event.ArticleID <= 0 || event.AuthorID <= 0 {
 		return fmt.Errorf("%s", constants.NOTIFICATION_EVENT_INVALID_ERROR)
 	}
-	payload, err := json.Marshal(articleNoticePayload{
+	payload, err := json.Marshal(hub.ArticleNotificationPayload{
 		ArticleID: event.ArticleID, AuthorID: event.AuthorID,
 		AuthorName: event.AuthorName, Title: event.Title, PublishedAt: event.PublishedAt,
 	})
@@ -189,31 +182,41 @@ func (s *NotificationService) publishCreated(ctx context.Context, rows []*userNo
 		return err
 	}
 	for _, row := range rows {
-		var payload articleNoticePayload
-		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+		fields, err := hub.ParseNotificationPayload(row.Type, row.Payload)
+		if err != nil {
 			return fmt.Errorf(constants.NOTIFICATION_PAYLOAD_INVALID_ERROR, err)
+		}
+		eventType := constants.RealtimeArticlePublishedEvent
+		sseType := constants.NotificationArticlePublishedType
+		if row.Type == constants.NotificationChatMessageType {
+			eventType = constants.RealtimeChatNotificationEvent
+			sseType = constants.NotificationChatMessageType
 		}
 		unread := unreadCounts[row.UserId]
 		notice := &types.NotificationNotice{
 			NotificationId:  row.Id,
 			NotificationSeq: row.UserSeq,
 			Type:            row.Type,
-			ArticleId:       payload.ArticleID,
-			Title:           payload.Title,
-			AuthorId:        payload.AuthorID,
-			AuthorName:      payload.AuthorName,
-			PublishedAt:     payload.PublishedAt,
+			ArticleId:       fields.ArticleID,
+			Title:           fields.Title,
+			AuthorId:        fields.AuthorID,
+			AuthorName:      fields.AuthorName,
+			PublishedAt:     fields.PublishedAt,
+			SenderId:        fields.SenderID,
+			SenderName:      fields.SenderName,
+			MessageId:       fields.MessageID,
+			Content:         fields.Content,
 			UnreadCount:     unread,
 		}
 		wsFrame := &types.ChatWsMessage{Type: constants.NotificationNoticeFrameType, Notice: notice}
 		sseFrame := &types.ChatSSEMessage{
 			Id:     fmt.Sprintf("notice:%d", row.UserSeq),
-			Type:   constants.NotificationArticlePublishedType,
+			Type:   sseType,
 			Ts:     time.Now().Format(constants.DateTimeFormat),
 			UserId: row.UserId,
 			Notice: notice,
 		}
-		if err := s.publishEvent(ctx, constants.RealtimeArticlePublishedEvent, row.UserId, wsFrame, sseFrame); err != nil {
+		if err := s.publishEvent(ctx, eventType, row.UserId, wsFrame, sseFrame); err != nil {
 			return err
 		}
 	}

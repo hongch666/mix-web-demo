@@ -576,6 +576,12 @@ paths:
                       author_name:
                         description: 作者名称
                         type: string
+                      content:
+                        description: 聊天消息内容
+                        type: string
+                      message_id:
+                        description: 聊天消息 ID
+                        type: integer
                       notification_id:
                         description: 通知 ID
                         type: integer
@@ -584,6 +590,12 @@ paths:
                         type: integer
                       published_at:
                         description: 发布时间
+                        type: string
+                      sender_id:
+                        description: 聊天发送者用户 ID
+                        type: integer
+                      sender_name:
+                        description: 聊天发送者名称
                         type: string
                       title:
                         description: 文章标题
@@ -767,6 +779,12 @@ paths:
                       author_name:
                         description: 作者名称
                         type: string
+                      content:
+                        description: 聊天消息内容
+                        type: string
+                      message_id:
+                        description: 聊天消息 ID
+                        type: integer
                       notification_id:
                         description: 通知 ID
                         type: integer
@@ -775,6 +793,12 @@ paths:
                         type: integer
                       published_at:
                         description: 发布时间
+                        type: string
+                      sender_id:
+                        description: 聊天发送者用户 ID
+                        type: integer
+                      sender_name:
+                        description: 聊天发送者名称
                         type: string
                       title:
                         description: 文章标题
@@ -1384,6 +1408,9 @@ components:
                   author_name:
                     description: 作者名称
                     type: string
+                  content:
+                    description: 聊天消息内容
+                    type: string
                   created_at:
                     description: 通知创建时间
                     type: string
@@ -1393,8 +1420,17 @@ components:
                   is_read:
                     description: 是否已读
                     type: boolean
+                  message_id:
+                    description: 聊天消息 ID
+                    type: integer
                   published_at:
                     description: 发布时间
+                    type: string
+                  sender_id:
+                    description: 聊天发送者用户 ID
+                    type: integer
+                  sender_name:
+                    description: 聊天发送者名称
                     type: string
                   seq:
                     description: 用户通知序号
