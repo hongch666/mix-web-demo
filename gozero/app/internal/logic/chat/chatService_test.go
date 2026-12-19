@@ -1,4 +1,4 @@
-package service
+package chat
 
 import (
 	"context"
@@ -14,10 +14,15 @@ import (
 )
 
 type messageModelFake struct {
-	message   chatMessages.ChatMessages
-	createErr error
-	unread    map[int64]int64
-	unreadErr error
+	message        chatMessages.ChatMessages
+	createErr      error
+	unread         map[int64]int64
+	unreadErr      error
+	markReadErr    error
+	markReadCalled bool
+	markReadUserID int64
+	markReadSender int64
+	markReadID     uint64
 }
 
 func (m *messageModelFake) CreateChatMessageIdempotent(_ context.Context, message *chatMessages.ChatMessages, clientMsgID string) (bool, error) {
@@ -39,8 +44,12 @@ func (m *messageModelFake) GetAllUnreadCounts(context.Context, int64) (map[int64
 	return m.unread, m.unreadErr
 }
 
-func (m *messageModelFake) MarkChatHistoryAsReadThrough(context.Context, int64, int64, uint64) error {
-	return nil
+func (m *messageModelFake) MarkChatHistoryAsReadThrough(_ context.Context, userID, otherID int64, messageID uint64) error {
+	m.markReadCalled = true
+	m.markReadUserID = userID
+	m.markReadSender = otherID
+	m.markReadID = messageID
+	return m.markReadErr
 }
 
 type realtimePublisherFake struct {
@@ -203,6 +212,52 @@ func TestSendChatMessageIgnoresNotificationWriteFailure(t *testing.T) {
 	}
 	if len(bus.payloads) != 2 {
 		t.Fatalf("通知写入失败后仍应发布消息事件，实际 %d 条", len(bus.payloads))
+	}
+}
+
+func TestMarkChatReadPublishesReadAckWithUnreadCounts(t *testing.T) {
+	model := &messageModelFake{unread: map[int64]int64{5: 2}}
+	bus := &realtimePublisherFake{}
+	service := NewService(model, bus, nil)
+
+	if err := service.MarkChatRead(context.Background(), 7, 5, 47); err != nil {
+		t.Fatalf("标记聊天已读失败: %v", err)
+	}
+	if !model.markReadCalled || model.markReadUserID != 7 || model.markReadSender != 5 || model.markReadID != 47 {
+		t.Fatalf("聊天已读落库参数不正确: %+v", model)
+	}
+	if len(bus.payloads) != 1 {
+		t.Fatalf("应发布 1 条已读回执事件，实际 %d", len(bus.payloads))
+	}
+	var event hub.ChatRealtimeEvent
+	if err := json.Unmarshal(bus.payloads[0], &event); err != nil {
+		t.Fatalf("解析已读事件失败: %v", err)
+	}
+	if event.Type != constants.RealtimeChatReadEvent || event.ReceiverID != 7 ||
+		event.WebSocketMessage == nil || event.SSENotification == nil {
+		t.Fatalf("已读事件类型或接收者不正确: %+v", event)
+	}
+	if event.WebSocketMessage.Type != constants.READ_RECEIPT_ACK || event.WebSocketMessage.MessageId != 47 ||
+		event.WebSocketMessage.SenderId != 5 || event.WebSocketMessage.ReceiverId != 7 ||
+		event.WebSocketMessage.UnreadCounts[5] != 2 {
+		t.Fatalf("已读 WebSocket 帧不正确: %+v", event.WebSocketMessage)
+	}
+	if event.SSENotification.Type != constants.READ_RECEIPT_ACK || event.SSENotification.MessageId != 47 ||
+		event.SSENotification.UnreadCounts[5] != 2 {
+		t.Fatalf("已读 SSE 帧不正确: %+v", event.SSENotification)
+	}
+}
+
+func TestMarkChatReadReportsPersistenceFailure(t *testing.T) {
+	model := &messageModelFake{markReadErr: errors.New("mark failed")}
+	bus := &realtimePublisherFake{}
+	service := NewService(model, bus, nil)
+
+	if err := service.MarkChatRead(context.Background(), 7, 5, 47); err == nil {
+		t.Fatal("已读落库失败应返回错误")
+	}
+	if len(bus.payloads) != 0 {
+		t.Fatalf("已读落库失败不应广播回执: %d", len(bus.payloads))
 	}
 }
 

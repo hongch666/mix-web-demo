@@ -49,21 +49,30 @@ func (c *Consumer) Run(ctx context.Context, handler func(context.Context, []byte
 		return errors.New(constants.MQ_CONSUMER_NOT_INITIALIZED_ERROR)
 	}
 	return c.consumer.Run(func(delivery rabbitmq.Delivery) rabbitmq.Action {
-		if ctx.Err() != nil {
-			return rabbitmq.NackRequeue
-		}
-		discard, err := handler(ctx, delivery.Body)
-		if ctx.Err() != nil {
-			return rabbitmq.NackRequeue
-		}
-		if err == nil {
-			return rabbitmq.Ack
-		}
-		if discard || delivery.Redelivered {
-			return rabbitmq.NackDiscard
-		}
-		return rabbitmq.NackRequeue
+		return decideConsumerAction(ctx, delivery, handler)
 	})
+}
+
+// decideConsumerAction 根据上下文状态、回调结果与重投标记决定消息确认、拒绝丢弃或拒绝重投
+func decideConsumerAction(
+	ctx context.Context,
+	delivery rabbitmq.Delivery,
+	handler func(context.Context, []byte) (bool, error),
+) rabbitmq.Action {
+	if ctx.Err() != nil {
+		return rabbitmq.NackRequeue
+	}
+	discard, err := handler(ctx, delivery.Body)
+	if ctx.Err() != nil {
+		return rabbitmq.NackRequeue
+	}
+	if err == nil {
+		return rabbitmq.Ack
+	}
+	if discard || delivery.Redelivered {
+		return rabbitmq.NackDiscard
+	}
+	return rabbitmq.NackRequeue
 }
 
 // Close 停止消息消费并释放独立 AMQP 连接

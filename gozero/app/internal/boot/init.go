@@ -4,6 +4,7 @@ import (
 	"flag"
 
 	"app/common/constants"
+	"app/internal/logic/chat"
 	internalmq "app/internal/mq"
 	"app/internal/svc"
 )
@@ -32,6 +33,7 @@ func Run(configFile string) error {
 
 	// 创建服务上下文
 	ctx := svc.NewServiceContext(cfg)
+	chat.ConfigureRealtime(ctx)
 	internalmq.StartArticleNotifyConsumer(ctx)
 
 	// 创建并初始化服务器

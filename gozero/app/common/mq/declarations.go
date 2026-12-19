@@ -49,6 +49,13 @@ func openTopologyChannel(url string) (*amqp.Connection, *amqp.Channel, error) {
 	return conn, channel, nil
 }
 
+// topologyChannel 抽象拓扑声明所需的 AMQP 信道方法，便于单测验证声明顺序与错误处理
+type topologyChannel interface {
+	ExchangeDeclare(name, kind string, durable, autoDelete, internal, noWait bool, args amqp.Table) error
+	QueueDeclare(name string, durable, autoDelete, exclusive, noWait bool, args amqp.Table) (amqp.Queue, error)
+	QueueBind(name, key, exchange string, noWait bool, args amqp.Table) error
+}
+
 // declareTopology 按统一模型幂等声明交换机、持久队列与绑定，发送方与消费方共用同一入口
 func declareTopology(url string, spec topologySpec) error {
 	conn, channel, err := openTopologyChannel(url)
@@ -59,6 +66,11 @@ func declareTopology(url string, spec topologySpec) error {
 		_ = channel.Close()
 		_ = conn.Close()
 	}()
+	return declareTopologyOnChannel(channel, spec)
+}
+
+// declareTopologyOnChannel 在指定信道上按交换机、队列、绑定顺序幂等声明，任一失败立即中止并包装错误
+func declareTopologyOnChannel(channel topologyChannel, spec topologySpec) error {
 	for _, exchange := range spec.exchanges {
 		if err := channel.ExchangeDeclare(exchange.name, exchange.kind, exchange.durable, false, false, false, nil); err != nil {
 			return fmt.Errorf(constants.MQ_EXCHANGE_DECLARE_FAILED, exchange.name, err)

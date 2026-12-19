@@ -10,8 +10,6 @@ import (
 	"app/common/utils"
 	"app/internal/config"
 	"app/internal/hub"
-	chatservice "app/internal/logic/chat/service"
-	"app/internal/types"
 
 	"github.com/robfig/cron/v3"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -76,57 +74,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		serviceCtx.SSEHub.ConfigureAudit(audit)
 	}
 	// 实时通信组件先于业务回调装配，确保发送服务使用同一条跨实例消息总线
+	// 聊天业务回调由启动层调用 logic/chat.ConfigureRealtime 装配，避免 svc 反向依赖 logic 包
 	setupRealtime(serviceContext, serviceCtx.HubContext, infrastructure.RedisClient, zLogger)
-	if models.ChatMessagesModel != nil && models.UserNotificationsModel != nil {
-		chatService := chatservice.NewService(models.ChatMessagesModel, serviceCtx.RealtimeBus, serviceCtx.RealtimeDispatcher, zLogger).
-			WithNotificationModel(models.UserNotificationsModel)
-		serviceCtx.ChatHub.ConfigureReadMarker(chatService.MarkChatRead)
-		serviceCtx.ChatHub.ConfigureMessageSender(func(
-			ctx context.Context,
-			senderID int64,
-			receiverID int64,
-			content string,
-			clientMsgID string,
-		) (uint64, uint64, string, error) {
-			result, err := chatService.SendChatMessage(ctx, senderID, receiverID, content, clientMsgID)
-			if err != nil {
-				return 0, 0, "", err
-			}
-			return result.MessageID, result.ReceiverSeq, result.Timestamp, nil
-		})
-		syncService := hub.NewSyncService(models.ChatMessagesModel, models.UserNotificationsModel)
-		serviceCtx.ChatHub.ConfigureInitialState(syncService.WSInitial)
-		serviceCtx.ChatHub.ConfigureSynchronizer(func(
-			ctx context.Context,
-			userID int64,
-			lastChatSeq uint64,
-			lastNotificationSeq uint64,
-		) ([]types.ChatWsMessage, error) {
-			result, err := syncService.Sync(ctx, userID, lastChatSeq, lastNotificationSeq, constants.RealtimeSyncBatchSize)
-			if err != nil {
-				return nil, err
-			}
-			frames := result.WSFrames
-			return append(frames, hub.SyncDoneWS(result)), nil
-		})
-		serviceCtx.SSEHub.ConfigureRealtime(syncService.SSEInitial, func(
-			ctx context.Context,
-			userID int64,
-			lastChatSeq uint64,
-			lastNotificationSeq uint64,
-		) (hub.SSEReplayResult, error) {
-			result, err := syncService.Sync(ctx, userID, lastChatSeq, lastNotificationSeq, constants.RealtimeSyncBatchSize)
-			if err != nil {
-				return hub.SSEReplayResult{}, err
-			}
-			return hub.SSEReplayResult{
-				Frames:              result.SSEFrames,
-				NextChatSeq:         result.NextChatSeq,
-				NextNotificationSeq: result.NextNotificationSeq,
-				HasMore:             result.HasMore,
-			}, nil
-		})
-	}
 
 	return serviceCtx
 }

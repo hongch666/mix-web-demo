@@ -6,6 +6,28 @@ import (
 	"app/common/client"
 )
 
+// TestParseFollowerIDsMapsCursorPage 校验作者粉丝内部接口响应按游标分页结构解析
+func TestParseFollowerIDsMapsCursorPage(t *testing.T) {
+	result := client.Result{Data: map[string]any{
+		"ids":         []any{101, 102},
+		"next_cursor": 100231,
+		"has_more":    true,
+	}}
+
+	page, err := parseData[FollowerIDs](result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.IDs) != 2 || page.IDs[0] != 101 || page.IDs[1] != 102 ||
+		page.NextCursor != 100231 || !page.HasMore {
+		t.Fatalf("粉丝分页解析结果不正确: %+v", page)
+	}
+
+	if _, err := parseData[FollowerIDs](client.Result{}); err == nil {
+		t.Fatal("缺少 data 的粉丝响应应解析失败")
+	}
+}
+
 // TestParseArticleStatsReadsAllSections 校验合并统计响应中的五类指标都能解析成按 ID 索引的映射
 func TestParseArticleStatsReadsAllSections(t *testing.T) {
 	result := client.Result{Data: map[string]any{
