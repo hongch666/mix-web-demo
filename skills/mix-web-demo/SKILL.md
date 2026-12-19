@@ -167,3 +167,14 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 22. **HTTP 接口路径参数统一放在末尾**：动作、状态或子资源写成固定路径段在前，资源 ID 作为最后一段收尾，例如 `/users/status/{id}`、`/users/force-logout/{user_id}`、`/articles/publish/{id}`、`/search/history/:user_id`、`/article-logs/internal/search-history/:user_id`；不要写成 `/users/{id}/status`、`/ai-users/{user_id}/enabled` 这种 ID 在中间、动作在后面的形式，多个固定段可叠加（`/ai-users/config/binding/{config_id}`）。CRUD 主资源路径（如 `PUT /users/{id}`）天然符合本规则
    - 四个服务的接口路径已全部收敛为该写法，新增及调整接口一律按此写法，不要再引入参数在中间的形式
    - 修改已上线接口路径属于破坏性变更：必须列出新旧路径对照同步给前端并一起发版，再按通用规则 16 重生成 OpenAPI、同步 Apifox；网关按资源前缀通配时无需改动
+
+23. **RabbitMQ 队列自动声明必须收发双方各自具备**：不能依赖接收方先启动；新增或调整队列时，发送方与接收方都要在本服务内幂等声明队列，并保持跨语言队列名、`durable`、死信交换机与死信路由键一致：
+   - GoZero：统一走 `gozero/app/common/mq/declarations.go` 的 `topologySpec` / `declareTopology`；`NewPublisher` 声明生产队列（`api-log-queue`、`article-log-queue`、`task-record-queue`），`NewConsumer` 声明文章通知主队列 + DLX + DLQ + 绑定并关闭库内重复声明；监听生命周期放 `internal/mq`
+   - Spring：统一在 `RabbitMQConfig` 用 `QueueBuilder.durable(...).build()` 声明全部队列，文章通知补充 `x-dead-letter-exchange` / `x-dead-letter-routing-key`、DLX、DLQ 与 Binding；由 RabbitAdmin 自动声明
+   - NestJS：统一在 `RabbitMQModule` 声明全部消费队列（`api-log-queue`、`article-log-queue`、`task-record-queue`）
+   - FastAPI：统一经 `RabbitMQClient.send_message_async` 发送，发送前 `declare_queue(queue_name, durable=True)`
+   - 文档字段或事件命名与跨服务契约不一致时，消费方兼容或发送方显式声明命名策略；新增队列必须补拓扑契约测试
+
+24. **定时任务保留内部触发接口**：所有定时任务即使当前未启用或未接入外部调度器，也必须在 `/task/*` 保留内部手动触发接口（GoZero `task.api`、Spring `TaskController`、FastAPI task router、NestJS task controller），路径不带 `internal`；手动触发采用后台异步执行并立即返回，记录 `TaskRunRecordMessage`（有任务记录体系的服务），错误只记日志或记录失败状态，不吞掉异常语义。示例：GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`。
+
+25. **存量数据库结构变更不随 `db/mysql/migrations` 分发**：已有库新增列、索引、回填和存量表结构修复不保留在 `db/` 迁移目录，按环境直接执行并验证；`db/mysql/<service>/*.sql` 与 GoZero `gozero/script/sql/*.sql` 仍作为建表 DDL 镜像同步维护。GoZero 新表通过启动期 `CREATE TABLE IF NOT EXISTS` 自动创建，`realtime_user_cursors` 固定使用自增 `id` 主键 + `uk_user_stream (user_id, stream_type)`；已有 `chat_messages` 补列后需回填 `receiver_seq` 并初始化游标。

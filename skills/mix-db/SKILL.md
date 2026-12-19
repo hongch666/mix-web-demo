@@ -21,6 +21,8 @@ description: mix-web-demo 仓库数据库与索引设计专项规范，覆盖 My
 
 - 索引直接写在 `CREATE TABLE` 里（`KEY` / `INDEX` / 跳数 `INDEX`），**不要再写启动期 `ALTER TABLE ADD INDEX` 逻辑**：项目已刻意移除该逻辑，表已存在时启动不会修改索引，索引不一致由运维处理
 - 改了索引必须同步 `db/mysql/**` / `db/clickhouse/**` 里对应的脚本，这是同一份 DDL 的第二处来源
+- **GoZero 新表双份脚本**：`model/<table>` 使用 goctl 生成 `*_gen.go` + `vars.go`，自定义 `<table>Model.go` 放业务 SQL；每张新表必须同时维护 `gozero/script/sql/<table>.sql`（goctl model 生成输入）与 `db/mysql/gozero/<table>.sql`（镜像脚本），并同步 `gozero/app/common/constants/scripts.go` 启动期 `CREATE TABLE IF NOT EXISTS`。`realtime_user_cursors` 采用自增 `id` 主键 + `uk_user_stream (user_id, stream_type)`（避免复合主键导致 goctl 无法生成模型）；`realtime_connections` 包含 `idx_instance_status (instance_id, status)` 等查询索引
+- **存量库手工变更**：已有数据库的补列、索引新增与数据回填（如 `chat_messages` 补 `client_msg_id` / `receiver_seq` 与索引并回填序号、`focus` 补 `idx_focus_id_id`、创建 `user_notifications` / `realtime_connections` / `realtime_user_cursors` / `article_notification_outbox`）不在 `db/mysql/migrations` 中保留，按环境直接执行并在 `db/mysql/<service>/*.sql` 保持 DDL 一致；`realtime_user_cursors` 回填按 `(user_id, stream_type)` 幂等写入最大序号，执行后校验游标与 `receiver_seq` 一致
 
 ### 框架建表（索引只在建表时同步）
 
