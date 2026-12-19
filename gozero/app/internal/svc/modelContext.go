@@ -9,6 +9,7 @@ import (
 	"app/internal/types"
 	"app/model/chatMessages"
 	"app/model/search"
+	"app/model/userNotifications"
 )
 
 // 创建 ModelContext 实例，初始化各业务模型依赖
@@ -22,6 +23,7 @@ func newModelContext(
 	models := &ModelContext{}
 	if infrastructure.MySQLConn != nil {
 		models.ChatMessagesModel = chatMessages.NewChatMessagesModel(infrastructure.MySQLConn)
+		models.UserNotificationsModel = userNotifications.NewUserNotificationsModel(infrastructure.MySQLConn)
 	}
 
 	models.SearchModel = search.NewSearchModel(search.SearchModelDeps{

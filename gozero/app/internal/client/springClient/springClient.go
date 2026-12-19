@@ -18,6 +18,22 @@ type SpringClient struct {
 	serviceDisc  *client.ServiceDiscovery
 }
 
+// GetFollowerIDs 游标分页获取指定作者的粉丝用户 ID
+func (c *SpringClient) GetFollowerIDs(ctx context.Context, authorID int64, afterID uint64, limit int) (FollowerIDs, error) {
+	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/focus/internal/follower-ids/:user_id", client.RequestOptions{
+		Method:     "GET",
+		PathParams: map[string]string{"user_id": strconv.FormatInt(authorID, 10)},
+		QueryParams: map[string][]string{
+			"after_id": {strconv.FormatUint(afterID, 10)},
+			"limit":    {strconv.Itoa(limit)},
+		},
+	})
+	if err != nil {
+		return FollowerIDs{}, err
+	}
+	return parseData[FollowerIDs](result)
+}
+
 // NewSpringClient 创建 Spring 客户端
 func NewSpringClient(
 	nc naming_client.INamingClient,

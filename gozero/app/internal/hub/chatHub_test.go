@@ -2,7 +2,6 @@ package hub
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +17,7 @@ import (
 
 // 验证该测试场景的预期行为
 
-func TestHandleReadReceiptUsesConnectedUserAndAcknowledges(t *testing.T) {
+func TestHandleReadReceiptUsesConnectedUserWithoutLocalAck(t *testing.T) {
 	var receiverID int64
 	var senderID int64
 	var lastMessageID uint64
@@ -45,12 +44,8 @@ func TestHandleReadReceiptUsesConnectedUserAndAcknowledges(t *testing.T) {
 		t.Fatalf("已读范围错误: receiver=%d sender=%d message=%d", receiverID, senderID, lastMessageID)
 	}
 
-	var ack types.ChatWsMessage
-	if err := json.Unmarshal(<-client.Send, &ack); err != nil {
-		t.Fatalf("解析已读确认失败: %v", err)
-	}
-	if ack.Type != constants.READ_RECEIPT_ACK || ack.ReceiverId != 7 || ack.SenderId != 42 || ack.MessageId != 123 {
-		t.Fatalf("已读确认内容错误: %+v", ack)
+	if len(client.Send) != 0 {
+		t.Fatal("已读确认由实时事件广播，连接处理器不应单独回包")
 	}
 }
 
@@ -109,10 +104,11 @@ func TestHandleWebSocketConnectionUsesInjectedReadMarker(t *testing.T) {
 		receiver int64
 		sender   int64
 		message  uint64
+		ctxErr   error
 	}
 	called := make(chan readCall, 1)
-	hub.ConfigureReadMarker(func(_ context.Context, receiver, sender int64, message uint64) error {
-		called <- readCall{receiver, sender, message}
+	hub.ConfigureReadMarker(func(ctx context.Context, receiver, sender int64, message uint64) error {
+		called <- readCall{receiver, sender, message, ctx.Err()}
 		return nil
 	})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,20 +131,21 @@ func TestHandleWebSocketConnectionUsesInjectedReadMarker(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("发送已读回执失败: %v", err)
 	}
-	var ack types.ChatWsMessage
-	if err := conn.ReadJSON(&ack); err != nil {
-		t.Fatalf("读取已读确认失败: %v", err)
-	}
-	if ack.Type != constants.READ_RECEIPT_ACK || ack.ReceiverId != 7 {
-		t.Fatalf("已读确认内容错误: %+v", ack)
-	}
 	select {
 	case call := <-called:
 		if call.receiver != 7 || call.sender != 42 || call.message != 123 {
 			t.Fatalf("已读回调参数错误: %+v", call)
 		}
-	default:
+		if call.ctxErr != nil {
+			t.Fatalf("WS 请求返回后连接操作不应使用已取消的请求 context: %v", call.ctxErr)
+		}
+	case <-time.After(time.Second):
 		t.Fatal("连接未调用装配的已读操作")
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+	var ack types.ChatWsMessage
+	if err := conn.ReadJSON(&ack); err == nil {
+		t.Fatalf("连接不应单独发送已读确认帧: %+v", ack)
 	}
 }
 

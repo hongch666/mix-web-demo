@@ -59,12 +59,14 @@ service App {
 
 type (
 	ChatSendMessageReq {
-		SenderId   int64  `json:"sender_id" validate:"gt=0"` // 发送方用户 ID，须为正整数
-		ReceiverId int64  `json:"receiver_id" validate:"gt=0"` // 接收方用户 ID，须为正整数
-		Content    string `json:"content" validate:"notblank"` // 消息内容，不能为空白
+		SenderId    int64  `json:"sender_id" validate:"gt=0"` // 发送方用户 ID，须为正整数
+		ReceiverId  int64  `json:"receiver_id" validate:"gt=0"` // 接收方用户 ID，须为正整数
+		Content     string `json:"content" validate:"notblank,maxrunes=8000"` // 消息内容，不能为空白且最多8000个字符
+		ClientMsgId string `json:"client_msg_id,optional" validate:"omitempty,max=64"` // 客户端幂等键
 	}
 	ChatSendMessageResp {
-		MessageId uint64 `json:"message_id"` // 已保存的消息 ID
+		MessageId   uint64 `json:"message_id"` // 已保存的消息 ID
+		ClientMsgId string `json:"client_msg_id,optional"` // 客户端幂等键
 	}
 	ChatGetHistoryReq {
 		UserId  int64 `json:"user_id" validate:"gt=0"` // 当前用户 ID，须为正整数
@@ -77,12 +79,13 @@ type (
 		Total    int64             `json:"total"` // 两人之间的消息总数
 	}
 	ChatMessageItem {
-		Id         uint64 `json:"id"` // 消息 ID
-		SenderId   int64  `json:"sender_id"` // 发送方用户 ID
-		ReceiverId int64  `json:"receiver_id"` // 接收方用户 ID
-		Content    string `json:"content"` // 消息内容
-		IsRead     int8   `json:"is_read"` // 是否已读，0 未读，1 已读
-		CreatedAt  string `json:"created_at"` // 发送时间
+		Id          uint64 `json:"id"` // 消息 ID
+		SenderId    int64  `json:"sender_id"` // 发送方用户 ID
+		ReceiverId  int64  `json:"receiver_id"` // 接收方用户 ID
+		Content     string `json:"content"` // 消息内容
+		IsRead      int8   `json:"is_read"` // 是否已读，0 未读，1 已读
+		CreatedAt   string `json:"created_at"` // 发送时间
+		ReceiverSeq uint64 `json:"receiver_seq,optional"` // 接收者补发游标
 	}
 	ChatGetQueueStatusResp {
 		OnlineUsers []int64 `json:"online_users"` // 当前在聊天队列中的用户 ID

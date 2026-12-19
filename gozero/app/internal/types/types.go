@@ -86,46 +86,90 @@ type ChatLeaveQueueResp struct {
 }
 
 type ChatMessageItem struct {
-	Id         uint64 `json:"id"`          // 消息 ID
-	SenderId   int64  `json:"sender_id"`   // 发送方用户 ID
-	ReceiverId int64  `json:"receiver_id"` // 接收方用户 ID
-	Content    string `json:"content"`     // 消息内容
-	IsRead     int8   `json:"is_read"`     // 是否已读，0 未读，1 已读
-	CreatedAt  string `json:"created_at"`  // 发送时间
+	Id          uint64 `json:"id"`                    // 消息 ID
+	SenderId    int64  `json:"sender_id"`             // 发送方用户 ID
+	ReceiverId  int64  `json:"receiver_id"`           // 接收方用户 ID
+	Content     string `json:"content"`               // 消息内容
+	IsRead      int8   `json:"is_read"`               // 是否已读，0 未读，1 已读
+	CreatedAt   string `json:"created_at"`            // 发送时间
+	ReceiverSeq uint64 `json:"receiver_seq,optional"` // 接收者补发游标
 }
 
 type ChatSSEConnectReq struct {
-	UserId *int64 `form:"user_id,optional" validate:"omitempty,gt=0"` // 当前用户 ID，可选；传入时须为正整数
+	UserId              *int64  `form:"user_id,optional" validate:"omitempty,gt=0"`                // 当前用户 ID，可选；传入时须为正整数
+	LastMessageSeq      *uint64 `form:"last_message_seq,optional" validate:"omitempty,gte=0"`      // 聊天接收游标，可选
+	LastNotificationSeq *uint64 `form:"last_notification_seq,optional" validate:"omitempty,gte=0"` // 通知接收游标，可选
 }
 
 type ChatSSEMessage struct {
-	Type         string           `json:"type"`              // 帧类型，消息通知为 message
-	UserId       int64            `json:"user_id"`           // 接收通知的用户 ID
-	UnreadCounts map[int64]int64  `json:"unread_counts"`     // 与各对端的未读数，key 为对端用户 ID
-	Message      *ChatMessageItem `json:"message,omitempty"` // 聊天消息体，无消息时省略
+	Id                  string              `json:"id,optional"`                    // SSE 事件 ID
+	Type                string              `json:"type"`                           // 帧类型
+	Ts                  string              `json:"ts,optional"`                    // 事件时间
+	UserId              int64               `json:"user_id,optional"`               // 接收通知的用户 ID
+	UnreadCounts        map[int64]int64     `json:"unread_counts,optional"`         // 与各对端的未读数
+	Message             *ChatMessageItem    `json:"message,optional"`               // 聊天消息体
+	Notice              *NotificationNotice `json:"notice,optional"`                // 业务通知体
+	SenderId            int64               `json:"sender_id,optional"`             // 已读回执的消息发送者
+	ReceiverId          int64               `json:"receiver_id,optional"`           // 已读回执的消息接收者
+	MessageId           uint64              `json:"message_id,optional"`            // 已读消息 ID
+	NotificationIds     []uint64            `json:"notification_ids,optional"`      // 指定已读通知 ID
+	MaxNotificationId   uint64              `json:"max_notification_id,optional"`   // 全部已读边界
+	MaxNotificationSeq  uint64              `json:"max_notification_seq,optional"`  // 全部已读通知序号边界
+	UnreadCount         int64               `json:"unread_count,optional"`          // 通知未读数
+	NotificationUnread  int64               `json:"notification_unread,optional"`   // 当前通知未读数
+	LastMessageSeq      uint64              `json:"last_message_seq,optional"`      // 聊天游标基线
+	LastNotificationSeq uint64              `json:"last_notification_seq,optional"` // 通知游标基线
+	NextMessageSeq      uint64              `json:"next_message_seq,optional"`      // 当前批次聊天游标
+	NextNotificationSeq uint64              `json:"next_notification_seq,optional"` // 当前批次通知游标
+	HasMore             bool                `json:"has_more,optional"`              // 是否仍有后续补发数据
+	Replayed            bool                `json:"replayed,optional"`              // 是否为补发帧
+	SelfSent            bool                `json:"self_sent,optional"`             // 是否为发送者多端同步帧
+	Reason              string              `json:"reason,optional"`                // 需要客户端回退时的原因
 }
 
 type ChatSendMessageReq struct {
-	SenderId   int64  `json:"sender_id" validate:"gt=0"`   // 发送方用户 ID，须为正整数
-	ReceiverId int64  `json:"receiver_id" validate:"gt=0"` // 接收方用户 ID，须为正整数
-	Content    string `json:"content" validate:"notblank"` // 消息内容，不能为空白
+	SenderId    int64  `json:"sender_id" validate:"gt=0"`                          // 发送方用户 ID，须为正整数
+	ReceiverId  int64  `json:"receiver_id" validate:"gt=0"`                        // 接收方用户 ID，须为正整数
+	Content     string `json:"content" validate:"notblank,maxrunes=8000"`          // 消息内容，不能为空白且最多8000个字符
+	ClientMsgId string `json:"client_msg_id,optional" validate:"omitempty,max=64"` // 客户端幂等键
 }
 
 type ChatSendMessageResp struct {
-	MessageId uint64 `json:"message_id"` // 已保存的消息 ID
+	MessageId   uint64 `json:"message_id"`             // 已保存的消息 ID
+	ClientMsgId string `json:"client_msg_id,optional"` // 客户端幂等键
 }
 
 type ChatWsConnectReq struct {
-	UserId *int64 `form:"user_id,optional" validate:"omitempty,gt=0"` // 当前用户 ID，可选；传入时须为正整数
+	UserId              *int64  `form:"user_id,optional" validate:"omitempty,gt=0"`                // 当前用户 ID，可选；传入时须为正整数
+	LastMessageSeq      *uint64 `form:"last_message_seq,optional" validate:"omitempty,gte=0"`      // 聊天接收游标，可选
+	LastNotificationSeq *uint64 `form:"last_notification_seq,optional" validate:"omitempty,gte=0"` // 通知接收游标，可选
 }
 
 type ChatWsMessage struct {
-	Type       string `json:"type"`                  // 帧类型：message、ping、pong、read、read_ack
-	SenderId   int64  `json:"sender_id,omitempty"`   // 发送方用户 ID，非消息帧可省略
-	ReceiverId int64  `json:"receiver_id,omitempty"` // 接收方用户 ID，非消息帧可省略
-	Content    string `json:"content,omitempty"`     // 消息内容，非消息帧可省略
-	MessageId  uint64 `json:"message_id,omitempty"`  // 消息 ID，非消息帧可省略
-	Timestamp  string `json:"timestamp,omitempty"`   // 发送时间，非消息帧可省略
+	Type                string              `json:"type"`                                                // 帧类型
+	SenderId            int64               `json:"sender_id,optional"`                                  // 发送方用户 ID
+	ReceiverId          int64               `json:"receiver_id,optional"`                                // 接收方用户 ID
+	Content             string              `json:"content,optional" validate:"omitempty,maxrunes=8000"` // 消息内容
+	MessageId           uint64              `json:"message_id,optional"`                                 // 消息 ID
+	ReceiverSeq         uint64              `json:"receiver_seq,optional"`                               // 接收者补发序号
+	UnreadCounts        map[int64]int64     `json:"unread_counts,optional"`                              // 与各对端的未读数
+	Timestamp           string              `json:"timestamp,optional"`                                  // 消息时间
+	ClientMsgId         string              `json:"client_msg_id,optional" validate:"omitempty,max=64"`  // 客户端幂等键
+	Code                int64               `json:"code,optional"`                                       // 失败状态码
+	Msg                 string              `json:"msg,optional"`                                        // 失败说明
+	LastMessageSeq      uint64              `json:"last_message_seq,optional"`                           // 聊天接收游标
+	LastNotificationSeq uint64              `json:"last_notification_seq,optional"`                      // 通知接收游标
+	NextMessageSeq      uint64              `json:"next_message_seq,optional"`                           // 当前批次聊天游标
+	NextNotificationSeq uint64              `json:"next_notification_seq,optional"`                      // 当前批次通知游标
+	HasMore             bool                `json:"has_more,optional"`                                   // 是否仍有后续补发数据
+	Replayed            bool                `json:"replayed,optional"`                                   // 是否为补发帧
+	SelfSent            bool                `json:"self_sent,optional"`                                  // 是否为发送者多端同步帧
+	NotificationIds     []uint64            `json:"notification_ids,optional"`                           // 指定已读通知 ID
+	MaxNotificationId   uint64              `json:"max_notification_id,optional"`                        // 全部已读边界
+	MaxNotificationSeq  uint64              `json:"max_notification_seq,optional"`                       // 全部已读通知序号边界
+	UnreadCount         int64               `json:"unread_count,optional"`                               // 通知未读数
+	Notice              *NotificationNotice `json:"notice,optional"`                                     // 业务通知体
+	NotificationUnread  int64               `json:"notification_unread,optional"`                        // 当前通知未读数
 }
 
 type GetSearchHistoryReq struct {
@@ -141,6 +185,73 @@ type GraphRelation struct {
 	Name   string  `json:"name"`   // 关联节点名称
 	Score  float64 `json:"score"`  // 关系得分
 	Reason string  `json:"reason"` // 命中原因
+}
+
+type NotificationListItem struct {
+	Id          uint64 `json:"id"`           // 通知 ID
+	Seq         uint64 `json:"seq"`          // 用户通知序号
+	Type        string `json:"type"`         // 通知类型
+	ArticleId   int64  `json:"article_id"`   // 文章 ID
+	Title       string `json:"title"`        // 文章标题
+	AuthorId    int64  `json:"author_id"`    // 作者 ID
+	AuthorName  string `json:"author_name"`  // 作者名称
+	PublishedAt string `json:"published_at"` // 发布时间
+	IsRead      bool   `json:"is_read"`      // 是否已读
+	CreatedAt   string `json:"created_at"`   // 通知创建时间
+}
+
+type NotificationListReq struct {
+	UserId    int64   `form:"user_id" validate:"gt=0"`                            // 当前用户 ID
+	BeforeSeq *uint64 `form:"before_seq,optional" validate:"omitempty,gte=0"`     // 向前翻页的通知序号
+	Limit     int     `form:"limit,optional,default=20" validate:"gte=1,lte=100"` // 返回条数
+}
+
+type NotificationListResp struct {
+	Items       []NotificationListItem `json:"items"`        // 通知列表
+	HasMore     bool                   `json:"has_more"`     // 是否仍有更早通知
+	NextCursor  uint64                 `json:"next_cursor"`  // 下一页游标
+	UnreadCount int64                  `json:"unread_count"` // 当前未读数
+}
+
+type NotificationNotice struct {
+	NotificationId  uint64 `json:"notification_id"`  // 通知 ID
+	NotificationSeq uint64 `json:"notification_seq"` // 用户通知序号
+	Type            string `json:"type"`             // 通知类型
+	ArticleId       int64  `json:"article_id"`       // 文章 ID
+	Title           string `json:"title"`            // 文章标题
+	AuthorId        int64  `json:"author_id"`        // 作者 ID
+	AuthorName      string `json:"author_name"`      // 作者名称
+	PublishedAt     string `json:"published_at"`     // 发布时间
+	UnreadCount     int64  `json:"unread_count"`     // 通知未读数
+}
+
+type NotificationReadAllReq struct {
+	UserId int64   `json:"user_id" validate:"gt=0"`                     // 当前用户 ID
+	MaxSeq *uint64 `json:"max_seq,optional" validate:"omitempty,gte=0"` // 已读至该通知序号，缺省时使用当前最高序号
+}
+
+type NotificationReadReq struct {
+	UserId          int64    `json:"user_id" validate:"gt=0"`                            // 当前用户 ID
+	NotificationIds []uint64 `json:"notification_ids" validate:"required,min=1,max=100"` // 要标记已读的通知 ID
+}
+
+type NotificationReadResp struct {
+	Updated     int64 `json:"updated"`      // 本次更新条数
+	UnreadCount int64 `json:"unread_count"` // 当前未读数
+}
+
+type NotificationUnreadCountReq struct {
+	UserId int64 `form:"user_id" validate:"gt=0"` // 当前用户 ID
+}
+
+type NotificationUnreadCountResp struct {
+	UnreadCount int64 `json:"unread_count"` // 当前未读数
+}
+
+type RealtimeAuditCleanupReq struct {
+}
+
+type RealtimeAuditCleanupResp struct {
 }
 
 type ScoreDetails struct {

@@ -9,6 +9,9 @@ import (
 	"app/common/constants"
 	"app/common/utils"
 	"app/internal/config"
+	"app/internal/hub"
+	chatservice "app/internal/logic/chat/service"
+	"app/internal/types"
 
 	"github.com/robfig/cron/v3"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -66,12 +69,63 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		LoggerContext:         newLoggerContext(zLogger),
 		MiddlewareContext:     newMiddlewareContext(zLogger, clientCtx.SpringClient, tokenUtil),
 	}
-	if models.ChatMessagesModel != nil {
-		serviceCtx.ChatHub.ConfigureReadMarker(models.ChatMessagesModel.MarkChatHistoryAsReadThrough)
+	if infrastructure.MySQLConn != nil {
+		audit := hub.NewAuditWriter(infrastructure.MySQLConn, zLogger, c.Port, c.Realtime.InstanceID)
+		serviceCtx.HubContext.RealtimeAudit = audit
+		serviceCtx.ChatHub.ConfigureAudit(audit)
+		serviceCtx.SSEHub.ConfigureAudit(audit)
 	}
-
-	// 实时通信组件组装到 HubContext 分域
+	// 实时通信组件先于业务回调装配，确保发送服务使用同一条跨实例消息总线
 	setupRealtime(serviceContext, serviceCtx.HubContext, infrastructure.RedisClient, zLogger)
+	if models.ChatMessagesModel != nil && models.UserNotificationsModel != nil {
+		chatService := chatservice.NewService(models.ChatMessagesModel, serviceCtx.RealtimeBus, serviceCtx.RealtimeDispatcher, zLogger)
+		serviceCtx.ChatHub.ConfigureReadMarker(chatService.MarkChatRead)
+		serviceCtx.ChatHub.ConfigureMessageSender(func(
+			ctx context.Context,
+			senderID int64,
+			receiverID int64,
+			content string,
+			clientMsgID string,
+		) (uint64, uint64, string, error) {
+			result, err := chatService.SendChatMessage(ctx, senderID, receiverID, content, clientMsgID)
+			if err != nil {
+				return 0, 0, "", err
+			}
+			return result.MessageID, result.ReceiverSeq, result.Timestamp, nil
+		})
+		syncService := hub.NewSyncService(models.ChatMessagesModel, models.UserNotificationsModel)
+		serviceCtx.ChatHub.ConfigureInitialState(syncService.WSInitial)
+		serviceCtx.ChatHub.ConfigureSynchronizer(func(
+			ctx context.Context,
+			userID int64,
+			lastChatSeq uint64,
+			lastNotificationSeq uint64,
+		) ([]types.ChatWsMessage, error) {
+			result, err := syncService.Sync(ctx, userID, lastChatSeq, lastNotificationSeq, constants.RealtimeSyncBatchSize)
+			if err != nil {
+				return nil, err
+			}
+			frames := result.WSFrames
+			return append(frames, hub.SyncDoneWS(result)), nil
+		})
+		serviceCtx.SSEHub.ConfigureRealtime(syncService.SSEInitial, func(
+			ctx context.Context,
+			userID int64,
+			lastChatSeq uint64,
+			lastNotificationSeq uint64,
+		) (hub.SSEReplayResult, error) {
+			result, err := syncService.Sync(ctx, userID, lastChatSeq, lastNotificationSeq, constants.RealtimeSyncBatchSize)
+			if err != nil {
+				return hub.SSEReplayResult{}, err
+			}
+			return hub.SSEReplayResult{
+				Frames:              result.SSEFrames,
+				NextChatSeq:         result.NextChatSeq,
+				NextNotificationSeq: result.NextNotificationSeq,
+				HasMore:             result.HasMore,
+			}, nil
+		})
+	}
 
 	return serviceCtx
 }
@@ -93,6 +147,14 @@ func (sc *ServiceContext) Close() {
 	if sc.RuntimeContext != nil && sc.RuntimeContext.TaskScheduler != nil {
 		sc.RuntimeContext.TaskScheduler.Stop()
 	}
+	if sc.HubContext != nil {
+		if sc.ChatHub != nil {
+			sc.ChatHub.CloseAll(constants.CloseReasonServerShutdown)
+		}
+		if sc.SSEHub != nil {
+			sc.SSEHub.CloseAll()
+		}
+	}
 	if sc.RuntimeContext != nil && sc.Cancel != nil {
 		sc.Cancel()
 	}
@@ -101,6 +163,9 @@ func (sc *ServiceContext) Close() {
 	}
 	if sc.ClientContext != nil {
 		sc.ClientContext.Close()
+	}
+	if sc.HubContext != nil && sc.RealtimeAudit != nil {
+		sc.RealtimeAudit.Close()
 	}
 	if sc.InfrastructureContext != nil {
 		sc.InfrastructureContext.Close()

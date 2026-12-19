@@ -11,6 +11,7 @@ import (
 type ChatMessageModelFake struct {
 	chatMessages.ChatMessagesModel
 	Created   *chatMessages.ChatMessages
+	CreateNew bool
 	CreateErr error
 	Unread    map[int64]int64
 	UnreadErr error
@@ -30,14 +31,35 @@ type ChatMessageModelFake struct {
 	SingleOtherID int64
 }
 
-// CreateChatMessage 记录待保存的消息，成功时回填固定主键与创建时间
-func (m *ChatMessageModelFake) CreateChatMessage(_ context.Context, message *chatMessages.ChatMessages) error {
-	m.Created = message
-	if m.CreateErr == nil {
-		message.Id = 42
-		message.CreatedAt = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+// CreateChatMessageIdempotent 模拟幂等消息创建并为新消息回填主键与用户序号
+func (m *ChatMessageModelFake) CreateChatMessageIdempotent(_ context.Context, message *chatMessages.ChatMessages, clientMsgID string) (bool, error) {
+	if m.CreateErr != nil {
+		return false, m.CreateErr
 	}
-	return m.CreateErr
+	if m.Created != nil && !m.CreateNew {
+		*message = *m.Created
+		return false, nil
+	}
+	m.Created = message
+	message.Id = 42
+	message.ReceiverSeq = 7
+	message.ClientMsgId.String = clientMsgID
+	message.ClientMsgId.Valid = clientMsgID != ""
+	message.CreatedAt = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	return true, nil
+}
+
+// GetMessagesAfterSeq 测试替身返回预置的聊天补发记录
+func (m *ChatMessageModelFake) GetMessagesAfterSeq(_ context.Context, _ int64, _ uint64, limit int) ([]*chatMessages.ChatMessages, bool, error) {
+	if len(m.Messages) > limit {
+		return m.Messages[:limit], true, nil
+	}
+	return m.Messages, false, nil
+}
+
+// GetChatSequence 返回测试替身的固定聊天游标
+func (m *ChatMessageModelFake) GetChatSequence(context.Context, int64) (uint64, error) {
+	return 7, nil
 }
 
 // GetAllUnreadCounts 返回预置的未读映射或错误

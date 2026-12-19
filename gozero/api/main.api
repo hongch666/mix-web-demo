@@ -11,6 +11,7 @@ info (
 import (
 	"./chat/chat.api"
 	"./chat/stream.api"
+	"./notification/notification.api"
 	"./search/search.api"
 	"./sqlTools/sqlTools.api"
 	"./task/task.api"

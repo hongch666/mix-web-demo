@@ -2,8 +2,10 @@ package hub
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"app/common/constants"
 	"app/internal/types"
 )
 
@@ -44,6 +46,35 @@ func TestFormatSSEMessage(t *testing.T) {
 	message := FormatSSEMessage(map[string]string{"type": "message"})
 	if message != "data: {\"type\":\"message\"}\n\n" {
 		t.Fatalf("unexpected SSE format: %q", message)
+	}
+}
+
+func TestFormatSSEMessageUsesCursorIDExceptForSelfSentFrames(t *testing.T) {
+	frame := &types.ChatSSEMessage{Id: "chat:8", Type: "message"}
+	formatted := FormatSSEMessage(frame)
+	if !strings.HasPrefix(formatted, "id: chat:8\ndata: ") {
+		t.Fatalf("SSE 消息应包含事件 ID: %q", formatted)
+	}
+	valueFormatted := FormatSSEMessage(*frame)
+	if !strings.HasPrefix(valueFormatted, "id: chat:8\ndata: ") {
+		t.Fatalf("值类型补发帧应包含事件 ID: %q", valueFormatted)
+	}
+	frame.SelfSent = true
+	formatted = FormatSSEMessage(frame)
+	if strings.HasPrefix(formatted, "id:") {
+		t.Fatalf("自同步帧不应推进 SSE 游标: %q", formatted)
+	}
+}
+
+func TestSSEHubRejectsConnectionOverUserLimit(t *testing.T) {
+	hub := newSSEHubForTest()
+	for index := 0; index < constants.RealtimeMaxConnectionsPerUser; index++ {
+		if !hub.RegisterClient(context.Background(), 7, NewConnectionID("sse"), make(chan any, 1), make(chan bool)) {
+			t.Fatalf("第 %d 条连接未注册", index)
+		}
+	}
+	if hub.RegisterClient(context.Background(), 7, "overflow", make(chan any, 1), make(chan bool)) {
+		t.Fatal("超过单用户连接上限的连接应被拒绝")
 	}
 }
 

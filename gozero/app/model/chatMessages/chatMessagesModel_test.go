@@ -3,6 +3,7 @@ package chatMessages
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,12 +33,28 @@ func (c *recordConn) ExecCtx(_ context.Context, query string, args ...any) (sql.
 	return insertResult{}, nil
 }
 
-// QueryRowCtx 填充固定记录，模拟插入后按主键回查
-func (c *recordConn) QueryRowCtx(_ context.Context, v any, _ string, _ ...any) error {
-	if message, ok := v.(*ChatMessages); ok {
-		*message = ChatMessages{Id: 42, SenderId: 1, ReceiverId: 2, Content: "hello"}
+// QueryRowCtx 按查询类型填充固定记录，模拟游标读取、幂等查询与插入后按主键回查
+func (c *recordConn) QueryRowCtx(_ context.Context, v any, query string, _ ...any) error {
+	if strings.Contains(query, "realtime_user_cursors") {
+		if sequence, ok := v.(*uint64); ok {
+			*sequence = 0
+		}
+		return nil
+	}
+	if strings.Contains(query, "where `sender_id` = ? and `client_msg_id` = ?") {
+		return sqlx.ErrNotFound
+	}
+	if strings.Contains(query, "where `id` = ?") {
+		if message, ok := v.(*ChatMessages); ok {
+			*message = ChatMessages{Id: 42, SenderId: 1, ReceiverId: 2, Content: "hello"}
+		}
 	}
 	return nil
+}
+
+// TransactCtx 用当前记录连接充当事务会话执行回调，供幂等插入测试使用
+func (c *recordConn) TransactCtx(_ context.Context, fn func(context.Context, sqlx.Session) error) error {
+	return fn(context.Background(), c)
 }
 
 // newRecordModel 组合记录型连接构造模型实例
@@ -56,7 +73,7 @@ func TestCustomChatMessagesModelInsertSkipsGeneratedColumns(t *testing.T) {
 	assert.NotContains(t, conn.execQuery, "conversation_low")
 	assert.NotContains(t, conn.execQuery, "conversation_high")
 	assert.NotContains(t, conn.execQuery, "created_at")
-	assert.Equal(t, []any{int64(1), int64(2), "hello", int64(0)}, conn.execArgs)
+	assert.Equal(t, []any{int64(1), int64(2), "hello", sql.NullString{}, uint64(0), int64(0)}, conn.execArgs)
 }
 
 // TestCustomChatMessagesModelUpdateSkipsGeneratedColumns 校验生成的更新语句不写生成列与 created_at
@@ -69,17 +86,18 @@ func TestCustomChatMessagesModelUpdateSkipsGeneratedColumns(t *testing.T) {
 	assert.NotContains(t, conn.execQuery, "conversation_low")
 	assert.NotContains(t, conn.execQuery, "conversation_high")
 	assert.NotContains(t, conn.execQuery, "created_at")
-	assert.Equal(t, []any{int64(1), int64(2), "hello", int64(1), uint64(7)}, conn.execArgs)
+	assert.Equal(t, []any{int64(1), int64(2), "hello", sql.NullString{}, uint64(0), int64(1), uint64(7)}, conn.execArgs)
 }
 
-// TestCustomChatMessagesModelCreateChatMessageBackfillsId 校验插入后回填自增主键，且插入语句同样不写生成列
+// TestCustomChatMessagesModelCreateChatMessageBackfillsId 校验幂等插入后回填自增主键
 func TestCustomChatMessagesModelCreateChatMessageBackfillsId(t *testing.T) {
 	model, conn := newRecordModel()
 	message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
 
-	err := model.CreateChatMessage(context.Background(), message)
+	created, err := model.CreateChatMessageIdempotent(context.Background(), message, "client-1")
 
 	assert.NoError(t, err)
+	assert.True(t, created)
 	assert.NotContains(t, conn.execQuery, "conversation_low")
 	assert.Equal(t, uint64(42), message.Id)
 }

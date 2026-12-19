@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"app/common/constants"
+	"app/common/exceptions"
 	"app/common/utils"
 	"app/internal/types"
 
@@ -18,13 +20,26 @@ import (
 
 // WebSocket客户端
 type Client struct {
-	UserID       int64
-	ConnectionID string
-	hub          *ChatHub
-	Conn         *websocket.Conn
-	Send         chan []byte
-	MarkRead     func(context.Context, int64, int64, uint64) error
-	closeOnce    sync.Once
+	Context       context.Context
+	UserID        int64
+	ConnectionID  string
+	hub           *ChatHub
+	Conn          *websocket.Conn
+	Send          chan []byte
+	SendRequests  chan *types.ChatWsMessage
+	Done          chan struct{}
+	MarkRead      func(context.Context, int64, int64, uint64) error
+	SendMessage   SendMessageCallback
+	SyncMessages  SyncMessagesCallback
+	InitialState  WSInitialStateCallback
+	Audit         *AuditWriter
+	AuditOpen     bool
+	ConnectedAt   time.Time
+	CloseReason   string
+	cancel        context.CancelFunc
+	closeReasonMu sync.Mutex
+	syncMu        sync.Mutex
+	closeOnce     sync.Once
 	*utils.ZeroLogger
 }
 
@@ -40,7 +55,28 @@ type ChatQueue struct {
 type ChatHub struct {
 	queue    *ChatQueue
 	markRead func(context.Context, int64, int64, uint64) error
+	send     SendMessageCallback
+	sync     SyncMessagesCallback
+	initial  WSInitialStateCallback
+	audit    *AuditWriter
 	*utils.ZeroLogger
+}
+
+// SendMessageCallback 保存消息并返回服务端确认信息
+type SendMessageCallback func(context.Context, int64, int64, string, string) (uint64, uint64, string, error)
+
+// SyncMessagesCallback 查询一页补发帧并返回同步完成帧
+type SyncMessagesCallback func(context.Context, int64, uint64, uint64) ([]types.ChatWsMessage, error)
+
+// WSInitialStateCallback 查询 WebSocket 首帧需要的未读数和游标基线
+type WSInitialStateCallback func(context.Context, int64) (types.ChatWsMessage, error)
+
+// WebSocketConnectionOptions 保存连接游标与审计所需的客户端元数据
+type WebSocketConnectionOptions struct {
+	LastMessageSeq      *uint64
+	LastNotificationSeq *uint64
+	RemoteAddr          string
+	UserAgent           string
 }
 
 // NewChatQueue 创建空的聊天连接队列
@@ -58,21 +94,95 @@ func (s *ChatHub) ConfigureReadMarker(markRead func(context.Context, int64, int6
 	s.markRead = markRead
 }
 
+// ConfigureMessageSender 在服务装配阶段注入共享聊天发送服务
+func (s *ChatHub) ConfigureMessageSender(send SendMessageCallback) {
+	s.send = send
+}
+
+// ConfigureSynchronizer 在服务装配阶段注入聊天与通知补发查询
+func (s *ChatHub) ConfigureSynchronizer(syncMessages SyncMessagesCallback) {
+	s.sync = syncMessages
+}
+
+// ConfigureInitialState 在服务装配阶段注入 WebSocket 首帧状态查询
+func (s *ChatHub) ConfigureInitialState(initial WSInitialStateCallback) {
+	s.initial = initial
+}
+
+// ConfigureAudit 在服务装配阶段注入连接审计 writer
+func (s *ChatHub) ConfigureAudit(writer *AuditWriter) {
+	s.audit = writer
+}
+
 // HandleWebSocketConnection 接管已升级的连接并启动读写处理，ctx 取请求上下文：连接级 logger 由它派生，加入/离开队列等日志才能带上建立连接时的 trace_id
-func (s *ChatHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.Conn, userID int64) {
+func (s *ChatHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.Conn, userID int64, options ...WebSocketConnectionOptions) {
+	var option WebSocketConnectionOptions
+	if len(options) > 0 {
+		option = options[0]
+	}
+	// HTTP handler 返回后请求 context 会被取消，连接级后续操作使用脱离取消的连接 context，由 Shutdown 统一释放
+	//nolint:contextcheck // 连接生命周期必须脱离 HTTP 请求返回时的自动取消
+	connectionCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	client := &Client{
+		Context:      connectionCtx,
+		cancel:       cancel,
 		UserID:       userID,
 		ConnectionID: NewConnectionID("ws"),
 		Conn:         conn,
 		Send:         make(chan []byte, constants.WebSocketSendBufferSize),
+		SendRequests: make(chan *types.ChatWsMessage, constants.WebSocketSendBufferSize),
+		Done:         make(chan struct{}),
 		MarkRead:     s.markRead,
+		SendMessage:  s.send,
+		SyncMessages: s.sync,
+		InitialState: s.initial,
+		Audit:        s.audit,
+		ConnectedAt:  time.Now(),
+		CloseReason:  constants.CloseReasonClientDisconnect,
 	}
 	if s.ZeroLogger != nil && ctx != nil {
 		client.ZeroLogger = s.ZeroLogger.WithContext(ctx)
 	}
-	s.JoinQueue(userID, client)
+	if !s.JoinQueue(userID, client) {
+		cancel()
+		_ = conn.Close()
+		return
+	}
+	if client.Audit != nil {
+		client.AuditOpen = client.Audit.RecordOpen(connectionCtx, "ws", client.ConnectionID, userID, option.RemoteAddr, option.UserAgent)
+	}
+	if client.InitialState != nil {
+		initCtx, initCancel := context.WithTimeout(connectionCtx, constants.WebSocketSendTimeout)
+		initialFrame, err := client.InitialState(initCtx, userID)
+		initCancel()
+		if err != nil {
+			client.setCloseReason(constants.CloseReasonServerInitializationError)
+			s.LeaveQueueIfMatch(connectionCtx, userID, client.ConnectionID, client)
+			return
+		}
+		initialFrame.Type = constants.RealtimeConnectedFrameType
+		if err := client.sendFrame(connectionCtx, initialFrame); err != nil {
+			return
+		}
+	}
 	utils.SafeGo(s.ZeroLogger, "websocket_write_pump", client.WritePump)
+	utils.SafeGo(s.ZeroLogger, "websocket_send_worker", client.SendWorker)
 	utils.SafeGo(s.ZeroLogger, "websocket_read_pump", client.ReadPump)
+	if option.LastMessageSeq != nil || option.LastNotificationSeq != nil {
+		var chatSeq, notificationSeq uint64
+		if option.LastMessageSeq != nil {
+			chatSeq = *option.LastMessageSeq
+		}
+		if option.LastNotificationSeq != nil {
+			notificationSeq = *option.LastNotificationSeq
+		}
+		//nolint:contextcheck // 连接生命周期脱离 HTTP 请求取消，由连接 context 管控
+		utils.SafeGo(s.ZeroLogger, "websocket_initial_sync", func() {
+			if err := client.handleSync(client.context(), chatSeq, notificationSeq); err != nil && client.ZeroLogger != nil {
+				client.Error(fmt.Sprintf(constants.WS_SYNC_HANDLE_FAIL, err))
+			}
+		})
+	}
 }
 
 // NewConnectionID 生成连接标识
@@ -81,9 +191,9 @@ func NewConnectionID(prefix string) string {
 }
 
 // 加入队列
-func (s *ChatHub) JoinQueue(userID int64, client *Client) {
+func (s *ChatHub) JoinQueue(userID int64, client *Client) bool {
 	if client == nil {
-		return
+		return false
 	}
 	if client.ConnectionID == "" {
 		client.ConnectionID = NewConnectionID("ws")
@@ -98,6 +208,10 @@ func (s *ChatHub) JoinQueue(userID int64, client *Client) {
 	if _, ok := queue.clients[userID]; !ok {
 		queue.clients[userID] = make(map[string]*Client)
 	}
+	if _, exists := queue.clients[userID][client.ConnectionID]; !exists && len(queue.clients[userID]) >= constants.RealtimeMaxConnectionsPerUser {
+		queue.mu.Unlock()
+		return false
+	}
 	queue.clients[userID][client.ConnectionID] = client
 	client.hub = s
 	queue.mu.Unlock()
@@ -108,6 +222,7 @@ func (s *ChatHub) JoinQueue(userID int64, client *Client) {
 	if client.ZeroLogger != nil {
 		client.ZeroLogger.Info(constants.USER_JOINED_QUEUE_MESSAGE)
 	}
+	return true
 }
 
 // 离开队列
@@ -122,10 +237,11 @@ func (s *ChatHub) LeaveQueue(userID int64) {
 	if clients, ok := queue.clients[userID]; ok {
 		delete(queue.clients, userID)
 		for _, client := range clients {
+			client.setCloseReason(constants.CloseReasonServerLeave)
 			if logger == nil {
 				logger = client.ZeroLogger
 			}
-			client.Shutdown()
+			client.Shutdown(client.context())
 		}
 	}
 	queue.mu.Unlock()
@@ -151,7 +267,7 @@ func (s *ChatHub) LeaveQueueIfMatch(ctx context.Context, userID int64, connectio
 	currentClients, ok := queue.clients[userID]
 	currentClient, exists := currentClients[connectionID]
 	if ok && exists && currentClient == client {
-		client.Shutdown()
+		client.Shutdown(ctx)
 		delete(currentClients, connectionID)
 		if len(currentClients) == 0 {
 			delete(queue.clients, userID)
@@ -180,6 +296,16 @@ func (s *ChatHub) IsUserInQueue(userID int64) bool {
 	userExists := exists && len(clients) > 0
 	queue.mu.RUnlock()
 	return userExists
+}
+
+// CanAcceptConnection 判断用户是否仍可建立一条新的 WebSocket 连接
+func (s *ChatHub) CanAcceptConnection(userID int64) bool {
+	if s == nil || s.queue == nil {
+		return true
+	}
+	s.queue.mu.RLock()
+	defer s.queue.mu.RUnlock()
+	return len(s.queue.clients[userID]) < constants.RealtimeMaxConnectionsPerUser
 }
 
 // 获取队列中的用户
@@ -282,20 +408,66 @@ func (s *ChatHub) GetAllUsersInQueue() []int64 {
 	return users
 }
 
+// CloseAll 关闭当前实例的全部 WebSocket 连接并写入服务关闭原因
+func (s *ChatHub) CloseAll(reason string) {
+	if strings.TrimSpace(reason) == "" {
+		reason = constants.CloseReasonServerShutdown
+	}
+	for _, userID := range s.GetAllUsersInQueue() {
+		for _, client := range s.GetUserClients(userID) {
+			client.setCloseReason(reason)
+			s.LeaveQueueIfMatch(context.Background(), userID, client.ConnectionID, client)
+		}
+	}
+}
+
 // Shutdown 安全关闭客户端资源，允许重复调用
-func (c *Client) Shutdown() {
+func (c *Client) Shutdown(ctx context.Context) {
 	if c == nil {
 		return
 	}
 
 	c.closeOnce.Do(func() {
+		if c.AuditOpen && c.Audit != nil {
+			c.Audit.RecordClose(ctx, c.ConnectionID, c.getCloseReason(), c.ConnectedAt)
+		}
+		if c.Done != nil {
+			close(c.Done)
+		}
 		if c.Conn != nil {
 			_ = c.Conn.Close()
 		}
 		if c.Send != nil {
 			close(c.Send)
 		}
+		if c.cancel != nil {
+			c.cancel()
+		}
 	})
+}
+
+func (c *Client) setCloseReason(reason string) {
+	c.closeReasonMu.Lock()
+	if c.CloseReason == "" || c.CloseReason == constants.CloseReasonClientDisconnect {
+		c.CloseReason = reason
+	}
+	c.closeReasonMu.Unlock()
+}
+
+func (c *Client) getCloseReason() string {
+	c.closeReasonMu.Lock()
+	defer c.closeReasonMu.Unlock()
+	if c.CloseReason == "" {
+		return constants.CloseReasonClientDisconnect
+	}
+	return c.CloseReason
+}
+
+func (c *Client) context() context.Context {
+	if c.Context != nil {
+		return c.Context
+	}
+	return context.Background()
 }
 
 // SafeSend 向客户端发送消息；如果连接已关闭或 channel 已关闭，返回 false 而不是 panic
@@ -322,7 +494,7 @@ func (c *Client) ReadPump() {
 			chatHub = NewChatHub(c.ZeroLogger)
 		}
 		// 离开队列的日志优先使用连接级 logger（已带建立连接时的 trace_id），此处 ctx 仅占位
-		chatHub.LeaveQueueIfMatch(context.Background(), c.UserID, c.ConnectionID, c)
+		chatHub.LeaveQueueIfMatch(c.context(), c.UserID, c.ConnectionID, c)
 	}()
 
 	c.Conn.SetReadLimit(constants.WebSocketReadLimit)
@@ -333,7 +505,9 @@ func (c *Client) ReadPump() {
 	for {
 		_, messageBytes, err := c.Conn.ReadMessage()
 		if err != nil {
+			c.setCloseReason(constants.CloseReasonClientDisconnect)
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
+				c.setCloseReason(constants.CloseReasonNetworkError)
 				if c.ZeroLogger != nil {
 					c.Error(fmt.Sprintf(constants.WS_ERROR, err))
 				}
@@ -364,11 +538,109 @@ func (c *Client) ReadPump() {
 				return
 			}
 		case constants.READ_RECEIPT_MESSAGE:
-			if err := c.handleReadReceipt(&wsMessage); err != nil && c.ZeroLogger != nil {
-				c.Error(fmt.Sprintf(constants.WS_READ_RECEIPT_HANDLE_FAIL, err))
-			}
+			readMessage := wsMessage
+			utils.SafeGo(c.ZeroLogger, "websocket_read_receipt", func() {
+				if err := c.handleReadReceipt(&readMessage); err != nil && c.ZeroLogger != nil {
+					c.Error(fmt.Sprintf(constants.WS_READ_RECEIPT_HANDLE_FAIL, err))
+				}
+			})
+		case constants.ChatSendFrameType:
+			c.handleSendRequest(&wsMessage)
+		case constants.ChatSyncFrameType:
+			utils.SafeGo(c.ZeroLogger, "websocket_sync", func() {
+				if err := c.handleSync(c.context(), wsMessage.LastMessageSeq, wsMessage.LastNotificationSeq); err != nil && c.ZeroLogger != nil {
+					c.Error(fmt.Sprintf(constants.WS_SYNC_HANDLE_FAIL, err))
+				}
+			})
 		}
 	}
+}
+
+func (c *Client) handleSync(parent context.Context, lastChatSeq, lastNotificationSeq uint64) error {
+	c.syncMu.Lock()
+	defer c.syncMu.Unlock()
+	if c.SyncMessages == nil {
+		return fmt.Errorf("%s", constants.CHAT_SYNC_SERVICE_UNAVAILABLE_ERROR)
+	}
+	ctx, cancel := context.WithTimeout(parent, constants.WebSocketSendTimeout)
+	defer cancel()
+	frames, err := c.SyncMessages(ctx, c.UserID, lastChatSeq, lastNotificationSeq)
+	if err != nil {
+		return err
+	}
+	for _, frame := range frames {
+		if err := c.sendFrame(ctx, frame); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) handleSendRequest(message *types.ChatWsMessage) {
+	if message == nil || message.ReceiverId <= 0 || strings.TrimSpace(message.Content) == "" ||
+		message.ClientMsgId == "" || len(message.ClientMsgId) > constants.ClientMessageIDMaxLength ||
+		len([]rune(strings.TrimSpace(message.Content))) > constants.WebSocketMessageMaxRunes {
+		c.sendNack(message, constants.HttpBadRequest, constants.WS_SEND_REQUEST_INVALID_ERROR)
+		return
+	}
+	select {
+	case c.SendRequests <- message:
+	default:
+		c.sendNack(message, constants.HttpTooManyRequests, constants.WS_SEND_QUEUE_FULL_ERROR)
+	}
+}
+
+// SendWorker 串行处理单连接的聊天发送请求，避免阻塞 WebSocket 读取循环
+func (c *Client) SendWorker() {
+	for {
+		select {
+		case <-c.Done:
+			return
+		case request := <-c.SendRequests:
+			if request == nil || c.SendMessage == nil {
+				c.sendNack(request, constants.HttpInternalServerError, constants.CHAT_SEND_SERVICE_UNAVAILABLE_ERROR)
+				continue
+			}
+			ctx, cancel := context.WithTimeout(c.context(), constants.WebSocketSendTimeout)
+			messageID, receiverSeq, timestamp, err := c.SendMessage(ctx, c.UserID, request.ReceiverId, strings.TrimSpace(request.Content), request.ClientMsgId)
+			cancel()
+			if err != nil {
+				code := int64(constants.HttpInternalServerError)
+				if businessErr, ok := exceptions.IsBusinessError(err); ok {
+					code = int64(businessErr.BusinessCode())
+				}
+				c.sendNack(request, code, err.Error())
+				continue
+			}
+			ack := types.ChatWsMessage{
+				Type: constants.ChatSendAckFrameType, ClientMsgId: request.ClientMsgId,
+				MessageId: messageID, ReceiverSeq: receiverSeq, Timestamp: timestamp,
+			}
+			_ = c.sendFrame(c.context(), ack)
+		}
+	}
+}
+
+func (c *Client) sendNack(request *types.ChatWsMessage, code int64, message string) {
+	frame := types.ChatWsMessage{Type: constants.ChatSendNackFrameType, Code: code, Msg: message}
+	if request != nil {
+		frame.ClientMsgId = request.ClientMsgId
+	}
+	_ = c.sendFrame(c.context(), frame)
+}
+
+func (c *Client) sendFrame(ctx context.Context, frame types.ChatWsMessage) error {
+	payload, err := json.Marshal(frame)
+	if err != nil {
+		return err
+	}
+	if !c.SafeSend(payload) {
+		if c.hub != nil {
+			c.hub.LeaveQueueIfMatch(ctx, c.UserID, c.ConnectionID, c)
+		}
+		return fmt.Errorf("%s", constants.WS_SEND_QUEUE_FULL_ERROR)
+	}
+	return nil
 }
 
 // handleReadReceipt 处理已读回执消息，调用 MarkRead 标记已读并向客户端回执确认
@@ -380,30 +652,17 @@ func (c *Client) handleReadReceipt(message *types.ChatWsMessage) error {
 		return fmt.Errorf("%s", constants.WS_READ_RECEIPT_INVALID)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), constants.WebSocketReadReceiptTimeout)
+	ctx, cancel := context.WithTimeout(c.context(), constants.WebSocketReadReceiptTimeout)
 	defer cancel()
 	if err := c.MarkRead(ctx, c.UserID, message.SenderId, message.MessageId); err != nil {
 		return err
-	}
-
-	ackBytes, err := json.Marshal(types.ChatWsMessage{
-		Type:       constants.READ_RECEIPT_ACK,
-		SenderId:   message.SenderId,
-		ReceiverId: c.UserID,
-		MessageId:  message.MessageId,
-	})
-	if err != nil {
-		return err
-	}
-	if !c.SafeSend(ackBytes) {
-		return fmt.Errorf("%s", constants.WS_READ_RECEIPT_ACK_FAIL)
 	}
 	return nil
 }
 
 // WritePump 将发送队列中的消息写出并按周期发送 Ping 保活，写出失败或队列关闭时退出
 func (c *Client) WritePump() {
-	defer c.Shutdown()
+	defer c.Shutdown(c.context())
 	pingTicker := time.NewTicker(constants.WebSocketPingInterval)
 	defer pingTicker.Stop()
 
@@ -415,6 +674,7 @@ func (c *Client) WritePump() {
 			}
 			_ = c.Conn.SetWriteDeadline(time.Now().Add(constants.WebSocketWriteWait))
 			if err := c.Conn.WriteMessage(websocket.TextMessage, message); err != nil {
+				c.setCloseReason(constants.CloseReasonServerWriteError)
 				if c.ZeroLogger != nil {
 					c.Error(fmt.Sprintf(constants.WS_WRITE_MESSAGE_FAIL, err))
 				}
@@ -422,6 +682,7 @@ func (c *Client) WritePump() {
 			}
 		case <-pingTicker.C:
 			if err := c.Conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(constants.WebSocketWriteWait)); err != nil {
+				c.setCloseReason(constants.CloseReasonServerWriteError)
 				if c.ZeroLogger != nil {
 					c.Error(fmt.Sprintf(constants.WS_WRITE_MESSAGE_FAIL, err))
 				}

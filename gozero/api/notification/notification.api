@@ -1,0 +1,82 @@
+syntax = "v2"
+
+@server (
+	group:      notification
+	tags:       notification
+	prefix:     /notifications
+	middleware: UserContextMiddleware,RecoveryMiddleware,AllowSelfMiddleware
+)
+service App {
+	@doc (
+		summary:     "获取通知列表"
+		description: "按通知序号游标分页获取当前用户通知"
+	)
+	@handler NotificationListHandler
+	get / (NotificationListReq) returns (NotificationListResp)
+
+	@doc (
+		summary:     "获取通知未读数"
+		description: "获取当前用户的通知未读数"
+	)
+	@handler NotificationUnreadCountHandler
+	get /unread-count (NotificationUnreadCountReq) returns (NotificationUnreadCountResp)
+
+	@doc (
+		summary:     "标记通知已读"
+		description: "将指定通知标记为已读并同步所有在线连接"
+	)
+	@handler NotificationReadHandler
+	post /read (NotificationReadReq) returns (NotificationReadResp)
+
+	@doc (
+		summary:     "标记全部通知已读"
+		description: "将指定通知序号及之前的通知标记为已读并同步所有在线连接"
+	)
+	@handler NotificationReadAllHandler
+	post /read-all (NotificationReadAllReq) returns (NotificationReadResp)
+}
+
+type (
+	NotificationListReq {
+		UserId    int64   `form:"user_id" validate:"gt=0"` // 当前用户 ID
+		BeforeSeq *uint64 `form:"before_seq,optional" validate:"omitempty,gte=0"` // 向前翻页的通知序号
+		Limit     int     `form:"limit,optional,default=20" validate:"gte=1,lte=100"` // 返回条数
+	}
+	NotificationListItem {
+		Id          uint64 `json:"id"` // 通知 ID
+		Seq         uint64 `json:"seq"` // 用户通知序号
+		Type        string `json:"type"` // 通知类型
+		ArticleId   int64  `json:"article_id"` // 文章 ID
+		Title       string `json:"title"` // 文章标题
+		AuthorId    int64  `json:"author_id"` // 作者 ID
+		AuthorName  string `json:"author_name"` // 作者名称
+		PublishedAt string `json:"published_at"` // 发布时间
+		IsRead      bool   `json:"is_read"` // 是否已读
+		CreatedAt   string `json:"created_at"` // 通知创建时间
+	}
+	NotificationListResp {
+		Items       []NotificationListItem `json:"items"` // 通知列表
+		HasMore     bool                   `json:"has_more"` // 是否仍有更早通知
+		NextCursor  uint64                 `json:"next_cursor"` // 下一页游标
+		UnreadCount int64                  `json:"unread_count"` // 当前未读数
+	}
+	NotificationUnreadCountReq {
+		UserId int64 `form:"user_id" validate:"gt=0"` // 当前用户 ID
+	}
+	NotificationUnreadCountResp {
+		UnreadCount int64 `json:"unread_count"` // 当前未读数
+	}
+	NotificationReadReq {
+		UserId          int64    `json:"user_id" validate:"gt=0"` // 当前用户 ID
+		NotificationIds []uint64 `json:"notification_ids" validate:"required,min=1,max=100"` // 要标记已读的通知 ID
+	}
+	NotificationReadAllReq {
+		UserId int64   `json:"user_id" validate:"gt=0"` // 当前用户 ID
+		MaxSeq *uint64 `json:"max_seq,optional" validate:"omitempty,gte=0"` // 已读至该通知序号，缺省时使用当前最高序号
+	}
+	NotificationReadResp {
+		Updated     int64 `json:"updated"` // 本次更新条数
+		UnreadCount int64 `json:"unread_count"` // 当前未读数
+	}
+)
+

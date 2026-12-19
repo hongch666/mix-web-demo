@@ -112,6 +112,12 @@ goctl api format -dir .
 echo "Generating go-zero code..."
 goctl api go -api main.api -dir ../app --style=goZero --home "$template_home"
 
+# goctl resolves the workspace root module before the nested GoZero module on Windows, which gives routes.go an invalid import prefix
+routes_file="$app_dir/internal/handler/routes.go"
+if [ -f "$routes_file" ]; then
+	sed -i 's#mix-web-demo/gozero/app/#app/#g' "$routes_file"
+fi
+
 # Remove or promote generated app.go (we use main.go as entry)
 if [ -f "$app_dir/app.go" ]; then
 	if [ -f "$backup_dir/main.go" ]; then

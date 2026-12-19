@@ -41,6 +41,11 @@ func NewPublisher(url string) (*Publisher, error) {
 		_ = conn.Close()
 		return nil, err
 	}
+	if err := declareTopology(url, publisherTopology()); err != nil {
+		publisher.Close()
+		_ = conn.Close()
+		return nil, err
+	}
 
 	return &Publisher{conn: conn, publisher: publisher}, nil
 }

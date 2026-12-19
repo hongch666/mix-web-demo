@@ -60,7 +60,37 @@ const (
 
 const (
 	// WebSocket 读缓冲区大小（字节）
-	WebSocketReadLimit = 512
+	WebSocketReadLimit = 64 * 1024
+	// 单条聊天内容最多允许的 Unicode 字符数
+	WebSocketMessageMaxRunes = 8000
+	// WebSocket 发送数据库操作超时
+	WebSocketSendTimeout = 5 * time.Second
+	// 聊天幂等键的最大长度
+	ClientMessageIDMaxLength = 64
+	// 单用户允许建立的实时连接数量上限
+	RealtimeMaxConnectionsPerUser = 20
+	// 单次聊天或通知补发批次的最大条数
+	RealtimeSyncBatchSize = 100
+	// 连接审计 writer 的有界队列容量
+	RealtimeAuditQueueSize = 1024
+	// 连接审计单批最大写入条数
+	RealtimeAuditBatchSize = 100
+	// 连接审计批次刷新间隔
+	RealtimeAuditFlushInterval = 100 * time.Millisecond
+	// 连接审计队列写入等待上限
+	RealtimeAuditEnqueueTimeout = 100 * time.Millisecond
+	// 连接审计数据库写入失败重试次数
+	RealtimeAuditMaxFlushRetries = 3
+	// 连接审计数据库写入失败重试间隔
+	RealtimeAuditRetryInterval = 250 * time.Millisecond
+	// 超过此时间仍 open 的连接将被标记为 assumed_dead
+	RealtimeAuditStaleAfter = 90 * time.Minute
+	// 单次向 Spring 查询关注作者粉丝的批次数量
+	NOTIFICATION_FOLLOWER_BATCH_SIZE = 500
+	// RabbitMQ 文章通知消费者的后台任务标识
+	ARTICLE_NOTIFY_CONSUMER_NAME = "article-notify-consumer"
+	// 通知列表接口的默认分页条数
+	NOTIFICATION_DEFAULT_PAGE_SIZE = 20
 	// WebSocket 发送通道缓冲区大小
 	WebSocketSendBufferSize = 256
 	// WebSocket 服务端主动 ping 间隔

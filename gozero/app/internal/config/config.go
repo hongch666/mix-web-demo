@@ -20,6 +20,13 @@ type Config struct {
 	Logs          LogsConfig          `json:"logs"`
 	InternalToken InternalTokenConfig `json:"internal-token"`
 	RemoteCall    RemoteCallConfig    `json:"remote-call"`
+	Realtime      RealtimeConfig      `json:"realtime"`
+}
+
+// RealtimeConfig 实时通信相关配置
+type RealtimeConfig struct {
+	// InstanceID 连接审计实例标识，留空时使用 hostname:port
+	InstanceID string `json:"instanceId"`
 }
 
 // TaskConfig 定时任务调度配置

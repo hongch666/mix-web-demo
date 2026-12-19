@@ -1,0 +1,142 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"app/internal/hub"
+	"app/model/chatMessages"
+)
+
+type messageModelFake struct {
+	message   chatMessages.ChatMessages
+	createErr error
+	unread    map[int64]int64
+	unreadErr error
+}
+
+func (m *messageModelFake) CreateChatMessageIdempotent(_ context.Context, message *chatMessages.ChatMessages, clientMsgID string) (bool, error) {
+	if m.createErr != nil {
+		return false, m.createErr
+	}
+	created := m.message.Id == 0
+	if created {
+		m.message = *message
+		m.message.Id = 47
+		m.message.ReceiverSeq = 9
+		m.message.CreatedAt = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	}
+	*message = m.message
+	return created, nil
+}
+
+func (m *messageModelFake) GetAllUnreadCounts(context.Context, int64) (map[int64]int64, error) {
+	return m.unread, m.unreadErr
+}
+
+func (m *messageModelFake) MarkChatHistoryAsReadThrough(context.Context, int64, int64, uint64) error {
+	return nil
+}
+
+type realtimePublisherFake struct {
+	payloads [][]byte
+	err      error
+}
+
+func (p *realtimePublisherFake) Publish(_ context.Context, payload []byte) error {
+	if p.err != nil {
+		return p.err
+	}
+	p.payloads = append(p.payloads, append([]byte(nil), payload...))
+	return nil
+}
+
+type realtimeDispatcherFake struct {
+	payloads [][]byte
+}
+
+func (d *realtimeDispatcherFake) Handle(_ context.Context, payload []byte) {
+	d.payloads = append(d.payloads, append([]byte(nil), payload...))
+}
+
+func TestSendChatMessagePublishesReceiverAndSenderFramesOnce(t *testing.T) {
+	model := &messageModelFake{unread: map[int64]int64{5: 2}}
+	bus := &realtimePublisherFake{}
+	service := NewService(model, bus, nil)
+
+	result, err := service.SendChatMessage(context.Background(), 5, 8, "你好", "client-1")
+	if err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	if result.MessageID != 47 || result.ReceiverSeq != 9 || !result.Created {
+		t.Fatalf("发送结果不正确: %+v", result)
+	}
+	if len(bus.payloads) != 2 {
+		t.Fatalf("应发布接收者与发送者事件，实际为 %d", len(bus.payloads))
+	}
+	var receiverEvent hub.ChatRealtimeEvent
+	if err := json.Unmarshal(bus.payloads[0], &receiverEvent); err != nil {
+		t.Fatal(err)
+	}
+	if receiverEvent.ReceiverID != 8 || receiverEvent.WebSocketMessage.ReceiverSeq != 9 || receiverEvent.SSENotification.UnreadCounts[5] != 2 {
+		t.Fatalf("接收者事件不正确: %+v", receiverEvent)
+	}
+	var senderEvent hub.ChatRealtimeEvent
+	if err := json.Unmarshal(bus.payloads[1], &senderEvent); err != nil {
+		t.Fatal(err)
+	}
+	if senderEvent.ReceiverID != 5 || !senderEvent.SelfSent || !senderEvent.WebSocketMessage.SelfSent || senderEvent.SSENotification.UnreadCounts != nil {
+		t.Fatalf("发送者自同步事件不正确: %+v", senderEvent)
+	}
+}
+
+func TestSendChatMessageDoesNotRepublishIdempotentRetry(t *testing.T) {
+	model := &messageModelFake{message: chatMessages.ChatMessages{
+		Id: 47, ReceiverSeq: 9, SenderId: 5, ReceiverId: 8, Content: "你好",
+		CreatedAt: time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC),
+	}}
+	bus := &realtimePublisherFake{}
+	service := NewService(model, bus, nil)
+
+	result, err := service.SendChatMessage(context.Background(), 5, 8, "你好", "client-1")
+	if err != nil || result.Created {
+		t.Fatalf("幂等重试应返回已有记录: %+v, %v", result, err)
+	}
+	if len(bus.payloads) != 0 {
+		t.Fatalf("幂等重试不应重复发布事件: %d", len(bus.payloads))
+	}
+}
+
+func TestSendChatMessageUsesLocalFallbackWhenBusFails(t *testing.T) {
+	model := &messageModelFake{}
+	bus := &realtimePublisherFake{err: errors.New("publish failed")}
+	dispatcher := &realtimeDispatcherFake{}
+	service := NewService(model, bus, dispatcher)
+
+	_, err := service.SendChatMessage(context.Background(), 5, 8, "你好", "client-1")
+	if err != nil {
+		t.Fatalf("Redis 发布失败不应影响已落库消息: %v", err)
+	}
+	if len(dispatcher.payloads) != 2 {
+		t.Fatalf("本机应收到接收者与发送者事件，实际为 %d", len(dispatcher.payloads))
+	}
+}
+
+func TestSendChatMessageRejectsContentOverLimit(t *testing.T) {
+	service := NewService(&messageModelFake{}, nil, nil)
+	content := make([]rune, 8001)
+	for index := range content {
+		content[index] = '界'
+	}
+	_, err := service.SendChatMessage(context.Background(), 5, 8, string(content), "client-1")
+	if err == nil {
+		t.Fatal("超长消息必须被拒绝")
+	}
+}
+
+var _ MessageModel = (*messageModelFake)(nil)
+var _ RealtimeBus = (*realtimePublisherFake)(nil)
+var _ RealtimeDispatcher = (*realtimeDispatcherFake)(nil)

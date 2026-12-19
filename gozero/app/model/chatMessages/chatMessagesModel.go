@@ -2,7 +2,12 @@ package chatMessages
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+
+	"app/common/constants"
+	"app/model/realtimeUserCursors"
 
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 )
@@ -13,8 +18,10 @@ type (
 	// ChatMessagesModel 聊天消息数据访问接口，提供消息 CRUD、历史分页查询、未读统计与已读标记能力
 	ChatMessagesModel interface {
 		chatMessagesModel
-		CreateChatMessage(context.Context, *ChatMessages) error
+		CreateChatMessageIdempotent(context.Context, *ChatMessages, string) (bool, error)
 		GetChatHistory(context.Context, int64, int64, int, int) ([]*ChatMessages, int64, error)
+		GetMessagesAfterSeq(context.Context, int64, uint64, int) ([]*ChatMessages, bool, error)
+		GetChatSequence(context.Context, int64) (uint64, error)
 		GetUnreadCount(context.Context, int64, int64) (int64, error)
 		GetAllUnreadCounts(context.Context, int64) (map[int64]int64, error)
 		MarkAsRead(context.Context, uint64) error
@@ -32,24 +39,103 @@ func NewChatMessagesModel(conn sqlx.SqlConn) ChatMessagesModel {
 	return &customChatMessagesModel{defaultChatMessagesModel: newChatMessagesModel(conn)}
 }
 
-// CreateChatMessage 插入聊天消息并把数据库生成的 id、created_at 等字段回写到入参对象
-func (m *customChatMessagesModel) CreateChatMessage(ctx context.Context, message *ChatMessages) error {
-	result, err := m.Insert(ctx, message)
-	if err != nil {
-		return err
+// CreateChatMessageIdempotent 在接收者游标事务锁内分配序号并写入消息，同一幂等键只创建一条记录
+func (m *customChatMessagesModel) CreateChatMessageIdempotent(
+	ctx context.Context,
+	message *ChatMessages,
+	clientMsgID string,
+) (bool, error) {
+	if message == nil {
+		return false, fmt.Errorf("%s", constants.CHAT_MESSAGE_INVALID_ERROR)
 	}
-	// 回填自增主键，用于后续查询完整记录
-	id, err := result.LastInsertId()
-	if err != nil {
-		return err
+	message.ClientMsgId = sql.NullString{String: clientMsgID, Valid: clientMsgID != ""}
+	created := false
+	transactionErr := m.conn.TransactCtx(ctx, func(txCtx context.Context, session sqlx.Session) error {
+		sessionConn := sqlx.NewSqlConnFromSession(session)
+		cursorModel := realtimeUserCursors.NewRealtimeUserCursorsModel(sessionConn)
+		sequence, err := cursorModel.LockSequence(txCtx, message.ReceiverId, constants.RealtimeStreamChat)
+		if err != nil {
+			return err
+		}
+		txModel := newChatMessagesModel(sessionConn)
+		if clientMsgID != "" {
+			existing, existingErr := txModel.FindOneBySenderIdClientMsgId(txCtx, message.SenderId, message.ClientMsgId)
+			if existingErr == nil {
+				if existing.ReceiverId != message.ReceiverId || existing.Content != message.Content {
+					return ErrIdempotencyConflict
+				}
+				*message = *existing
+				return nil
+			}
+			if !errors.Is(existingErr, ErrNotFound) {
+				return existingErr
+			}
+		}
+		message.ReceiverSeq = sequence + 1
+		result, err := txModel.Insert(txCtx, message)
+		if err != nil {
+			return err
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if saveErr := cursorModel.SaveSequence(txCtx, message.ReceiverId, constants.RealtimeStreamChat, message.ReceiverSeq); saveErr != nil {
+			return saveErr
+		}
+		stored, err := txModel.FindOne(txCtx, uint64(id))
+		if err != nil {
+			return err
+		}
+		*message = *stored
+		created = true
+		return nil
+	})
+	if transactionErr == nil || clientMsgID == "" {
+		return created, transactionErr
 	}
-	created, err := m.FindOne(ctx, uint64(id))
-	if err != nil {
-		return err
+	existing, lookupErr := m.FindOneBySenderIdClientMsgId(ctx, message.SenderId, message.ClientMsgId)
+	if lookupErr != nil {
+		return false, transactionErr
 	}
-	// 将数据库生成的字段（id、created_at 等）回写到入参对象，避免调用方拿到零值
-	*message = *created
-	return nil
+	if existing.ReceiverId != message.ReceiverId || existing.Content != message.Content {
+		return false, ErrIdempotencyConflict
+	}
+	*message = *existing
+	return false, nil
+}
+
+// GetMessagesAfterSeq 按接收者用户级序号查询补发消息，并通过多取一条判断是否还有后续数据
+func (m *customChatMessagesModel) GetMessagesAfterSeq(
+	ctx context.Context,
+	userID int64,
+	afterSeq uint64,
+	limit int,
+) ([]*ChatMessages, bool, error) {
+	if limit <= 0 {
+		return nil, false, nil
+	}
+	rows := make([]ChatMessages, 0, limit+1)
+	err := m.conn.QueryRowsCtx(ctx, &rows,
+		fmt.Sprintf("select %s from %s where receiver_id = ? and receiver_seq > ? order by receiver_seq asc limit ?", chatMessagesRows, m.table),
+		userID, afterSeq, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	result := make([]*ChatMessages, 0, len(rows))
+	for i := range rows {
+		result = append(result, &rows[i])
+	}
+	return result, hasMore, nil
+}
+
+// GetChatSequence 返回用户聊天接收流当前已提交的最高序号
+func (m *customChatMessagesModel) GetChatSequence(ctx context.Context, userID int64) (uint64, error) {
+	return realtimeUserCursors.NewRealtimeUserCursorsModel(m.conn).GetSequence(ctx, userID, constants.RealtimeStreamChat)
 }
 
 // GetChatHistory 分页查询两人之间的聊天记录并返回消息总数，按创建时间升序排列

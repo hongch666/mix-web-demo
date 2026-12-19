@@ -14,6 +14,10 @@ const (
 	LOCK_TASK_ES_SYNC = "lock:task:es:sync"
 	// ES 同步锁的过期秒数
 	LOCK_TASK_ES_SYNC_EXPIRE int64 = 3600
+	// 连接审计超时清理任务的分布式锁 key
+	LOCK_TASK_REALTIME_AUDIT_CLEANUP = "lock:task:realtime:audit:cleanup"
+	// 连接审计超时清理锁的过期秒数
+	LOCK_TASK_REALTIME_AUDIT_CLEANUP_EXPIRE int64 = 120
 
 	// ===== 搜索配置缓存 Key =====
 
