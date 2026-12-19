@@ -35,6 +35,7 @@ func Run(configFile string) error {
 	ctx := svc.NewServiceContext(cfg)
 	chat.ConfigureRealtime(ctx)
 	internalmq.StartArticleNotifyConsumer(ctx)
+	internalmq.StartESSyncConsumer(ctx)
 
 	// 创建并初始化服务器
 	server := CreateServer(cfg, ctx)

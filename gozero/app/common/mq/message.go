@@ -50,3 +50,17 @@ type TaskRunRecordMessage struct {
 func PublishTaskRunRecord(publisher *Publisher, message TaskRunRecordMessage) error {
 	return publisher.PublishJSON(constants.TASK_RUN_RECORD_QUEUE, message)
 }
+
+// SyncEventMessage 跨服务同步增量事件消息，字段与 Spring 发布方契约保持一致
+type SyncEventMessage struct {
+	SchemaVersion   int     `json:"schema_version"`
+	EventID         string  `json:"event_id"`
+	Target          string  `json:"target"`
+	Resource        string  `json:"resource"`
+	ChangeType      string  `json:"change_type"`
+	IDs             []int64 `json:"ids"`
+	Action          string  `json:"action,omitempty"`
+	TriggerUserID   int64   `json:"trigger_user_id,omitempty"`
+	TriggerUsername string  `json:"trigger_username,omitempty"`
+	OccurredAt      string  `json:"occurred_at"`
+}

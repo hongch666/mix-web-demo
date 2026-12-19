@@ -88,6 +88,21 @@ func (ic *InfrastructureContext) SetArticleNotifyConsumer(consumer *mq.Consumer)
 	ic.consumerMu.Unlock()
 }
 
+// SetESSyncConsumer 装配 ES 同步消费者，基础设施已关闭时直接关闭新消费者避免泄漏
+func (ic *InfrastructureContext) SetESSyncConsumer(consumer *mq.Consumer) {
+	if ic == nil || consumer == nil {
+		return
+	}
+	ic.consumerMu.Lock()
+	if ic.infrastructureClosed {
+		ic.consumerMu.Unlock()
+		consumer.Close()
+		return
+	}
+	ic.ESSyncConsumer = consumer
+	ic.consumerMu.Unlock()
+}
+
 // Close 关闭基础设施连接
 func (ic *InfrastructureContext) Close() {
 	if ic == nil {
@@ -95,11 +110,16 @@ func (ic *InfrastructureContext) Close() {
 	}
 	ic.consumerMu.Lock()
 	ic.infrastructureClosed = true
-	consumer := ic.ArticleNotifyConsumer
+	articleNotifyConsumer := ic.ArticleNotifyConsumer
+	esSyncConsumer := ic.ESSyncConsumer
 	ic.ArticleNotifyConsumer = nil
+	ic.ESSyncConsumer = nil
 	ic.consumerMu.Unlock()
-	if consumer != nil {
-		consumer.Close()
+	if articleNotifyConsumer != nil {
+		articleNotifyConsumer.Close()
+	}
+	if esSyncConsumer != nil {
+		esSyncConsumer.Close()
 	}
 
 	// ES 客户端有 sniff/healthcheck 后台协程，必须显式停止

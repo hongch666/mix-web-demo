@@ -22,7 +22,7 @@ func NewConsumer(url, queue, deadLetterExchange, deadLetterQueue, deadLetterRout
 	if url == "" || queue == "" || deadLetterExchange == "" || deadLetterQueue == "" || deadLetterRoutingKey == "" {
 		return nil, errors.New(constants.MQ_CONSUMER_CONFIG_INVALID_ERROR)
 	}
-	if err := declareTopology(url, articleNotifyTopology(queue, deadLetterExchange, deadLetterQueue, deadLetterRoutingKey)); err != nil {
+	if err := declareTopology(url, deadLetterQueueTopology(queue, deadLetterExchange, deadLetterQueue, deadLetterRoutingKey)); err != nil {
 		return nil, err
 	}
 	conn, err := rabbitmq.NewConn(url)

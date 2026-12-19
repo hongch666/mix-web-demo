@@ -89,6 +89,8 @@ const (
 	NOTIFICATION_FOLLOWER_BATCH_SIZE = 500
 	// RabbitMQ 文章通知消费者的后台任务标识
 	ARTICLE_NOTIFY_CONSUMER_NAME = "article-notify-consumer"
+	// RabbitMQ ES 同步消费者的后台任务标识
+	ES_SYNC_CONSUMER_NAME = "es-sync-consumer"
 	// 通知列表接口的默认分页条数
 	NOTIFICATION_DEFAULT_PAGE_SIZE = 20
 	// WebSocket 发送通道缓冲区大小

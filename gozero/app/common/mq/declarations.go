@@ -108,8 +108,8 @@ func publisherTopology() topologySpec {
 	return topologySpec{queues: queues}
 }
 
-// articleNotifyTopology 返回文章通知主队列、死信交换机、死信队列与死信绑定声明模型，参数与 Spring 发送方保持一致
-func articleNotifyTopology(
+// deadLetterQueueTopology 返回带死信交换机、死信队列与绑定的持久队列声明模型，参数与发送方保持一致
+func deadLetterQueueTopology(
 	queue string,
 	deadLetterExchange string,
 	deadLetterQueue string,
@@ -133,4 +133,24 @@ func articleNotifyTopology(
 			{queue: deadLetterQueue, exchange: deadLetterExchange, routingKey: deadLetterRoutingKey},
 		},
 	}
+}
+
+// articleNotifyTopology 返回文章通知监听方的队列、死信交换机、死信队列与绑定声明模型
+func articleNotifyTopology() topologySpec {
+	return deadLetterQueueTopology(
+		constants.ARTICLE_NOTIFY_QUEUE,
+		constants.ARTICLE_NOTIFY_DLX,
+		constants.ARTICLE_NOTIFY_DLQ,
+		constants.ARTICLE_NOTIFY_DLQ_ROUTING_KEY,
+	)
+}
+
+// esSyncTopology 返回 ES 同步监听方的队列、共享死信交换机、死信队列与绑定声明模型
+func esSyncTopology() topologySpec {
+	return deadLetterQueueTopology(
+		constants.ES_SYNC_QUEUE,
+		constants.SYNC_DLX,
+		constants.ES_SYNC_DLQ,
+		constants.ES_SYNC_DLQ_ROUTING_KEY,
+	)
 }

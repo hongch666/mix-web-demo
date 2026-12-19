@@ -65,6 +65,14 @@ const (
 	ARTICLE_NOTIFY_PROCESS_FAIL = "文章通知处理失败: %v"
 	// 文章通知消费者停止的日志格式串
 	ARTICLE_NOTIFY_CONSUMER_STOPPED = "文章通知消费者停止: %v"
+	// ES 同步事件消息解析失败的日志格式串
+	ES_SYNC_MESSAGE_PARSE_FAIL = "解析 ES 同步事件消息失败: %v"
+	// ES 同步事件参数非法的错误消息
+	ES_SYNC_EVENT_INVALID_ERROR = "ES 同步事件参数非法"
+	// ES 同步事件处理失败的日志格式串
+	ES_SYNC_EVENT_PROCESS_FAIL = "处理 ES 同步事件失败: %v"
+	// ES 同步消费者停止的日志格式串
+	ES_SYNC_CONSUMER_STOPPED = "ES 同步消费者停止: %v"
 	// 连接审计启动时收口旧连接失败的日志格式串
 	REALTIME_AUDIT_STARTUP_CLEANUP_FAIL = "连接审计启动收口失败: %v"
 	// 连接审计写入器未初始化的错误消息
