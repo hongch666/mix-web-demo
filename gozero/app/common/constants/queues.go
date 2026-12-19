@@ -13,23 +13,11 @@ const (
 
 	// 文章发布后的粉丝通知队列
 	ARTICLE_NOTIFY_QUEUE = "article-notify-queue"
-	// 文章通知死信交换机
-	ARTICLE_NOTIFY_DLX = "article-notify-dlx"
-	// 文章通知死信队列
-	ARTICLE_NOTIFY_DLQ = "article-notify-dead-letter-queue"
-	// 文章通知死信路由键
-	ARTICLE_NOTIFY_DLQ_ROUTING_KEY = "article-notify-dead-letter"
 
 	// ===== 同步任务队列 =====
 
 	// ES 增量同步队列，Spring 发布事件、GoZero 消费后精确同步文章
 	ES_SYNC_QUEUE = "es-sync-queue"
-	// 同步任务共享死信交换机
-	SYNC_DLX = "sync-dlx"
-	// ES 同步死信队列，保存无法处理的增量同步事件
-	ES_SYNC_DLQ = "es-sync-dead-letter-queue"
-	// ES 同步死信路由键
-	ES_SYNC_DLQ_ROUTING_KEY = "es-sync-dead-letter"
 
 	// ===== 任务记录队列 =====
 

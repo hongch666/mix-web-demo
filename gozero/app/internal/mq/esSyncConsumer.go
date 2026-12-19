@@ -29,9 +29,6 @@ func StartESSyncConsumer(sc *svc.ServiceContext) {
 			consumer, err := commonmq.NewConsumer(
 				buildConsumerRabbitMQURL(mqConfig),
 				constants.ES_SYNC_QUEUE,
-				constants.SYNC_DLX,
-				constants.ES_SYNC_DLQ,
-				constants.ES_SYNC_DLQ_ROUTING_KEY,
 			)
 			if err != nil {
 				if sc.Logger != nil {

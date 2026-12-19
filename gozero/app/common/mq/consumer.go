@@ -17,12 +17,12 @@ type Consumer struct {
 	close    sync.Once
 }
 
-// NewConsumer 创建持久队列消费者并配置有界预取，同时自动声明主队列、死信交换机、死信队列与绑定
-func NewConsumer(url, queue, deadLetterExchange, deadLetterQueue, deadLetterRoutingKey string) (*Consumer, error) {
-	if url == "" || queue == "" || deadLetterExchange == "" || deadLetterQueue == "" || deadLetterRoutingKey == "" {
+// NewConsumer 创建持久队列消费者并配置有界预取，同时幂等声明主队列
+func NewConsumer(url, queue string) (*Consumer, error) {
+	if url == "" || queue == "" {
 		return nil, errors.New(constants.MQ_CONSUMER_CONFIG_INVALID_ERROR)
 	}
-	if err := declareTopology(url, deadLetterQueueTopology(queue, deadLetterExchange, deadLetterQueue, deadLetterRoutingKey)); err != nil {
+	if err := declareTopology(url, durableQueueTopology(queue)); err != nil {
 		return nil, err
 	}
 	conn, err := rabbitmq.NewConn(url)

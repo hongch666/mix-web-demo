@@ -55,10 +55,6 @@ const (
 	MQ_TOPOLOGY_CHANNEL_FAILED = "打开 RabbitMQ 声明信道失败: %v"
 	// RabbitMQ 队列声明失败的错误格式串
 	MQ_QUEUE_DECLARE_FAILED = "声明 RabbitMQ 队列 %s 失败: %v"
-	// RabbitMQ 交换机声明失败的错误格式串
-	MQ_EXCHANGE_DECLARE_FAILED = "声明 RabbitMQ 交换机 %s 失败: %v"
-	// RabbitMQ 队列绑定失败的错误格式串
-	MQ_QUEUE_BIND_FAILED = "绑定 RabbitMQ 队列 %s 到交换机 %s 失败: %v"
 	// 文章通知消息反序列化失败的日志格式串
 	ARTICLE_NOTIFY_MESSAGE_PARSE_FAIL = "文章通知消息解析失败: %v"
 	// 文章通知业务处理失败的日志格式串
