@@ -262,12 +262,12 @@
 | 项目     | 说明                                              |
 | -------- | ------------------------------------------------- |
 | 框架     | GoZero                                            |
-| 数据库   | MySQL（chat_messages 表，聊天消息存储）           |
+| 数据库   | MySQL（`chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`） |
 | 搜索引擎 | ElasticSearch（文章搜索）                         |
 | 实时通信 | WebSocket（用户聊天）/ SSE（消息通知）            |
 | 注册中心 | Nacos                                             |
 | 构建工具 | Go Modules                                        |
-| 主要功能 | 文章搜索引擎、ES 数据同步、用户实时聊天、消息通知 |
+| 主要功能 | 文章搜索引擎、ES 数据同步、用户实时聊天、消息通知、文章通知 MQ 消费与连接审计 |
 | 代码位置 | `gozero/`                                         |
 
 #### NestJS 服务（端口 8083）
@@ -1767,8 +1767,8 @@ docker system prune -af
 项目的 SQL 初始化脚本已经统一迁移到根目录的 `db/` 目录下，按数据库类型拆分管理。
 
 - `db/mysql/`：MySQL 建表脚本，按服务拆分为子目录（spring/gozero/nestjs/fastapi），每个服务只管理自己的表，每个表独立一个 SQL 文件：
-  - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus
-  - `gozero/`：chat_messages
+  - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus、article_notification_outbox
+  - `gozero/`：chat_messages、realtime_user_cursors、user_notifications、realtime_connections
   - `nestjs/`：user_table_settings、oss_object、download、oauth2、task、verification_code
   - `fastapi/`：ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config
 - `db/postgresql/`：PostgreSQL 扩展与向量索引脚本，`extensions.sql` 启用 `pgvector`，`vector_index.sql` 建向量 ANN 索引与 `cmetadata ->> 'article_id'` 表达式索引，不含建库语句
@@ -1782,7 +1782,9 @@ docker system prune -af
 
 #### MySQL 表创建
 
-系统服务会自动创建，也可以先执行 `db/mysql/` 下的 SQL 脚本创建基础表结构。这些脚本不包含库前缀，`CREATE DATABASE` 由使用方按需自行执行（容器初始化目录 `~/mysql/init` 在仓库之外），库名以各服务的数据库配置项为准（Spring、NestJS、FastAPI 为 `DB_MYSQL_DATABASE`，GoZero 为 `DB_MYSQL_DBNAME`）
+系统服务会自动创建，也可以先执行 `db/mysql/` 下的 SQL 脚本创建基础表结构。这些脚本不包含库前缀，`CREATE DATABASE` 由使用方按需自行执行（容器初始化目录 `~/mysql/init` 在仓库之外），库名以各服务的数据库配置项为准（Spring、NestJS、FastAPI 为 `DB_MYSQL_DATABASE`，GoZero 为 `DB_MYSQL_DBNAME`）。
+
+GoZero 启动时会自动创建 `chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`，Spring 启动时会自动创建 `article_notification_outbox`；已有数据库的补列、索引新增与数据回填（如 `chat_messages` 补 `client_msg_id`/`receiver_seq` 并回填序号、`focus` 补 `idx_focus_id_id`）不保存在 `db/mysql/migrations`，由运维按环境手工执行；GoZero 新表的 goctl ORM 输入脚本同步维护在 `gozero/script/sql/`。
 
 #### PostgreSQL 表创建
 
@@ -2408,7 +2410,7 @@ gh workflow run smoke.yml
 #### 架构与目录概要
 
 - Spring：`web` 负责 HTTP 入口与横切，`application/service` 放业务接口与实现，`infra` 放远程调用和响应式数据访问；构造器注入，基础设施 Bean 在 `config` 装配
-- GoZero：`.api` 优先并用 goctl 生成，`handler` / `logic` / `model` 分层，`svc` 作组合根，禁止包级运行态单例
+- GoZero：`.api` 优先并用 goctl 生成，`handler` / `logic` / `model` 分层，`svc` 作组合根，禁止包级运行态单例；MQ 发布/拓扑声明在 `common/mq`，MQ 监听器在 `internal/mq`，实时补发与连接审计在 `internal/hub`，定时任务在 `internal/task`；`model/<table>` 使用生成 `_gen.go` + `vars.go` 与手写模型，业务 SQL 全部封装在 model 内
 - NestJS：`module/business` 放业务模块、`module/system` 放系统运维与审计模块、`module/common` 放公共能力（含全局 `RabbitMQModule`）、`module/integration` 放外部系统对接与外部 SDK 封装、`framework` 放全局横切；外部客户端由 Module Provider 注入
 - FastAPI：`internal/` 下分 `api` / `services` / `crud` / `clients` / `cache` / `tasks` / `agents`，依赖在 `app/dependencies/` 集中装配，非请求任务显式传依赖
 
@@ -2420,7 +2422,7 @@ gh workflow run smoke.yml
 
 统一使用 Cron 表达式，复杂逻辑放 `logic`，需要分布式锁时 Key 用 `lock:task:<业务>:<动作>`。同步类任务走「AOP 精确触发 + 定时全量兜底」两条路径，共用同一套下游接口，按入参是否携带变更事件分流。
 
-四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
+四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务即使当前未使用，也必须在 `/task/*` 保留内部触发接口**（如 GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`），触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
 
 #### Agent 技能包（skills/mix-\*）
 
@@ -3296,21 +3298,23 @@ Spring 管理 AI 用户身份，FastAPI 通过 `ai_user_config.user_id` 关联�
 
 设计原则：
 
-1. **表级隔离**：每个服务拥有独立的数据库和表集合，服务之间不共享。例如 Spring 管理 `articles`/`user`/`comments` 等核心业务表，GoZero 管理 `chat_messages` 聊天表，NestJS 管理 `user_table_settings` 配置表、`oss_object` 对象账本表以及 `download`/`oauth2`/`task`/`verification_code` 审计表，FastAPI 管理 `ai_call` AI 调用记录、`ai_history` AI 聊天记录、`ai_user_summary` 记忆摘要、`ai_user_config` 模型配置与 `mcp_server_config` MCP 配置。
+1. **表级隔离**：每个服务拥有独立的数据库和表集合，服务之间不共享。例如 Spring 管理 `articles`/`user`/`comments` 等核心业务表与 `article_notification_outbox`，GoZero 管理 `chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`，NestJS 管理 `user_table_settings` 配置表、`oss_object` 对象账本表以及 `download`/`oauth2`/`task`/`verification_code` 审计表，FastAPI 管理 `ai_call` AI 调用记录、`ai_history` AI 聊天记录、`ai_user_summary` 记忆摘要、`ai_user_config` 模型配置与 `mcp_server_config` MCP 配置。
 2. **SQL 工具白名单**：每个服务内置的 SQL Tools 均通过表名白名单限制访问范围，仅允许查询本服务归属的表，实现查询层面的隔离。
-3. **DDL 脚本组织**：建表脚本按服务拆分到 `db/mysql/<service>/` 子目录下，每个表一个独立 `.sql` 文件，文件名即表名，便于按服务独立初始化和维护。
+3. **DDL 脚本组织**：建表脚本按服务拆分到 `db/mysql/<service>/` 子目录下，每个表一个独立 `.sql` 文件，文件名即表名，便于按服务独立初始化和维护；GoZero 模型生成输入另同步在 `gozero/script/sql/`。
 4. **跨服务数据访问**：服务间不直接访问对方的表，数据交互通过 REST API 或消息队列完成，保持服务边界清晰。
 
 当前分表策略：
 
-| 服务    | 归属表（共 20 张）                                                                                      | 说明                         |
+| 服务    | 归属表（共 25 张）                                                                                      | 说明                         |
 | ------- | ------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus（共 9 张） | 核心业务数据                 |
-| GoZero  | chat_messages（共 1 张）                                                                                | 聊天消息存储                 |
+| Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus、article_notification_outbox（共 10 张） | 核心业务数据、文章通知 outbox |
+| GoZero  | chat_messages、realtime_user_cursors、user_notifications、realtime_connections（共 4 张）               | 聊天消息、实时游标、用户通知与连接审计 |
 | NestJS  | user_table_settings、oss_object、download、oauth2、task、verification_code（共 6 张）                   | 用户表格列设置、OSS 账本与审计记录 |
 | FastAPI | ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config（共 5 张）                                      | AI 对话、调用记录、记忆摘要、模型与 MCP 配置 |
 
 > 各服务通过独立的数据库连接配置指向各自的库，DDL 脚本已按服务划分到 `db/mysql/<service>/` 子目录，拆分后只需修改各服务的数据库连接配置即可。
+
+GoZero 的 `realtime_user_cursors` 使用自增 `id` 主键与 `uk_user_stream (user_id, stream_type)` 唯一索引维护 `chat` / `notification` 流的用户级连续序号；`chat_messages` 通过 `client_msg_id` + `(sender_id, client_msg_id)` 幂等、`receiver_seq` + `idx_receiver_seq` 支持补发；`realtime_connections` 用 `idx_instance_status` 支持启动收口与超时清理；行级关联全部使用逻辑外键，禁止物理外键。
 
 ### 审计记录说明
 
@@ -3343,6 +3347,25 @@ MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 C
 删除传播走墓碑机制：NestJS 删除日志前先写 `logdeletions`（`eventId + logType` 唯一，90 天 TTL），FastAPI 按游标拉取墓碑，清理 ClickHouse ODS 中的已删记录并重建受影响的 DWS/ADS 分区。业务数据的删除通过同步事件下发，因此读模型在同步完成前可能短暂滞后，属于最终一致而非事务一致。
 
 定时任务与手动同步任务的每次执行结果统一通过 RabbitMQ `task-record-queue` 上报，由 NestJS `TaskConsumerService` 写入 MySQL `task` 表；GoZero 的消息契约与发布函数集中在 `common/mq/message.go`，各服务队列名使用各自常量类维护。
+
+### RabbitMQ 队列自动声明
+
+所有消息队列的发送方与接收方都必须各自幂等声明队列，不能依赖对方先启动；队列名、`durable`、死信交换机与死信路由键在各服务常量中保持一致：
+
+| 队列 | 发送方自动声明 | 接收方自动声明 |
+| ---- | -------------- | -------------- |
+| `api-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `apiLogQueue` Bean；FastAPI `RabbitMQClient.send_message_async` 发送前 `declare_queue` | NestJS `RabbitMQModule` |
+| `article-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `logQueue` Bean | NestJS `RabbitMQModule` |
+| `task-record-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `taskRunRecordQueue` Bean；FastAPI 发送前声明 | NestJS `RabbitMQModule` |
+| `article-notify-queue` | Spring `RabbitMQConfig` 声明主队列（带 `x-dead-letter-exchange` / `x-dead-letter-routing-key`）、DLX、DLQ 与绑定 | GoZero `NewConsumer` 统一声明主队列、`article-notify-dlx`、`article-notify-dead-letter-queue` 及死信绑定 |
+
+GoZero 的声明统一收敛在 `common/mq/declarations.go` 的 `topologySpec` + `declareTopology`：发送方 `NewPublisher` 声明 `api-log-queue`、`article-log-queue`、`task-record-queue`，消费方 `NewConsumer` 声明文章通知完整拓扑并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；Spring 所有队列统一使用 `QueueBuilder.durable(...).build()` 由 RabbitAdmin 声明；NestJS 统一在 `RabbitMQModule` 声明全部消费队列；FastAPI 每次发送前声明队列。`article-notify-queue` 的发布由 Spring `ArticleNotificationOutboxService` 完成，事件采用驼峰 JSON（`@JsonNaming(LowerCamelCaseStrategy)`），GoZero 消费失败按重投/死信策略处理。
+
+### 实时通信与通知
+
+- GoZero 提供 `/user-chat/ws`（WebSocket 聊天与多端同步）与 `/user-chat/sse`（聊天/通知推送），以及 `/notifications` 列表、`/notifications/read`、`/notifications/read-all`、`/notifications/unread-count` 通知接口；文章发布后由 Spring outbox 投递 `article-notify-queue`，GoZero 消费生成 `user_notifications` 并实时广播。
+- 连接级异步操作使用 `context.WithCancel(context.WithoutCancel(ctx))` 生成独立的生命周期 context，HTTP handler 返回后仍可执行发送、已读回执与补发；SSE 补发循环分页至 `has_more=false` 且保留 `id:` 行，`CloseAll` 等待连接处理器退出后再 flush 连接审计。
+- 连接审计写入 `realtime_connections`，客户端地址统一经 `X-Forwarded-For` 第一段 → `X-Real-IP` → `RemoteAddr` 解析；实例标识由 `realtime.instanceId`（支持 `SERVER_INSTANCE_ID`）配置，超时未断开连接由定时任务 `/task/realtime-audit-cleanup` 标记为 `assumed_dead`。
 
 ### 两级缓存说明
 
