@@ -121,9 +121,10 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 
 ### MQ 拓扑声明与消费
 
-- `common/mq/declarations.go` 是 GoZero 队列/交换机/绑定声明的唯一入口：统一使用 `topologySpec` + `declareTopology`，发送方与消费方共享幂等声明与错误常量，不在业务代码重复拼 AMQP 声明语句
+- `common/mq/declarations.go` 是 GoZero 队列/交换机/绑定声明的唯一入口：统一使用 `topologySpec` + `declareTopology`，发送方与消费方共享幂等声明与错误常量，不在业务代码重复拼 AMQP 声明语句；具体拓扑函数为 `deadLetterQueueTopology`、`articleNotifyTopology`、`esSyncTopology`
 - `publisherTopology()` 声明 GoZero 生产队列 `api-log-queue`、`article-log-queue`、`task-record-queue`（durable）；`NewPublisher` 启动即声明，避免接收方未启动时消息无法路由
-- `articleNotifyTopology(...)` 声明文章通知主队列（durable + `x-dead-letter-exchange` / `x-dead-letter-routing-key`）、DLX direct durable、死信队列 `article-notify-dead-letter-queue` 与绑定；`NewConsumer` 调用统一声明并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明
+- `articleNotifyTopology()` 声明文章通知主队列（durable + `x-dead-letter-exchange` / `x-dead-letter-routing-key`）、DLX direct durable、死信队列 `article-notify-dead-letter-queue` 与绑定；`esSyncTopology()` 以同一 `deadLetterQueueTopology` 模型声明 `es-sync-queue` + 共享 `sync-dlx` + `es-sync-dead-letter-queue` 与绑定；`NewConsumer` 调用统一声明并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明
+- ES 同步消费者放 `internal/mq/esSyncConsumer.go`，启动时声明监听侧完整拓扑并消费 `es-sync-queue`，校验 `SyncEventMessage`（版本 `1`、target `es`、resource `articles`、change_type insert/update/delete、非空 ID、发生时间）后调用 `logic.SyncArticleESChanges`；非法消息丢弃进死信，临时失败按现有 Consumer 策略重试；`/task/syncer` 去掉 `resource/change_type/ids` 参数，只触发 `SyncArticlesToES` 全量/对账兜底
 - 队列名、死信交换机、死信队列与路由键必须在 `common/constants/queues.go` 维护，并与 Spring `RabbitQueues` / NestJS `Defaults` / FastAPI `RabbitQueues` 对齐；文章通知死信队列名固定 `article-notify-dead-letter-queue`
 - `common/mq/message.go` 只维护消息结构与发布函数；`common/mq/consumer.go` 负责消费确认语义（服务关闭/ctx 取消时 `NackRequeue`，仅在 `discard || delivery.Redelivered` 时 `NackDiscard`）；`internal/mq/` 负责监听器生命周期与消息解析，禁止把监听逻辑放进通用 `common/mq` 或业务 `logic`
 

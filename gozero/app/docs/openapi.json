@@ -1381,22 +1381,12 @@
     },
     "/task/syncer": {
       "post": {
-        "description": "手动触发同步MySQL文章数据到ElasticSearch",
+        "description": "手动触发同步MySQL文章数据到ElasticSearch，执行全量对账兜底同步；增量事件由MQ消费处理",
         "tags": [
           "定时任务模块"
         ],
         "summary": "手动触发同步ES任务",
         "operationId": "taskSyncESHandler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GozeroTaskSyncerPostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "",
@@ -2815,35 +2805,6 @@
           "msg",
           "data"
         ]
-      },
-      "GozeroTaskSyncerPostRequest": {
-        "type": "object",
-        "properties": {
-          "change_type": {
-            "description": "变更类型：insert、update、delete",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "ids": {
-            "description": "受影响文章 ID，为空时退化为全量同步",
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "integer"
-            }
-          },
-          "resource": {
-            "description": "资源名，固定 articles",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
       },
       "GozeroTaskSyncerPostResponse": {
         "type": "object",

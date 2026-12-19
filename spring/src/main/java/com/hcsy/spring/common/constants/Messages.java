@@ -148,19 +148,12 @@ public class Messages {
     public static final String SYNC_TARGET_WAREHOUSE = "数仓";
     /** 触发同步的日志消息模板 */
     public static final String SYNC_TARGETS = "触发同步：%s...";
-    /** ES 同步完成的日志消息 */
-    public static final String SYNC_ES_SUCCESS = "ES 同步完成";
-    /** 向量同步完成的日志消息 */
-    public static final String SYNC_VECTOR_SUCCESS = "Vector 同步完成";
-    /** 同步成功的日志消息模板 */
-    public static final String SYNC_SUCCESS = "%s 同步完成，耗时: %dms";
-    /** 同步失败的日志消息模板 */
-    public static final String SYNC_FAIL = "%s 同步失败，耗时: %dms, 错误: %s";
-
+    /** 同步事件发送到 MQ 成功的日志消息模板 */
+    public static final String SYNC_MQ_PUBLISH_SUCCESS = "同步事件已发送到 MQ，target=%s，队列=%s";
+    /** 同步事件发送到 MQ 失败的日志消息模板 */
+    public static final String SYNC_MQ_PUBLISH_FAIL = "同步事件发送到 MQ 失败，target=%s，队列=%s，错误=%s";
     // ===== ClickHouse 数仓同步 =====
 
-    /** 数仓同步已触发的日志消息 */
-    public static final String WAREHOUSE_SYNC_SUCCESS = "ClickHouse 数仓同步已触发";
     /** 数仓同步资源不受支持的日志消息 */
     public static final String WAREHOUSE_UNSUPPORTED_RESOURCE = "不支持的数仓同步资源: %s";
     /** 数仓同步资源规格缺少水位线属性或映射函数的错误消息 */
@@ -172,15 +165,6 @@ public class Messages {
 
     /** Neo4j 同步任务开始执行的日志消息 */
     public static final String NEO4J_SYNC_TASK_START_MESSAGE = "Neo4j 同步任务开始执行，方法: %s，操作: %s";
-    /** Neo4j 同步异步任务提交成功的日志消息 */
-    public static final String NEO4J_SYNC_TASK_SUBMIT_SUCCESS_MESSAGE = "Neo4j 同步异步任务已提交，方法: %s，操作: %s";
-    /** Neo4j 同步异步任务提交失败的日志消息 */
-    public static final String NEO4J_SYNC_TASK_SUBMIT_FAIL_MESSAGE = "Neo4j 同步异步任务提交失败，方法: %s，操作: %s，错误: %s";
-    /** Neo4j 同步调用失败的日志消息 */
-    public static final String NEO4J_SYNC_CALL_FAIL_MESSAGE = "Neo4j 同步调用失败，方法: %s，操作: %s，返回信息: %s";
-    /** Neo4j 同步调用返回空结果的日志消息 */
-    public static final String NEO4J_SYNC_CALL_EMPTY_MESSAGE = "Neo4j 同步调用返回空结果，方法: %s，操作: %s";
-
     // ===== 缓存清理 =====
 
     /** 缓存写入失败的日志消息 */
@@ -421,14 +405,6 @@ public class Messages {
 
     // ===== 服务降级 =====
 
-    /** 向量同步服务不可用已降级的提示 */
-    public static final String VECTOR_SYNC_SERVICE_UNAVAILABLE = "向量同步服务暂时不可用，已触发降级";
-    /** 数仓同步服务不可用已降级的提示 */
-    public static final String WAREHOUSE_SYNC_SERVICE_UNAVAILABLE = "数仓同步服务暂时不可用，已触发降级";
-    /** Neo4j 同步服务不可用已降级的提示 */
-    public static final String NEO4J_SYNC_SERVICE_UNAVAILABLE = "Neo4j同步服务暂时不可用，已触发降级";
-    /** ES 同步服务不可用已降级的提示 */
-    public static final String ES_SERVICE_UNAVAILABLE = "ES 同步服务暂时不可用，已触发降级";
     /** 邮件服务不可用的用户提示 */
     public static final String NESTJS_EMAIL_SERVICE_UNAVAILABLE_MSG = "邮件服务暂时不可用，请稍后再试";
     /** 短信服务不可用的用户提示 */

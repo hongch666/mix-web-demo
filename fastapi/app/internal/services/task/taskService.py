@@ -48,23 +48,15 @@ class TaskService:
             operator_id=self._current_operator_id(),
         )
 
-    def trigger_vector_sync(
-        self, background_tasks: BackgroundTasks, change_type: str, ids: list[int]
-    ) -> None:
-        """手动触发向量数据库同步任务，投递到后台执行
-
-        携带文章主键时按主键精确同步，否则执行全量增量同步
-        """
+    def trigger_vector_sync(self, background_tasks: BackgroundTasks) -> None:
+        """手动触发向量数据库兜底对账任务，投递到后台执行"""
         background_tasks.add_task(
             run_recorded_task,
             "vector-sync",
             "manual",
             sync_article_vectors_manually_async,
-            change_type,
-            ids,
             build_vector_sync_dependencies(),
             operator_id=self._current_operator_id(),
-            detail={"change_type": change_type, "id_count": len(ids)},
         )
 
     def trigger_init_hash_cache(self, background_tasks: BackgroundTasks) -> None:
@@ -92,34 +84,21 @@ class TaskService:
     def trigger_neo4j_sync(
         self,
         background_tasks: BackgroundTasks,
-        events: list[dict],
         full_sync: bool,
     ) -> None:
-        """手动触发同步 MySQL 到 Neo4j 知识图谱任务，投递到后台执行
-
-        携带变更事件时按主键精确同步，否则执行全量或增量同步
-        """
+        """手动触发同步 MySQL 到 Neo4j 知识图谱兜底任务，投递到后台执行"""
         background_tasks.add_task(
             run_recorded_task,
             "neo4j-full-sync" if full_sync else "neo4j-sync",
             "manual",
             sync_neo4j_manually_async,
-            events,
             full_sync,
             operator_id=self._current_operator_id(),
-            detail={"event_count": len(events), "force_full": full_sync},
+            detail={"force_full": full_sync},
         )
 
-    def trigger_warehouse_sync(
-        self,
-        background_tasks: BackgroundTasks,
-        resources: Optional[list[str]] = None,
-        events: Optional[list[dict]] = None,
-    ) -> None:
-        """手动触发 ClickHouse 数仓同步任务，投递到后台执行
-
-        携带资源名时只同步对应源表，删除事件按资源名与主键清理快照，否则全表同步
-        """
+    def trigger_warehouse_sync(self, background_tasks: BackgroundTasks) -> None:
+        """手动触发 ClickHouse 数仓全表兜底同步任务，投递到后台执行"""
         background_tasks.add_task(
             run_recorded_task,
             "warehouse-sync",
@@ -127,13 +106,7 @@ class TaskService:
             sync_warehouse_manually_async,
             spring_client=self._spring_client,
             nestjs_client=self._nestjs_client,
-            resources=resources,
-            events=events,
             operator_id=self._current_operator_id(),
-            detail={
-                "resource_count": len(resources or []),
-                "event_count": len(events or []),
-            },
         )
 
     def _current_operator_id(self) -> Optional[int]:

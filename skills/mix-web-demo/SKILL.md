@@ -169,12 +169,12 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
    - 修改已上线接口路径属于破坏性变更：必须列出新旧路径对照同步给前端并一起发版，再按通用规则 16 重生成 OpenAPI、同步 Apifox；网关按资源前缀通配时无需改动
 
 23. **RabbitMQ 队列自动声明必须收发双方各自具备**：不能依赖接收方先启动；新增或调整队列时，发送方与接收方都要在本服务内幂等声明队列，并保持跨语言队列名、`durable`、死信交换机与死信路由键一致：
-   - GoZero：统一走 `gozero/app/common/mq/declarations.go` 的 `topologySpec` / `declareTopology`；`NewPublisher` 声明生产队列（`api-log-queue`、`article-log-queue`、`task-record-queue`），`NewConsumer` 声明文章通知主队列 + DLX + DLQ + 绑定并关闭库内重复声明；监听生命周期放 `internal/mq`
-   - Spring：统一在 `RabbitMQConfig` 用 `QueueBuilder.durable(...).build()` 声明全部队列，文章通知补充 `x-dead-letter-exchange` / `x-dead-letter-routing-key`、DLX、DLQ 与 Binding；由 RabbitAdmin 自动声明
+   - GoZero：统一走 `gozero/app/common/mq/declarations.go` 的 `topologySpec` / `declareTopology`；`NewPublisher` 声明生产队列（`api-log-queue`、`article-log-queue`、`task-record-queue`），`NewConsumer` 声明文章通知与 ES 同步（`es-sync-queue` + `sync-dlx` + 死信队列 + 绑定）完整拓扑并关闭库内重复声明；监听生命周期放 `internal/mq`
+   - Spring：统一在 `RabbitMQConfig` 用 `QueueBuilder.durable(...).build()` 声明全部队列，文章通知与四个同步队列（`es/vector/neo4j/warehouse-sync-queue`）补充 `x-dead-letter-exchange` / `x-dead-letter-routing-key`、DLX（同步共享 `sync-dlx`）、各 DLQ 与 Binding；由 RabbitAdmin 自动声明
    - NestJS：统一在 `RabbitMQModule` 声明全部消费队列（`api-log-queue`、`article-log-queue`、`task-record-queue`）
-   - FastAPI：统一经 `RabbitMQClient.send_message_async` 发送，发送前 `declare_queue(queue_name, durable=True)`
+   - FastAPI：统一经 `RabbitMQClient.send_message_async` 发送，发送前 `declare_queue(queue_name, durable=True)`；监听 `vector/neo4j/warehouse-sync-queue` 时由 `internal/mq/SyncEventConsumerManager` 声明主队列、`sync-dlx`、DLQ 与绑定并在重连后重新声明
    - 文档字段或事件命名与跨服务契约不一致时，消费方兼容或发送方显式声明命名策略；新增队列必须补拓扑契约测试
 
-24. **定时任务保留内部触发接口**：所有定时任务即使当前未启用或未接入外部调度器，也必须在 `/task/*` 保留内部手动触发接口（GoZero `task.api`、Spring `TaskController`、FastAPI task router、NestJS task controller），路径不带 `internal`；手动触发采用后台异步执行并立即返回，记录 `TaskRunRecordMessage`（有任务记录体系的服务），错误只记日志或记录失败状态，不吞掉异常语义。示例：GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`。
+24. **定时任务保留内部触发接口**：所有定时任务即使当前未启用或未接入外部调度器，也必须在 `/task/*` 保留内部手动触发接口（GoZero `task.api`、Spring `TaskController`、FastAPI task router、NestJS task controller），路径不带 `internal`；手动触发采用后台异步执行并立即返回，记录 `TaskRunRecordMessage`（有任务记录体系的服务），错误只记日志或记录失败状态，不吞掉异常语义。示例：GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`。同步兜底接口不接收增量事件参数（`ids`/`events`/`change_type`/`resources`），正常增量事件经对应同步 MQ 队列传递（统一 `SyncEventMessage`，snake_case 字段，含 `event_id`、`schema_version`、`target`、`resource`、`change_type`、`ids`、`action`、`trigger_user_id`、`trigger_username`、`occurred_at`）。
 
 25. **存量数据库结构变更不随 `db/mysql/migrations` 分发**：已有库新增列、索引、回填和存量表结构修复不保留在 `db/` 迁移目录，按环境直接执行并验证；`db/mysql/<service>/*.sql` 与 GoZero `gozero/script/sql/*.sql` 仍作为建表 DDL 镜像同步维护。GoZero 新表通过启动期 `CREATE TABLE IF NOT EXISTS` 自动创建，`realtime_user_cursors` 固定使用自增 `id` 主键 + `uk_user_stream (user_id, stream_type)`；已有 `chat_messages` 补列后需回填 `receiver_seq` 并初始化游标。

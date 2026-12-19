@@ -8,7 +8,6 @@ import (
 	"app/common/constants"
 	"app/common/exceptions"
 	"app/common/utils"
-	chatservice "app/internal/logic/chat/service"
 	"app/internal/svc"
 	"app/internal/types"
 )
@@ -31,7 +30,7 @@ func NewChatSendMessageLogic(ctx context.Context, svcCtx *svc.ServiceContext) *C
 
 // ChatSendMessage 处理发送聊天消息接口请求，消息落库后经实时总线或本机分发器推送 WebSocket 消息与 SSE 通知
 func (l *ChatSendMessageLogic) ChatSendMessage(req *types.ChatSendMessageReq) (resp *types.ChatSendMessageResp, err error) {
-	service := chatservice.NewService(l.svcCtx.ChatMessagesModel, l.svcCtx.RealtimeBus, l.svcCtx.RealtimeDispatcher, l.ZeroLogger).
+	service := NewService(l.svcCtx.ChatMessagesModel, l.svcCtx.RealtimeBus, l.svcCtx.RealtimeDispatcher, l.ZeroLogger).
 		WithNotificationModel(l.svcCtx.UserNotificationsModel)
 	result, err := service.SendChatMessage(l.ctx, req.SenderId, req.ReceiverId, req.Content, req.ClientMsgId)
 	if err != nil {

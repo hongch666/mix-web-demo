@@ -72,36 +72,37 @@ def _build_service(
 
 
 @pytest.mark.anyio
-async def test_manual_neo4j_sync_selects_changes_without_full_flag(
+async def test_manual_neo4j_sync_runs_incremental_reconcile_without_events(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    changes = AsyncMock()
-    regular = AsyncMock()
-    monkeypatch.setattr(task, "sync_neo4j_changes_async", changes)
-    monkeypatch.setattr(task, "sync_mysql_to_neo4j_async", regular)
-    events = [{"resource": "articles", "ids": [1]}]
-
-    await task.sync_neo4j_manually_async(events, False)
-
-    changes.assert_awaited_once_with(events)
-    regular.assert_not_awaited()
-
-
-@pytest.mark.anyio
-async def test_manual_neo4j_sync_full_flag_overrides_changes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    changes = AsyncMock()
     regular = AsyncMock()
     redis_client = FakeRedisClient()
-    monkeypatch.setattr(task, "sync_neo4j_changes_async", changes)
     monkeypatch.setattr(task, "_sync_mysql_to_neo4j", regular)
     monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
 
-    await task.sync_neo4j_manually_async([{"ids": [1]}], True)
+    await task.sync_neo4j_manually_async(False)
+
+    regular.assert_awaited_once_with(force_full=False)
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_NEO4J_SYNC, RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_NEO4J_SYNC, "lock-value"
+    )
+
+
+@pytest.mark.anyio
+async def test_manual_neo4j_sync_full_flag_runs_full_rebuild(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    regular = AsyncMock()
+    redis_client = FakeRedisClient()
+    monkeypatch.setattr(task, "_sync_mysql_to_neo4j", regular)
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+
+    await task.sync_neo4j_manually_async(True)
 
     regular.assert_awaited_once_with(force_full=True)
-    changes.assert_not_awaited()
     redis_client.try_lock.assert_awaited_once_with(
         RedisKeys.LOCK_TASK_NEO4J_SYNC, RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE
     )

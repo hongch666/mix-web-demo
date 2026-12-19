@@ -536,13 +536,40 @@ async def test_sync_warehouse_manually_acquires_and_releases_redis_lock(
     sync = AsyncMock()
     monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
     monkeypatch.setattr(task, "_sync_warehouse", sync)
-    events = [{"resource": "category", "change_type": "delete", "ids": [19]}]
+    spring_client = AsyncMock()
+    await task.sync_warehouse_manually_async(spring_client, None)
 
-    await task.sync_warehouse_manually_async(AsyncMock(), None, ["category"], events)
+    sync.assert_awaited_once_with(spring_client, None)
+    redis_client.try_lock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_WAREHOUSE, RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE
+    )
+    redis_client.unlock.assert_awaited_once_with(
+        RedisKeys.LOCK_TASK_WAREHOUSE, "lock-value"
+    )
 
-    sync.assert_awaited_once()
-    assert sync.await_args.args[2] == {"category"}
-    assert sync.await_args.args[3] == events
+
+# MQ 数仓事件按资源名与事件列表精确同步，失败向上抛出供消费重试
+@pytest.mark.anyio
+async def test_sync_warehouse_event_forwards_resource_and_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    redis_client = FakeRedisClient()
+    sync = AsyncMock()
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+    monkeypatch.setattr(task, "_sync_warehouse", sync)
+    spring_client = AsyncMock()
+    nestjs_client = AsyncMock()
+    event = {"resource": "category", "change_type": "delete", "ids": [19]}
+
+    await task.sync_warehouse_event_async(spring_client, nestjs_client, event)
+
+    sync.assert_awaited_once_with(
+        spring_client,
+        nestjs_client,
+        {"category"},
+        [event],
+        raise_errors=True,
+    )
     redis_client.try_lock.assert_awaited_once_with(
         RedisKeys.LOCK_TASK_WAREHOUSE, RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE
     )

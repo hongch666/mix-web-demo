@@ -29,6 +29,47 @@ public final class RabbitQueues {
     /** 文章通知死信路由键 */
     public static final String ARTICLE_NOTIFY_DLQ_ROUTING_KEY = "article-notify-dead-letter";
 
+    // ===== 同步任务队列 =====
+
+    /** ES 增量同步队列，由 GoZero 消费精确同步文章 */
+    public static final String ES_SYNC = "es-sync-queue";
+
+    /** 向量库增量同步队列，由 FastAPI 消费精确同步文章向量 */
+    public static final String VECTOR_SYNC = "vector-sync-queue";
+
+    /** Neo4j 图谱增量同步队列，由 FastAPI 消费精确同步图谱 */
+    public static final String NEO4J_SYNC = "neo4j-sync-queue";
+
+    /** ClickHouse 数仓增量同步队列，由 FastAPI 消费局部刷新数仓 */
+    public static final String WAREHOUSE_SYNC = "warehouse-sync-queue";
+
+    /** 同步任务共享死信交换机 */
+    public static final String SYNC_DLX = "sync-dlx";
+
+    /** ES 同步死信队列 */
+    public static final String ES_SYNC_DLQ = "es-sync-dead-letter-queue";
+
+    /** 向量同步死信队列 */
+    public static final String VECTOR_SYNC_DLQ = "vector-sync-dead-letter-queue";
+
+    /** 图谱同步死信队列 */
+    public static final String NEO4J_SYNC_DLQ = "neo4j-sync-dead-letter-queue";
+
+    /** 数仓同步死信队列 */
+    public static final String WAREHOUSE_SYNC_DLQ = "warehouse-sync-dead-letter-queue";
+
+    /** ES 同步死信路由键 */
+    public static final String ES_SYNC_DLQ_ROUTING_KEY = "es-sync-dead-letter";
+
+    /** 向量同步死信路由键 */
+    public static final String VECTOR_SYNC_DLQ_ROUTING_KEY = "vector-sync-dead-letter";
+
+    /** 图谱同步死信路由键 */
+    public static final String NEO4J_SYNC_DLQ_ROUTING_KEY = "neo4j-sync-dead-letter";
+
+    /** 数仓同步死信路由键 */
+    public static final String WAREHOUSE_SYNC_DLQ_ROUTING_KEY = "warehouse-sync-dead-letter";
+
     private RabbitQueues() {
     }
 }

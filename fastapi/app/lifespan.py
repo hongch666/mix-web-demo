@@ -45,6 +45,7 @@ from app.internal.models import (
     AiUserSummary,
     McpServerConfig,
 )
+from app.internal.mq import SyncEventConsumerManager
 from app.internal.services import AnalyzeService
 from app.internal.tasks import resolve_task_enabled, start_scheduler
 
@@ -78,6 +79,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     # 定时任务调度器
     scheduler: Optional[AsyncIOScheduler] = None
     asyncio_task_monitor: Optional[asyncio.Task[None]] = None
+    sync_event_consumer: Optional[SyncEventConsumerManager] = None
 
     # LangSmith 初始化（追踪关闭或失败时均不阻断业务启动）
     langsmith_config = load_langsmith_config()
@@ -100,6 +102,17 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         await rabbitmq_client.connect()
     else:
         Logger.warning(Messages.RABBITMQ_CLIENT_NOT_INITIALIZED_MESSAGE)
+
+    # 启动同步增量事件 MQ 消费者，连接不可用时跳过且不阻断服务启动
+    if rabbitmq_client is not None:
+        try:
+            sync_event_consumer = SyncEventConsumerManager(rabbitmq_client)
+            await sync_event_consumer.start()
+        except Exception as error:
+            Logger.error(Messages.SYNC_EVENT_CONSUMER_START_FAILED(error))
+            if sync_event_consumer is not None:
+                await sync_event_consumer.stop()
+            sync_event_consumer = None
 
     # 启动缓存失效广播订阅（Redis 不可用时订阅自动跳过）
     await start_cache_invalidation_subscriber()
@@ -167,6 +180,10 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
 
     # 停止缓存失效广播订阅
     await stop_cache_invalidation_subscriber()
+
+    # 停止同步增量事件 MQ 消费者
+    if sync_event_consumer is not None:
+        await sync_event_consumer.stop()
 
     # 应用关闭时清理数据库连接池
     await get_neo4j_client().close()

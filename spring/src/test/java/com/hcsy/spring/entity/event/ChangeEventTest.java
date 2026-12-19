@@ -31,6 +31,7 @@ class ChangeEventTest {
         assertTrue(json.contains("\"ids\":[1,2]"));
         assertTrue(json.contains("\"trigger_user_id\":7"));
         assertTrue(json.contains("\"trigger_username\":\"tester\""));
+        assertTrue(json.contains("\"event_id\":\""));
     }
 
     @Test

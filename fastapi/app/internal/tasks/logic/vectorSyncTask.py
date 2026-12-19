@@ -771,11 +771,9 @@ async def export_article_vectors_by_changes_async(
 
 
 async def sync_article_vectors_manually_async(
-    change_type: str,
-    ids: list[int],
     dependencies: VectorSyncDependencies,
 ) -> None:
-    """根据手动触发请求选择精确同步或常规同步，使用 Redis 分布式锁等待上一个任务完成"""
+    """手动触发向量兜底对账同步，使用 Redis 分布式锁等待上一个任务完成"""
     lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
     async with distributed_lock_waiting(
         dependencies.redis_client,
@@ -783,9 +781,4 @@ async def sync_article_vectors_manually_async(
         RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
     ):
-        if ids:
-            Logger.info(f"{Messages.SYNC_VECTOR_EXACT_STARTED}: {change_type} {ids}")
-            await _sync_changed_articles(dependencies, change_type, ids)
-            return
-
         await _export_article_vectors_to_postgres(dependencies=dependencies)

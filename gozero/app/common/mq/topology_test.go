@@ -55,12 +55,7 @@ func TestPublisherQueueNamesCoverGoZeroProducedQueues(t *testing.T) {
 
 // TestArticleNotifyTopologyIncludesMainDeadLetterQueueAndBinding 校验文章通知监听声明模型完整且与发送方参数一致
 func TestArticleNotifyTopologyIncludesMainDeadLetterQueueAndBinding(t *testing.T) {
-	spec := articleNotifyTopology(
-		constants.ARTICLE_NOTIFY_QUEUE,
-		constants.ARTICLE_NOTIFY_DLX,
-		constants.ARTICLE_NOTIFY_DLQ,
-		constants.ARTICLE_NOTIFY_DLQ_ROUTING_KEY,
-	)
+	spec := articleNotifyTopology()
 	if len(spec.exchanges) != 1 || spec.exchanges[0].name != constants.ARTICLE_NOTIFY_DLX || spec.exchanges[0].kind != "direct" || !spec.exchanges[0].durable {
 		t.Fatalf("死信交换机声明不正确: %+v", spec.exchanges)
 	}
@@ -81,5 +76,32 @@ func TestArticleNotifyTopologyIncludesMainDeadLetterQueueAndBinding(t *testing.T
 		spec.bindings[0].exchange != constants.ARTICLE_NOTIFY_DLX ||
 		spec.bindings[0].routingKey != constants.ARTICLE_NOTIFY_DLQ_ROUTING_KEY {
 		t.Fatalf("死信队列绑定不正确: %+v", spec.bindings)
+	}
+}
+
+// TestESSyncTopologyIncludesSharedDeadLetterQueueAndBinding 校验 ES 同步监听声明模型与 Spring 发送方参数一致
+func TestESSyncTopologyIncludesSharedDeadLetterQueueAndBinding(t *testing.T) {
+	spec := esSyncTopology()
+	if len(spec.exchanges) != 1 || spec.exchanges[0].name != constants.SYNC_DLX ||
+		spec.exchanges[0].kind != "direct" || !spec.exchanges[0].durable {
+		t.Fatalf("同步死信交换机声明不正确: %+v", spec.exchanges)
+	}
+	if len(spec.queues) != 2 {
+		t.Fatalf("应声明主队列与死信队列，实际 %d 个", len(spec.queues))
+	}
+	mainQueue := spec.queues[0]
+	if mainQueue.name != constants.ES_SYNC_QUEUE ||
+		mainQueue.args["x-dead-letter-exchange"] != constants.SYNC_DLX ||
+		mainQueue.args["x-dead-letter-routing-key"] != constants.ES_SYNC_DLQ_ROUTING_KEY {
+		t.Fatalf("ES 同步主队列参数不正确: %+v", mainQueue)
+	}
+	if spec.queues[1].name != constants.ES_SYNC_DLQ || spec.queues[1].args != nil {
+		t.Fatalf("ES 同步死信队列声明不正确: %+v", spec.queues[1])
+	}
+	if len(spec.bindings) != 1 ||
+		spec.bindings[0].queue != constants.ES_SYNC_DLQ ||
+		spec.bindings[0].exchange != constants.SYNC_DLX ||
+		spec.bindings[0].routingKey != constants.ES_SYNC_DLQ_ROUTING_KEY {
+		t.Fatalf("ES 同步死信绑定不正确: %+v", spec.bindings)
 	}
 }

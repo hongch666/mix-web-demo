@@ -2422,7 +2422,7 @@ gh workflow run smoke.yml
 
 统一使用 Cron 表达式，复杂逻辑放 `logic`，需要分布式锁时 Key 用 `lock:task:<业务>:<动作>`。同步类任务走「AOP 精确触发 + 定时全量兜底」两条路径，共用同一套下游接口，按入参是否携带变更事件分流。
 
-四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务即使当前未使用，也必须在 `/task/*` 保留内部触发接口**（如 GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`），触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
+四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务即使当前未使用，也必须在 `/task/*` 保留内部触发接口**（如 GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`），触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。同步类任务接口保留但不再接收增量参数（`ids`、`events`、`change_type`、`resources` 等），只触发全量/默认兜底同步；正常增量事件经 MQ 投递。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
 
 #### Agent 技能包（skills/mix-\*）
 
@@ -3019,7 +3019,7 @@ SQL 工具按服务做了完全隔离：FastAPI Agent 会为每个服务加载�
 对应数据同步任务：
 
 - 定时任务文件：`fastapi/app/internal/tasks/logic/neo4jSyncTask.py`
-- 手动触发接口：`POST /task/sync-neo4j`（携带 `events` 时按主键精确同步，缺省则按 `force_full` 执行全量或全局增量）
+- 手动触发接口：`POST /task/sync-neo4j`（无增量事件参数，按 `force_full` 执行增量兜底或全量重建；正常增量事件由 MQ 消费处理）
 - Neo4j 客户端：`fastapi/app/core/db/neo4j.py`
 - OGM 图谱模型：`fastapi/app/internal/models/graph/`
 
@@ -3340,7 +3340,7 @@ MongoDB 与 ClickHouse 存的是可查询的业务日志，Loki 存的是运行�
 
 ### 数据同步与最终一致
 
-MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 ClickHouse 都是派生读模型。Spring 写入成功后由 `@DataSync` / `@ArticleSync` 切面在响应成功时异步触发同步，失败不影响主流程：`AsyncSyncServiceImpl` 并行调用 GoZero 的 ES 同步与 FastAPI 的向量同步，同时投递数仓同步与 Neo4j 同步事件，重试与熔断由各服务统一客户端负责。
+MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 ClickHouse 都是派生读模型。Spring 写入成功后由 `@DataSync` / `@ArticleSync` 切面在响应成功时异步发布同步事件，失败不影响主流程：`AsyncSyncServiceImpl` 按同步目标将统一 `SyncEventMessage`（`event_id`、`schema_version`、`target`、`resource`、`change_type`、`ids` 等）发布到 `es-sync-queue`、`vector-sync-queue`、`neo4j-sync-queue`、`warehouse-sync-queue`，由 GoZero / FastAPI 消费执行原有精确同步；任务接口 `/task/syncer`、`/task/vector`、`/task/sync-neo4j`、`/task/sync-warehouse` 保留为无增量参数的兜底/手动触发入口。
 
 定时任务提供全量兜底：GoZero 每小时执行 MySQL 到 ES 的同步，FastAPI 每 24 小时增量同步向量与 Neo4j、每 7 天做一次 Neo4j 全量清理、每 10 分钟同步数仓。向量同步用 Redis 中文章标题、内容与标签的 MD5 判断是否需要重建；增量数据用时间戳水位，日志表用 Mongo ObjectId 游标，水位统一落 ClickHouse `sync_watermark`。
 
@@ -3358,8 +3358,12 @@ MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 C
 | `article-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `logQueue` Bean | NestJS `RabbitMQModule` |
 | `task-record-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `taskRunRecordQueue` Bean；FastAPI 发送前声明 | NestJS `RabbitMQModule` |
 | `article-notify-queue` | Spring `RabbitMQConfig` 声明主队列（带 `x-dead-letter-exchange` / `x-dead-letter-routing-key`）、DLX、DLQ 与绑定 | GoZero `NewConsumer` 统一声明主队列、`article-notify-dlx`、`article-notify-dead-letter-queue` 及死信绑定 |
+| `es-sync-queue` | Spring `RabbitMQConfig` 声明主队列（死信 `sync-dlx`）、`sync-dlx`、`es-sync-dead-letter-queue` 与绑定 | GoZero `esSyncConsumer` 启动/重试时通过 `common/mq.NewConsumer` 完整声明队列、DLX、DLQ 与绑定 |
+| `vector-sync-queue` | Spring `RabbitMQConfig` 声明主队列、`sync-dlx`、`vector-sync-dead-letter-queue` 与绑定 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 完整声明 |
+| `neo4j-sync-queue` | Spring `RabbitMQConfig` 声明主队列、`sync-dlx`、`neo4j-sync-dead-letter-queue` 与绑定 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 完整声明 |
+| `warehouse-sync-queue` | Spring `RabbitMQConfig` 声明主队列、`sync-dlx`、`warehouse-sync-dead-letter-queue` 与绑定 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 完整声明 |
 
-GoZero 的声明统一收敛在 `common/mq/declarations.go` 的 `topologySpec` + `declareTopology`：发送方 `NewPublisher` 声明 `api-log-queue`、`article-log-queue`、`task-record-queue`，消费方 `NewConsumer` 声明文章通知完整拓扑并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；Spring 所有队列统一使用 `QueueBuilder.durable(...).build()` 由 RabbitAdmin 声明；NestJS 统一在 `RabbitMQModule` 声明全部消费队列；FastAPI 每次发送前声明队列。`article-notify-queue` 的发布由 Spring `ArticleNotificationOutboxService` 完成，事件采用驼峰 JSON（`@JsonNaming(LowerCamelCaseStrategy)`），GoZero 消费失败按重投/死信策略处理。
+GoZero 的声明统一收敛在 `common/mq/declarations.go` 的 `topologySpec` + `declareTopology`：发送方 `NewPublisher` 声明 `api-log-queue`、`article-log-queue`、`task-record-queue`，消费方 `NewConsumer` 声明文章通知与 ES 同步队列完整拓扑并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；Spring 所有队列统一使用 `QueueBuilder.durable(...).build()` 由 RabbitAdmin 声明（含同步共享死信交换机 `sync-dlx` 与四个同步死信队列）；NestJS 统一在 `RabbitMQModule` 声明全部消费队列；FastAPI 每次发送前声明队列，并由 `SyncEventConsumerManager` 在听同步队列时声明完整队列/DLX/DLQ/绑定拓扑。`article-notify-queue` 的发布由 Spring `ArticleNotificationOutboxService` 完成，事件采用驼峰 JSON（`@JsonNaming(LowerCamelCaseStrategy)`）；同步事件 `SyncEventMessage` 采用 snake_case JSON，跨服务字段契约一致，消费失败按有限重试后进入死信策略处理。
 
 ### 实时通信与通知
 

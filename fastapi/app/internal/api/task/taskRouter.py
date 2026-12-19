@@ -1,10 +1,9 @@
-from fastapi import APIRouter, BackgroundTasks, Body, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Query, Request
 
 from app.core.base import ApiResponse, success
 from app.core.constants import SwaggerConfig
 from app.core.decorators import log, requireInternalToken
 from app.dependencies import TaskServiceDep
-from app.internal.schemas import Neo4jSyncDTO, VectorSyncDTO, WarehouseSyncDTO
 
 router: APIRouter = APIRouter(
     prefix="/task",
@@ -37,7 +36,7 @@ async def task_update_analyze_caches(
 @router.post(
     "/vector",
     summary="手动触发向量数据库同步任务",
-    description="手动触发同步文章数据PostgreSQL向量数据库的定时任务",
+    description="手动触发同步文章数据PostgreSQL向量数据库的兜底对账任务，增量事件由MQ消费处理",
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
@@ -47,18 +46,13 @@ async def task_export_vector(
     request: Request,
     background_tasks: BackgroundTasks,
     task_service: TaskServiceDep,
-    payload: VectorSyncDTO = Body(default_factory=VectorSyncDTO),
 ) -> ApiResponse:
     """手动触发向量数据库同步任务接口
 
-    携带文章主键时按主键精确同步，否则执行全量增量同步
+    执行默认向量对账兜底同步，不接受增量事件参数
     """
 
-    task_service.trigger_vector_sync(
-        background_tasks,
-        payload.change_type,
-        payload.ids,
-    )
+    task_service.trigger_vector_sync(background_tasks)
     return success()
 
 
@@ -108,7 +102,7 @@ async def task_clear_analyze_caches(
 @router.post(
     "/sync-neo4j",
     summary="手动触发同步 MySQL 到 Neo4j 知识图谱任务",
-    description="手动触发同步 MySQL 数据到 Neo4j 知识图谱的定时任务，force_full=true 时执行全量同步（含安全清理，用于兜底清理 MySQL 已删除数据）",
+    description="手动触发同步 MySQL 数据到 Neo4j 知识图谱的兜底任务，force_full=true 时执行全量同步（含安全清理），增量事件由MQ消费处理",
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
@@ -119,18 +113,15 @@ async def task_sync_neo4j(
     background_tasks: BackgroundTasks,
     task_service: TaskServiceDep,
     force_full: bool = Query(
-        default=False, description="是否全量同步（含清理），默认增量同步"
+        default=False, description="是否全量同步（含清理），默认增量兜底同步"
     ),
-    payload: Neo4jSyncDTO = Body(default_factory=Neo4jSyncDTO),
 ) -> ApiResponse:
     """手动触发同步 MySQL 到 Neo4j 知识图谱任务接口
 
-    携带变更事件时按主键精确同步，否则执行全量或增量同步
+    执行增量兜底或全量重建同步，不接受事件列表参数
     """
 
-    events = [event.model_dump() for event in payload.events]
-    full_sync = force_full or payload.force_full
-    task_service.trigger_neo4j_sync(background_tasks, events, full_sync)
+    task_service.trigger_neo4j_sync(background_tasks, force_full)
     return success()
 
 
@@ -138,7 +129,7 @@ async def task_sync_neo4j(
 @router.post(
     "/sync-warehouse",
     summary="手动触发 ClickHouse 数仓同步任务",
-    description="通过 Spring 和 NestJS 内部接口同步业务数据到 ClickHouse，并刷新数仓汇总表",
+    description="通过 Spring 和 NestJS 内部接口同步业务数据到 ClickHouse，并刷新数仓汇总表，增量事件由MQ消费处理",
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
@@ -148,15 +139,11 @@ async def task_sync_warehouse(
     request: Request,
     background_tasks: BackgroundTasks,
     task_service: TaskServiceDep,
-    payload: WarehouseSyncDTO = Body(default_factory=WarehouseSyncDTO),
 ) -> ApiResponse:
     """手动触发 ClickHouse 数仓同步任务接口
 
-    携带资源名时只同步对应源表，否则全表同步
+    执行全表数仓兜底同步，不接受资源名与事件列表参数
     """
 
-    events = [event.model_dump() for event in payload.events]
-    task_service.trigger_warehouse_sync(
-        background_tasks, resources=payload.resources, events=events
-    )
+    task_service.trigger_warehouse_sync(background_tasks)
     return success()

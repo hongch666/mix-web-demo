@@ -62,7 +62,7 @@ def _fake_dependencies(
 
 
 @pytest.mark.anyio
-async def test_manual_vector_sync_selects_exact_sync_when_ids_present(
+async def test_mq_vector_event_reuses_exact_sync_with_dependencies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     exact = AsyncMock()
@@ -72,7 +72,7 @@ async def test_manual_vector_sync_selects_exact_sync_when_ids_present(
     monkeypatch.setattr(task, "_export_article_vectors_to_postgres", regular)
     dependencies = _fake_dependencies(redis_client=redis_client)
 
-    await task.sync_article_vectors_manually_async("update", [3], dependencies)
+    await task.export_article_vectors_by_changes_async("update", [3], dependencies)
 
     exact.assert_awaited_once_with(dependencies, "update", [3])
     regular.assert_not_awaited()
@@ -85,7 +85,7 @@ async def test_manual_vector_sync_selects_exact_sync_when_ids_present(
 
 
 @pytest.mark.anyio
-async def test_manual_vector_sync_selects_regular_sync_without_ids(
+async def test_manual_vector_sync_runs_regular_reconcile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     exact = AsyncMock()
@@ -95,7 +95,7 @@ async def test_manual_vector_sync_selects_regular_sync_without_ids(
     monkeypatch.setattr(task, "_export_article_vectors_to_postgres", regular)
     dependencies = _fake_dependencies(redis_client=redis_client)
 
-    await task.sync_article_vectors_manually_async("", [], dependencies)
+    await task.sync_article_vectors_manually_async(dependencies)
 
     regular.assert_awaited_once_with(dependencies=dependencies)
     exact.assert_not_awaited()
