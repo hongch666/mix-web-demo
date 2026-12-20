@@ -1979,12 +1979,20 @@
           if (json && json.paths) {
             if (json.tags && Array.isArray(json.tags) && json.tags.length > 0) {
               // 优先使用 spec 中的 tags（如 Spring 会在顶层包含 tags 列表）
-              tags = json.tags;
+              tags = json.tags.slice();
             }
-            // 如果顶层 tags 为空或不存在，从 paths 中提取
-            if (tags.length === 0) {
-              tags = collectTagsFromPaths(json.paths);
-            }
+            // 顶层 tags 可能缺少仅出现在 operation 里的标签（如 @Tag 未写 description 时 springdoc 不会纳入顶层 tags），补齐后侧边栏才不会漏模块
+            var declaredTags = {};
+            tags.forEach(function (tag) {
+              var name = typeof tag === "string" ? tag : tag.name;
+              if (name) declaredTags[name] = true;
+            });
+            collectTagsFromPaths(json.paths).forEach(function (item) {
+              if (!declaredTags[item.name]) {
+                tags.push(item);
+                declaredTags[item.name] = true;
+              }
+            });
           }
 
           if (tags.length === 0) {

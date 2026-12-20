@@ -2270,8 +2270,14 @@ tags:
     description: 文件下载相关API，包括Word下载、PDF下载等
   - name: GitHub 登录模块
     description: GitHub 授权与操作相关API，包括授权登录、用户信息获取等
+  - name: Google 登录模块
+    description: Google 登录相关API，包括获取授权地址与 OAuth 回调处理
+  - name: 微信小程序登录模块
+    description: 微信小程序扫码登录相关API，包括生成小程序码、查询扫码状态、小程序登录与确认
   - name: 邮件模块
     description: 邮件发送相关API，包括验证码邮件、通知邮件等
+  - name: 短信模块
+    description: 短信发送相关API，供内部服务调用发送手机验证码
   - name: MongoDB工具模块
     description: MongoDB 日志查询工具相关API，仅限白名单内集合的只读查询
   - name: 定时任务模块
@@ -2280,6 +2286,8 @@ tags:
     description: 用户表格列配置相关API，包括列配置的查询、保存与删除
   - name: SQL工具
     description: SQL 执行工具相关API，用于安全的数据库查询与操作
+  - name: 日志删除同步模块
+    description: 日志删除同步相关API，供 FastAPI 数仓按游标拉取被删除日志墓碑
 servers: []
 components:
   schemas:
