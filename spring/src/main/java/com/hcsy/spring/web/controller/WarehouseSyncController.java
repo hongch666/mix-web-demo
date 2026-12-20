@@ -26,7 +26,7 @@ import reactor.core.publisher.Mono;
 @RestController
 @RequestMapping("/warehouse")
 @RequiredArgsConstructor
-@Tag(name = "数仓同步模块")
+@Tag(name = "数仓同步模块", description = "数仓同步功能相关API，供 FastAPI 数仓任务通过内部接口增量分页同步业务数据")
 public class WarehouseSyncController {
 
     private final WarehouseSyncService warehouseSyncService;
