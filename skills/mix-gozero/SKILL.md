@@ -39,7 +39,7 @@ app/internal/middleware  中间件（usercontext、internalservice、recovery、
 app/internal/svc         ServiceContext 组合根（分域上下文 + dependencyManifest 依赖清单校验）
 app/internal/client      按服务封装的远程客户端（fastapiClient、nestjsClient、springClient）
 app/internal/types       请求响应类型（goctl 生成的 types.go，校验标签在 .api 声明）
-app/internal/hub         实时通信（chatHub、sseHub、chatRealtimeDispatcher、realtimeTypes、realtimesync、audit）
+app/internal/hub         实时通信（wsHub、sseHub、chatRealtimeDispatcher、realtimeTypes、realtimesync、audit）
 app/internal/mq          MQ 监听器（articleNotifyConsumer：消费启动/停止、重试与消息解析）
 app/internal/task        定时任务（cron 调度器 + logic/esSyncerTask、logic/realtimeAuditCleanup）
 app/common/constants     常量（messages.go、defaults.go、validations.go、httpCode.go、sqlTools.go、scripts.go、redisKeys.go、queues.go）
@@ -61,7 +61,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - **定时任务与手动触发**：定时任务统一在 `internal/task/task.go` 注册（锁 key 放 `common/constants/redisKeys.go`，业务实现放 `internal/task/logic/` 或复用的领域逻辑），即使任务暂未启用也必须在 `api/task/task.api` 保留 `/task/*` 内部触发接口；手动触发接口异步执行、立即返回并记录 `TaskRunRecordMessage`，错误只记日志或记录失败状态。现有任务示例：`/task/syncer`、`/task/realtime-audit-cleanup`
 - svc 分域：`ServiceContext` 匿名嵌入 `RuntimeContext`、`InfrastructureContext`、`ModelContext`、`HubContext`、`ClientContext`、`LoggerContext`、`MiddlewareContext`；新增依赖加入对应分域，在 `serviceComponentsContext.go` 组装，禁止往 ServiceContext 平铺字段
 - **定时任务调度器挂在 `RuntimeContext.TaskScheduler`**（从包级变量收口）：`internal/task` 提供 `NewTaskScheduler(svcCtx, lockFactory) *cron.Cron`，Redis 锁工厂由 `boot/server.go` 传入，任务每次运行通过工厂创建锁对象；返回值由 boot 赋给 `ctx.TaskScheduler`。停止统一由 `ServiceContext.Close()` 承担（先 `TaskScheduler.Stop()` 再 `Cancel()`），`boot/init.go` 的关闭入口调 `ctx.Close()` 而非直接操作调度器。**不要再引入包级调度器变量**（测试无法替换、生命周期不受 Close 管理）。cron 表达式用标准 5 字段（分 时 日 月 周），"每小时"是 `0 * * * *`，写成 `* * */1 * *` 会变成每分钟执行
-- 实时 Hub 由组合根创建：`newHubContext` 创建 `SSEHub` 和 `ChatHub`，`ChatHub` 持有自己的 `ChatQueue`；禁止恢复包级 Hub、队列或其他运行态单例。需要在连接生命周期中清理状态时，Client 必须持有所属 Hub 引用
+- 实时 Hub 由组合根创建：`newHubContext` 创建 `SSEHub` 和 `WSHub`，`WSHub` 持有自己的 `ChatQueue`；禁止恢复包级 Hub、队列或其他运行态单例。需要在连接生命周期中清理状态时，Client 必须持有所属 Hub 引用
 - `ServiceContext.Close()` 是唯一的关闭入口；新增需要释放的资源时把释放逻辑加进 `Close()`，不要另建包级 stop 函数
 - 日志：logic 结构体嵌入 `*utils.ZeroLogger`（构造时 `ZeroLogger: svcCtx.Logger.WithContext(ctx)`），调用 `l.Info/l.Errorf/l.Error`；logx 全局方法仅限启动阶段（logx 无 Warn/Warnf）；项目 ZeroLogger 提供 `Warningf`，警告级日志用它，异常一律 `l.Errorf`。`template/api/logic.tpl` 已与这套写法对齐；模板里那行 `var _ = logx.Logger{}` 是为了消化 goctl 无条件注入的 `logx` 导包（不引用会编译报「导入但未使用」），不要当成无用代码清理
 - 并行：`mr.Finish`，每个任务为 `func() error`，结果写入闭包局部变量，任务内部吞错返回 nil（错误在任务外统一处理）
@@ -70,7 +70,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - 远程调用：统一走 `common/client` 的 `ServiceDiscovery.CallService(ctx, serviceName, path, RequestOptions)`，按目标服务在 `internal/client/` 封装 Client 结构体，logic 里禁止直接发 HTTP。发送层是 go-zero 的 `rest/httpc`，服务发现/负载均衡/重试/响应解析仍由自己实现，详见本技能「远程调用（httpc）」小节
 - 常量：消息进 `app/common/constants/messages.go`，动态部分 `fmt.Sprintf(constants.XXX+": %v", err)` 拼接；**例外是 `ApplyApiLog` / `ApplyApiLogSkipMq` 的接口描述参数**，它属于「只在声明处使用一次」的标注文本，直接写中文字面量，不新增 `API_LOG_*` 描述常量
 - 接口日志中间件：普通接口用 `middleware.ApplyApiLog(rabbitPublisher, logger, handler, "操作描述")`（描述后可按需追加脱敏字段名），测试接口（`/test` 前缀）与挂在 `InternalServiceMiddleware` 路由组上的内部令牌接口用 `middleware.ApplyApiLogSkipMq(...)`，后者只本地打印日志与耗时、不投递 `api-log-queue`；SSE/WebSocket 连接类接口历史上用 `ApplyApiLog` + 各自的连接描述，不要在 hub 内部另行投递；`.api` 路由对应 handler 的日志中间件覆盖与 SkipMq 语义由 `./mix lint gozero` 强制检查
-- **顶层 type 与 func（含方法）必须带单行中文前置注释**（风格参考 `internal/hub/chatHub.go` 的 `// WebSocket客户端` 与 `// ConfigureReadMarker 在服务装配阶段注入消息已读操作`）：函数/方法以函数名开头（如 `// NewChatHub 创建聊天 Hub 并初始化空队列`），类型/接口直接描述职责；单行书写、结尾不加中文句号；`type (...)` 分组块内的成员同样要求；goctl 生成文件（`types.go`、`routes.go`、`*_gen.go`）不加注释，`_test.go` 不要求。新增声明遗漏注释视同未完成
+- **顶层 type 与 func（含方法）必须带单行中文前置注释**（风格参考 `internal/hub/wsHub.go` 的 `// WebSocket客户端` 与 `// ConfigureReadMarker 在服务装配阶段注入消息已读操作`）：函数/方法以函数名开头（如 `// NewWSHub 创建 WebSocket Hub 并初始化空队列`），类型/接口直接描述职责；单行书写、结尾不加中文句号；`type (...)` 分组块内的成员同样要求；goctl 生成文件（`types.go`、`routes.go`、`*_gen.go`）不加注释，`_test.go` 不要求。新增声明遗漏注释视同未完成
 - 构建校验：`cd gozero/app && GOTOOLCHAIN=local go build ./... && go vet ./... && go test ./... -count=1` 必须通过；**必须带 `GOTOOLCHAIN=local`**（对齐 Docker 的构建约束，避免 toolchain 自动升级掩盖版本漂移）；检查未使用导包与变量；产物命名与入口一致；格式与静态检查统一走 `./mix lint gozero`，不要用裸 `gofmt -l`（对行尾差异会报大量假阳性），也不要直接 `gofmt -w` 做全量重排
 
 ### 请求参数校验
@@ -111,7 +111,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 ### 实时链路（SSE / WebSocket）
 
 - **帧结构的单一来源是 `.api`**：`ChatSSEMessage`、`ChatWsMessage` 声明在 `api/chat/stream.api`，接口的 `returns` 直接指向它们，**不要**再建空的 `XxxConnectResp` 占位类型。goctl 生成类型用 `Id / UserId / SenderId / ReceiverId / MessageId` 命名，与手写结构旧的 `ID / UserID / ...` 不同，跨用时需改字段名并把 `uint` 改 `uint64`
-- hub 与实时分发在 `internal/hub`（`chatHub`、`sseHub`、`chatRealtimeDispatcher`、`realtimeTypes`）：本机连接管理 + 跨 Pod 事件分发。内部信封 `ChatRealtimeEvent` 只在对内使用，**不进 `.api`**
+- hub 与实时分发在 `internal/hub`（`wsHub`、`sseHub`、`chatRealtimeDispatcher`、`realtimeTypes`）：本机连接管理 + 跨 Pod 事件分发。内部信封 `ChatRealtimeEvent` 只在对内使用，**不进 `.api`**
 - **不要采用 `sse_handler.tpl` 的「每请求 chan + handler 内 flush 循环」单机模式**：跨实例广播依赖 `internal/hub` + `common/pubsub/redisPubSub.go` 的 Redis Pub/Sub，照模板改会丢掉多副本下的消息投递。Handler 保留 `upgrader.Upgrade` 与升级前的身份解析，升级后将连接交给 Hub；SSE Handler 将连接生命周期交给 `SSEHub.HandleConnection`。Hub 的消息已读回调由 `ServiceContext` 装配，不让 Handler 直接接触数据模型；接管前不得写 `w`。当前 `.api` 的 `/sse` 与 `/ws` 都是普通 `get` 路由，goctl 实际走 `handler.tpl` 生成
 - **`common/pubsub.RedisPubSub` 是「一个实例一个频道」**：频道在 `NewRedisPubSub(client, logger, channel)` 构造时绑定，`Publish` / `Start` 都不收频道参数。内部只持有单个 `*redis.PubSub` 引用，所以**同一个实例不能订阅第二个频道**（会覆盖前一个订阅的引用、造成连接泄漏与丢消息）。需要新频道就新建实例，频道常量统一放 `common/constants/redisKeys.go`
 - 心跳与初始帧属协议内容：SSE 连接建立时下发 `{"type":"connected"}`，WS 收到 `{"type":"ping"}` 回 `{"type":"pong"}`
