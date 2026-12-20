@@ -103,5 +103,13 @@ class SwaggerConfig:
             "name": "定时任务模块",
             "description": "定时任务相关API，包括手动触发同步ES等任务操作",
         },
+        {
+            "name": "AI 管理",
+            "description": "AI 用户与模型配置管理相关API，包括 AI 用户查询、新增、改绑、启停与模型顺序调整等",
+        },
+        {
+            "name": "MCP 管理",
+            "description": "MCP 档案管理相关API，包括 MCP 配置的查询、新增、修改、启停、测试与删除等",
+        },
     ]
     """接口分组标签，与路由上的 tags 对应"""
