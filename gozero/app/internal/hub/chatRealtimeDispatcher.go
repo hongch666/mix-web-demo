@@ -11,21 +11,21 @@ import (
 
 // ChatRealtimeDispatcher 负责处理跨 Pod 的聊天实时事件
 type ChatRealtimeDispatcher struct {
-	chatHub *ChatHub
-	sseHub  *SSEHubManager
-	logger  *utils.ZeroLogger
+	wsHub  *WSHub
+	sseHub *SSEHubManager
+	logger *utils.ZeroLogger
 }
 
 // NewChatRealtimeDispatcher 创建聊天实时事件分发器
 func NewChatRealtimeDispatcher(
-	chatHub *ChatHub,
+	wsHub *WSHub,
 	sseHub *SSEHubManager,
 	logger *utils.ZeroLogger,
 ) *ChatRealtimeDispatcher {
 	return &ChatRealtimeDispatcher{
-		chatHub: chatHub,
-		sseHub:  sseHub,
-		logger:  logger,
+		wsHub:  wsHub,
+		sseHub: sseHub,
+		logger: logger,
 	}
 }
 
@@ -52,8 +52,8 @@ func (d *ChatRealtimeDispatcher) Handle(ctx context.Context, payload []byte) {
 		return
 	}
 
-	if d.chatHub != nil && event.WebSocketMessage != nil {
-		d.chatHub.SendMessageToQueue(ctx, event.ReceiverID, messageBytes)
+	if d.wsHub != nil && event.WebSocketMessage != nil {
+		d.wsHub.SendMessageToQueue(ctx, event.ReceiverID, messageBytes)
 	}
 
 	if d.sseHub != nil && event.SSENotification != nil {

@@ -35,8 +35,8 @@ func (l *ChatLeaveQueueLogic) ChatLeaveQueue(req *types.ChatLeaveQueueReq) (resp
 	}
 
 	// 检查用户是否在队列中
-	if l.svcCtx.ChatHub.IsUserInQueue(req.UserId) {
-		l.svcCtx.ChatHub.LeaveQueue(req.UserId)
+	if l.svcCtx.WSHub.IsUserInQueue(req.UserId) {
+		l.svcCtx.WSHub.LeaveQueue(req.UserId)
 		resp.Status = constants.USER_DISCONNECTED
 	} else {
 		resp.Status = constants.USER_NOT_IN_QUEUE

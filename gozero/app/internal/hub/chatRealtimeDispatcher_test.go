@@ -25,17 +25,17 @@ func marshalRealtimeEventForTest(t *testing.T, event ChatRealtimeEvent) []byte {
 
 func TestRealtimeDispatcherSendsToWebSocketAndSSE(t *testing.T) {
 	resetChatQueueForTest(t)
-	chatHub := &ChatHub{}
+	wsHub := &WSHub{}
 	wsClient := &Client{
 		ConnectionID: "ws-1",
 		Conn:         &websocket.Conn{},
 		Send:         make(chan []byte, 1),
 	}
-	chatHub.JoinQueue(7, wsClient)
+	wsHub.JoinQueue(7, wsClient)
 	sseHub := newSSEHubForTest()
 	sseMessages := make(chan any, 1)
 	sseHub.RegisterClient(context.Background(), 7, "sse-1", sseMessages, make(chan bool))
-	dispatcher := NewChatRealtimeDispatcher(chatHub, sseHub, nil)
+	dispatcher := NewChatRealtimeDispatcher(wsHub, sseHub, nil)
 	event := ChatRealtimeEvent{
 		ReceiverID:       7,
 		WebSocketMessage: &types.ChatWsMessage{Type: "message", MessageId: 12},
@@ -63,7 +63,7 @@ func TestRealtimeDispatcherFallsBackToSSEWithoutWebSocket(t *testing.T) {
 	sseHub := newSSEHubForTest()
 	sseMessages := make(chan any, 1)
 	sseHub.RegisterClient(context.Background(), 7, "sse-1", sseMessages, make(chan bool))
-	dispatcher := NewChatRealtimeDispatcher(&ChatHub{}, sseHub, nil)
+	dispatcher := NewChatRealtimeDispatcher(&WSHub{}, sseHub, nil)
 	event := ChatRealtimeEvent{
 		ReceiverID:       7,
 		WebSocketMessage: &types.ChatWsMessage{Type: "message", MessageId: 12},
@@ -120,17 +120,17 @@ func TestRealtimeDispatcherIgnoresInvalidEvents(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resetChatQueueForTest(t)
-			chatHub := &ChatHub{}
+			wsHub := &WSHub{}
 			wsClient := &Client{
 				ConnectionID: "ws-1",
 				Conn:         &websocket.Conn{},
 				Send:         make(chan []byte, 1),
 			}
-			chatHub.JoinQueue(7, wsClient)
+			wsHub.JoinQueue(7, wsClient)
 			sseHub := newSSEHubForTest()
 			sseMessages := make(chan any, 1)
 			sseHub.RegisterClient(context.Background(), 7, "sse-1", sseMessages, make(chan bool))
-			dispatcher := NewChatRealtimeDispatcher(chatHub, sseHub, nil)
+			dispatcher := NewChatRealtimeDispatcher(wsHub, sseHub, nil)
 
 			dispatcher.Handle(context.Background(), tc.payload)
 

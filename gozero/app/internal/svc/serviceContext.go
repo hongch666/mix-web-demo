@@ -70,7 +70,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if infrastructure.MySQLConn != nil {
 		audit := hub.NewAuditWriter(infrastructure.MySQLConn, zLogger, c.Port, c.Realtime.InstanceID)
 		serviceCtx.HubContext.RealtimeAudit = audit
-		serviceCtx.ChatHub.ConfigureAudit(audit)
+		serviceCtx.WSHub.ConfigureAudit(audit)
 		serviceCtx.SSEHub.ConfigureAudit(audit)
 	}
 	// 实时通信组件先于业务回调装配，确保发送服务使用同一条跨实例消息总线
@@ -98,8 +98,8 @@ func (sc *ServiceContext) Close() {
 		sc.RuntimeContext.TaskScheduler.Stop()
 	}
 	if sc.HubContext != nil {
-		if sc.ChatHub != nil {
-			sc.ChatHub.CloseAll(constants.CloseReasonServerShutdown)
+		if sc.WSHub != nil {
+			sc.WSHub.CloseAll(constants.CloseReasonServerShutdown)
 		}
 		if sc.SSEHub != nil {
 			sc.SSEHub.CloseAll()

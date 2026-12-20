@@ -39,7 +39,7 @@ func ChatWebsocketHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			utils.HandleError(w, err)
 			return
 		}
-		if !svcCtx.ChatHub.CanAcceptConnection(userID) {
+		if !svcCtx.WSHub.CanAcceptConnection(userID) {
 			utils.HandleError(w, exceptions.NewBusinessErrorSame(constants.HttpTooManyRequests, constants.REALTIME_CONNECTION_LIMIT_ERROR))
 			return
 		}
@@ -53,7 +53,7 @@ func ChatWebsocketHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 
 		l.Info(constants.WEBSOCKET_CONNECTION_ESTABLISHED_MESSAGE)
 
-		svcCtx.ChatHub.HandleWebSocketConnection(r.Context(), conn, userID, hub.WebSocketConnectionOptions{
+		svcCtx.WSHub.HandleWebSocketConnection(r.Context(), conn, userID, hub.WebSocketConnectionOptions{
 			LastMessageSeq:      req.LastMessageSeq,
 			LastNotificationSeq: req.LastNotificationSeq,
 			RemoteAddr:          utils.ResolveClientIP(r),

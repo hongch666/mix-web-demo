@@ -12,14 +12,14 @@ import (
 // 验证获取队列状态时返回队列中的全部用户及数量
 func TestChatGetQueueStatusListsQueueUsers(t *testing.T) {
 	logger := testkit.NewTestLogger(t)
-	chatHub := hub.NewChatHub(logger)
-	chatHub.JoinQueue(900003, &hub.Client{UserID: 900003, Send: make(chan []byte, 1)})
-	chatHub.JoinQueue(900004, &hub.Client{UserID: 900004, Send: make(chan []byte, 1)})
+	wsHub := hub.NewWSHub(logger)
+	wsHub.JoinQueue(900003, &hub.Client{UserID: 900003, Send: make(chan []byte, 1)})
+	wsHub.JoinQueue(900004, &hub.Client{UserID: 900004, Send: make(chan []byte, 1)})
 	t.Cleanup(func() {
-		chatHub.LeaveQueue(900003)
-		chatHub.LeaveQueue(900004)
+		wsHub.LeaveQueue(900003)
+		wsHub.LeaveQueue(900004)
 	})
-	logic := NewChatGetQueueStatusLogic(context.Background(), &svc.ServiceContext{HubContext: &svc.HubContext{ChatHub: chatHub}, LoggerContext: &svc.LoggerContext{Logger: logger}})
+	logic := NewChatGetQueueStatusLogic(context.Background(), &svc.ServiceContext{HubContext: &svc.HubContext{WSHub: wsHub}, LoggerContext: &svc.LoggerContext{Logger: logger}})
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
 	resp, err := logic.ChatGetQueueStatus()
@@ -35,8 +35,8 @@ func TestChatGetQueueStatusListsQueueUsers(t *testing.T) {
 // 验证队列为空时返回零计数
 func TestChatGetQueueStatusReportsEmptyQueue(t *testing.T) {
 	logger := testkit.NewTestLogger(t)
-	chatHub := hub.NewChatHub(logger)
-	logic := NewChatGetQueueStatusLogic(context.Background(), &svc.ServiceContext{HubContext: &svc.HubContext{ChatHub: chatHub}, LoggerContext: &svc.LoggerContext{Logger: logger}})
+	wsHub := hub.NewWSHub(logger)
+	logic := NewChatGetQueueStatusLogic(context.Background(), &svc.ServiceContext{HubContext: &svc.HubContext{WSHub: wsHub}, LoggerContext: &svc.LoggerContext{Logger: logger}})
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
 	resp, err := logic.ChatGetQueueStatus()
