@@ -221,6 +221,10 @@ def add_chinese_tags_to_dict(swagger_data):
             "name": "SQL工具模块",
             "description": "SQL 执行工具相关API，包括表结构查询与只读参数化SQL查询",
         },
+        "notification": {
+            "name": "通知模块",
+            "description": "通知功能相关API，包括通知列表、未读数查询与已读标记",
+        },
     }
 
     # 固定规范版本，保证两个生成脚本产物一致

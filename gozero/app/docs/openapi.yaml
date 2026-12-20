@@ -28,7 +28,7 @@ paths:
     get:
       description: 按通知序号游标分页获取当前用户通知
       tags:
-      - notification
+      - 通知模块
       summary: 获取通知列表
       operationId: notificationNotificationListHandler
       parameters:
@@ -80,7 +80,7 @@ paths:
     post:
       description: 将指定通知标记为已读并同步所有在线连接
       tags:
-      - notification
+      - 通知模块
       summary: 标记通知已读
       operationId: notificationNotificationReadHandler
       requestBody:
@@ -118,7 +118,7 @@ paths:
     post:
       description: 将指定通知序号及之前的通知标记为已读并同步所有在线连接
       tags:
-      - notification
+      - 通知模块
       summary: 标记全部通知已读
       operationId: notificationNotificationReadAllHandler
       requestBody:
@@ -156,7 +156,7 @@ paths:
     get:
       description: 获取当前用户的通知未读数
       tags:
-      - notification
+      - 通知模块
       summary: 获取通知未读数
       operationId: notificationNotificationUnreadCountHandler
       parameters:
@@ -1338,6 +1338,9 @@ tags:
 - name: SQL工具模块
   description: SQL 执行工具相关API，包括表结构查询与只读参数化SQL查询
   x-english-name: sqlTools
+- name: 通知模块
+  description: 通知功能相关API，包括通知列表、未读数查询与已读标记
+  x-english-name: notification
 components:
   schemas:
     ErrorResponse:
