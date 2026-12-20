@@ -23,7 +23,7 @@ type Client struct {
 	Context       context.Context
 	UserID        int64
 	ConnectionID  string
-	hub           *ChatHub
+	hub           *WSHub
 	Conn          *websocket.Conn
 	Send          chan []byte
 	SendRequests  chan *types.ChatWsMessage
@@ -51,8 +51,8 @@ type ChatQueue struct {
 	mu      sync.RWMutex
 }
 
-// 聊天中心管理，聚合连接队列与消息已读回执写入能力
-type ChatHub struct {
+// WebSocket 连接中心管理，聚合连接队列与消息已读回执写入能力
+type WSHub struct {
 	queue    *ChatQueue
 	markRead func(context.Context, int64, int64, uint64) error
 	send     SendMessageCallback
@@ -84,38 +84,38 @@ func NewChatQueue() *ChatQueue {
 	return &ChatQueue{clients: make(map[int64]map[string]*Client)}
 }
 
-// NewChatHub 创建聊天 Hub 并初始化空队列
-func NewChatHub(logger *utils.ZeroLogger) *ChatHub {
-	return &ChatHub{queue: NewChatQueue(), ZeroLogger: logger}
+// NewWSHub 创建 WebSocket Hub 并初始化空队列
+func NewWSHub(logger *utils.ZeroLogger) *WSHub {
+	return &WSHub{queue: NewChatQueue(), ZeroLogger: logger}
 }
 
 // ConfigureReadMarker 在服务装配阶段注入消息已读操作
-func (s *ChatHub) ConfigureReadMarker(markRead func(context.Context, int64, int64, uint64) error) {
+func (s *WSHub) ConfigureReadMarker(markRead func(context.Context, int64, int64, uint64) error) {
 	s.markRead = markRead
 }
 
 // ConfigureMessageSender 在服务装配阶段注入共享聊天发送服务
-func (s *ChatHub) ConfigureMessageSender(send SendMessageCallback) {
+func (s *WSHub) ConfigureMessageSender(send SendMessageCallback) {
 	s.send = send
 }
 
 // ConfigureSynchronizer 在服务装配阶段注入聊天与通知补发查询
-func (s *ChatHub) ConfigureSynchronizer(syncMessages SyncMessagesCallback) {
+func (s *WSHub) ConfigureSynchronizer(syncMessages SyncMessagesCallback) {
 	s.sync = syncMessages
 }
 
 // ConfigureInitialState 在服务装配阶段注入 WebSocket 首帧状态查询
-func (s *ChatHub) ConfigureInitialState(initial WSInitialStateCallback) {
+func (s *WSHub) ConfigureInitialState(initial WSInitialStateCallback) {
 	s.initial = initial
 }
 
 // ConfigureAudit 在服务装配阶段注入连接审计 writer
-func (s *ChatHub) ConfigureAudit(writer *AuditWriter) {
+func (s *WSHub) ConfigureAudit(writer *AuditWriter) {
 	s.audit = writer
 }
 
 // HandleWebSocketConnection 接管已升级的连接并启动读写处理，ctx 取请求上下文：连接级 logger 由它派生，加入/离开队列等日志才能带上建立连接时的 trace_id
-func (s *ChatHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.Conn, userID int64, options ...WebSocketConnectionOptions) {
+func (s *WSHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.Conn, userID int64, options ...WebSocketConnectionOptions) {
 	var option WebSocketConnectionOptions
 	if len(options) > 0 {
 		option = options[0]
@@ -191,7 +191,7 @@ func NewConnectionID(prefix string) string {
 }
 
 // 加入队列
-func (s *ChatHub) JoinQueue(userID int64, client *Client) bool {
+func (s *WSHub) JoinQueue(userID int64, client *Client) bool {
 	if client == nil {
 		return false
 	}
@@ -226,7 +226,7 @@ func (s *ChatHub) JoinQueue(userID int64, client *Client) bool {
 }
 
 // 离开队列
-func (s *ChatHub) LeaveQueue(userID int64) {
+func (s *WSHub) LeaveQueue(userID int64) {
 	queue := s.queue
 	if queue == nil {
 		return
@@ -254,7 +254,7 @@ func (s *ChatHub) LeaveQueue(userID int64) {
 }
 
 // LeaveQueueIfMatch 仅当当前队列中的 client 与传入实例一致时才移除，避免旧连接退出时误删新连接
-func (s *ChatHub) LeaveQueueIfMatch(ctx context.Context, userID int64, connectionID string, client *Client) {
+func (s *WSHub) LeaveQueueIfMatch(ctx context.Context, userID int64, connectionID string, client *Client) {
 	if client == nil || connectionID == "" {
 		return
 	}
@@ -286,7 +286,7 @@ func (s *ChatHub) LeaveQueueIfMatch(ctx context.Context, userID int64, connectio
 }
 
 // 检查用户是否在队列中
-func (s *ChatHub) IsUserInQueue(userID int64) bool {
+func (s *WSHub) IsUserInQueue(userID int64) bool {
 	queue := s.queue
 	if queue == nil {
 		return false
@@ -299,7 +299,7 @@ func (s *ChatHub) IsUserInQueue(userID int64) bool {
 }
 
 // CanAcceptConnection 判断用户是否仍可建立一条新的 WebSocket 连接
-func (s *ChatHub) CanAcceptConnection(userID int64) bool {
+func (s *WSHub) CanAcceptConnection(userID int64) bool {
 	if s == nil || s.queue == nil {
 		return true
 	}
@@ -309,7 +309,7 @@ func (s *ChatHub) CanAcceptConnection(userID int64) bool {
 }
 
 // 获取队列中的用户
-func (s *ChatHub) GetUserFromQueue(userID int64) (*Client, bool) {
+func (s *WSHub) GetUserFromQueue(userID int64) (*Client, bool) {
 	queue := s.queue
 	if queue == nil {
 		return nil, false
@@ -328,7 +328,7 @@ func (s *ChatHub) GetUserFromQueue(userID int64) (*Client, bool) {
 }
 
 // GetUserClients 获取指定用户的全部连接副本
-func (s *ChatHub) GetUserClients(userID int64) []*Client {
+func (s *WSHub) GetUserClients(userID int64) []*Client {
 	queue := s.queue
 	if queue == nil {
 		return nil
@@ -349,7 +349,7 @@ func (s *ChatHub) GetUserClients(userID int64) []*Client {
 }
 
 // 向队列中的用户发送消息，ctx 由触发本次投递的链路提供，日志据此关联 trace_id
-func (s *ChatHub) SendMessageToQueue(ctx context.Context, userID int64, message []byte) bool {
+func (s *WSHub) SendMessageToQueue(ctx context.Context, userID int64, message []byte) bool {
 	clients := s.GetUserClients(userID)
 	if len(clients) == 0 {
 		return false
@@ -393,7 +393,7 @@ func (s *ChatHub) SendMessageToQueue(ctx context.Context, userID int64, message 
 }
 
 // 获取队列中所有用户
-func (s *ChatHub) GetAllUsersInQueue() []int64 {
+func (s *WSHub) GetAllUsersInQueue() []int64 {
 	queue := s.queue
 	if queue == nil {
 		return nil
@@ -409,7 +409,7 @@ func (s *ChatHub) GetAllUsersInQueue() []int64 {
 }
 
 // CloseAll 关闭当前实例的全部 WebSocket 连接并写入服务关闭原因
-func (s *ChatHub) CloseAll(reason string) {
+func (s *WSHub) CloseAll(reason string) {
 	if strings.TrimSpace(reason) == "" {
 		reason = constants.CloseReasonServerShutdown
 	}
@@ -489,12 +489,12 @@ func (c *Client) SafeSend(message []byte) (ok bool) {
 // ReadPump 持续读取 WebSocket 消息，处理心跳应答与已读回执，连接断开时从队列移除自身
 func (c *Client) ReadPump() {
 	defer func() {
-		chatHub := c.hub
-		if chatHub == nil {
-			chatHub = NewChatHub(c.ZeroLogger)
+		wsHub := c.hub
+		if wsHub == nil {
+			wsHub = NewWSHub(c.ZeroLogger)
 		}
 		// 离开队列的日志优先使用连接级 logger（已带建立连接时的 trace_id），此处 ctx 仅占位
-		chatHub.LeaveQueueIfMatch(c.context(), c.UserID, c.ConnectionID, c)
+		wsHub.LeaveQueueIfMatch(c.context(), c.UserID, c.ConnectionID, c)
 	}()
 
 	c.Conn.SetReadLimit(constants.WebSocketReadLimit)

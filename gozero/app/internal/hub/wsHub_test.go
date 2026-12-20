@@ -99,7 +99,7 @@ func TestHandleReadReceiptDoesNotAcknowledgeFailedPersistence(t *testing.T) {
 }
 
 func TestHandleWebSocketConnectionUsesInjectedReadMarker(t *testing.T) {
-	hub := NewChatHub(nil)
+	hub := NewWSHub(nil)
 	type readCall struct {
 		receiver int64
 		sender   int64
@@ -151,9 +151,9 @@ func TestHandleWebSocketConnectionUsesInjectedReadMarker(t *testing.T) {
 
 // 验证该测试场景的预期行为
 
-func TestChatHubKeepsOtherConnectionsWhenOneConnectionLeaves(t *testing.T) {
+func TestWSHubKeepsOtherConnectionsWhenOneConnectionLeaves(t *testing.T) {
 	resetChatQueueForTest(t)
-	hub := &ChatHub{}
+	hub := &WSHub{}
 	first := &Client{ConnectionID: "first", Send: make(chan []byte, 1)}
 	second := &Client{ConnectionID: "second", Send: make(chan []byte, 1)}
 	hub.JoinQueue(7, first)
@@ -172,9 +172,9 @@ func TestChatHubKeepsOtherConnectionsWhenOneConnectionLeaves(t *testing.T) {
 
 // 验证该测试场景的预期行为
 
-func TestChatHubOldConnectionCannotRemoveReplacement(t *testing.T) {
+func TestWSHubOldConnectionCannotRemoveReplacement(t *testing.T) {
 	resetChatQueueForTest(t)
-	hub := &ChatHub{}
+	hub := &WSHub{}
 	oldClient := &Client{ConnectionID: "same", Send: make(chan []byte, 1)}
 	newClient := &Client{ConnectionID: "same", Send: make(chan []byte, 1)}
 	hub.JoinQueue(7, oldClient)

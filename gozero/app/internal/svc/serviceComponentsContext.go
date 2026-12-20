@@ -26,8 +26,8 @@ func newHubContext(zLogger *utils.ZeroLogger) *HubContext {
 	sseHub := hub.NewSSEHub(zLogger)
 
 	return &HubContext{
-		ChatHub: hub.NewChatHub(zLogger),
-		SSEHub:  sseHub,
+		WSHub:  hub.NewWSHub(zLogger),
+		SSEHub: sseHub,
 	}
 }
 
@@ -113,7 +113,7 @@ func setupRealtime(
 	zLogger *utils.ZeroLogger,
 ) {
 	hubCtx.RealtimeDispatcher = hub.NewChatRealtimeDispatcher(
-		hubCtx.ChatHub,
+		hubCtx.WSHub,
 		hubCtx.SSEHub,
 		zLogger,
 	)

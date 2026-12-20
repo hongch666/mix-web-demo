@@ -12,7 +12,7 @@ import (
 // ConfigureRealtime 装配聊天发送、已读与实时补发回调，由启动层在服务上下文创建后调用
 func ConfigureRealtime(ctx *svc.ServiceContext) {
 	if ctx == nil || ctx.ModelContext == nil || ctx.HubContext == nil || ctx.LoggerContext == nil ||
-		ctx.ChatHub == nil || ctx.SSEHub == nil {
+		ctx.WSHub == nil || ctx.SSEHub == nil {
 		return
 	}
 	if ctx.ChatMessagesModel == nil || ctx.UserNotificationsModel == nil {
@@ -20,8 +20,8 @@ func ConfigureRealtime(ctx *svc.ServiceContext) {
 	}
 	chatService := NewService(ctx.ChatMessagesModel, ctx.RealtimeBus, ctx.RealtimeDispatcher, ctx.Logger).
 		WithNotificationModel(ctx.UserNotificationsModel)
-	ctx.ChatHub.ConfigureReadMarker(chatService.MarkChatRead)
-	ctx.ChatHub.ConfigureMessageSender(func(
+	ctx.WSHub.ConfigureReadMarker(chatService.MarkChatRead)
+	ctx.WSHub.ConfigureMessageSender(func(
 		callCtx context.Context,
 		senderID int64,
 		receiverID int64,
@@ -35,8 +35,8 @@ func ConfigureRealtime(ctx *svc.ServiceContext) {
 		return result.MessageID, result.ReceiverSeq, result.Timestamp, nil
 	})
 	syncService := hub.NewSyncService(ctx.ChatMessagesModel, ctx.UserNotificationsModel)
-	ctx.ChatHub.ConfigureInitialState(syncService.WSInitial)
-	ctx.ChatHub.ConfigureSynchronizer(func(
+	ctx.WSHub.ConfigureInitialState(syncService.WSInitial)
+	ctx.WSHub.ConfigureSynchronizer(func(
 		callCtx context.Context,
 		userID int64,
 		lastChatSeq uint64,

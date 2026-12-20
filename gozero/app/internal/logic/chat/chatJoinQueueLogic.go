@@ -36,7 +36,7 @@ func (l *ChatJoinQueueLogic) ChatJoinQueue(req *types.ChatJoinQueueReq) (resp *t
 	}
 
 	// 检查用户是否已经在队列中
-	if l.svcCtx.ChatHub.IsUserInQueue(req.UserId) {
+	if l.svcCtx.WSHub.IsUserInQueue(req.UserId) {
 		resp.Status = constants.USER_ALREADY_IN_QUEUE
 	} else {
 		// 创建一个虚拟的客户端（没有WebSocket连接），带上本请求的 logger，入队日志才能关联到当前请求的 trace_id
@@ -46,7 +46,7 @@ func (l *ChatJoinQueueLogic) ChatJoinQueue(req *types.ChatJoinQueueReq) (resp *t
 			Send:       make(chan []byte, 256),
 			ZeroLogger: l.ZeroLogger,
 		}
-		l.svcCtx.ChatHub.JoinQueue(req.UserId, client)
+		l.svcCtx.WSHub.JoinQueue(req.UserId, client)
 		resp.Status = constants.USER_CONNECTED
 	}
 

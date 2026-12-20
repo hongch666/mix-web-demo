@@ -20,11 +20,11 @@ func NewChatMessageTestContext(t *testing.T, model chatMessages.ChatMessagesMode
 	sseHub := hub.NewSSEHub(logger)
 	notifications := make(chan any, 1)
 	sseHub.RegisterClient(context.Background(), 2, "receiver", notifications, make(chan bool))
-	chatHub := hub.NewChatHub(logger)
+	wsHub := hub.NewWSHub(logger)
 	hubContext := &svc.HubContext{
-		ChatHub:            chatHub,
+		WSHub:              wsHub,
 		SSEHub:             sseHub,
-		RealtimeDispatcher: hub.NewChatRealtimeDispatcher(chatHub, sseHub, logger),
+		RealtimeDispatcher: hub.NewChatRealtimeDispatcher(wsHub, sseHub, logger),
 	}
 	if withBrokenBus {
 		hubContext.RealtimeBus = redis.NewPubSub(nil, logger, "chat-events")

@@ -64,7 +64,7 @@ type ModelContext struct {
 
 // HubContext 保存实时通信相关依赖
 type HubContext struct {
-	ChatHub            *hub.ChatHub
+	WSHub              *hub.WSHub
 	SSEHub             *hub.SSEHubManager
 	RealtimeBus        *redis.PubSub
 	RealtimeDispatcher *hub.ChatRealtimeDispatcher
