@@ -343,8 +343,6 @@ public class Messages {
 
     /** 通知 outbox 重试投递失败日志前缀 */
     public static final String NOTIFICATION_OUTBOX_RETRY = "通知 outbox 投递失败，等待重试: ";
-    /** 通知 outbox 扫描失败日志前缀 */
-    public static final String NOTIFICATION_OUTBOX_SCAN_FAIL = "通知 outbox 扫描失败: ";
     /** API 日志异步发送成功的日志消息 */
     public static final String ASYNC_API_LOG_SEND_SUCCESS = "API 日志异步发送成功";
     /** API 日志异步发送失败的日志消息 */

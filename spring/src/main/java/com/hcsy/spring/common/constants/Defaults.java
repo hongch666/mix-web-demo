@@ -205,6 +205,8 @@ public class Defaults {
 
     // ===== 实时通知 outbox =====
 
+    /** 通知 Outbox 投递任务的任务名，用于指标与 tracer */
+    public static final String NOTIFICATION_OUTBOX_TASK_NAME = "notification-outbox";
     /** 通知 outbox 扫描间隔（毫秒） */
     public static final long NOTIFICATION_OUTBOX_POLL_INTERVAL_MS = 5_000L;
 }
