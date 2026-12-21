@@ -106,6 +106,14 @@ class UserService:
                 timeline.append({"year": key, "count": values.get(key, 0)})
         return timeline
 
+    @staticmethod
+    def _fill_daily_follows(
+        start: datetime, count: int, rows: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """把缺失日期的关注数补 0，按日期升序返回完整窗口序列"""
+        timeline = UserService._build_period_timeline("day", start, count, rows)
+        return list(reversed(timeline))
+
     async def get_new_followers_service(
         self, user_id: int, period: str = "day"
     ) -> dict[str, Any]:
@@ -266,11 +274,7 @@ class UserService:
     async def _load_author_follow_statistics(self, user_id: int) -> dict[str, Any]:
         """回源获取用户关注作者的统计，作者总数以关注关系表为准，日趋势取数仓日汇总"""
         try:
-            now = datetime.now()
-            start = (now - timedelta(days=6)).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
-            end = now + timedelta(days=1)
+            start, end, count, _ = self._period_dates("day")
             statistics = await self._user_mapper.get_author_follow_statistics(
                 user_id, start, end
             )
@@ -282,6 +286,9 @@ class UserService:
             )
             return await self._load_author_follow_statistics_from_remote(user_id)
 
+        statistics["daily_follows"] = self._fill_daily_follows(
+            start, count, statistics.get("daily_follows") or []
+        )
         # 数仓 ods_focus 不做删除传播，取消关注后旧关系仍留在 ODS，作者总数必须回关注关系表取权威值
         try:
             statistics["total_authors"] = await self._spring_client.get_total_follows(
