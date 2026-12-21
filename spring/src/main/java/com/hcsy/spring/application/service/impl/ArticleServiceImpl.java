@@ -16,10 +16,10 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
-import com.hcsy.spring.application.service.ArticleNotificationOutboxService;
 import com.hcsy.spring.application.service.ArticleService;
 import com.hcsy.spring.application.service.AsyncSyncService;
 import com.hcsy.spring.application.service.CategoryService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
@@ -70,7 +70,7 @@ public class ArticleServiceImpl implements ArticleService {
     private final UserService userService;
     private final CategoryService categoryService;
     private final AsyncSyncService asyncSyncService;
-    private final ArticleNotificationOutboxService articleNotificationOutboxService;
+    private final NotificationOutboxService notificationOutboxService;
     private final TransactionalOperator transactionalOperator;
     private final DatabaseClient databaseClient;
 
@@ -488,7 +488,7 @@ public class ArticleServiceImpl implements ArticleService {
         }
         String normalizedAuthorName = authorName == null ? "" : authorName;
         String title = article.getTitle() == null ? "" : article.getTitle();
-        return articleNotificationOutboxService.enqueue(new ArticlePublishedNotificationEvent(
+        return notificationOutboxService.enqueue(new ArticlePublishedNotificationEvent(
             "article-published:" + UUID.randomUUID(),
             article.getId(),
             article.getUserId(),

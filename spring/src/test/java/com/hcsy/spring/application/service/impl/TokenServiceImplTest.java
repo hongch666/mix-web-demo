@@ -234,11 +234,12 @@ class TokenServiceImplTest {
         verify(jwtUtil, never()).validateAccessToken(anyString());
     }
 
-    // /chat/stream 不是 query token 白名单路径，携带时同样拒绝
+    // /ai-chat/stream 不是 query token 白名单路径，携带时同样拒绝
     @Test
-    @DisplayName("chat/stream 路径的 query token 被拒绝并返回 401")
+    @DisplayName("ai-chat/stream 路径的 query token 被拒绝并返回 401")
     void rejectsQueryTokenOnChatStreamPath() {
-        StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/chat/stream?token=" + ACCESS_TOKEN))
+        StepVerifier
+            .create(tokenService.validateGatewayAccessToken(null, null, "/ai-chat/stream?token=" + ACCESS_TOKEN))
             .expectErrorMatches(this::isUnauthorized)
             .verify();
 

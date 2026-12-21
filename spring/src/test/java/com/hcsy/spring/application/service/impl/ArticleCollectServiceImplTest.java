@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.ArticleService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
@@ -27,6 +28,8 @@ import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.ArticleCollect;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
 import com.hcsy.spring.infra.repository.ArticleCollectRepository;
+import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.UserRepository;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -50,10 +53,19 @@ class ArticleCollectServiceImplTest {
 
     private ArticleCollectServiceImpl articleCollectService;
 
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
+
+    @Mock
+    private ArticleRepository notificationArticleRepository;
+    @Mock
+    private UserRepository notificationUserRepository;
+
     @BeforeEach
     void setUp() {
         articleCollectService = new ArticleCollectServiceImpl(articleCollectRepository, assembler,
-            transactionalOperator, articleService);
+            transactionalOperator, articleService, notificationOutboxService, notificationArticleRepository,
+            notificationUserRepository);
     }
 
     @Test
@@ -76,7 +88,13 @@ class ArticleCollectServiceImplTest {
         when(articleService.getById(ARTICLE_ID)).thenReturn(Mono.just(article(1)));
         when(articleCollectRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(false));
         stubTransactional();
-        when(articleCollectRepository.save(any(ArticleCollect.class))).thenReturn(Mono.just(new ArticleCollect()));
+        when(articleCollectRepository.save(any(ArticleCollect.class))).thenAnswer(invocation -> {
+            ArticleCollect saved = invocation.getArgument(0);
+            saved.setId(1L);
+            return Mono.just(saved);
+        });
+        when(notificationArticleRepository.findById(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(notificationUserRepository.findById(USER_ID)).thenReturn(Mono.empty());
 
         StepVerifier.create(articleCollectService.addCollect(ARTICLE_ID, USER_ID))
             .expectNext(true)
@@ -105,28 +123,34 @@ class ArticleCollectServiceImplTest {
     @Test
     @DisplayName("取消未收藏的记录返回失败且不执行删除")
     void removeCollectRejectsMissingRecord() {
-        when(articleCollectRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(false));
+        when(articleCollectRepository.findByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.empty());
         stubTransactional();
 
         StepVerifier.create(articleCollectService.removeCollect(ARTICLE_ID, USER_ID))
             .expectNext(false)
             .verifyComplete();
 
-        verify(articleCollectRepository, never()).deleteByArticleIdAndUserId(any(), any());
+        verify(articleCollectRepository, never()).deleteRelationById(any());
     }
 
     @Test
     @DisplayName("取消已收藏的记录返回成功并执行删除")
     void removeCollectDeletesExistingRecord() {
-        when(articleCollectRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(true));
-        when(articleCollectRepository.deleteByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.empty());
+        ArticleCollect relation = new ArticleCollect();
+        relation.setId(1L);
+        relation.setArticleId(ARTICLE_ID);
+        relation.setUserId(USER_ID);
+        when(articleCollectRepository.findByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(relation));
+        when(notificationArticleRepository.findById(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(notificationUserRepository.findById(USER_ID)).thenReturn(Mono.empty());
+        when(articleCollectRepository.deleteRelationById(1L)).thenReturn(Mono.just(1));
         stubTransactional();
 
         StepVerifier.create(articleCollectService.removeCollect(ARTICLE_ID, USER_ID))
             .expectNext(true)
             .verifyComplete();
 
-        verify(articleCollectRepository).deleteByArticleIdAndUserId(ARTICLE_ID, USER_ID);
+        verify(articleCollectRepository).deleteRelationById(1L);
     }
 
     @Test

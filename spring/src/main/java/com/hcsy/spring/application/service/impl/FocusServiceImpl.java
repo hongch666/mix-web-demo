@@ -1,6 +1,7 @@
 package com.hcsy.spring.application.service.impl;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,16 +10,19 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.FocusService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
 import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
@@ -43,6 +47,8 @@ public class FocusServiceImpl implements FocusService {
     private final FocusRepository focusRepository;
     private final UserRepository userRepository;
     private final TransactionalOperator transactionalOperator;
+
+    private final NotificationOutboxService notificationOutboxService;
 
     /**
      * 按关注记录 ID 游标获取粉丝 ID，并用额外一条记录判断是否还有后续结果
@@ -72,7 +78,11 @@ public class FocusServiceImpl implements FocusService {
                 focus.setUserId(userId);
                 focus.setFocusId(focusId);
                 focus.setCreatedTime(LocalDateTime.now());
-                return focusRepository.save(focus).thenReturn(true);
+                return focusRepository.save(focus)
+                    .onErrorResume(DuplicateKeyException.class, ignored -> Mono.empty())
+                    .flatMap(saved -> notifyInteraction(saved, InteractionNotificationEvent.Type.USER_FOLLOWED,
+                        saved.getCreatedTime()).thenReturn(true))
+                    .defaultIfEmpty(false);
             });
         return transactionalOperator.transactional(operation);
     }
@@ -82,11 +92,14 @@ public class FocusServiceImpl implements FocusService {
      */
     @Override
     public Mono<Boolean> removeFocus(Long userId, Long focusId) {
-        return transactionalOperator.transactional(
-            focusRepository.existsByUserIdAndFocusId(userId, focusId)
-                .flatMap(exists -> exists
-                    ? focusRepository.deleteByUserIdAndFocusId(userId, focusId).thenReturn(true)
-                    : Mono.just(false)));
+        return transactionalOperator.transactional(focusRepository.findByUserIdAndFocusId(userId, focusId)
+            .flatMap(relation -> focusRepository.deleteRelationById(relation.getId())
+                .flatMap(deleted -> deleted == 1
+                    ? notifyInteraction(relation, InteractionNotificationEvent.Type.USER_UNFOLLOWED,
+                        LocalDateTime.now())
+                        .thenReturn(true)
+                    : Mono.just(false)))
+            .defaultIfEmpty(false));
     }
 
     /**
@@ -248,6 +261,16 @@ public class FocusServiceImpl implements FocusService {
      */
     private FocusSyncVO focusToVO(Focus focus) {
         return new FocusSyncVO(focus.getUserId(), focus.getFocusId(), focus.getCreatedTime());
+    }
+
+    /** 保存互动通知快照 */
+    private Mono<Void> notifyInteraction(Focus relation, InteractionNotificationEvent.Type type,
+        LocalDateTime occurredAt) {
+        return userRepository.findById(relation.getUserId()).map(user -> user.getName())
+            .defaultIfEmpty(Messages.NOTIFICATION_USER_PREFIX + relation.getUserId())
+            .flatMap(name -> notificationOutboxService.enqueue(type, relation.getId(),
+                new InteractionNotificationEvent(relation.getUserId(), name, relation.getFocusId(), relation.getId(),
+                    null, null, null, null, DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(occurredAt))));
     }
 
 }

@@ -45,8 +45,8 @@ type InfrastructureContext struct {
 	RabbitMQPublisher *mq.Publisher
 	RedisClient       *goredis.Client
 	NamingClient      naming_client.INamingClient
-	// ArticleNotifyConsumer 文章通知 MQ 消费者，由后台任务装配并通过互斥锁读写
-	ArticleNotifyConsumer *mq.Consumer
+	// NotificationConsumer 文章通知 MQ 消费者，由后台任务装配并通过互斥锁读写
+	NotificationConsumer *mq.Consumer
 	// ESSyncConsumer ES 同步 MQ 消费者，由后台任务装配并通过互斥锁读写
 	ESSyncConsumer       *mq.Consumer
 	consumerMu           sync.Mutex

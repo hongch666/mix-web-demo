@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.ArticleService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
@@ -27,6 +28,8 @@ import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.ArticleLike;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
 import com.hcsy.spring.infra.repository.ArticleLikeRepository;
+import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.UserRepository;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -50,10 +53,18 @@ class ArticleLikeServiceImplTest {
 
     private ArticleLikeServiceImpl articleLikeService;
 
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
+
+    @Mock
+    private ArticleRepository notificationArticleRepository;
+    @Mock
+    private UserRepository notificationUserRepository;
+
     @BeforeEach
     void setUp() {
         articleLikeService = new ArticleLikeServiceImpl(articleLikeRepository, assembler, transactionalOperator,
-            articleService);
+            articleService, notificationOutboxService, notificationArticleRepository, notificationUserRepository);
     }
 
     @Test
@@ -76,7 +87,13 @@ class ArticleLikeServiceImplTest {
         when(articleService.getById(ARTICLE_ID)).thenReturn(Mono.just(article(1)));
         when(articleLikeRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(false));
         stubTransactional();
-        when(articleLikeRepository.save(any(ArticleLike.class))).thenReturn(Mono.just(new ArticleLike()));
+        when(articleLikeRepository.save(any(ArticleLike.class))).thenAnswer(invocation -> {
+            ArticleLike saved = invocation.getArgument(0);
+            saved.setId(1L);
+            return Mono.just(saved);
+        });
+        when(notificationArticleRepository.findById(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(notificationUserRepository.findById(USER_ID)).thenReturn(Mono.empty());
 
         StepVerifier.create(articleLikeService.addLike(ARTICLE_ID, USER_ID))
             .expectNext(true)
@@ -105,28 +122,34 @@ class ArticleLikeServiceImplTest {
     @Test
     @DisplayName("取消未点赞的记录返回失败且不执行删除")
     void removeLikeRejectsMissingRecord() {
-        when(articleLikeRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(false));
+        when(articleLikeRepository.findByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.empty());
         stubTransactional();
 
         StepVerifier.create(articleLikeService.removeLike(ARTICLE_ID, USER_ID))
             .expectNext(false)
             .verifyComplete();
 
-        verify(articleLikeRepository, never()).deleteByArticleIdAndUserId(any(), any());
+        verify(articleLikeRepository, never()).deleteRelationById(any());
     }
 
     @Test
     @DisplayName("取消已点赞的记录返回成功并执行删除")
     void removeLikeDeletesExistingRecord() {
-        when(articleLikeRepository.existsByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(true));
-        when(articleLikeRepository.deleteByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.empty());
+        ArticleLike relation = new ArticleLike();
+        relation.setId(1L);
+        relation.setArticleId(ARTICLE_ID);
+        relation.setUserId(USER_ID);
+        when(articleLikeRepository.findByArticleIdAndUserId(ARTICLE_ID, USER_ID)).thenReturn(Mono.just(relation));
+        when(notificationArticleRepository.findById(ARTICLE_ID)).thenReturn(Mono.empty());
+        when(notificationUserRepository.findById(USER_ID)).thenReturn(Mono.empty());
+        when(articleLikeRepository.deleteRelationById(1L)).thenReturn(Mono.just(1));
         stubTransactional();
 
         StepVerifier.create(articleLikeService.removeLike(ARTICLE_ID, USER_ID))
             .expectNext(true)
             .verifyComplete();
 
-        verify(articleLikeRepository).deleteByArticleIdAndUserId(ARTICLE_ID, USER_ID);
+        verify(articleLikeRepository).deleteRelationById(1L);
     }
 
     @Test

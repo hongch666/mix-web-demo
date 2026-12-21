@@ -2,28 +2,34 @@ package com.hcsy.spring.application.service.impl;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.ArticleCollectService;
 import com.hcsy.spring.application.service.ArticleService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.assembler.ArticleInteractionAssembler;
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.ArticleCollect;
 import com.hcsy.spring.entity.vo.ArticleCollectVO;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.infra.repository.ArticleCollectRepository;
+import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
@@ -40,6 +46,10 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
     private final TransactionalOperator transactionalOperator;
     private final ArticleService articleService;
 
+    private final NotificationOutboxService notificationOutboxService;
+    private final ArticleRepository notificationArticleRepository;
+    private final UserRepository notificationUserRepository;
+
     /**
      * 实现收藏文章，仅已发布文章可收藏，在事务中查重后写入收藏记录，已存在返回 false
      */
@@ -55,7 +65,11 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
                     collect.setArticleId(articleId);
                     collect.setUserId(userId);
                     collect.setCreatedTime(LocalDateTime.now());
-                    return articleCollectRepository.save(collect).thenReturn(true);
+                    return articleCollectRepository.save(collect)
+                        .onErrorResume(DuplicateKeyException.class, ignored -> Mono.empty())
+                        .flatMap(saved -> notifyInteraction(saved, InteractionNotificationEvent.Type.ARTICLE_COLLECTED,
+                            saved.getCreatedTime()).thenReturn(true))
+                        .defaultIfEmpty(false);
                 });
             return transactionalOperator.transactional(operation);
         }));
@@ -66,12 +80,14 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
      */
     @Override
     public Mono<Boolean> removeCollect(Long articleId, Long userId) {
-        return transactionalOperator.transactional(
-            articleCollectRepository.existsByArticleIdAndUserId(articleId, userId)
-                .flatMap(exists -> exists
-                    ? articleCollectRepository.deleteByArticleIdAndUserId(articleId, userId)
+        return transactionalOperator.transactional(articleCollectRepository.findByArticleIdAndUserId(articleId, userId)
+            .flatMap(relation -> articleCollectRepository.deleteRelationById(relation.getId())
+                .flatMap(deleted -> deleted == 1
+                    ? notifyInteraction(relation, InteractionNotificationEvent.Type.ARTICLE_UNCOLLECTED,
+                        LocalDateTime.now())
                         .thenReturn(true)
-                    : Mono.just(false)));
+                    : Mono.just(false)))
+            .defaultIfEmpty(false));
     }
 
     /**
@@ -222,6 +238,18 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
             .switchIfEmpty(Mono.error(BusinessException.builder().httpStatus(HttpCode.UNPROCESSABLE_ENTITY)
                 .errorMessage(Messages.ARTICLE_INTERACTION_UNPUBLISHED).build()))
             .then();
+    }
+
+    /** 保存互动通知快照 */
+    private Mono<Void> notifyInteraction(ArticleCollect relation, InteractionNotificationEvent.Type type,
+        LocalDateTime occurredAt) {
+        return Mono.zip(notificationArticleRepository.findById(relation.getArticleId()),
+            notificationUserRepository.findById(relation.getUserId()).map(user -> user.getName())
+                .defaultIfEmpty(Messages.NOTIFICATION_USER_PREFIX + relation.getUserId()))
+            .flatMap(snapshot -> notificationOutboxService.enqueue(type, relation.getId(),
+                new InteractionNotificationEvent(relation.getUserId(), snapshot.getT2(), snapshot.getT1().getUserId(),
+                    relation.getId(), relation.getArticleId(), snapshot.getT1().getTitle(), null, null,
+                    DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(occurredAt))));
     }
 
 }

@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
@@ -64,10 +65,13 @@ class CommentsServiceImplTest {
 
     private CommentsServiceImpl commentsService;
 
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
+
     @BeforeEach
     void setUp() {
         commentsService = new CommentsServiceImpl(commentsRepository, articleRepository, userRepository,
-            entityTemplate, transactionalOperator, fastAPIClient);
+            entityTemplate, transactionalOperator, fastAPIClient, notificationOutboxService);
     }
 
     @Test
@@ -75,11 +79,17 @@ class CommentsServiceImplTest {
     void createCommentResolvesRelationsAndSaves() {
         Article article = new Article();
         article.setId(ARTICLE_ID);
+        article.setUserId(99L);
         User author = user(NORMAL_USER_ID, "user");
         when(articleRepository.findFirstByTitleAndStatus("文章", 1)).thenReturn(Mono.just(article));
         when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
         when(commentsRepository.save(any(Comments.class)))
-            .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+            .thenAnswer(invocation -> {
+                Comments saved = invocation.getArgument(0);
+                saved.setId(COMMENT_ID);
+                return Mono.just(saved);
+            });
+        when(notificationOutboxService.enqueue(any(), any(), any())).thenReturn(Mono.empty());
         stubTransactional();
 
         StepVerifier.create(commentsService.createComment(new CommentCreateDTO("内容", 5D, "文章", "alice")))

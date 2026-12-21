@@ -33,12 +33,12 @@ public class TaskController {
         return taskService.triggerTokenCleanup().thenReturn(Result.success());
     }
 
-    /** 内部接口，手动触发文章通知 outbox 投递任务并立即返回成功 */
-    @PostMapping("/article-notify-outbox")
-    @Operation(summary = "手动执行文章通知 outbox 投递", description = "手动触发文章通知 outbox 投递任务")
+    /** 内部接口，手动触发通知 outbox 投递任务并立即返回成功 */
+    @PostMapping("/notification-outbox")
+    @Operation(summary = "手动执行通知 outbox 投递", description = "手动触发通知 outbox 投递任务")
     @RequireInternalToken
-    @ApiLog(value = "手动执行文章通知 outbox 投递任务", skipMq = true)
-    public Mono<Result<Void>> executeArticleNotificationOutbox() {
-        return taskService.triggerArticleNotificationOutbox().thenReturn(Result.success());
+    @ApiLog(value = "手动执行通知 outbox 投递任务", skipMq = true)
+    public Mono<Result<Void>> executeNotificationOutbox() {
+        return taskService.triggerNotificationOutbox().thenReturn(Result.success());
     }
 }

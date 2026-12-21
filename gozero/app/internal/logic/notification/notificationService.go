@@ -63,6 +63,111 @@ func NewNotificationService(
 	return service
 }
 
+// OutboxEvent 通知队列的跨服务消息信封
+type OutboxEvent struct {
+	EventID   string          `json:"eventId"`
+	EventType string          `json:"eventType"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+// InteractionEvent Spring 业务事务中保存的互动通知载荷
+type InteractionEvent struct {
+	SenderID   int64  `json:"senderId"`
+	SenderName string `json:"senderName"`
+	ReceiverID int64  `json:"receiverId"`
+	ArticleID  int64  `json:"articleId"`
+	Title      string `json:"title"`
+	RelationID int64  `json:"relationId"`
+	CommentID  int64  `json:"commentId"`
+	Content    string `json:"content"`
+	OccurredAt string `json:"occurredAt"`
+}
+
+// ProcessOutboxEvent 校验并分派事件，首个返回值标记永久性错误
+func (s *NotificationService) ProcessOutboxEvent(ctx context.Context, body []byte) (bool, error) {
+	invalid := func() (bool, error) {
+		return true, fmt.Errorf("%s", constants.NOTIFICATION_EVENT_INVALID_ERROR)
+	}
+	var envelope OutboxEvent
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return true, err
+	}
+	if envelope.EventID == "" || len(envelope.EventID) > 64 {
+		return invalid()
+	}
+	if envelope.EventType == constants.NotificationArticlePublishedType {
+		var event ArticlePublishedEvent
+		if err := json.Unmarshal(envelope.Payload, &event); err != nil {
+			return true, err
+		}
+		if event.ArticleID <= 0 || event.AuthorID <= 0 {
+			return invalid()
+		}
+		event.EventID = envelope.EventID
+		return false, s.ProcessArticlePublished(ctx, event)
+	}
+	if !hub.IsInteractionNotification(envelope.EventType) {
+		return invalid()
+	}
+	var event InteractionEvent
+	if err := json.Unmarshal(envelope.Payload, &event); err != nil {
+		return true, err
+	}
+	if !event.valid(envelope.EventType) {
+		return invalid()
+	}
+	if event.SenderID == event.ReceiverID {
+		return false, nil
+	}
+	return false, s.processInteraction(ctx, envelope, event)
+}
+
+func (event InteractionEvent) valid(eventType string) bool {
+	if event.SenderID <= 0 || event.ReceiverID <= 0 {
+		return false
+	}
+	if _, err := time.Parse("2006-01-02T15:04:05", event.OccurredAt); err != nil {
+		return false
+	}
+	switch eventType {
+	case constants.NotificationUserFollowedType, constants.NotificationUserUnfollowedType:
+		return event.RelationID > 0
+	case constants.NotificationArticleCommentedType:
+		return event.ArticleID > 0 && event.CommentID > 0 && event.Title != "" && event.Content != "" &&
+			len([]rune(event.Content)) <= 200
+	default:
+		return event.ArticleID > 0 && event.RelationID > 0 && event.Title != ""
+	}
+}
+
+func (s *NotificationService) processInteraction(ctx context.Context, envelope OutboxEvent, event InteractionEvent) error {
+	if s == nil || s.model == nil {
+		return fmt.Errorf("%s", constants.NOTIFICATION_SERVICE_UNAVAILABLE_ERROR)
+	}
+	payload, err := json.Marshal(hub.InteractionNotificationPayload{
+		SenderID: event.SenderID, SenderName: event.SenderName, ArticleID: event.ArticleID,
+		Title: event.Title, RelationID: event.RelationID, CommentID: event.CommentID,
+		Content: event.Content, OccurredAt: event.OccurredAt,
+	})
+	if err != nil {
+		return err
+	}
+	created, err := s.model.CreateIdempotentBatch(ctx, []*userNotifications.UserNotifications{{
+		EventId: envelope.EventID, UserId: event.ReceiverID, Type: envelope.EventType, Payload: string(payload),
+	}})
+	if err != nil {
+		return err
+	}
+	s.publishCreatedBestEffort(ctx, created)
+	return nil
+}
+
+func (s *NotificationService) publishCreatedBestEffort(ctx context.Context, rows []*userNotifications.UserNotifications) {
+	if err := s.publishCreated(ctx, rows); err != nil && s.logger != nil {
+		s.logger.Errorf(constants.NOTIFICATION_EVENT_PROCESS_FAIL, err)
+	}
+}
+
 // ProcessArticlePublished 分页读取粉丝并批量幂等写入通知，成功创建的新通知才实时广播
 func (s *NotificationService) ProcessArticlePublished(ctx context.Context, event ArticlePublishedEvent) error {
 	if s == nil || s.model == nil || s.spring == nil {
@@ -109,9 +214,7 @@ func (s *NotificationService) ProcessArticlePublished(ctx context.Context, event
 		if err != nil {
 			return err
 		}
-		if err := s.publishCreated(ctx, created); err != nil {
-			return err
-		}
+		s.publishCreatedBestEffort(ctx, created)
 		if !page.HasMore {
 			return nil
 		}
@@ -186,12 +289,6 @@ func (s *NotificationService) publishCreated(ctx context.Context, rows []*userNo
 		if err != nil {
 			return fmt.Errorf(constants.NOTIFICATION_PAYLOAD_INVALID_ERROR, err)
 		}
-		eventType := constants.RealtimeArticlePublishedEvent
-		sseType := constants.NotificationArticlePublishedType
-		if row.Type == constants.NotificationChatMessageType {
-			eventType = constants.RealtimeChatNotificationEvent
-			sseType = constants.NotificationChatMessageType
-		}
 		unread := unreadCounts[row.UserId]
 		notice := &types.NotificationNotice{
 			NotificationId:  row.Id,
@@ -211,12 +308,12 @@ func (s *NotificationService) publishCreated(ctx context.Context, rows []*userNo
 		wsFrame := &types.ChatWsMessage{Type: constants.NotificationNoticeFrameType, Notice: notice}
 		sseFrame := &types.ChatSSEMessage{
 			Id:     fmt.Sprintf("notice:%d", row.UserSeq),
-			Type:   sseType,
+			Type:   row.Type,
 			Ts:     time.Now().Format(constants.DateTimeFormat),
 			UserId: row.UserId,
 			Notice: notice,
 		}
-		if err := s.publishEvent(ctx, eventType, row.UserId, wsFrame, sseFrame); err != nil {
+		if err := s.publishEvent(ctx, row.Type, row.UserId, wsFrame, sseFrame); err != nil {
 			return err
 		}
 	}

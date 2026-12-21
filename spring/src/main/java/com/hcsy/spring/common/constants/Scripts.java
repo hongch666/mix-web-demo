@@ -298,15 +298,12 @@ public final class Scripts {
         """;
 
     /** 文章发布事件 outbox 建表 SQL，保证业务事务提交后可重试投递 MQ */
-    public static final String CREATE_ARTICLE_NOTIFICATION_OUTBOX_TABLE = """
-        CREATE TABLE IF NOT EXISTS article_notification_outbox (
+    public static final String CREATE_NOTIFICATION_OUTBOX_TABLE = """
+        CREATE TABLE IF NOT EXISTS notification_outbox (
             id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
-            event_id VARCHAR(64) NOT NULL COMMENT '文章发布事件幂等键',
-            article_id BIGINT NOT NULL COMMENT '文章ID',
-            author_id BIGINT NOT NULL COMMENT '作者用户ID',
-            author_name VARCHAR(128) NOT NULL COMMENT '作者名称快照',
-            title VARCHAR(512) NOT NULL COMMENT '文章标题快照',
-            published_at DATETIME(3) NOT NULL COMMENT '文章发布时间',
+            event_id VARCHAR(64) NOT NULL COMMENT '通知事件幂等键',
+            event_type VARCHAR(32) NOT NULL COMMENT '事件类型',
+            payload JSON NOT NULL COMMENT '事件载荷快照',
             status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '投递状态：pending / sent / failed',
             attempts INT NOT NULL DEFAULT 0 COMMENT '已尝试次数',
             next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '下次重试时间',
@@ -315,40 +312,7 @@ public final class Scripts {
             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
             UNIQUE KEY uk_event_id (event_id),
             KEY idx_status_retry (status, next_attempt_at, id)
-        ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '文章通知事件 outbox'
-        """;
-
-    /** 将新文章发布事件写入 outbox */
-    public static final String INSERT_ARTICLE_NOTIFICATION_OUTBOX = """
-        INSERT INTO article_notification_outbox
-            (event_id, article_id, author_id, author_name, title, published_at)
-        VALUES (:eventId, :articleId, :authorId, :authorName, :title, :publishedAt)
-        """;
-
-    /** 查询到期的待投递文章通知 outbox 事件 */
-    public static final String SELECT_PENDING_ARTICLE_NOTIFICATION_OUTBOX = """
-        SELECT id, event_id, article_id, author_id, author_name, title, published_at
-        FROM article_notification_outbox
-        WHERE status = 'pending' AND next_attempt_at <= CURRENT_TIMESTAMP(3)
-        ORDER BY id ASC
-        LIMIT 100
-        """;
-
-    /** 将文章通知 outbox 事件标记为已确认投递 */
-    public static final String MARK_ARTICLE_NOTIFICATION_OUTBOX_SENT = """
-        UPDATE article_notification_outbox
-        SET status = 'sent', sent_at = CURRENT_TIMESTAMP(3), last_error = ''
-        WHERE id = :id AND status = 'pending'
-        """;
-
-    /** 增加文章通知 outbox 重试次数并设置有界指数退避时间，达到最大次数后标记 failed */
-    public static final String MARK_ARTICLE_NOTIFICATION_OUTBOX_RETRY = """
-        UPDATE article_notification_outbox
-        SET status = CASE WHEN attempts + 1 >= 10 THEN 'failed' ELSE 'pending' END,
-            attempts = attempts + 1,
-            next_attempt_at = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL LEAST(POW(2, LEAST(attempts, 8)), 300) SECOND),
-            last_error = :lastError
-        WHERE id = :id AND status = 'pending'
+        ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '通用通知事件 outbox'
         """;
 
     // ===== 业务查询 SQL =====

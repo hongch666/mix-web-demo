@@ -2,28 +2,34 @@ package com.hcsy.spring.application.service.impl;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.ArticleLikeService;
 import com.hcsy.spring.application.service.ArticleService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.assembler.ArticleInteractionAssembler;
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.ArticleLike;
 import com.hcsy.spring.entity.vo.ArticleLikeVO;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.infra.repository.ArticleLikeRepository;
+import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
@@ -40,6 +46,10 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
     private final TransactionalOperator transactionalOperator;
     private final ArticleService articleService;
 
+    private final NotificationOutboxService notificationOutboxService;
+    private final ArticleRepository notificationArticleRepository;
+    private final UserRepository notificationUserRepository;
+
     /**
      * 实现点赞文章，仅已发布文章可点赞，在事务中查重后写入点赞记录，已存在返回 false
      */
@@ -55,7 +65,11 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
                     like.setArticleId(articleId);
                     like.setUserId(userId);
                     like.setCreatedTime(LocalDateTime.now());
-                    return articleLikeRepository.save(like).thenReturn(true);
+                    return articleLikeRepository.save(like)
+                        .onErrorResume(DuplicateKeyException.class, ignored -> Mono.empty())
+                        .flatMap(saved -> notifyInteraction(saved, InteractionNotificationEvent.Type.ARTICLE_LIKED,
+                            saved.getCreatedTime()).thenReturn(true))
+                        .defaultIfEmpty(false);
                 });
             return transactionalOperator.transactional(operation);
         }));
@@ -66,11 +80,14 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
      */
     @Override
     public Mono<Boolean> removeLike(Long articleId, Long userId) {
-        return transactionalOperator.transactional(
-            articleLikeRepository.existsByArticleIdAndUserId(articleId, userId)
-                .flatMap(exists -> exists
-                    ? articleLikeRepository.deleteByArticleIdAndUserId(articleId, userId).thenReturn(true)
-                    : Mono.just(false)));
+        return transactionalOperator.transactional(articleLikeRepository.findByArticleIdAndUserId(articleId, userId)
+            .flatMap(relation -> articleLikeRepository.deleteRelationById(relation.getId())
+                .flatMap(deleted -> deleted == 1
+                    ? notifyInteraction(relation, InteractionNotificationEvent.Type.ARTICLE_UNLIKED,
+                        LocalDateTime.now())
+                        .thenReturn(true)
+                    : Mono.just(false)))
+            .defaultIfEmpty(false));
     }
 
     /**
@@ -221,6 +238,18 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
             .switchIfEmpty(Mono.error(BusinessException.builder().httpStatus(HttpCode.UNPROCESSABLE_ENTITY)
                 .errorMessage(Messages.ARTICLE_INTERACTION_UNPUBLISHED).build()))
             .then();
+    }
+
+    /** 保存互动通知快照 */
+    private Mono<Void> notifyInteraction(ArticleLike relation, InteractionNotificationEvent.Type type,
+        LocalDateTime occurredAt) {
+        return Mono.zip(notificationArticleRepository.findById(relation.getArticleId()),
+            notificationUserRepository.findById(relation.getUserId()).map(user -> user.getName())
+                .defaultIfEmpty(Messages.NOTIFICATION_USER_PREFIX + relation.getUserId()))
+            .flatMap(snapshot -> notificationOutboxService.enqueue(type, relation.getId(),
+                new InteractionNotificationEvent(relation.getUserId(), snapshot.getT2(), snapshot.getT1().getUserId(),
+                    relation.getId(), relation.getArticleId(), snapshot.getT1().getTitle(), null, null,
+                    DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(occurredAt))));
     }
 
 }

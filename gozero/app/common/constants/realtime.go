@@ -19,6 +19,20 @@ const (
 	NotificationReadFrameType = "notification_read"
 	// NotificationNoticeFrameType WebSocket 通知帧类型
 	NotificationNoticeFrameType = "notice"
+	// NotificationUserFollowedType 用户互动通知类型
+	NotificationUserFollowedType = "user_followed"
+	// NotificationUserUnfollowedType 用户互动通知类型
+	NotificationUserUnfollowedType = "user_unfollowed"
+	// NotificationArticleLikedType 用户互动通知类型
+	NotificationArticleLikedType = "article_liked"
+	// NotificationArticleUnlikedType 用户互动通知类型
+	NotificationArticleUnlikedType = "article_unliked"
+	// NotificationArticleCollectedType 用户互动通知类型
+	NotificationArticleCollectedType = "article_collected"
+	// NotificationArticleUncollectedType 用户互动通知类型
+	NotificationArticleUncollectedType = "article_uncollected"
+	// NotificationArticleCommentedType 用户互动通知类型
+	NotificationArticleCommentedType = "article_commented"
 	// NotificationArticlePublishedType 关注作者发布文章通知类型
 	NotificationArticlePublishedType = "article_published"
 	// NotificationChatMessageType 聊天来消息通知类型
@@ -31,10 +45,6 @@ const (
 	RealtimeChatMessageEvent = "chat.message"
 	// RealtimeChatReadEvent 跨实例聊天已读实时事件类型
 	RealtimeChatReadEvent = "chat.read"
-	// RealtimeArticlePublishedEvent 跨实例文章通知实时事件类型
-	RealtimeArticlePublishedEvent = "article_published"
-	// RealtimeChatNotificationEvent 跨实例聊天消息通知实时事件类型
-	RealtimeChatNotificationEvent = "chat_message"
 	// RealtimeNotificationReadEvent 跨实例通知已读实时事件类型
 	RealtimeNotificationReadEvent = "notification.read"
 
@@ -72,7 +82,7 @@ const (
 const (
 	// RealtimeConnectionCloseWaitTimeout 服务关闭时等待 SSE 连接处理器退出的超时时间
 	RealtimeConnectionCloseWaitTimeout = 5 * time.Second
-	// RabbitMQConsumerRetryInterval RabbitMQ 文章通知消费者启动失败后的重试间隔
+	// RabbitMQConsumerRetryInterval RabbitMQ 通知消费者启动失败后的重试间隔
 	RabbitMQConsumerRetryInterval = 5 * time.Second
 	// TASK_REALTIME_AUDIT_CLEANUP_NAME 连接审计超时清理任务名称
 	TASK_REALTIME_AUDIT_CLEANUP_NAME = "realtime-audit-cleanup"

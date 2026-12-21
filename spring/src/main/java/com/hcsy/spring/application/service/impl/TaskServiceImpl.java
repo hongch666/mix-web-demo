@@ -3,7 +3,7 @@ package com.hcsy.spring.application.service.impl;
 import org.springframework.stereotype.Service;
 
 import com.hcsy.spring.application.service.TaskService;
-import com.hcsy.spring.application.task.ArticleNotificationOutboxTask;
+import com.hcsy.spring.application.task.NotificationOutboxTask;
 import com.hcsy.spring.application.task.TokenCleanupTask;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.utils.SimpleLogger;
@@ -19,7 +19,7 @@ import reactor.core.publisher.Mono;
 public class TaskServiceImpl implements TaskService {
 
     private final TokenCleanupTask tokenCleanupTask;
-    private final ArticleNotificationOutboxTask articleNotificationOutboxTask;
+    private final NotificationOutboxTask notificationOutboxTask;
     private final SimpleLogger logger;
 
     /**
@@ -34,11 +34,11 @@ public class TaskServiceImpl implements TaskService {
     }
 
     /**
-     * 手动触发一次文章通知 outbox 投递任务，后台异步执行并立即返回，错误仅记录日志不向上传播
+     * 手动触发一次通知 outbox 投递任务，后台异步执行并立即返回，错误仅记录日志不向上传播
      */
     @Override
-    public Mono<Void> triggerArticleNotificationOutbox() {
-        return Mono.fromRunnable(() -> articleNotificationOutboxTask.publishPendingManually()
+    public Mono<Void> triggerNotificationOutbox() {
+        return Mono.fromRunnable(() -> notificationOutboxTask.publishPendingManually()
             .doOnError(error -> logger.error(Messages.TASK_EXCEPTION + error.getMessage(), error))
             .onErrorResume(error -> Mono.empty())
             .subscribe());

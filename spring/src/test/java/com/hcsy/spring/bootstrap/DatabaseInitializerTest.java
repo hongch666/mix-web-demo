@@ -46,7 +46,7 @@ class DatabaseInitializerTest {
         Scripts.CREATE_LIKES_TABLE,
         Scripts.CREATE_COLLECTS_TABLE,
         Scripts.CREATE_FOCUS_TABLE,
-        Scripts.CREATE_ARTICLE_NOTIFICATION_OUTBOX_TABLE
+        Scripts.CREATE_NOTIFICATION_OUTBOX_TABLE
     };
 
     private static final Long[] AI_USER_IDS = {

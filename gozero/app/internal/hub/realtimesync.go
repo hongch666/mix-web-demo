@@ -207,16 +207,12 @@ func (s *SyncService) Sync(ctx context.Context, userID int64, chatSeq, notificat
 			MessageId: fields.MessageID, Content: fields.Content,
 			UnreadCount: notificationUnread,
 		}
-		sseType := constants.NotificationArticlePublishedType
-		if notification.Type == constants.NotificationChatMessageType {
-			sseType = constants.NotificationChatMessageType
-		}
 		result.WSFrames = append(result.WSFrames, types.ChatWsMessage{
 			Type: constants.NotificationNoticeFrameType, Notice: notice, Replayed: true,
 		})
 		result.SSEFrames = append(result.SSEFrames, types.ChatSSEMessage{
 			Id:     fmt.Sprintf("notice:%d", notification.UserSeq),
-			Type:   sseType,
+			Type:   notification.Type,
 			Ts:     notification.CreatedAt.Format(constants.DateTimeFormat),
 			UserId: userID, Notice: notice, Replayed: true,
 		})

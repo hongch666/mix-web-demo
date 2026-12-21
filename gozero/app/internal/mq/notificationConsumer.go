@@ -2,7 +2,6 @@ package mq
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -15,8 +14,8 @@ import (
 	"app/internal/svc"
 )
 
-// StartArticleNotifyConsumer 启动文章发布通知消费者，连接失败时按固定间隔重试直至服务关闭
-func StartArticleNotifyConsumer(sc *svc.ServiceContext) {
+// StartNotificationConsumer 启动文章发布通知消费者，连接失败时按固定间隔重试直至服务关闭
+func StartNotificationConsumer(sc *svc.ServiceContext) {
 	if sc == nil || sc.InfrastructureContext == nil || sc.ModelContext == nil || sc.Context == nil ||
 		sc.SpringClient == nil || sc.UserNotificationsModel == nil {
 		return
@@ -28,14 +27,14 @@ func StartArticleNotifyConsumer(sc *svc.ServiceContext) {
 	service := notification.NewNotificationService(
 		sc.UserNotificationsModel, sc.SpringClient, sc.RealtimeBus, sc.RealtimeDispatcher, sc.Logger,
 	)
-	utils.SafeGo(sc.Logger, constants.ARTICLE_NOTIFY_CONSUMER_NAME, func() {
+	utils.SafeGo(sc.Logger, constants.NOTIFICATION_EVENT_CONSUMER_NAME, func() {
 		for {
 			if sc.Context.Err() != nil {
 				return
 			}
 			consumer, err := commonmq.NewConsumer(
 				buildConsumerRabbitMQURL(mqConfig),
-				constants.ARTICLE_NOTIFY_QUEUE,
+				constants.NOTIFICATION_EVENT_QUEUE,
 			)
 			if err != nil {
 				if sc.Logger != nil {
@@ -50,29 +49,20 @@ func StartArticleNotifyConsumer(sc *svc.ServiceContext) {
 				consumer.Close()
 				return
 			}
-			sc.SetArticleNotifyConsumer(consumer)
+			sc.SetNotificationConsumer(consumer)
 			runErr := consumer.Run(sc.Context, func(ctx context.Context, body []byte) (bool, error) {
-				var event notification.ArticlePublishedEvent
-				if err := json.Unmarshal(body, &event); err != nil {
-					if sc.Logger != nil {
-						sc.Logger.Errorf(constants.ARTICLE_NOTIFY_MESSAGE_PARSE_FAIL, err)
-					}
-					return true, err
+				permanent, err := service.ProcessOutboxEvent(ctx, body)
+				if err != nil && sc.Logger != nil {
+					sc.Logger.Errorf(constants.NOTIFICATION_EVENT_PROCESS_FAIL, err)
 				}
-				if err := service.ProcessArticlePublished(ctx, event); err != nil {
-					if sc.Logger != nil {
-						sc.Logger.Errorf(constants.ARTICLE_NOTIFY_PROCESS_FAIL, err)
-					}
-					return false, err
-				}
-				return false, nil
+				return permanent, err
 			})
 			consumer.Close()
 			if sc.Context.Err() != nil {
 				return
 			}
 			if runErr != nil && sc.Logger != nil {
-				sc.Logger.Errorf(constants.ARTICLE_NOTIFY_CONSUMER_STOPPED, runErr)
+				sc.Logger.Errorf(constants.NOTIFICATION_EVENT_CONSUMER_STOPPED, runErr)
 			}
 			if !waitConsumerRetry(sc.Context) {
 				return

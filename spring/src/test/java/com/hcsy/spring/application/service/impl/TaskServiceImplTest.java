@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.hcsy.spring.application.service.TokenService;
-import com.hcsy.spring.application.task.ArticleNotificationOutboxTask;
+import com.hcsy.spring.application.task.NotificationOutboxTask;
 import com.hcsy.spring.application.task.TokenCleanupTask;
 import com.hcsy.spring.common.constants.RabbitQueues;
 import com.hcsy.spring.common.utils.RabbitMQUtil;
@@ -38,7 +38,7 @@ class TaskServiceImplTest {
 
         TaskServiceImpl taskService = new TaskServiceImpl(
             new TokenCleanupTask(service, mock(SimpleLogger.class), lock, mock(MetricsRecorder.class), rabbitMQUtil),
-            mock(ArticleNotificationOutboxTask.class),
+            mock(NotificationOutboxTask.class),
             mock(SimpleLogger.class));
 
         StepVerifier.create(taskService.triggerTokenCleanup())
@@ -51,15 +51,15 @@ class TaskServiceImplTest {
 
     @Test
     @DisplayName("手动触发在后台订阅文章通知outbox投递链并立即返回")
-    void triggerArticleNotificationOutboxRunsInBackground() {
-        ArticleNotificationOutboxTask outboxTask = mock(ArticleNotificationOutboxTask.class);
+    void triggerNotificationOutboxRunsInBackground() {
+        NotificationOutboxTask outboxTask = mock(NotificationOutboxTask.class);
         when(outboxTask.publishPendingManually()).thenReturn(Mono.empty());
         TaskServiceImpl taskService = new TaskServiceImpl(
             mock(TokenCleanupTask.class),
             outboxTask,
             mock(SimpleLogger.class));
 
-        StepVerifier.create(taskService.triggerArticleNotificationOutbox())
+        StepVerifier.create(taskService.triggerNotificationOutbox())
             .verifyComplete();
 
         verify(outboxTask, timeout(1000)).publishPendingManually();
