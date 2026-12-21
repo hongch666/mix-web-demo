@@ -1,5 +1,6 @@
 from .aiHistoryDTO import AiHistoryResponse
 from .aiUserConfigDTO import (
+    AiChatModelMetadata,
     AiEnabledUpdate,
     AiModelCreate,
     AiModelFields,
@@ -11,7 +12,6 @@ from .aiUserConfigDTO import (
     AiUserPage,
     AiUserProfile,
     AiUserUpdate,
-    AiChatModelMetadata,
 )
 from .algorithmDTO import (
     ScoreWeightItem,

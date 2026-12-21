@@ -21,13 +21,13 @@ from .mappers import (
     resolve_article_mapper,
 )
 from .services import (
+    AiChatApplicationServiceDep,
+    AiChatServiceDep,
     AiHistoryServiceDep,
     AiUserAdminServiceDep,
     AlgorithmServiceDep,
     AnalyzeServiceDep,
     ApiLogServiceDep,
-    AiChatApplicationServiceDep,
-    AiChatServiceDep,
     GenerateServiceDep,
     GraphSearchServiceDep,
     McpAdminServiceDep,
