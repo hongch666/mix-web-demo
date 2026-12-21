@@ -14,7 +14,7 @@ func TestNewConsumerRejectsInvalidConfig(t *testing.T) {
 		url   string
 		queue string
 	}{
-		{name: "缺少连接地址", url: "", queue: constants.ARTICLE_NOTIFY_QUEUE},
+		{name: "缺少连接地址", url: "", queue: constants.NOTIFICATION_EVENT_QUEUE},
 		{name: "缺少主队列", url: "amqp://127.0.0.1:5672/", queue: ""},
 	}
 	for _, tc := range cases {
@@ -43,7 +43,7 @@ func TestPublisherQueueNamesCoverGoZeroProducedQueues(t *testing.T) {
 		}
 	}
 	for _, consumed := range []string{
-		constants.ARTICLE_NOTIFY_QUEUE,
+		constants.NOTIFICATION_EVENT_QUEUE,
 		constants.ES_SYNC_QUEUE,
 	} {
 		if _, ok := names[consumed]; ok {

@@ -9,10 +9,10 @@ const (
 	// 文章操作日志队列，gozero 生产、nestjs 攒批落库 MongoDB
 	ARTICLE_LOG_QUEUE = "article-log-queue"
 
-	// ===== 文章通知队列 =====
+	// ===== 通知队列 =====
 
-	// 文章发布后的粉丝通知队列
-	ARTICLE_NOTIFY_QUEUE = "article-notify-queue"
+	// 文章发布与用户互动的通用通知队列
+	NOTIFICATION_EVENT_QUEUE = "notification-event-queue"
 
 	// ===== 同步任务队列 =====
 

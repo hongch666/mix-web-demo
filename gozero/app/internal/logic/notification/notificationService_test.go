@@ -6,10 +6,59 @@ import (
 	"testing"
 	"time"
 
+	"app/common/constants"
+
 	"app/internal/client/springClient"
 	"app/internal/hub"
 	"app/model/userNotifications"
 )
+
+func TestProcessInteractionEvents(t *testing.T) {
+	for _, eventType := range []string{
+		constants.NotificationUserFollowedType, constants.NotificationUserUnfollowedType,
+		constants.NotificationArticleLikedType, constants.NotificationArticleUnlikedType,
+		constants.NotificationArticleCollectedType, constants.NotificationArticleUncollectedType,
+		constants.NotificationArticleCommentedType,
+	} {
+		t.Run(eventType, func(t *testing.T) {
+			model := &notificationModelFake{nextSeq: make(map[int64]uint64), Unread: map[int64]int64{8: 1}}
+			bus := &realtimeBusFake{}
+			service := NewNotificationService(model, nil, bus, nil)
+			payload, err := json.Marshal(InteractionEvent{SenderID: 7, SenderName: "操作者", ReceiverID: 8,
+				RelationID: 9, ArticleID: 10, Title: "文章", CommentID: 11, Content: "评论",
+				OccurredAt: "2026-12-21T10:00:00.123456"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := json.Marshal(OutboxEvent{EventID: eventType + ":9", EventType: eventType, Payload: payload})
+			if err != nil {
+				t.Fatal(err)
+			}
+			permanent, err := service.ProcessOutboxEvent(context.Background(), body)
+			if err != nil || permanent || len(model.created) != 1 || len(bus.events) != 1 {
+				t.Fatalf("互动事件处理失败: permanent=%v err=%v", permanent, err)
+			}
+			var frame hub.ChatRealtimeEvent
+			if err := json.Unmarshal(bus.events[0], &frame); err != nil {
+				t.Fatal(err)
+			}
+			if frame.Type != eventType || frame.SSENotification.Type != eventType || frame.ReceiverID != 8 || frame.SSENotification.Notice.SenderId != 7 {
+				t.Fatalf("通知类型或接收者错误: %+v", frame)
+			}
+		})
+	}
+}
+
+func TestProcessOutboxRejectsMalformedAndUnknownEvents(t *testing.T) {
+	service := NewNotificationService(nil, nil, nil, nil)
+	for _, body := range []string{`{`, `{}`, `{"eventId":"1","eventType":"unknown","payload":{}}`,
+		`{"eventId":"1","eventType":"user_followed","payload":"{}"}`} {
+		permanent, err := service.ProcessOutboxEvent(context.Background(), []byte(body))
+		if !permanent || err == nil {
+			t.Fatalf("无效事件应标记为直接丢弃: %s", body)
+		}
+	}
+}
 
 type followerClientFake struct {
 	springClient.Client

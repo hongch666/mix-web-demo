@@ -73,8 +73,8 @@ func initRawMysql(c config.Config, logger *utils.ZeroLogger) *sql.DB {
 	return rawDB
 }
 
-// SetArticleNotifyConsumer 装配文章通知消费者，基础设施已关闭时直接关闭新消费者避免泄漏
-func (ic *InfrastructureContext) SetArticleNotifyConsumer(consumer *mq.Consumer) {
+// SetNotificationConsumer 装配通知消费者，基础设施已关闭时直接关闭新消费者避免泄漏
+func (ic *InfrastructureContext) SetNotificationConsumer(consumer *mq.Consumer) {
 	if ic == nil || consumer == nil {
 		return
 	}
@@ -84,7 +84,7 @@ func (ic *InfrastructureContext) SetArticleNotifyConsumer(consumer *mq.Consumer)
 		consumer.Close()
 		return
 	}
-	ic.ArticleNotifyConsumer = consumer
+	ic.NotificationConsumer = consumer
 	ic.consumerMu.Unlock()
 }
 
@@ -110,13 +110,13 @@ func (ic *InfrastructureContext) Close() {
 	}
 	ic.consumerMu.Lock()
 	ic.infrastructureClosed = true
-	articleNotifyConsumer := ic.ArticleNotifyConsumer
+	notificationConsumer := ic.NotificationConsumer
 	esSyncConsumer := ic.ESSyncConsumer
-	ic.ArticleNotifyConsumer = nil
+	ic.NotificationConsumer = nil
 	ic.ESSyncConsumer = nil
 	ic.consumerMu.Unlock()
-	if articleNotifyConsumer != nil {
-		articleNotifyConsumer.Close()
+	if notificationConsumer != nil {
+		notificationConsumer.Close()
 	}
 	if esSyncConsumer != nil {
 		esSyncConsumer.Close()

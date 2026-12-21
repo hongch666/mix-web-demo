@@ -55,12 +55,10 @@ const (
 	MQ_TOPOLOGY_CHANNEL_FAILED = "打开 RabbitMQ 声明信道失败: %v"
 	// RabbitMQ 队列声明失败的错误格式串
 	MQ_QUEUE_DECLARE_FAILED = "声明 RabbitMQ 队列 %s 失败: %v"
-	// 文章通知消息反序列化失败的日志格式串
-	ARTICLE_NOTIFY_MESSAGE_PARSE_FAIL = "文章通知消息解析失败: %v"
-	// 文章通知业务处理失败的日志格式串
-	ARTICLE_NOTIFY_PROCESS_FAIL = "文章通知处理失败: %v"
-	// 文章通知消费者停止的日志格式串
-	ARTICLE_NOTIFY_CONSUMER_STOPPED = "文章通知消费者停止: %v"
+	// 通知业务处理失败的日志格式串
+	NOTIFICATION_EVENT_PROCESS_FAIL = "通知处理失败: %v"
+	// 通知消费者停止的日志格式串
+	NOTIFICATION_EVENT_CONSUMER_STOPPED = "通知消费者停止: %v"
 	// ES 同步事件消息解析失败的日志格式串
 	ES_SYNC_MESSAGE_PARSE_FAIL = "解析 ES 同步事件消息失败: %v"
 	// ES 同步事件参数非法的错误消息
@@ -82,7 +80,7 @@ const (
 	// 等待 SSE 连接退出的超时警告
 	SSE_CLOSE_WAIT_TIMEOUT_WARNING = "等待 SSE 连接关闭超时，仍有连接未退出"
 	// RabbitMQ 消费者重试启动的警告格式串
-	RABBITMQ_CONSUMER_RETRY_WARNING = "文章通知消费者初始化失败，稍后重试: %v"
+	RABBITMQ_CONSUMER_RETRY_WARNING = "通知消费者初始化失败，稍后重试: %v"
 	// 通知列表查询失败的错误消息
 	NOTIFICATION_LIST_FAILED_ERROR = "获取通知列表失败"
 	// 通知未读数查询失败的错误消息

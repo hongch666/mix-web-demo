@@ -33,6 +33,28 @@ type ChatNotificationPayload struct {
 	Content    string `json:"content"`
 }
 
+// InteractionNotificationPayload 用户互动通知的持久化载荷
+type InteractionNotificationPayload struct {
+	SenderID   int64  `json:"sender_id"`
+	SenderName string `json:"sender_name"`
+	ArticleID  int64  `json:"article_id,omitempty"`
+	Title      string `json:"title,omitempty"`
+	RelationID int64  `json:"relation_id,omitempty"`
+	CommentID  int64  `json:"comment_id,omitempty"`
+	Content    string `json:"content,omitempty"`
+	OccurredAt string `json:"occurred_at"`
+}
+
+// IsInteractionNotification 判断类型是否属于单接收者互动通知
+func IsInteractionNotification(notificationType string) bool {
+	switch notificationType {
+	case constants.NotificationUserFollowedType, constants.NotificationUserUnfollowedType, constants.NotificationArticleLikedType, constants.NotificationArticleUnlikedType, constants.NotificationArticleCollectedType, constants.NotificationArticleUncollectedType, constants.NotificationArticleCommentedType:
+		return true
+	default:
+		return false
+	}
+}
+
 // NotificationPayloadFields 解析通知载荷后的统一字段集合
 type NotificationPayloadFields struct {
 	ArticleID   int64
@@ -56,6 +78,16 @@ func ParseNotificationPayload(notificationType, raw string) (NotificationPayload
 		return NotificationPayloadFields{
 			SenderID: payload.SenderID, SenderName: payload.SenderName,
 			MessageID: payload.MessageID, Content: payload.Content,
+		}, nil
+	}
+	if IsInteractionNotification(notificationType) {
+		var payload InteractionNotificationPayload
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			return NotificationPayloadFields{}, err
+		}
+		return NotificationPayloadFields{
+			SenderID: payload.SenderID, SenderName: payload.SenderName,
+			ArticleID: payload.ArticleID, Title: payload.Title, Content: payload.Content,
 		}, nil
 	}
 	var payload ArticleNotificationPayload

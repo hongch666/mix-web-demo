@@ -6,9 +6,9 @@ import (
 	"app/internal/config"
 )
 
-// TestStartArticleNotifyConsumerIgnoresNilContext 校验上下文缺失时安全跳过消费启动
-func TestStartArticleNotifyConsumerIgnoresNilContext(t *testing.T) {
-	StartArticleNotifyConsumer(nil)
+// TestStartNotificationConsumerIgnoresNilContext 校验上下文缺失时安全跳过消费启动
+func TestStartNotificationConsumerIgnoresNilContext(t *testing.T) {
+	StartNotificationConsumer(nil)
 }
 
 // TestBuildConsumerRabbitMQURL 校验 MQ 连接地址拼接对默认 vhost 与自定义 vhost 的处理
