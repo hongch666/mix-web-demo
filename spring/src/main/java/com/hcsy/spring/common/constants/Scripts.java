@@ -315,40 +315,6 @@ public final class Scripts {
         ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '通用通知事件 outbox'
         """;
 
-    /** 将通知事件写入 outbox */
-    public static final String INSERT_NOTIFICATION_OUTBOX = """
-        INSERT INTO notification_outbox
-            (event_id, event_type, payload)
-        VALUES (:eventId, :eventType, :payload)
-        ON DUPLICATE KEY UPDATE event_id = notification_outbox.event_id
-        """;
-
-    /** 查询到期的待投递通知 outbox 事件 */
-    public static final String SELECT_PENDING_NOTIFICATION_OUTBOX = """
-        SELECT id, event_id, event_type, payload
-        FROM notification_outbox
-        WHERE status = 'pending' AND next_attempt_at <= CURRENT_TIMESTAMP(3)
-        ORDER BY next_attempt_at, id
-        LIMIT 100
-        """;
-
-    /** 将通知 outbox 事件标记为已确认投递 */
-    public static final String MARK_NOTIFICATION_OUTBOX_SENT = """
-        UPDATE notification_outbox
-        SET status = 'sent', sent_at = CURRENT_TIMESTAMP(3), last_error = ''
-        WHERE id = :id AND status = 'pending'
-        """;
-
-    /** 增加文章通知 outbox 重试次数并设置有界指数退避时间，达到最大次数后标记 failed */
-    public static final String MARK_NOTIFICATION_OUTBOX_RETRY = """
-        UPDATE notification_outbox
-        SET status = CASE WHEN attempts + 1 >= 10 THEN 'failed' ELSE 'pending' END,
-            attempts = attempts + 1,
-            next_attempt_at = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL LEAST(POW(2, LEAST(attempts, 8)), 300) SECOND),
-            last_error = :lastError
-        WHERE id = :id AND status = 'pending'
-        """;
-
     // ===== 业务查询 SQL =====
 
     /**
