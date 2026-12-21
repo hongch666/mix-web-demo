@@ -46,8 +46,8 @@ public class RabbitMQConfig {
      * 声明文章发布通知持久队列
      */
     @Bean
-    Queue articleNotifyQueue() {
-        return QueueBuilder.durable(RabbitQueues.ARTICLE_NOTIFY).build();
+    Queue notificationEventQueue() {
+        return QueueBuilder.durable(RabbitQueues.NOTIFICATION_EVENT).build();
     }
 
     /**

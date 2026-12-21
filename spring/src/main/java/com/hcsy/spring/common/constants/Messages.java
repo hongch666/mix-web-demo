@@ -338,10 +338,13 @@ public class Messages {
     /** 作者粉丝游标分页参数不合法的错误提示 */
     public static final String FOLLOWER_CURSOR_PARAM_INVALID = "作者粉丝游标分页参数不合法";
 
-    /** 文章通知 outbox 重试投递失败日志前缀 */
-    public static final String ARTICLE_NOTIFY_OUTBOX_RETRY = "文章通知 outbox 投递失败，等待重试: ";
-    /** 文章通知 outbox 扫描失败日志前缀 */
-    public static final String ARTICLE_NOTIFY_OUTBOX_SCAN_FAIL = "文章通知 outbox 扫描失败: ";
+    /** 缺少互动操作者名称时使用的前缀 */
+    public static final String NOTIFICATION_USER_PREFIX = "用户";
+
+    /** 通知 outbox 重试投递失败日志前缀 */
+    public static final String NOTIFICATION_OUTBOX_RETRY = "通知 outbox 投递失败，等待重试: ";
+    /** 通知 outbox 扫描失败日志前缀 */
+    public static final String NOTIFICATION_OUTBOX_SCAN_FAIL = "通知 outbox 扫描失败: ";
     /** API 日志异步发送成功的日志消息 */
     public static final String ASYNC_API_LOG_SEND_SUCCESS = "API 日志异步发送成功";
     /** API 日志异步发送失败的日志消息 */

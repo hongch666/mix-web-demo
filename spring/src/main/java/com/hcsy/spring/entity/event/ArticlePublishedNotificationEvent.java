@@ -14,4 +14,7 @@ public record ArticlePublishedNotificationEvent(
     String authorName,
     String title,
     String publishedAt) {
+
+    /** 文章发布通知类型 */
+    public static final String TYPE = "article_published";
 }

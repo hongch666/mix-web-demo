@@ -168,8 +168,8 @@ public class Defaults {
 
     /** 过期 Token 清理任务的分布式锁过期秒数 */
     public static final long LOCK_TASK_TOKEN_CLEANUP_EXPIRE = 3600L;
-    /** 文章通知 outbox 投递任务的分布式锁过期秒数 */
-    public static final long LOCK_TASK_ARTICLE_NOTIFY_OUTBOX_EXPIRE = 300L;
+    /** 通知 outbox 投递任务的分布式锁过期秒数 */
+    public static final long LOCK_TASK_NOTIFICATION_OUTBOX_EXPIRE = 300L;
     /** 等待分布式锁释放时的重试间隔（毫秒） */
     public static final long LOCK_WAIT_INTERVAL_MS = 100L;
     /** 刷新令牌换发锁的过期秒数 */
@@ -205,6 +205,6 @@ public class Defaults {
 
     // ===== 实时通知 outbox =====
 
-    /** 文章通知 outbox 扫描间隔（毫秒） */
-    public static final long ARTICLE_NOTIFY_OUTBOX_POLL_INTERVAL_MS = 5_000L;
+    /** 通知 outbox 扫描间隔（毫秒） */
+    public static final long NOTIFICATION_OUTBOX_POLL_INTERVAL_MS = 5_000L;
 }

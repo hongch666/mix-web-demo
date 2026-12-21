@@ -18,7 +18,7 @@ public final class RabbitQueues {
     public static final String TASK_RUN_RECORD = "task-record-queue";
 
     /** 文章发布通知队列，由 GoZero 消费并按关注关系生成用户通知 */
-    public static final String ARTICLE_NOTIFY = "article-notify-queue";
+    public static final String NOTIFICATION_EVENT = "notification-event-queue";
 
     // ===== 同步任务队列 =====
 

@@ -13,6 +13,7 @@ import com.rabbitmq.client.AMQP;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
 import reactor.rabbitmq.OutboundMessage;
+import reactor.rabbitmq.SendOptions;
 import reactor.rabbitmq.Sender;
 
 /**
@@ -63,6 +64,17 @@ public class RabbitMQUtil {
                     .errorMessage(Messages.EXCHANGE_SEND_FAIL + exchange).cause(error).build();
             })
             .then();
+    }
+
+    /** 投递持久消息并检查发布确认及不可路由退回 */
+    public Mono<Void> sendRoutedMessage(String queue, Object message) {
+        return Mono.fromCallable(() -> objectMapper.writeValueAsBytes(message))
+            .flatMap(body -> sender.sendWithPublishConfirms(
+                Mono.just(new OutboundMessage(DEFAULT_EXCHANGE, queue, JSON_MESSAGE_PROPERTIES, body)),
+                new SendOptions().trackReturned(true)).single())
+            .flatMap(result -> result.isAck() && !result.isReturned()
+                ? Mono.empty()
+                : Mono.error(new IllegalStateException(Messages.RABBITMQ_MESSAGE_UNCONFIRMED)));
     }
 
     /**

@@ -26,9 +26,9 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.r2dbc.core.RowsFetchSpec;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
-import com.hcsy.spring.application.service.ArticleNotificationOutboxService;
 import com.hcsy.spring.application.service.AsyncSyncService;
 import com.hcsy.spring.application.service.CategoryService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
@@ -70,7 +70,7 @@ class ArticleServiceImplTest {
     @Mock
     private AsyncSyncService asyncSyncService;
     @Mock
-    private ArticleNotificationOutboxService articleNotificationOutboxService;
+    private NotificationOutboxService notificationOutboxService;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -92,7 +92,7 @@ class ArticleServiceImplTest {
     void setUp() {
         articleService = new ArticleServiceImpl(articleRepository, articleLikeRepository, articleCollectRepository,
             commentsRepository, userRepository, userService, categoryService, asyncSyncService,
-            articleNotificationOutboxService, transactionalOperator, databaseClient);
+            notificationOutboxService, transactionalOperator, databaseClient);
     }
 
     @Test
@@ -108,7 +108,7 @@ class ArticleServiceImplTest {
                 saved.setId(ARTICLE_ID);
                 return Mono.just(saved);
             });
-        when(articleNotificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
+        when(notificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
             .thenReturn(Mono.empty());
         stubTransactional();
 
@@ -122,7 +122,7 @@ class ArticleServiceImplTest {
 
         ArgumentCaptor<ArticlePublishedNotificationEvent> eventCaptor = ArgumentCaptor
             .forClass(ArticlePublishedNotificationEvent.class);
-        verify(articleNotificationOutboxService).enqueue(eventCaptor.capture());
+        verify(notificationOutboxService).enqueue(eventCaptor.capture());
         assertThat(eventCaptor.getValue().articleId()).isEqualTo(ARTICLE_ID);
         assertThat(eventCaptor.getValue().authorId()).isEqualTo(USER_ID);
         assertThat(eventCaptor.getValue().title()).isEqualTo("标题");
@@ -288,7 +288,7 @@ class ArticleServiceImplTest {
         when(userRepository.findByName("alice")).thenReturn(Mono.just(author));
         when(articleRepository.updateArticle(eq(ARTICLE_ID), eq("审核通过文章"), eq("内容"), eq(USER_ID),
             any(), eq(1), eq(2), any())).thenReturn(Mono.just(1));
-        when(articleNotificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
+        when(notificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
             .thenReturn(Mono.empty());
         stubTransactional();
 
@@ -296,7 +296,7 @@ class ArticleServiceImplTest {
 
         ArgumentCaptor<ArticlePublishedNotificationEvent> eventCaptor = ArgumentCaptor
             .forClass(ArticlePublishedNotificationEvent.class);
-        verify(articleNotificationOutboxService).enqueue(eventCaptor.capture());
+        verify(notificationOutboxService).enqueue(eventCaptor.capture());
         assertThat(eventCaptor.getValue().articleId()).isEqualTo(ARTICLE_ID);
         assertThat(eventCaptor.getValue().authorId()).isEqualTo(USER_ID);
         assertThat(eventCaptor.getValue().authorName()).isEqualTo("alice");
@@ -428,7 +428,7 @@ class ArticleServiceImplTest {
         StepVerifier.create(articleService.publishArticle(ARTICLE_ID))
             .verifyComplete();
 
-        verify(articleNotificationOutboxService, never()).enqueue(any(ArticlePublishedNotificationEvent.class));
+        verify(notificationOutboxService, never()).enqueue(any(ArticlePublishedNotificationEvent.class));
     }
 
     @Test
@@ -442,7 +442,7 @@ class ArticleServiceImplTest {
         author.setId(USER_ID);
         author.setName("alice");
         when(userRepository.findById(USER_ID)).thenReturn(Mono.just(author));
-        when(articleNotificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
+        when(notificationOutboxService.enqueue(any(ArticlePublishedNotificationEvent.class)))
             .thenReturn(Mono.empty());
         stubTransactional();
 
@@ -451,7 +451,7 @@ class ArticleServiceImplTest {
 
         ArgumentCaptor<ArticlePublishedNotificationEvent> eventCaptor = ArgumentCaptor
             .forClass(ArticlePublishedNotificationEvent.class);
-        verify(articleNotificationOutboxService).enqueue(eventCaptor.capture());
+        verify(notificationOutboxService).enqueue(eventCaptor.capture());
         assertThat(eventCaptor.getValue().articleId()).isEqualTo(ARTICLE_ID);
         assertThat(eventCaptor.getValue().authorId()).isEqualTo(USER_ID);
         assertThat(eventCaptor.getValue().authorName()).isEqualTo("alice");

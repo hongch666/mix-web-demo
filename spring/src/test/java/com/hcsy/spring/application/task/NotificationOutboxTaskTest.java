@@ -10,14 +10,14 @@ import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.hcsy.spring.application.service.ArticleNotificationOutboxService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.SimpleLogger;
 
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-class ArticleNotificationOutboxTaskTest {
+class NotificationOutboxTaskTest {
 
     /**
      * 手动触发应等待分布式锁获取成功后投递 outbox，并在完成后释放锁
@@ -25,12 +25,12 @@ class ArticleNotificationOutboxTaskTest {
     @Test
     @DisplayName("手动投递等待分布式锁成功并释放")
     void manualPublishAcquiresWaitingLockAndReleases() {
-        ArticleNotificationOutboxService outboxService = mock(ArticleNotificationOutboxService.class);
+        NotificationOutboxService outboxService = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
         when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(outboxService.publishPending()).thenReturn(Mono.empty());
         when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
-        ArticleNotificationOutboxTask task = new ArticleNotificationOutboxTask(
+        NotificationOutboxTask task = new NotificationOutboxTask(
             outboxService, lock, mock(SimpleLogger.class));
 
         StepVerifier.create(task.publishPendingManually())
@@ -47,12 +47,12 @@ class ArticleNotificationOutboxTaskTest {
     @Test
     @DisplayName("手动投递失败时仍释放分布式锁")
     void manualPublishReleasesLockWhenPublishFails() {
-        ArticleNotificationOutboxService outboxService = mock(ArticleNotificationOutboxService.class);
+        NotificationOutboxService outboxService = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
         when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(outboxService.publishPending()).thenReturn(Mono.error(new IllegalStateException("publish failed")));
         when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
-        ArticleNotificationOutboxTask task = new ArticleNotificationOutboxTask(
+        NotificationOutboxTask task = new NotificationOutboxTask(
             outboxService, lock, mock(SimpleLogger.class));
 
         StepVerifier.create(task.publishPendingManually())

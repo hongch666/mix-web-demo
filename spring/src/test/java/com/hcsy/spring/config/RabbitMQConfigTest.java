@@ -21,7 +21,7 @@ class RabbitMQConfigTest {
         assertDurableQueue(config.apiLogQueue(), RabbitQueues.API_LOG);
         assertDurableQueue(config.logQueue(), RabbitQueues.ARTICLE_LOG);
         assertDurableQueue(config.taskRunRecordQueue(), RabbitQueues.TASK_RUN_RECORD);
-        assertDurableQueue(config.articleNotifyQueue(), RabbitQueues.ARTICLE_NOTIFY);
+        assertDurableQueue(config.notificationEventQueue(), RabbitQueues.NOTIFICATION_EVENT);
         assertDurableQueue(config.esSyncQueue(), RabbitQueues.ES_SYNC);
         assertDurableQueue(config.vectorSyncQueue(), RabbitQueues.VECTOR_SYNC);
         assertDurableQueue(config.neo4jSyncQueue(), RabbitQueues.NEO4J_SYNC);

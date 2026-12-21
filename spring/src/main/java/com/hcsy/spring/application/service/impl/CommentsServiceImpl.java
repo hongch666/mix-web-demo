@@ -2,6 +2,7 @@ package com.hcsy.spring.application.service.impl;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.CommentsService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
@@ -28,6 +30,7 @@ import com.hcsy.spring.entity.dto.CommentCreateDTO;
 import com.hcsy.spring.entity.dto.CommentUpdateDTO;
 import com.hcsy.spring.entity.dto.CommentsQueryDTO;
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.Article;
 import com.hcsy.spring.entity.po.Comments;
 import com.hcsy.spring.entity.po.User;
@@ -60,6 +63,7 @@ public class CommentsServiceImpl implements CommentsService {
     private final R2dbcEntityTemplate entityTemplate;
     private final TransactionalOperator transactionalOperator;
     private final FastAPIClient fastAPIClient;
+    private final NotificationOutboxService notificationOutboxService;
 
     /**
      * 实现按文章标题与用户名解析关联ID后创建评论，仅允许对已发布文章评论
@@ -72,7 +76,18 @@ public class CommentsServiceImpl implements CommentsService {
                 Comments comment = BeanUtil.toBean(dto, Comments.class);
                 comment.setArticleId(relations.getT1().getId());
                 comment.setUserId(relations.getT2().getId());
-                return save(comment);
+                Article article = relations.getT1();
+                User sender = relations.getT2();
+                comment.setCreateTime(LocalDateTime.now());
+                return transactionalOperator.transactional(commentsRepository.save(comment)
+                    .flatMap(saved -> Defaults.AI_ROLE.equals(sender.getRole())
+                        ? Mono.just(saved)
+                        : notificationOutboxService.enqueue(InteractionNotificationEvent.Type.ARTICLE_COMMENTED,
+                            saved.getId(), new InteractionNotificationEvent(sender.getId(), sender.getName(),
+                                article.getUserId(), null, article.getId(), article.getTitle(), saved.getId(),
+                                saved.getContent(),
+                                DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(saved.getCreateTime())))
+                            .thenReturn(saved)));
             });
     }
 

@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
@@ -50,9 +51,13 @@ class FocusServiceImplTest {
 
     private FocusServiceImpl focusService;
 
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
+
     @BeforeEach
     void setUp() {
-        focusService = new FocusServiceImpl(focusRepository, userRepository, transactionalOperator);
+        focusService = new FocusServiceImpl(focusRepository, userRepository, transactionalOperator,
+            notificationOutboxService);
     }
 
     @Test
@@ -73,7 +78,13 @@ class FocusServiceImplTest {
     void addFocusPersistsNewRecord() {
         when(focusRepository.existsByUserIdAndFocusId(USER_ID, TARGET_ID)).thenReturn(Mono.just(false));
         stubTransactional();
-        when(focusRepository.save(any(Focus.class))).thenReturn(Mono.just(new Focus()));
+        when(focusRepository.save(any(Focus.class))).thenAnswer(invocation -> {
+            Focus saved = invocation.getArgument(0);
+            saved.setId(1L);
+            return Mono.just(saved);
+        });
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.empty());
+        when(notificationOutboxService.enqueue(any(), any(), any())).thenReturn(Mono.empty());
 
         StepVerifier.create(focusService.addFocus(USER_ID, TARGET_ID))
             .expectNext(true)
@@ -89,14 +100,14 @@ class FocusServiceImplTest {
     @Test
     @DisplayName("取消未关注的记录返回失败且不执行删除")
     void removeFocusRejectsMissingRecord() {
-        when(focusRepository.existsByUserIdAndFocusId(USER_ID, TARGET_ID)).thenReturn(Mono.just(false));
+        when(focusRepository.findByUserIdAndFocusId(USER_ID, TARGET_ID)).thenReturn(Mono.empty());
         stubTransactional();
 
         StepVerifier.create(focusService.removeFocus(USER_ID, TARGET_ID))
             .expectNext(false)
             .verifyComplete();
 
-        verify(focusRepository, never()).deleteByUserIdAndFocusId(any(), any());
+        verify(focusRepository, never()).deleteRelationById(any());
     }
 
     @Test
@@ -117,6 +128,22 @@ class FocusServiceImplTest {
                 assertThat(page.getRecords().get(0).getFocusedTime()).isEqualTo(CREATED_TIME);
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("并发取消未删除关注关系时不发送通知")
+    void removeFocusSkipsNotificationWhenNoRowWasDeleted() {
+        Focus relation = focus();
+        relation.setId(1L);
+        when(focusRepository.findByUserIdAndFocusId(USER_ID, TARGET_ID)).thenReturn(Mono.just(relation));
+        when(focusRepository.deleteRelationById(1L)).thenReturn(Mono.just(0));
+        stubTransactional();
+
+        StepVerifier.create(focusService.removeFocus(USER_ID, TARGET_ID))
+            .expectNext(false)
+            .verifyComplete();
+
+        verify(notificationOutboxService, never()).enqueue(any(), any(), any());
     }
 
     @Test

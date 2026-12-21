@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
@@ -33,10 +34,13 @@ public interface FocusRepository extends ReactiveCrudRepository<Focus, Long> {
      */
     Mono<Boolean> existsByUserIdAndFocusId(Long userId, Long focusId);
 
-    /**
-     * 删除用户对指定用户的关注记录，用于取消关注
-     */
-    Mono<Void> deleteByUserIdAndFocusId(Long userId, Long focusId);
+    /** 按业务键查询互动关系 */
+    Mono<Focus> findByUserIdAndFocusId(Long userId, Long focusId);
+
+    /** 删除指定关系并返回实际删除行数 */
+    @Modifying
+    @Query("DELETE FROM focus WHERE id = :id")
+    Mono<Integer> deleteRelationById(@Param("id") Long id);
 
     /**
      * 按关注时间倒序分页查询用户关注的人列表

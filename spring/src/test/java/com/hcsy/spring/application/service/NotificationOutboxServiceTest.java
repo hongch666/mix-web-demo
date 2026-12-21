@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -23,11 +22,12 @@ import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.entity.event.ArticlePublishedNotificationEvent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
-class ArticleNotificationOutboxServiceTest {
+class NotificationOutboxServiceTest {
 
     @Mock
     private DatabaseClient databaseClient;
@@ -40,18 +40,18 @@ class ArticleNotificationOutboxServiceTest {
     @Mock
     private SimpleLogger logger;
 
-    private ArticleNotificationOutboxService outboxService;
+    private NotificationOutboxService outboxService;
 
     @BeforeEach
     void setUp() {
-        outboxService = new ArticleNotificationOutboxService(databaseClient, rabbitMQUtil, logger);
+        outboxService = new NotificationOutboxService(databaseClient, rabbitMQUtil, logger, new ObjectMapper());
     }
 
     @Test
     @DisplayName("入队文章发布通知时绑定全部 outbox 字段并执行插入")
     void enqueueBindsFieldsAndExecutesInsert() {
         Map<String, Object> boundValues = new LinkedHashMap<>();
-        when(databaseClient.sql(Scripts.INSERT_ARTICLE_NOTIFICATION_OUTBOX)).thenReturn(executeSpec);
+        when(databaseClient.sql(Scripts.INSERT_NOTIFICATION_OUTBOX)).thenReturn(executeSpec);
         when(executeSpec.bind(anyString(), any())).thenAnswer(invocation -> {
             boundValues.put(invocation.getArgument(0), invocation.getArgument(1));
             return executeSpec;
@@ -65,17 +65,14 @@ class ArticleNotificationOutboxServiceTest {
 
         assertThat(boundValues)
             .containsEntry("eventId", "article-published:event-1")
-            .containsEntry("articleId", 23304L)
-            .containsEntry("authorId", 3003L)
-            .containsEntry("authorName", "chusc")
-            .containsEntry("title", "微服务简介")
-            .containsEntry("publishedAt", LocalDateTime.parse("2026-12-19T16:49:28.638"));
+            .containsEntry("eventType", "article_published");
+        assertThat((String) boundValues.get("payload")).contains("\"articleId\":23304", "\"authorId\":3003");
     }
 
     @Test
     @DisplayName("outbox 插入失败时向上传递错误")
     void enqueuePropagatesInsertFailure() {
-        when(databaseClient.sql(Scripts.INSERT_ARTICLE_NOTIFICATION_OUTBOX)).thenReturn(executeSpec);
+        when(databaseClient.sql(Scripts.INSERT_NOTIFICATION_OUTBOX)).thenReturn(executeSpec);
         when(executeSpec.bind(anyString(), any())).thenReturn(executeSpec);
         when(executeSpec.fetch()).thenReturn(fetchSpec);
         when(fetchSpec.rowsUpdated()).thenReturn(Mono.error(new IllegalStateException("insert failed")));

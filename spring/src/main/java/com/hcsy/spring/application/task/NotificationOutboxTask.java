@@ -6,7 +6,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import com.hcsy.spring.application.service.ArticleNotificationOutboxService;
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.RedisKeys;
@@ -24,9 +24,9 @@ import reactor.core.publisher.Mono;
  */
 @Component
 @RequiredArgsConstructor
-public class ArticleNotificationOutboxTask {
+public class NotificationOutboxTask {
 
-    private final ArticleNotificationOutboxService outboxService;
+    private final NotificationOutboxService outboxService;
     private final RedisDistributedLock distributedLock;
     private final SimpleLogger logger;
     private Disposable subscription;
@@ -36,10 +36,10 @@ public class ArticleNotificationOutboxTask {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        subscription = Flux.interval(Duration.ZERO, Duration.ofMillis(Defaults.ARTICLE_NOTIFY_OUTBOX_POLL_INTERVAL_MS))
+        subscription = Flux.interval(Duration.ZERO, Duration.ofMillis(Defaults.NOTIFICATION_OUTBOX_POLL_INTERVAL_MS))
             .concatMap(ignored -> tryPublishWithLock()
                 .onErrorResume(error -> {
-                    logger.error(Messages.ARTICLE_NOTIFY_OUTBOX_SCAN_FAIL + error.getMessage(), error);
+                    logger.error(Messages.NOTIFICATION_OUTBOX_SCAN_FAIL + error.getMessage(), error);
                     return Mono.empty();
                 }))
             .subscribe();
@@ -60,7 +60,7 @@ public class ArticleNotificationOutboxTask {
      */
     public Mono<Void> publishPendingManually() {
         String lockKey = RedisKeys.lockTaskArticleNotifyOutbox();
-        return distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_ARTICLE_NOTIFY_OUTBOX_EXPIRE)
+        return distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_NOTIFICATION_OUTBOX_EXPIRE)
             .flatMap(lockValue -> publishAndRelease(lockKey, lockValue))
             .then();
     }
@@ -70,7 +70,7 @@ public class ArticleNotificationOutboxTask {
      */
     private Mono<Void> tryPublishWithLock() {
         String lockKey = RedisKeys.lockTaskArticleNotifyOutbox();
-        return distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_ARTICLE_NOTIFY_OUTBOX_EXPIRE)
+        return distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_NOTIFICATION_OUTBOX_EXPIRE)
             .flatMap(lockValue -> publishAndRelease(lockKey, lockValue))
             .then();
     }
