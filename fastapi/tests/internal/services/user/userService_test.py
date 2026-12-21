@@ -304,37 +304,47 @@ async def test_article_view_distribution_returns_zero_when_all_fail(
     }
 
 
-# ClickHouse 提供日趋势，关注作者总数改用关注关系表的权威值
+# ClickHouse 提供日趋势并补齐 7 天零值，关注作者总数改用关注关系表的权威值
 @pytest.mark.anyio
 async def test_author_follow_statistics_takes_total_from_relation_table(
     service_deps,
 ) -> None:
     service, spring, _nestjs, mapper = service_deps
-    rows = {"total_authors": 3, "daily_follows": [{"date": "2026-09-01", "count": 1}]}
+    today = datetime.now().date().isoformat()
+    rows = {"total_authors": 3, "daily_follows": [{"date": today, "count": 1}]}
     mapper.get_author_follow_statistics.return_value = rows
     spring.get_total_follows.return_value = 8
 
     result = await service.get_author_follow_statistics_service(7)
 
+    expected_dates = [
+        (datetime.now() - timedelta(days=days_ago)).date().isoformat()
+        for days_ago in range(6, -1, -1)
+    ]
     assert result["total_authors"] == 8
-    assert result["daily_follows"] == rows["daily_follows"]
+    assert [item["date"] for item in result["daily_follows"]] == expected_dates
+    assert result["daily_follows"][-1] == {"date": today, "count": 1}
+    assert all(item["count"] == 0 for item in result["daily_follows"][:-1])
     spring.get_total_follows.assert_awaited_once_with(7)
 
 
-# 远端总数查询失败时保留数仓快照值，日趋势不受影响
+# 远端总数查询失败时保留数仓快照值，日趋势仍补齐 7 天
 @pytest.mark.anyio
 async def test_author_follow_statistics_keeps_snapshot_when_remote_total_fails(
     service_deps,
 ) -> None:
     service, spring, _nestjs, mapper = service_deps
-    rows = {"total_authors": 3, "daily_follows": [{"date": "2026-09-01", "count": 1}]}
+    today = datetime.now().date().isoformat()
+    rows = {"total_authors": 3, "daily_follows": [{"date": today, "count": 1}]}
     mapper.get_author_follow_statistics.return_value = rows
     spring.get_total_follows.side_effect = RuntimeError("spring down")
 
     result = await service.get_author_follow_statistics_service(7)
 
     assert result["total_authors"] == 3
-    assert result["daily_follows"] == rows["daily_follows"]
+    assert len(result["daily_follows"]) == 7
+    assert result["daily_follows"][-1] == {"date": today, "count": 1}
+    assert all(item["count"] == 0 for item in result["daily_follows"][:-1])
 
 
 # ClickHouse 失败时降级为远端总数与逐日关注窗口
