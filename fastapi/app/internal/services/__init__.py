@@ -8,12 +8,12 @@ from .aiUser import (
 from .algorithm import AlgorithmService, get_algorithm_service
 from .analyze import AnalyzeService, get_analyze_service
 from .apiLog import ApiLogService, get_apilog_service
-from .chat import (
-    ChatApplicationService,
-    ChatService,
-    ChatStreamEvent,
-    get_chat_application_service,
-    get_chat_service,
+from .aiChat import (
+    AiChatApplicationService,
+    AiChatService,
+    AiChatStreamEvent,
+    get_ai_chat_application_service,
+    get_ai_chat_service,
 )
 from .generate import GenerateService, get_generate_service, get_tag_service
 from .graphSearch import GraphSearchService, get_graph_search_service
@@ -42,11 +42,11 @@ __all__: list[str] = [
     "get_ai_history_service",
     "ApiLogService",
     "get_apilog_service",
-    "ChatService",
-    "ChatApplicationService",
-    "ChatStreamEvent",
-    "get_chat_application_service",
-    "get_chat_service",
+    "AiChatService",
+    "AiChatApplicationService",
+    "AiChatStreamEvent",
+    "get_ai_chat_application_service",
+    "get_ai_chat_service",
     "GraphSearchService",
     "get_graph_search_service",
     "AiCallRecorder",

@@ -5,7 +5,7 @@ from typing import Any
 from app.core.constants import Defaults
 
 # 历史对话的一轮记录，格式为 (用户提问, AI 回复)
-ChatHistoryItem = tuple[str, str]
+AiChatHistoryItem = tuple[str, str]
 
 
 @dataclass(frozen=True)
@@ -117,7 +117,7 @@ class ContextBudgetConfig:
 class ContextTrimResult:
     """上下文裁剪结果"""
 
-    history: list[ChatHistoryItem]
+    history: list[AiChatHistoryItem]
     estimated_tokens: int
     dropped_rounds: int
     truncated: bool
@@ -130,9 +130,9 @@ class ContextPlan:
     # 已持久化的历史摘要，未触发压缩时原样沿用
     summary: str
     # 实际注入提示词的原文轮次
-    history: list[ChatHistoryItem]
+    history: list[AiChatHistoryItem]
     # 需要折叠进摘要的更早轮次，为空表示不需要压缩
-    compact_targets: list[ChatHistoryItem]
+    compact_targets: list[AiChatHistoryItem]
     # 按窗口推导出的历史预算
     budget_tokens: int
     # 摘要与注入历史合计的保守估算 token 数
@@ -149,7 +149,7 @@ class CompactBatch:
     """单次记忆压缩的输入批次"""
 
     # 已按字符上限收敛的折叠内容，按旧到新排列
-    rounds: list[ChatHistoryItem]
+    rounds: list[AiChatHistoryItem]
     # 批次中最后一条历史记录的 id，压缩成功后作为新水位线
     last_id: int
     # 本批次折叠的轮数
@@ -172,7 +172,7 @@ def plan_compact_batch(
     Returns:
         CompactBatch: 折叠内容、新水位线与折叠轮数，无可折叠内容时 rounds 为空
     """
-    rounds: list[ChatHistoryItem] = []
+    rounds: list[AiChatHistoryItem] = []
     used_chars = 0
     last_id = 0
     for history_id, ask, reply in items:
@@ -199,13 +199,13 @@ def estimate_tokens(text: str) -> int:
     cjk_chars = sum(1 for char in text if _is_cjk(char))
     other_chars = len(text) - cjk_chars
     return cjk_chars + math.ceil(
-        other_chars / Defaults.CHAT_CONTEXT_NON_CJK_CHARS_PER_TOKEN
+        other_chars / Defaults.AI_CHAT_CONTEXT_NON_CJK_CHARS_PER_TOKEN
     )
 
 
-def plan_chat_context(
+def plan_ai_chat_context(
     summary: str,
-    history: list[ChatHistoryItem],
+    history: list[AiChatHistoryItem],
     config: ContextBudgetConfig,
     prompt_tokens: int,
     use_tools: bool = False,
@@ -240,10 +240,10 @@ def plan_chat_context(
 
     # 摘要优先占用预算，剩余部分留给原文轮次，至少保留一轮的额度
     history_budget = max(
-        budget_tokens - summary_tokens, Defaults.CHAT_CONTEXT_MIN_ROUND_TOKENS
+        budget_tokens - summary_tokens, Defaults.AI_CHAT_CONTEXT_MIN_ROUND_TOKENS
     )
 
-    trimmed = trim_chat_history(history, config, history_budget)
+    trimmed = trim_ai_chat_history(history, config, history_budget)
     window = trimmed.history
     # 未进入注入窗口的更早轮次即为待折叠对象
     foldable_rounds = history[: len(history) - len(window)]
@@ -270,8 +270,8 @@ def plan_chat_context(
     )
 
 
-def trim_chat_history(
-    history: list[ChatHistoryItem], config: ContextBudgetConfig, max_tokens: int
+def trim_ai_chat_history(
+    history: list[AiChatHistoryItem], config: ContextBudgetConfig, max_tokens: int
 ) -> ContextTrimResult:
     """按 token 预算裁剪聊天历史
 
@@ -296,7 +296,7 @@ def trim_chat_history(
         )
 
     candidate_rounds = list(history)[-config.candidate_rounds :]
-    normalized_rounds: list[ChatHistoryItem] = []
+    normalized_rounds: list[AiChatHistoryItem] = []
     truncated = False
     for item in candidate_rounds:
         normalized = _truncate_round(item, config.single_message_chars)
@@ -354,15 +354,17 @@ def _summary_tokens(summary: str) -> int:
     """统计摘要占用的 token，含固定消息开销"""
     if not summary:
         return 0
-    return estimate_tokens(summary) + Defaults.CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS * 2
+    return (
+        estimate_tokens(summary) + Defaults.AI_CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS * 2
+    )
 
 
-def _rounds_tokens(rounds: list[ChatHistoryItem]) -> int:
+def _rounds_tokens(rounds: list[AiChatHistoryItem]) -> int:
     """统计若干轮对话的 token 估算总量"""
     return sum(
         estimate_tokens(ask)
         + estimate_tokens(reply)
-        + Defaults.CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS * 2
+        + Defaults.AI_CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS * 2
         for ask, reply in rounds
     )
 
@@ -377,7 +379,7 @@ def _within_budget(tokens: int, max_tokens: int, config: ContextBudgetConfig) ->
     return _budgeted_tokens(tokens, config) <= max_tokens
 
 
-def _truncate_round(item: ChatHistoryItem, max_chars: int) -> ChatHistoryItem:
+def _truncate_round(item: AiChatHistoryItem, max_chars: int) -> AiChatHistoryItem:
     """按字符上限收敛单轮内容"""
     ask, reply = item
     return (_truncate_text(ask, max_chars), _truncate_text(reply, max_chars))
@@ -389,14 +391,14 @@ def _truncate_text(text: str, max_chars: int) -> str:
         return ""
     if len(text) <= max_chars:
         return text
-    suffix = Defaults.CHAT_CONTEXT_TRUNCATED_SUFFIX
+    suffix = Defaults.AI_CHAT_CONTEXT_TRUNCATED_SUFFIX
     keep_chars = max(max_chars - len(suffix), 0)
     return text[:keep_chars] + suffix
 
 
 def _fit_round_to_budget(
-    item: ChatHistoryItem, max_tokens: int, config: ContextBudgetConfig
-) -> ChatHistoryItem:
+    item: AiChatHistoryItem, max_tokens: int, config: ContextBudgetConfig
+) -> AiChatHistoryItem:
     """按剩余额度压缩单轮内容，优先保留用户提问
 
     保守按 1 字符 1 token 折算可用字符数，确保截断后必然落在预算内
@@ -404,8 +406,8 @@ def _fit_round_to_budget(
     safe_ratio = max(config.safety_ratio, 1.0)
     allowed_chars = max(
         int(max_tokens / safe_ratio)
-        - Defaults.CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS * 2,
-        Defaults.CHAT_CONTEXT_MIN_ROUND_TOKENS,
+        - Defaults.AI_CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS * 2,
+        Defaults.AI_CHAT_CONTEXT_MIN_ROUND_TOKENS,
     )
     ask, reply = item
     truncated_ask = _truncate_text(ask, allowed_chars)

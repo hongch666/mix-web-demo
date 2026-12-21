@@ -1,10 +1,10 @@
 from app.internal.services.llm.contextBudget import (
-    ChatHistoryItem,
+    AiChatHistoryItem,
     ContextBudgetConfig,
     estimate_tokens,
-    plan_chat_context,
+    plan_ai_chat_context,
     plan_compact_batch,
-    trim_chat_history,
+    trim_ai_chat_history,
 )
 
 
@@ -26,7 +26,7 @@ def _budget(**overrides: object) -> ContextBudgetConfig:
     return ContextBudgetConfig(**values)  # type: ignore[arg-type]
 
 
-def _rounds(count: int) -> list[ChatHistoryItem]:
+def _rounds(count: int) -> list[AiChatHistoryItem]:
     return [(f"q{index}", "答" * 40) for index in range(count)]
 
 
@@ -69,10 +69,10 @@ def test_history_budget_returns_raw_estimate_without_safety_ratio() -> None:
 def test_trim_chat_history_applies_safety_ratio_once() -> None:
     history = _rounds(6)
 
-    without_safety = trim_chat_history(
+    without_safety = trim_ai_chat_history(
         history, _budget(safety_ratio=1.0, keep_rounds=1), 294
     )
-    with_safety = trim_chat_history(
+    with_safety = trim_ai_chat_history(
         history, _budget(safety_ratio=1.2, keep_rounds=1), 294
     )
 
@@ -92,7 +92,7 @@ def test_history_budget_returns_zero_when_window_exhausted() -> None:
 def test_plan_chat_context_returns_empty_plan_when_budget_exhausted() -> None:
     config = _budget(window_tokens=100, output_reserve_tokens=1000)
 
-    plan = plan_chat_context("已存摘要", _rounds(5), config, prompt_tokens=0)
+    plan = plan_ai_chat_context("已存摘要", _rounds(5), config, prompt_tokens=0)
 
     assert plan.summary == ""
     assert plan.history == []
@@ -103,7 +103,7 @@ def test_plan_chat_context_returns_empty_plan_when_budget_exhausted() -> None:
 
 # 空历史直接返回空结果，不做任何预算计算
 def test_trim_chat_history_returns_empty_for_empty_history() -> None:
-    result = trim_chat_history([], _budget(), 100000)
+    result = trim_ai_chat_history([], _budget(), 100000)
 
     assert result.history == []
     assert result.estimated_tokens == 0
@@ -115,7 +115,7 @@ def test_trim_chat_history_returns_empty_for_empty_history() -> None:
 def test_trim_chat_history_caps_candidate_rounds_keeping_recent() -> None:
     history = [(f"问题{index}", f"回答{index}") for index in range(10)]
 
-    result = trim_chat_history(
+    result = trim_ai_chat_history(
         history, _budget(candidate_rounds=3, keep_rounds=1), 100000
     )
 
@@ -127,7 +127,7 @@ def test_trim_chat_history_caps_candidate_rounds_keeping_recent() -> None:
 def test_trim_chat_history_drops_oldest_rounds_when_over_budget() -> None:
     history = _rounds(6)
 
-    result = trim_chat_history(
+    result = trim_ai_chat_history(
         history, _budget(keep_rounds=2, candidate_rounds=10), 120
     )
 
@@ -140,7 +140,7 @@ def test_trim_chat_history_drops_oldest_rounds_when_over_budget() -> None:
 def test_trim_chat_history_truncates_oversized_single_message() -> None:
     history = [("问题", "答" * 500)]
 
-    result = trim_chat_history(
+    result = trim_ai_chat_history(
         history,
         _budget(candidate_rounds=1, keep_rounds=1, single_message_chars=50),
         100000,
@@ -156,7 +156,7 @@ def test_trim_chat_history_truncates_oversized_single_message() -> None:
 def test_trim_chat_history_fits_last_round_when_budget_tight() -> None:
     history = [("问" * 50, "答" * 500)]
 
-    result = trim_chat_history(
+    result = trim_ai_chat_history(
         history, _budget(keep_rounds=1, candidate_rounds=1, safety_ratio=1.0), 80
     )
 
@@ -170,7 +170,7 @@ def test_trim_chat_history_fits_last_round_when_budget_tight() -> None:
 def test_plan_chat_context_keeps_history_within_budget() -> None:
     history = [("q1", "a1"), ("q2", "a2"), ("q3", "a3")]
 
-    plan = plan_chat_context("", history, _budget(), prompt_tokens=10)
+    plan = plan_ai_chat_context("", history, _budget(), prompt_tokens=10)
 
     assert plan.should_compact is False
     assert plan.compact_targets == []
@@ -182,7 +182,7 @@ def test_plan_chat_context_compacts_when_over_budget() -> None:
     history = _rounds(6)
     config = _budget(window_tokens=200, keep_rounds=2, candidate_rounds=6)
 
-    plan = plan_chat_context("", history, config, prompt_tokens=4, use_tools=True)
+    plan = plan_ai_chat_context("", history, config, prompt_tokens=4, use_tools=True)
 
     # 每轮约 49 tokens，预算 196 只能容纳最近 4 轮
     assert plan.should_compact is True
@@ -196,13 +196,13 @@ def test_plan_chat_context_compacts_when_near_trigger_ratio() -> None:
     history = _rounds(40)
     config = _budget(window_tokens=2000, keep_rounds=1, candidate_rounds=40)
 
-    plan = plan_chat_context("", history, config, prompt_tokens=0)
+    plan = plan_ai_chat_context("", history, config, prompt_tokens=0)
 
     assert plan.should_compact is True
     assert len(plan.history) == 40
     assert len(plan.compact_targets) == 39
 
-    relaxed = plan_chat_context(
+    relaxed = plan_ai_chat_context(
         "",
         history,
         _budget(
@@ -222,7 +222,7 @@ def test_plan_chat_context_summary_consumes_budget() -> None:
     history = _rounds(5)
     config = _budget(window_tokens=400, keep_rounds=1, candidate_rounds=5)
 
-    plan = plan_chat_context(summary, history, config, prompt_tokens=0)
+    plan = plan_ai_chat_context(summary, history, config, prompt_tokens=0)
 
     assert plan.summary == summary
     assert plan.should_compact is True

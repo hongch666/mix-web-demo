@@ -4,12 +4,12 @@ from typing import Any
 from app.core.auth import is_memory_user
 from app.internal.clients import SpringClient
 from app.internal.models import AiHistory
-from app.internal.schemas import ChatModelMetadata
+from app.internal.schemas import AiChatModelMetadata
 
 from ..llm import AiServiceRegistry
 
 
-class ChatService:
+class AiChatService:
     """AI聊天服务"""
 
     def __init__(
@@ -25,13 +25,13 @@ class ChatService:
             if config.enabled
         ]
 
-    async def get_model_metadata(self) -> list[ChatModelMetadata]:
+    async def get_model_metadata(self) -> list[AiChatModelMetadata]:
         configs = [
             config for config in await self._registry.configs() if config.enabled
         ]
         users = {user["id"]: user for user in await self._spring_client.get_ai_users()}
         return [
-            ChatModelMetadata(
+            AiChatModelMetadata(
                 service_key=config.service_key,
                 user_id=config.user_id,
                 name=users.get(config.user_id, {}).get("name") or config.service_key,
@@ -41,7 +41,7 @@ class ChatService:
         ]
 
 
-async def persist_chat_history(
+async def persist_ai_chat_history(
     history_service: Any,
     db: Any,
     user_id: str,
@@ -66,8 +66,8 @@ async def persist_chat_history(
 
 
 @lru_cache
-def get_chat_service(
+def get_ai_chat_service(
     registry: AiServiceRegistry, spring_client: SpringClient
-) -> ChatService:
-    """缓存并返回 ChatService 单例"""
-    return ChatService(registry, spring_client)
+) -> AiChatService:
+    """缓存并返回 AiChatService 单例"""
+    return AiChatService(registry, spring_client)

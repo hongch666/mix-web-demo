@@ -95,7 +95,7 @@ class AiUserPage(BaseModel):
     )
 
 
-class ChatModelMetadata(BaseModel):
+class AiChatModelMetadata(BaseModel):
     service_key: str = Field(description="聊天服务标识")
     user_id: int = Field(description="Spring AI 用户 ID")
     name: str = Field(description="展示名称")

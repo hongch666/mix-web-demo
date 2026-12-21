@@ -3,7 +3,7 @@ from typing import Any, Optional
 from .sanitizer import sanitize_metadata, sanitize_user_id
 
 
-def build_chat_tags(
+def build_ai_chat_tags(
     env: str,
     route: str,
     model_provider: str,
@@ -16,7 +16,7 @@ def build_chat_tags(
 
     Args:
         env: 部署环境标识 (dev/test/prod)
-        route: 路由标识 (chat_send/chat_stream)
+        route: 路由标识 (ai_chat_send/ai_chat_stream)
         model_provider: 模型提供商 (gpt/gemini/glm/deepseek/claude/qwen)
         mode: 对话模式 (agent/direct)
         streaming: 是否流式
@@ -42,7 +42,7 @@ def build_chat_tags(
     return tags
 
 
-def build_chat_metadata(
+def build_ai_chat_metadata(
     request_id: str,
     user_id: str,
     conversation_id: str,

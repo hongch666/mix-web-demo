@@ -212,13 +212,13 @@ class Defaults:
 
     # ===== 聊天上下文估算与裁剪参数 =====
 
-    CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS: int = 4
+    AI_CHAT_CONTEXT_MESSAGE_OVERHEAD_TOKENS: int = 4
     """单条消息在对话模板中的固定 token 开销，覆盖角色标记与分隔符"""
-    CHAT_CONTEXT_MIN_ROUND_TOKENS: int = 64
+    AI_CHAT_CONTEXT_MIN_ROUND_TOKENS: int = 64
     """仅剩一轮对话时允许的最小 token 额度"""
-    CHAT_CONTEXT_NON_CJK_CHARS_PER_TOKEN: int = 4
+    AI_CHAT_CONTEXT_NON_CJK_CHARS_PER_TOKEN: int = 4
     """非 CJK 字符的 token 估算比例，按 4 字符 1 token 计"""
-    CHAT_CONTEXT_TRUNCATED_SUFFIX: str = "..."
+    AI_CHAT_CONTEXT_TRUNCATED_SUFFIX: str = "..."
     """上下文裁剪后追加的标记，便于模型感知内容已截断"""
 
     # ===== 统一响应文案 =====

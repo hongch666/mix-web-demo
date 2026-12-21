@@ -10,21 +10,21 @@ from app.core.base import StreamFrameContext
 from app.core.constants import Defaults
 from app.internal.schemas import (
     AIServiceType,
-    ChatRequest,
-    ChatStreamRequest,
+    AiChatRequest,
+    AiChatStreamRequest,
     StreamFormat,
 )
-from app.internal.services.chat import ChatApplicationService, ChatStreamEvent
+from app.internal.services.aiChat import AiChatApplicationService, AiChatStreamEvent
 
-chat_module = importlib.import_module(
-    "app.internal.services.chat.chatApplicationService"
+ai_chat_module = importlib.import_module(
+    "app.internal.services.aiChat.aiChatApplicationService"
 )
 
 
 def _service(monkeypatch: pytest.MonkeyPatch, user_id: int | None = 7):
-    monkeypatch.setattr(chat_module, "get_current_user_id", lambda: user_id)
+    monkeypatch.setattr(ai_chat_module, "get_current_user_id", lambda: user_id)
     monkeypatch.setattr(
-        chat_module,
+        ai_chat_module,
         "load_config",
         lambda name: (
             {"mode": "test"}
@@ -44,12 +44,14 @@ def _service(monkeypatch: pytest.MonkeyPatch, user_id: int | None = 7):
             }
         ),
     )
-    monkeypatch.setattr(chat_module, "get_langsmith_context", lambda **_: nullcontext())
+    monkeypatch.setattr(
+        ai_chat_module, "get_langsmith_context", lambda **_: nullcontext()
+    )
     model = Mock(service_name="GPT", model_name="db-unit-model")
     model.simple_chat = AsyncMock(return_value="回答中有错误二字")
     history = AsyncMock()
     return (
-        ChatApplicationService(Mock(resolve=AsyncMock(return_value=model)), history),
+        AiChatApplicationService(Mock(resolve=AsyncMock(return_value=model)), history),
         model,
         history,
     )
@@ -63,7 +65,8 @@ async def test_send_keeps_ordinary_reply_with_error_word_and_saves_history(
     db = Mock()
 
     response = await service.send(
-        ChatRequest(message="问题", service=AIServiceType.GPT, conversationId="c-1"), db
+        AiChatRequest(message="问题", service=AIServiceType.GPT, conversationId="c-1"),
+        db,
     )
 
     assert response.message == "回答中有错误二字"
@@ -82,7 +85,7 @@ async def test_send_skips_history_for_system_identity(
 ) -> None:
     service, _, history = _service(monkeypatch, None)
 
-    response = await service.send(ChatRequest(message="问题"), Mock())
+    response = await service.send(AiChatRequest(message="问题"), Mock())
 
     assert response.userId == str(Defaults.SYSTEM_USER_ID)
     history.create_ai_history.assert_not_awaited()
@@ -96,7 +99,7 @@ async def test_send_propagates_model_failure_without_writing_history(
     model.simple_chat.side_effect = RuntimeError("模型失败")
 
     with pytest.raises(RuntimeError, match="模型失败"):
-        await service.send(ChatRequest(message="问题"), Mock())
+        await service.send(AiChatRequest(message="问题"), Mock())
 
     history.create_ai_history.assert_not_awaited()
 
@@ -124,11 +127,11 @@ async def test_stream_saves_content_and_thinking_then_releases_session(
         yield {"type": Defaults.STREAM_TYPE_THINKING, "content": "推理"}
         yield {"type": Defaults.STREAM_TYPE_CONTENT, "content": "回答"}
 
-    monkeypatch.setattr(chat_module, "get_db", get_db)
-    monkeypatch.setattr(chat_module, "get_langsmith_context_async", trace)
+    monkeypatch.setattr(ai_chat_module, "get_db", get_db)
+    monkeypatch.setattr(ai_chat_module, "get_langsmith_context_async", trace)
     model.stream_chat = stream_chat
 
-    context, events = await service.stream(ChatStreamRequest(message="问题"))
+    context, events = await service.stream(AiChatStreamRequest(message="问题"))
     chunks = [event async for event in events]
 
     assert context.user_id == "7"
@@ -159,21 +162,21 @@ def _payload(frame: str) -> dict:
     return json.loads(frame.removeprefix("data: ").strip())
 
 
-async def _events(*items: ChatStreamEvent) -> AsyncGenerator[ChatStreamEvent, None]:
+async def _events(*items: AiChatStreamEvent) -> AsyncGenerator[AiChatStreamEvent, None]:
     for item in items:
         yield item
 
 
 @pytest.mark.anyio
 async def test_stream_frames_uses_request_format_and_service_events() -> None:
-    service = ChatApplicationService(Mock(), Mock())
+    service = AiChatApplicationService(Mock(), Mock())
     service.stream = AsyncMock(
         return_value=(
             _context(),
-            _events(ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "回答")),
+            _events(AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "回答")),
         )
     )
-    request = ChatStreamRequest(message="问题", streamFormat=StreamFormat.OPENAI)
+    request = AiChatStreamRequest(message="问题", streamFormat=StreamFormat.OPENAI)
 
     frames = [frame async for frame in await service.stream_frames(request)]
 
@@ -185,12 +188,12 @@ async def test_stream_frames_uses_request_format_and_service_events() -> None:
 async def test_native_stream_accumulates_content_but_not_thinking() -> None:
     frames = [
         frame
-        async for frame in ChatApplicationService.format_stream(
+        async for frame in AiChatApplicationService.format_stream(
             _context(),
             _events(
-                ChatStreamEvent(Defaults.STREAM_TYPE_THINKING, "思考"),
-                ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "你"),
-                ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "好"),
+                AiChatStreamEvent(Defaults.STREAM_TYPE_THINKING, "思考"),
+                AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "你"),
+                AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "好"),
             ),
             False,
         )
@@ -212,9 +215,9 @@ async def test_native_stream_accumulates_content_but_not_thinking() -> None:
 async def test_native_stream_emits_done_when_no_content() -> None:
     frames = [
         frame
-        async for frame in ChatApplicationService.format_stream(
+        async for frame in AiChatApplicationService.format_stream(
             _context(),
-            _events(ChatStreamEvent(Defaults.STREAM_TYPE_THINKING, "思考")),
+            _events(AiChatStreamEvent(Defaults.STREAM_TYPE_THINKING, "思考")),
             False,
         )
     ]
@@ -226,12 +229,12 @@ async def test_native_stream_emits_done_when_no_content() -> None:
 async def test_openai_stream_emits_role_error_finish_and_done() -> None:
     frames = [
         frame
-        async for frame in ChatApplicationService.format_stream(
+        async for frame in AiChatApplicationService.format_stream(
             _context(),
             _events(
-                ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, ""),
-                ChatStreamEvent(Defaults.STREAM_TYPE_ERROR, "模型异常"),
-                ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "回答"),
+                AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, ""),
+                AiChatStreamEvent(Defaults.STREAM_TYPE_ERROR, "模型异常"),
+                AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "回答"),
             ),
             True,
         )
@@ -248,15 +251,15 @@ async def test_openai_stream_emits_role_error_finish_and_done() -> None:
 async def test_stream_format_closes_source_when_client_disconnects() -> None:
     closed = False
 
-    async def source() -> AsyncGenerator[ChatStreamEvent, None]:
+    async def source() -> AsyncGenerator[AiChatStreamEvent, None]:
         nonlocal closed
         try:
-            yield ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "第一段")
-            yield ChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "第二段")
+            yield AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "第一段")
+            yield AiChatStreamEvent(Defaults.STREAM_TYPE_CONTENT, "第二段")
         finally:
             closed = True
 
-    frames = ChatApplicationService.format_stream(_context(), source(), False)
+    frames = AiChatApplicationService.format_stream(_context(), source(), False)
     await anext(frames)
     await frames.aclose()
 

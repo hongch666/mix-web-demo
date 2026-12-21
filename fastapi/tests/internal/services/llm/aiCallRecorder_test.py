@@ -18,7 +18,7 @@ async def test_record_delegates_entity_to_mapper() -> None:
 
     await recorder.record(
         user_id=7,
-        scene="chat_send",
+        scene="ai_chat_send",
         provider="GPT",
         model="gpt-4o-mini",
         streaming=False,
@@ -37,7 +37,7 @@ async def test_record_delegates_entity_to_mapper() -> None:
     assert isinstance(saved, AiCall)
     assert saved.run_id == "run-1"
     assert saved.user_id == 7
-    assert saved.scene == "chat_send"
+    assert saved.scene == "ai_chat_send"
     assert saved.provider == "GPT"
     assert saved.model == "gpt-4o-mini"
     assert saved.streaming is False
@@ -63,7 +63,7 @@ async def test_record_truncates_long_values_and_swallows_mapper_failure(
 
     await recorder.record(
         user_id=None,
-        scene="chat_stream",
+        scene="ai_chat_stream",
         provider="GLM",
         model="glm-4",
         streaming=True,

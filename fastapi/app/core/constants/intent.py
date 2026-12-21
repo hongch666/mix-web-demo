@@ -31,7 +31,7 @@ class IntentConstants:
     DEFAULT: IntentType = "article_search"
     """无法识别意图时的兜底意图，权限最低且可公开访问"""
 
-    GENERAL_CHAT: IntentType = "general_chat"
+    GENERAL_AI_CHAT: IntentType = "general_chat"
     """闲聊意图，只有单独出现时才走直连对话"""
 
     RESTRICTED: tuple[IntentType, ...] = ("database_query", "log_analysis")

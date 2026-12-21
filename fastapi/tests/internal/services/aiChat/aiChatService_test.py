@@ -5,7 +5,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from app.internal.schemas import AIServiceType
-from app.internal.services.chat.chatService import ChatService, persist_chat_history
+from app.internal.services.aiChat.aiChatService import (
+    AiChatService,
+    persist_ai_chat_history,
+)
 
 
 @pytest.mark.anyio
@@ -18,7 +21,7 @@ async def test_available_models_are_driven_by_enabled_configs() -> None:
             ]
         )
     )
-    assert await ChatService(registry, Mock()).get_available_models() == ["Custom"]
+    assert await AiChatService(registry, Mock()).get_available_models() == ["Custom"]
 
 
 @pytest.mark.anyio
@@ -26,7 +29,7 @@ async def test_persist_chat_history_saves_real_user_and_compact_note() -> None:
     history_service = AsyncMock()
     db = object()
 
-    saved = await persist_chat_history(
+    saved = await persist_ai_chat_history(
         history_service,
         db,
         "7",
@@ -51,7 +54,7 @@ async def test_persist_chat_history_saves_real_user_and_compact_note() -> None:
 async def test_persist_chat_history_skips_system_identity(user_id: str) -> None:
     history_service = AsyncMock()
 
-    saved = await persist_chat_history(
+    saved = await persist_ai_chat_history(
         history_service,
         object(),
         user_id,
@@ -69,7 +72,7 @@ async def test_persist_chat_history_skips_system_identity(user_id: str) -> None:
 async def test_persist_chat_history_normalizes_empty_thinking() -> None:
     history_service = AsyncMock()
 
-    await persist_chat_history(
+    await persist_ai_chat_history(
         history_service, object(), "7", "问题", "回答", "", AIServiceType.QWEN
     )
 
@@ -83,7 +86,7 @@ async def test_persist_chat_history_propagates_write_failure() -> None:
     history_service.create_ai_history.side_effect = RuntimeError("write failed")
 
     with pytest.raises(RuntimeError, match="write failed"):
-        await persist_chat_history(
+        await persist_ai_chat_history(
             history_service,
             object(),
             "7",

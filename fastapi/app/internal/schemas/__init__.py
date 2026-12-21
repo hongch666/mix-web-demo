@@ -11,7 +11,7 @@ from .aiUserConfigDTO import (
     AiUserPage,
     AiUserProfile,
     AiUserUpdate,
-    ChatModelMetadata,
+    AiChatModelMetadata,
 )
 from .algorithmDTO import (
     ScoreWeightItem,
@@ -27,12 +27,12 @@ from .analyzeDTO import (
     MonthlyPublishCountResponse,
 )
 from .apiLogDTO import ApiLogResponse
-from .chatDTO import (
+from .aiChatDTO import (
     AIServiceType,
-    ChatRequest,
-    ChatResponse,
-    ChatResponseData,
-    ChatStreamRequest,
+    AiChatRequest,
+    AiChatResponse,
+    AiChatResponseData,
+    AiChatStreamRequest,
     OpenAIStreamChunk,
     StreamFormat,
 )
@@ -86,12 +86,12 @@ __all__: list[str] = [
     "AiUserPage",
     "AiUserProfile",
     "AiUserUpdate",
-    "ChatModelMetadata",
+    "AiChatModelMetadata",
     "AIServiceType",
-    "ChatRequest",
-    "ChatResponse",
-    "ChatResponseData",
-    "ChatStreamRequest",
+    "AiChatRequest",
+    "AiChatResponse",
+    "AiChatResponseData",
+    "AiChatStreamRequest",
     "OpenAIStreamChunk",
     "StreamFormat",
     "GenerateCommentTaskResponse",

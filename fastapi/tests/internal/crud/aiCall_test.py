@@ -38,7 +38,7 @@ async def test_create_ai_call_persists_and_refreshes_entity() -> None:
     ai_call = AiCall(
         run_id="run-1",
         user_id=7,
-        scene="chat_send",
+        scene="ai_chat_send",
         provider="GPT",
         model="gpt-4o-mini",
         streaming=False,
