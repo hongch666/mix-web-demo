@@ -319,7 +319,7 @@ NestJS 模块按职责划分为四个顶层聚合：
 
 1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
 2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，按 `/<资源>/internal/*` 资源前缀整体拦截，覆盖 articles、users、comments、category、likes、collects、focus、warehouse、sql-tools、mongo-tools、api-logs、article-logs、log-deletions、email、sms、upload、oss、analyze 等资源，并保留 `/task/*`、`/logs`、`/ai_history` 等历史专用路径。新增内部接口应使用统一路径格式，不要把 `internal` 加在某段路径的第三段；准确清单以 `gateway/apisix/apisix.yaml` 为准。
-3. **长连接**：`/ws`、`/sse` 与 `/chat/stream` 使用独立 upstream，读超时放宽到 3600 秒。
+3. **长连接**：`/ws`、`/sse` 与 `/ai-chat/stream` 使用独立 upstream，读超时放宽到 3600 秒。
 4. **业务服务端口收敛**：根 `docker-compose.yml` 只给网关映射宿主机端口，四个业务服务只在容器网络内可达。
 5. **限流不依赖 Redis**：`limit-req` 用 `policy: local`，与 `nginx_config.worker_processes: 1` 配套，进程内计数即全局配额；扩多 worker 或多副本时配额会按实例数放大，须改回 `policy: redis` 并补齐 `redis_*` 与密码配置。
 
@@ -3266,7 +3266,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 ### AI 说明
 
 1. 聊天和评论生成通过统一的 `AiService` 调用 [Close AI](https://platform.closeai-asia.com/dashboard)。FastAPI 的 `agent.closeai` 从运行环境读取 `CLOSEAI_BASE_URL` 和 `CLOSEAI_API_KEY`。模型 ID 从 MySQL 的 `ai_user_config.closeai_model_id` 读取。
-2. 管理员可在「后台管理 → AI 管理 → AI 用户」新增、编辑、启停、改绑或移除模型配置。变更提交后清理本地和 Redis 缓存，已开始的对话自然完成。Web 与小程序通过 `GET /chat/models` 获取启用模型，列表为空时禁用发送。
+2. 管理员可在「后台管理 → AI 管理 → AI 用户」新增、编辑、启停、改绑或移除模型配置。变更提交后清理本地和 Redis 缓存，已开始的对话自然完成。Web 与小程序通过 `GET /ai-chat/models` 获取启用模型，列表为空时禁用发送。
 3. 嵌入模型使用[阿里云百炼平台](https://bailian.console.aliyun.com/)的嵌入模型。服务密钥通过部署环境注入。
 4. 配置 `LANGSMITH_API_KEY` 并启用追踪后可查看链路，见 [LangSmith 可观测性说明](#langsmith-可观测性说明)。
 5. `AiCallRecorder` 将场景、模型、状态、耗时、输入输出字符数和失败摘要写入 MySQL 的 `ai_call` 表。提问与回复正文不进入该表。
@@ -3369,7 +3369,7 @@ RabbitMQ 队列的 `x-dead-letter-*` 参数不可原地修改；本次代码移�
 
 ### 实时通信与通知
 
-- GoZero 提供 `/user-chat/ws`（WebSocket 聊天与多端同步）与 `/user-chat/sse`（聊天/通知推送），以及 `/notifications` 列表、`/notifications/read`、`/notifications/read-all`、`/notifications/unread-count` 通知接口；文章发布后由 Spring outbox 投递 `article-notify-queue`，GoZero 消费生成 `user_notifications` 并实时广播。
+- GoZero 提供 `/ws`（WebSocket 聊天与多端同步）与 `/sse`（聊天/通知推送），以及 `/notifications` 列表、`/notifications/read`、`/notifications/read-all`、`/notifications/unread-count` 通知接口；文章发布后由 Spring outbox 投递 `article-notify-queue`，GoZero 消费生成 `user_notifications` 并实时广播。
 - 连接级异步操作使用 `context.WithCancel(context.WithoutCancel(ctx))` 生成独立的生命周期 context，HTTP handler 返回后仍可执行发送、已读回执与补发；SSE 补发循环分页至 `has_more=false` 且保留 `id:` 行，`CloseAll` 等待连接处理器退出后再 flush 连接审计。
 - 连接审计写入 `realtime_connections`，客户端地址统一经 `X-Forwarded-For` 第一段 → `X-Real-IP` → `RemoteAddr` 解析；实例标识由 `realtime.instanceId`（支持 `SERVER_INSTANCE_ID`）配置，超时未断开连接由定时任务 `/task/realtime-audit-cleanup` 标记为 `assumed_dead`。
 

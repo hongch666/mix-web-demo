@@ -29,7 +29,7 @@ class StreamFormat(StrEnum):
     OPENAI = "openai"
 
 
-class ChatRequest(BaseModel):
+class AiChatRequest(BaseModel):
     """聊天请求模型"""
 
     model_config = {"populate_by_name": True}
@@ -49,18 +49,20 @@ class ChatRequest(BaseModel):
     def validate_message(cls, value: str) -> str:
         """校验聊天请求的用户消息不能为空字符串"""
         if not value.strip():
-            raise PydanticCustomError("message_empty", Messages.CHAT_MESSAGE_EMPTY)
+            raise PydanticCustomError("message_empty", Messages.AI_CHAT_MESSAGE_EMPTY)
         return value
 
     @field_validator("service")
     @classmethod
     def validate_service(cls, value: str) -> str:
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", value):
-            raise PydanticCustomError("service_invalid", Messages.CHAT_SERVICE_INVALID)
+            raise PydanticCustomError(
+                "service_invalid", Messages.AI_CHAT_SERVICE_INVALID
+            )
         return value
 
 
-class ChatStreamRequest(ChatRequest):
+class AiChatStreamRequest(AiChatRequest):
     """流式聊天请求模型
 
     streamFormat 可选，缺省为 native，保持前端既有契约不变
@@ -77,7 +79,7 @@ class ChatStreamRequest(ChatRequest):
     )
 
 
-class ChatResponseData(BaseModel):
+class AiChatResponseData(BaseModel):
     """聊天响应数据模型 - 内部数据结构"""
 
     model_config = {"populate_by_name": True}
@@ -91,11 +93,11 @@ class ChatResponseData(BaseModel):
     timestamp: Optional[int] = Field(default=None, description="时间戳")
 
 
-class ChatResponse(BaseModel):
+class AiChatResponse(BaseModel):
     """聊天响应模型 - 符合success()格式"""
 
     code: int = Field(default=HttpCode.OK, description="响应码：3位HTTP状态码")
-    data: Optional[ChatResponseData] = Field(default=None, description="响应数据")
+    data: Optional[AiChatResponseData] = Field(default=None, description="响应数据")
     msg: str = Field(default="success", description="响应消息")
 
 

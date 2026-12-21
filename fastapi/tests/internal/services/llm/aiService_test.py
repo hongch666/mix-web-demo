@@ -347,7 +347,7 @@ def test_build_chat_context_keeps_all_trimmed_rounds() -> None:
     history = [("q1", "a1"), ("q2", "a2"), ("q3", "a3"), ("q4", "a4")]
     expected = (
         "\n\n历史对话:\n"
-        + "\n".join(Messages.CHAT_HISTORY_LINE(h, a) for h, a in history)
+        + "\n".join(Messages.AI_CHAT_HISTORY_LINE(h, a) for h, a in history)
         + "\n\n"
     )
     assert service._build_chat_context("", history) == expected
@@ -361,17 +361,19 @@ def test_build_chat_context_places_summary_before_history() -> None:
     context = service._build_chat_context("历史摘要内容", [("q1", "a1")])
 
     assert context.index("历史摘要内容") < context.index("q1")
-    assert Messages.CHAT_MEMORY_SUMMARY_HEADER() in context
+    assert Messages.AI_CHAT_MEMORY_SUMMARY_HEADER() in context
 
 
 # 无摘要时系统消息保持原样，有摘要时把摘要并入系统消息
 def test_compose_direct_system_message_appends_summary() -> None:
     service = _make_service()
 
-    assert service._compose_direct_system_message("") == Messages.GENERIC_CHAT_MESSAGE
+    assert (
+        service._compose_direct_system_message("") == Messages.GENERIC_AI_CHAT_MESSAGE
+    )
 
     composed = service._compose_direct_system_message("历史摘要内容")
-    assert composed.startswith(Messages.GENERIC_CHAT_MESSAGE)
+    assert composed.startswith(Messages.GENERIC_AI_CHAT_MESSAGE)
     assert "历史摘要内容" in composed
 
 
@@ -464,7 +466,7 @@ async def test_load_chat_memory_injects_history_without_compaction() -> None:
     )
     service = _make_service(ai_history_mapper=mapper, _context_budget=_wide_budget())
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True
     )
 
@@ -486,7 +488,9 @@ async def test_load_chat_memory_reuses_persisted_summary() -> None:
     )
     db = MagicMock()
 
-    summary, history = await service._load_chat_memory(7, "问题", "系统提示", db, False)
+    summary, history = await service._load_ai_chat_memory(
+        7, "问题", "系统提示", db, False
+    )
 
     assert summary == "已存摘要"
     assert history == [("q5", "a5")]
@@ -514,7 +518,9 @@ async def test_load_chat_memory_compacts_and_persists_watermark() -> None:
     )
     db = MagicMock()
 
-    summary, history = await service._load_chat_memory(7, "问题", "系统提示", db, True)
+    summary, history = await service._load_ai_chat_memory(
+        7, "问题", "系统提示", db, True
+    )
 
     assert summary == "合并摘要"
     assert llm.invoke_calls[0]["config"]["metadata"]["scene"] == "memory_compact"
@@ -561,7 +567,7 @@ async def test_load_chat_memory_folds_records_skipped_by_candidate_limit() -> No
         ),
     )
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True
     )
 
@@ -598,7 +604,7 @@ async def test_load_chat_memory_splits_compaction_by_input_limit() -> None:
         ),
     )
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True
     )
 
@@ -633,11 +639,11 @@ async def test_load_chat_memory_passes_runnable_config_to_compaction() -> None:
         ),
     )
     runnable_config: dict = {
-        "run_name": "chat.direct",
+        "run_name": "ai_chat.direct",
         "metadata": {"intent": "general_chat"},
     }
 
-    await service._load_chat_memory(
+    await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True, runnable_config
     )
 
@@ -646,7 +652,7 @@ async def test_load_chat_memory_passes_runnable_config_to_compaction() -> None:
     assert compact_config["metadata"]["intent"] == "general_chat"
     # 窗口保留最近 4 轮，本轮折叠窗口之外的 2 轮
     assert compact_config["metadata"]["memory_compact_rounds"] == 2
-    assert runnable_config["run_name"] == "chat.direct"
+    assert runnable_config["run_name"] == "ai_chat.direct"
     assert "memory_compact_rounds" not in runnable_config["metadata"]
 
 
@@ -671,7 +677,7 @@ async def test_load_chat_memory_keeps_summary_when_compaction_fails() -> None:
         return_value=_FakeSummary("旧摘要", watermark=1, count=1)
     )
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True
     )
 
@@ -692,7 +698,7 @@ async def test_load_chat_memory_degrades_when_history_query_fails() -> None:
         return_value=_FakeSummary("已存摘要", watermark=3, count=3)
     )
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), False
     )
 
@@ -715,7 +721,7 @@ async def test_load_chat_memory_skips_history_when_budget_exhausted() -> None:
         return_value=_FakeSummary("已存摘要", watermark=0, count=0)
     )
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True
     )
 
@@ -744,7 +750,7 @@ async def test_load_chat_memory_keeps_old_summary_when_new_summary_too_long() ->
         return_value=_FakeSummary("旧摘要", watermark=1, count=1)
     )
 
-    summary, history = await service._load_chat_memory(
+    summary, history = await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True
     )
 
@@ -770,12 +776,12 @@ async def test_load_chat_memory_collects_compact_note_on_success() -> None:
     )
     notes: list[str] = []
 
-    await service._load_chat_memory(
+    await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True, None, notes
     )
 
     assert notes == [
-        Messages.CHAT_MEMORY_COMPACT_THINKING(2, len("合并摘要")),
+        Messages.AI_CHAT_MEMORY_COMPACT_THINKING(2, len("合并摘要")),
     ]
 
 
@@ -796,11 +802,11 @@ async def test_load_chat_memory_collects_compact_note_on_failure() -> None:
     )
     notes: list[str] = []
 
-    await service._load_chat_memory(
+    await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), True, None, notes
     )
 
-    assert notes == [Messages.CHAT_MEMORY_COMPACT_FAILED_THINKING(2)]
+    assert notes == [Messages.AI_CHAT_MEMORY_COMPACT_FAILED_THINKING(2)]
 
 
 # 未触发压缩时不产生整理说明，避免每轮都往前端刷提示
@@ -811,7 +817,7 @@ async def test_load_chat_memory_keeps_notes_empty_without_compaction() -> None:
     service = _make_service(ai_history_mapper=mapper, _context_budget=_wide_budget())
     notes: list[str] = []
 
-    await service._load_chat_memory(
+    await service._load_ai_chat_memory(
         7, "问题", "系统提示", MagicMock(), False, None, notes
     )
 
@@ -844,7 +850,7 @@ async def test_stream_chat_emits_compact_note_before_content() -> None:
 
     assert frames[0] == {
         "type": "thinking",
-        "content": Messages.CHAT_MEMORY_COMPACT_THINKING(3, len("合并摘要")),
+        "content": Messages.AI_CHAT_MEMORY_COMPACT_THINKING(3, len("合并摘要")),
     }
     assert frames[1] == {"type": "content", "content": "答复"}
 
@@ -886,7 +892,7 @@ async def test_stream_chat_agent_emits_compact_note_first() -> None:
 
     assert frames[0] == {
         "type": "thinking",
-        "content": Messages.CHAT_MEMORY_COMPACT_THINKING(4, len("合并摘要")),
+        "content": Messages.AI_CHAT_MEMORY_COMPACT_THINKING(4, len("合并摘要")),
     }
     assert all(frame["type"] == "thinking" for frame in frames[:2])
 
@@ -906,7 +912,7 @@ async def test_build_direct_messages_loads_memory_for_real_user() -> None:
 
     messages = await service._build_direct_messages("问题", 7, MagicMock())
 
-    assert messages[0].content.startswith(Messages.GENERIC_CHAT_MESSAGE)
+    assert messages[0].content.startswith(Messages.GENERIC_AI_CHAT_MESSAGE)
     assert "已存摘要" in messages[0].content
     assert [item.content for item in messages[1:]] == ["q1", "a1", "问题"]
 
@@ -919,7 +925,7 @@ async def test_build_direct_messages_skips_memory_for_system_identity() -> None:
     messages = await service._build_direct_messages("问题", -1, MagicMock())
 
     assert [item.content for item in messages] == [
-        Messages.GENERIC_CHAT_MESSAGE,
+        Messages.GENERIC_AI_CHAT_MESSAGE,
         "问题",
     ]
     service.ai_summary_mapper.get_by_user_id_async.assert_not_awaited()
@@ -951,7 +957,7 @@ async def test_basic_chat_wraps_exception() -> None:
     llm = _FakeStreamingLLM(invoke_error=RuntimeError("boom"))
     service = _make_service(llm=llm)
 
-    assert await service.basic_chat("问题") == Messages.CHAT_SERVICE_ERROR("boom")
+    assert await service.basic_chat("问题") == Messages.AI_CHAT_SERVICE_ERROR("boom")
 
 
 # 参考对话按待评价文本与权威文本组装参考提示词
@@ -1000,7 +1006,7 @@ async def test_simple_chat_falls_back_to_direct_chat_without_agent() -> None:
     assert await service.simple_chat("问题", user_id=7, db=MagicMock()) == "直答"
 
     assert len(llm.invoke_calls) == 1
-    assert llm.invoke_calls[0]["config"]["run_name"] == "chat.direct"
+    assert llm.invoke_calls[0]["config"]["run_name"] == "ai_chat.direct"
     # 降级路径同样按预算注入历史，不再绕开记忆
     assert [item.content for item in llm.invoke_calls[0]["messages"][1:]] == [
         "q1",
@@ -1018,7 +1024,7 @@ async def test_simple_chat_falls_back_without_memory_for_system_identity() -> No
     assert await service.simple_chat("问题") == "直答"
 
     assert [item.content for item in llm.invoke_calls[0]["messages"]] == [
-        Messages.GENERIC_CHAT_MESSAGE,
+        Messages.GENERIC_AI_CHAT_MESSAGE,
         "问题",
     ]
 
@@ -1033,9 +1039,11 @@ async def test_simple_chat_general_intent_uses_direct_chat_run_name() -> None:
 
     assert result == "闲聊答复"
     config = llm.invoke_calls[0]["config"]
-    assert config["run_name"] == "chat.direct"
+    assert config["run_name"] == "ai_chat.direct"
     assert config["metadata"]["intent"] == "general_chat"
-    assert llm.invoke_calls[0]["messages"][0].content == Messages.GENERIC_CHAT_MESSAGE
+    assert (
+        llm.invoke_calls[0]["messages"][0].content == Messages.GENERIC_AI_CHAT_MESSAGE
+    )
 
 
 # 需要工具的意图交由 agent 执行器并返回其输出

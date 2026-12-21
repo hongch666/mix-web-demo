@@ -29,7 +29,7 @@ async def test_handler_records_successful_chat_call(
         {},
         [[HumanMessage(content="你好"), AIMessage(content="历史")]],
         run_id=run_id,
-        metadata={"scene": "chat_send"},
+        metadata={"scene": "ai_chat_send"},
     )
     await handler.on_llm_end(
         LLMResult(
@@ -55,7 +55,7 @@ async def test_handler_records_successful_chat_call(
     kwargs = recorder.record.await_args.kwargs
     assert kwargs["run_id"] == str(run_id)
     assert kwargs["user_id"] == 7
-    assert kwargs["scene"] == "chat_send"
+    assert kwargs["scene"] == "ai_chat_send"
     assert kwargs["provider"] == "GPT"
     assert kwargs["model"] == "gpt-test"
     assert kwargs["streaming"] is False
@@ -81,7 +81,7 @@ async def test_handler_marks_streaming_when_tokens_arrive() -> None:
         {},
         [[HumanMessage(content="问题")]],
         run_id=run_id,
-        metadata={"scene": "chat_stream"},
+        metadata={"scene": "ai_chat_stream"},
     )
     await handler.on_llm_new_token("流", run_id=run_id)
     await handler.on_llm_new_token("式", run_id=run_id)
@@ -108,7 +108,7 @@ async def test_handler_records_failure_with_partial_output() -> None:
         {},
         [[HumanMessage(content="问题")]],
         run_id=run_id,
-        metadata={"scene": "chat_stream"},
+        metadata={"scene": "ai_chat_stream"},
     )
     await handler.on_llm_new_token("部分", run_id=run_id)
     await handler.on_llm_error(RuntimeError("boom"), run_id=run_id)

@@ -1,15 +1,18 @@
 """LangSmith tags 与 metadata 构造的单元测试"""
 
-from app.internal.agents.langsmith.tags import build_chat_metadata, build_chat_tags
+from app.internal.agents.langsmith.tags import (
+    build_ai_chat_metadata,
+    build_ai_chat_tags,
+)
 
 
 # 基础 tag 包含环境、路由、模型、模式与服务维度
-def test_build_chat_tags_includes_base_dimensions() -> None:
-    tags = build_chat_tags("prod", "chat_send", "gpt", "agent")
+def test_build_ai_chat_tags_includes_base_dimensions() -> None:
+    tags = build_ai_chat_tags("prod", "ai_chat_send", "gpt", "agent")
 
     assert tags == [
         "env:prod",
-        "route:chat_send",
+        "route:ai_chat_send",
         "model:gpt",
         "mode:agent",
         "service:fastapi",
@@ -17,10 +20,10 @@ def test_build_chat_tags_includes_base_dimensions() -> None:
 
 
 # 开启流式与 RAG 时追加 feature tag、自定义 tag 置于末尾
-def test_build_chat_tags_appends_feature_flags_and_extra() -> None:
-    tags = build_chat_tags(
+def test_build_ai_chat_tags_appends_feature_flags_and_extra() -> None:
+    tags = build_ai_chat_tags(
         "dev",
-        "chat_stream",
+        "ai_chat_stream",
         "glm",
         "direct",
         streaming=True,
@@ -34,8 +37,8 @@ def test_build_chat_tags_appends_feature_flags_and_extra() -> None:
 
 
 # metadata 对用户哈希、会话 ID 截断并保留意图等字段
-def test_build_chat_metadata_hashes_user_and_truncates_conversation() -> None:
-    metadata = build_chat_metadata(
+def test_build_ai_chat_metadata_hashes_user_and_truncates_conversation() -> None:
+    metadata = build_ai_chat_metadata(
         request_id="req-1",
         user_id="1001",
         conversation_id="c" * 100,
@@ -63,8 +66,8 @@ def test_build_chat_metadata_hashes_user_and_truncates_conversation() -> None:
 
 
 # 可选字段缺省时省略 intent 等键且用户哈希为 anonymous
-def test_build_chat_metadata_omits_optional_fields_when_absent() -> None:
-    metadata = build_chat_metadata(
+def test_build_ai_chat_metadata_omits_optional_fields_when_absent() -> None:
+    metadata = build_ai_chat_metadata(
         request_id="req-2",
         user_id="",
         conversation_id="",
@@ -80,8 +83,8 @@ def test_build_chat_metadata_omits_optional_fields_when_absent() -> None:
 
 
 # 额外 metadata 中的敏感字段经脱敏后合并
-def test_build_chat_metadata_sanitizes_extra_metadata() -> None:
-    metadata = build_chat_metadata(
+def test_build_ai_chat_metadata_sanitizes_extra_metadata() -> None:
+    metadata = build_ai_chat_metadata(
         request_id="req-3",
         user_id="1001",
         conversation_id="conv",

@@ -494,7 +494,7 @@ class GenerateService:
                 "total_execution_time": total_elapsed,
             }
 
-            self._logger.info(Messages.CONCURRENT_CHAT_MESSAGE_SUCCESS)
+            self._logger.info(Messages.CONCURRENT_AI_CHAT_MESSAGE_SUCCESS)
             return result
 
         except Exception as e:

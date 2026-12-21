@@ -191,7 +191,7 @@ def test_sync_context_yields_none_when_client_disabled(
     monkeypatch.setattr(client_module, "_config", _config(enabled=False))
     monkeypatch.setattr(client_module, "_client", object())
 
-    with get_langsmith_context("chat.send") as run:
+    with get_langsmith_context("ai_chat.send") as run:
         assert run is None
 
 
@@ -200,9 +200,9 @@ def test_sync_context_creates_and_ends_run(monkeypatch: pytest.MonkeyPatch) -> N
     _enable_tracing(monkeypatch)
     monkeypatch.setattr(client_module, "RunTree", _FakeRun)
 
-    with get_langsmith_context("chat.send", tags=["t"], metadata={"a": 1}) as run:
+    with get_langsmith_context("ai_chat.send", tags=["t"], metadata={"a": 1}) as run:
         assert isinstance(run, _FakeRun)
-        assert run.kwargs["name"] == "chat.send"
+        assert run.kwargs["name"] == "ai_chat.send"
         assert run.kwargs["tags"] == ["t"]
         assert run.kwargs["run_type"] == "chain"
 
@@ -232,7 +232,7 @@ def test_sync_context_yields_none_when_run_creation_fails(
 
     monkeypatch.setattr(client_module, "RunTree", _BrokenRun)
 
-    with get_langsmith_context("chat.send") as run:
+    with get_langsmith_context("ai_chat.send") as run:
         assert run is None
 
 
@@ -246,7 +246,7 @@ def test_sync_context_swallows_end_failure(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(client_module, "RunTree", _EndFailingRun)
 
-    with get_langsmith_context("chat.send") as run:
+    with get_langsmith_context("ai_chat.send") as run:
         assert run is not None
 
 
@@ -258,7 +258,7 @@ async def test_async_context_yields_none_when_client_disabled(
     monkeypatch.setattr(client_module, "_config", _config(enabled=False))
     monkeypatch.setattr(client_module, "_client", object())
 
-    async with get_langsmith_context_async("chat.stream") as run:
+    async with get_langsmith_context_async("ai_chat.stream") as run:
         assert run is None
 
 
@@ -270,9 +270,9 @@ async def test_async_context_creates_and_ends_run(
     _enable_tracing(monkeypatch)
     monkeypatch.setattr(client_module, "RunTree", _FakeRun)
 
-    async with get_langsmith_context_async("chat.stream") as run:
+    async with get_langsmith_context_async("ai_chat.stream") as run:
         assert isinstance(run, _FakeRun)
-        assert run.kwargs["name"] == "chat.stream"
+        assert run.kwargs["name"] == "ai_chat.stream"
 
     assert run.ended is True
 
@@ -290,7 +290,7 @@ async def test_async_context_yields_none_when_run_creation_fails(
 
     monkeypatch.setattr(client_module, "RunTree", _BrokenRun)
 
-    async with get_langsmith_context_async("chat.stream") as run:
+    async with get_langsmith_context_async("ai_chat.stream") as run:
         assert run is None
 
 
@@ -301,7 +301,7 @@ def test_sync_context_registers_parent_run_for_children(
     _enable_tracing(monkeypatch)
     monkeypatch.setattr(client_module, "_client", _StubLangSmithClient())
 
-    with get_langsmith_context("chat.send") as run:
+    with get_langsmith_context("ai_chat.send") as run:
         assert run is not None
         assert get_current_run_tree() is run
         assert tracing_is_enabled() is True
@@ -317,7 +317,7 @@ async def test_async_context_registers_parent_run_for_children(
     _enable_tracing(monkeypatch)
     monkeypatch.setattr(client_module, "_client", _StubLangSmithClient())
 
-    async with get_langsmith_context_async("chat.stream") as run:
+    async with get_langsmith_context_async("ai_chat.stream") as run:
         assert run is not None
         assert get_current_run_tree() is run
 

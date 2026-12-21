@@ -14,26 +14,26 @@ from app.internal.cache import (
 from app.internal.clients import get_nestjs_client, get_spring_client
 from app.internal.crud import get_ai_user_config_mapper
 from app.internal.services import (
+    AiChatApplicationService,
+    AiChatService,
     AiHistoryService,
     AiUserAdminService,
     AlgorithmService,
     AnalyzeService,
     ApiLogService,
-    ChatApplicationService,
-    ChatService,
     GenerateService,
     GraphSearchService,
     McpAdminService,
     TaskService,
     UserService,
     VectorSearchService,
+    get_ai_chat_application_service,
+    get_ai_chat_service,
     get_ai_history_service,
     get_ai_user_admin_service,
     get_algorithm_service,
     get_analyze_service,
     get_apilog_service,
-    get_chat_application_service,
-    get_chat_service,
     get_generate_service,
     get_graph_search_service,
     get_mcp_admin_service,
@@ -81,11 +81,11 @@ def provide_algorithm_service() -> AlgorithmService:
     return get_algorithm_service()
 
 
-def provide_chat_service(
+def provide_ai_chat_service(
     registry: AiServiceRegistryDep, spring_client: SpringClientDep
-) -> ChatService:
+) -> AiChatService:
     """装配基础聊天服务单例，无外部依赖"""
-    return get_chat_service(registry, spring_client)
+    return get_ai_chat_service(registry, spring_client)
 
 
 def provide_analyze_service(
@@ -160,12 +160,12 @@ def provide_ai_history_service(
     )
 
 
-def provide_chat_application_service(
+def provide_ai_chat_application_service(
     registry: AiServiceRegistryDep,
     history_service: Annotated[AiHistoryService, Depends(provide_ai_history_service)],
     logger: LoggerDep,
-) -> ChatApplicationService:
-    return get_chat_application_service(registry, history_service, logger)
+) -> AiChatApplicationService:
+    return get_ai_chat_application_service(registry, history_service, logger)
 
 
 def provide_api_log_service(
@@ -251,10 +251,10 @@ AiHistoryServiceDep = Annotated[AiHistoryService, Depends(provide_ai_history_ser
 AlgorithmServiceDep = Annotated[AlgorithmService, Depends(provide_algorithm_service)]
 AnalyzeServiceDep = Annotated[AnalyzeService, Depends(provide_analyze_service)]
 ApiLogServiceDep = Annotated[ApiLogService, Depends(provide_api_log_service)]
-ChatApplicationServiceDep = Annotated[
-    ChatApplicationService, Depends(provide_chat_application_service)
+AiChatApplicationServiceDep = Annotated[
+    AiChatApplicationService, Depends(provide_ai_chat_application_service)
 ]
-ChatServiceDep = Annotated[ChatService, Depends(provide_chat_service)]
+AiChatServiceDep = Annotated[AiChatService, Depends(provide_ai_chat_service)]
 GenerateServiceDep = Annotated[GenerateService, Depends(provide_generate_service)]
 TagGenerateServiceDep = Annotated[
     GenerateService, Depends(provide_tag_generate_service)

@@ -18,7 +18,7 @@ class SwaggerConfig:
         '**统一响应**：除流式接口外，所有接口返回 `{"code": 200, "msg": "...", "data": ...}`，'
         "code 与 HTTP 状态码一致；无返回数据的接口 data 为 null。\n"
         "\n"
-        "**流式接口**：/chat/stream 的 200 响应同时声明 text/event-stream 与 JSON 视图，"
+        "**流式接口**：/ai-chat/stream 的 200 响应同时声明 text/event-stream 与 JSON 视图，"
         "文档中可展开查看帧结构。\n"
         "\n"
         "**字段命名**：请求与响应字段统一 snake_case。\n"
@@ -35,12 +35,12 @@ class SwaggerConfig:
     """产物的 OpenAPI 规范版本，3.1 才能表达空值响应"""
     STREAM_CHAT_RESPONSES: dict[int | str, dict[str, Any]] = {
         200: {
-            "description": "SSE 流式响应：native 返回 ChatResponse，openai 返回 OpenAIStreamChunk",
+            "description": "SSE 流式响应：native 返回 AiChatResponse，openai 返回 OpenAIStreamChunk",
             "content": {
                 "text/event-stream": {
                     "schema": {
                         "oneOf": [
-                            {"$ref": "#/components/schemas/ChatResponse"},
+                            {"$ref": "#/components/schemas/AiChatResponse"},
                             {"$ref": "#/components/schemas/OpenAIStreamChunk"},
                         ]
                     }

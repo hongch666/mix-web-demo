@@ -18,7 +18,7 @@ from .langsmith.sanitizer import (
     sanitize_tool_output,
     sanitize_user_id,
 )
-from .langsmith.tags import build_chat_metadata, build_chat_tags
+from .langsmith.tags import build_ai_chat_metadata, build_ai_chat_tags
 from .model.modelParams import (
     DEFAULT_STRUCTURED_OUTPUT_UNSUPPORTED_PREFIXES,
     DEFAULT_TEMPERATURE_UNSUPPORTED_PREFIXES,
@@ -42,7 +42,7 @@ from .routing.intentRouter import (
     IntentExpression,
     IntentRouter,
     format_intent_expression,
-    is_direct_chat_intent,
+    is_direct_ai_chat_intent,
     normalize_intents,
     parse_intent_expression,
 )
@@ -81,7 +81,7 @@ __all__: list[str] = [
     "format_intent_expression",
     "parse_intent_expression",
     "normalize_intents",
-    "is_direct_chat_intent",
+    "is_direct_ai_chat_intent",
     "UserPermissionManager",
     "get_user_permission_manager",
     "ReferenceContentExtractor",
@@ -111,6 +111,6 @@ __all__: list[str] = [
     "sanitize_tool_input",
     "sanitize_tool_output",
     "sanitize_user_id",
-    "build_chat_tags",
-    "build_chat_metadata",
+    "build_ai_chat_tags",
+    "build_ai_chat_metadata",
 ]

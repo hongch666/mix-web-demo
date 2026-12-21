@@ -16,7 +16,7 @@ from app.internal.agents.routing.intentRouter import (
     StructuredIntent,
     format_intent_expression,
     install_serializer_warning_filter,
-    is_direct_chat_intent,
+    is_direct_ai_chat_intent,
     parse_intent_expression,
 )
 
@@ -221,7 +221,11 @@ async def test_route_async_keeps_intent_route_name_with_parent_config() -> None:
 
     intent, _resolution = await router.route_async(
         "查数据库",
-        {"run_name": "chat.direct", "tags": ["env:prod"], "metadata": parent_metadata},
+        {
+            "run_name": "ai_chat.direct",
+            "tags": ["env:prod"],
+            "metadata": parent_metadata,
+        },
     )
 
     assert intent == "article_search"
@@ -405,7 +409,7 @@ def test_format_intent_expression_falls_back_to_default_intent() -> None:
 def test_is_direct_chat_intent_only_accepts_pure_general_chat(
     expression: str, expected: bool
 ) -> None:
-    assert is_direct_chat_intent(expression) is expected
+    assert is_direct_ai_chat_intent(expression) is expected
 
 
 # 未登录请求 database_query 意图被拒绝并返回无权限消息

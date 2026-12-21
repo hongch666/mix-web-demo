@@ -95,17 +95,17 @@ def normalize_intents(intents: Sequence[str]) -> list[IntentType]:
     ]
     if not unique:
         return [IntentConstants.DEFAULT]
-    if len(unique) > 1 and IntentConstants.GENERAL_CHAT in unique:
+    if len(unique) > 1 and IntentConstants.GENERAL_AI_CHAT in unique:
         filtered: list[IntentType] = [
-            item for item in unique if item != IntentConstants.GENERAL_CHAT
+            item for item in unique if item != IntentConstants.GENERAL_AI_CHAT
         ]
         return filtered
     return unique
 
 
-def is_direct_chat_intent(expression: IntentExpression) -> bool:
+def is_direct_ai_chat_intent(expression: IntentExpression) -> bool:
     """判断是否为纯闲聊意图，只有闲聊单独出现时才走直连对话"""
-    return parse_intent_expression(expression) == [IntentConstants.GENERAL_CHAT]
+    return parse_intent_expression(expression) == [IntentConstants.GENERAL_AI_CHAT]
 
 
 class StructuredIntent(BaseModel):
@@ -289,11 +289,11 @@ class IntentRouter:
         detected: list[IntentType] = [
             intent
             for intent in cls._resolve_text_intents(question)
-            if intent != IntentConstants.GENERAL_CHAT
+            if intent != IntentConstants.GENERAL_AI_CHAT
         ]
         if len(detected) < 2:
             return [primary]
-        if primary == IntentConstants.GENERAL_CHAT:
+        if primary == IntentConstants.GENERAL_AI_CHAT:
             return detected
         merged: list[IntentType] = [primary]
         merged.extend(item for item in detected if item != primary)

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FastAPI部分的Swagger文档",
-    "description": "**服务职责**：AI 聊天（含 SSE 流式）、LangChain RAG 与 Agent 工具调用、知识图谱查询、向量搜索增强、文章与用户行为数据分析（ClickHouse）、Excel 导出与定时任务；对外统一经 APISIX 网关（8080）访问。\n\n**统一响应**：除流式接口外，所有接口返回 `{\"code\": 200, \"msg\": \"...\", \"data\": ...}`，code 与 HTTP 状态码一致；无返回数据的接口 data 为 null。\n\n**流式接口**：/chat/stream 的 200 响应同时声明 text/event-stream 与 JSON 视图，文档中可展开查看帧结构。\n\n**字段命名**：请求与响应字段统一 snake_case。\n\n**认证方式**：需登录的接口由网关透传的用户身份校验，未登录或令牌失效返回 401；服务间调用使用 X-Internal-Token 请求头。\n\n**文档来源**：由 FastAPI 应用内 OpenAPI 描述离线导出（OpenAPI 3.1），模型取自 Pydantic。",
+    "description": "**服务职责**：AI 聊天（含 SSE 流式）、LangChain RAG 与 Agent 工具调用、知识图谱查询、向量搜索增强、文章与用户行为数据分析（ClickHouse）、Excel 导出与定时任务；对外统一经 APISIX 网关（8080）访问。\n\n**统一响应**：除流式接口外，所有接口返回 `{\"code\": 200, \"msg\": \"...\", \"data\": ...}`，code 与 HTTP 状态码一致；无返回数据的接口 data 为 null。\n\n**流式接口**：/ai-chat/stream 的 200 响应同时声明 text/event-stream 与 JSON 视图，文档中可展开查看帧结构。\n\n**字段命名**：请求与响应字段统一 snake_case。\n\n**认证方式**：需登录的接口由网关透传的用户身份校验，未登录或令牌失效返回 401；服务间调用使用 X-Internal-Token 请求头。\n\n**文档来源**：由 FastAPI 应用内 OpenAPI 描述离线导出（OpenAPI 3.1），模型取自 Pydantic。",
     "version": "1.0.0"
   },
   "paths": {
@@ -654,14 +654,14 @@
         }
       }
     },
-    "/chat/models": {
+    "/ai-chat/models": {
       "get": {
         "tags": [
           "AI聊天模块"
         ],
         "summary": "获取聊天模型列表",
         "description": "返回当前支持的聊天模型枚举值列表，元素即聊天请求 service 参数的合法取值，供前端渲染模型选择项",
-        "operationId": "get_chat_models_chat_models_get",
+        "operationId": "get_ai_chat_models_ai_chat_models_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -706,20 +706,20 @@
         }
       }
     },
-    "/chat/model-metadata": {
+    "/ai-chat/model-metadata": {
       "get": {
         "tags": [
           "AI聊天模块"
         ],
         "summary": "获取聊天模型展示资料",
-        "operationId": "get_model_metadata_chat_model_metadata_get",
+        "operationId": "get_model_metadata_ai_chat_model_metadata_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_list_ChatModelMetadata__"
+                  "$ref": "#/components/schemas/ApiResponse_list_AiChatModelMetadata__"
                 }
               }
             }
@@ -757,19 +757,19 @@
         }
       }
     },
-    "/chat/send": {
+    "/ai-chat/send": {
       "post": {
         "tags": [
           "AI聊天模块"
         ],
         "summary": "普通聊天",
         "description": "发送聊天消息并返回响应",
-        "operationId": "send_message_chat_send_post",
+        "operationId": "send_message_ai_chat_send_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
+                "$ref": "#/components/schemas/AiChatRequest"
               }
             }
           },
@@ -781,7 +781,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChatResponse"
+                  "$ref": "#/components/schemas/AiChatResponse"
                 }
               }
             }
@@ -819,19 +819,19 @@
         }
       }
     },
-    "/chat/stream": {
+    "/ai-chat/stream": {
       "post": {
         "tags": [
           "AI聊天模块"
         ],
         "summary": "流式聊天",
         "description": "流式发送聊天消息并返回逐帧响应。streamFormat 可选：native（默认，项目自定义帧，含累计 message、chunk 与 message_type，供前端按思考/正文分别渲染）；openai（OpenAI Chat Completions 兼容分片，思考走 delta.reasoning_content，正文走 delta.content，末尾返回 [DONE]，便于 Apifox 等标准客户端实时自动合并）",
-        "operationId": "stream_message_chat_stream_post",
+        "operationId": "stream_message_ai_chat_stream_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatStreamRequest"
+                "$ref": "#/components/schemas/AiChatStreamRequest"
               }
             }
           },
@@ -839,26 +839,26 @@
         },
         "responses": {
           "200": {
-            "description": "SSE 流式响应：native 返回 ChatResponse，openai 返回 OpenAIStreamChunk",
+            "description": "SSE 流式响应：native 返回 AiChatResponse，openai 返回 OpenAIStreamChunk",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ChatResponse"
+                      "$ref": "#/components/schemas/AiChatResponse"
                     },
                     {
                       "$ref": "#/components/schemas/OpenAIStreamChunk"
                     }
                   ],
-                  "title": "Response Stream Message Chat Stream Post"
+                  "title": "Response Stream Message Ai Chat Stream Post"
                 }
               },
               "text/event-stream": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/ChatResponse"
+                      "$ref": "#/components/schemas/AiChatResponse"
                     },
                     {
                       "$ref": "#/components/schemas/OpenAIStreamChunk"
@@ -3715,6 +3715,234 @@
         "title": "ActionTrendResponse",
         "description": "用户行为趋势响应，含总量与每日趋势明细"
       },
+      "AiChatModelMetadata": {
+        "properties": {
+          "service_key": {
+            "type": "string",
+            "title": "Service Key",
+            "description": "聊天服务标识"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id",
+            "description": "Spring AI 用户 ID"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "展示名称"
+          },
+          "img": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Img",
+            "description": "头像"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service_key",
+          "user_id",
+          "name"
+        ],
+        "title": "AiChatModelMetadata"
+      },
+      "AiChatRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "用户消息"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "用户ID",
+            "default": "default"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id",
+            "description": "会话ID"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
+            "default": "GPT"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "AiChatRequest",
+        "description": "聊天请求模型"
+      },
+      "AiChatResponse": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码：3位HTTP状态码",
+            "default": 200
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiChatResponseData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "title": "AiChatResponse",
+        "description": "聊天响应模型 - 符合success()格式"
+      },
+      "AiChatResponseData": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "回复消息"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id",
+            "description": "会话ID"
+          },
+          "chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Id",
+            "description": "聊天ID"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "用户ID"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp",
+            "description": "时间戳"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "AiChatResponseData",
+        "description": "聊天响应数据模型 - 内部数据结构"
+      },
+      "AiChatStreamRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "用户消息"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "用户ID",
+            "default": "default"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id",
+            "description": "会话ID"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
+            "default": "GPT"
+          },
+          "stream_format": {
+            "$ref": "#/components/schemas/StreamFormat",
+            "description": "流式响应帧格式：native 为项目自定义帧（message/chunk/message_type，前端使用），openai 为 OpenAI Chat Completions 兼容分片（思考走 delta.reasoning_content，正文走 delta.content，末尾返回 [DONE]），便于 Apifox 等标准客户端自动合并",
+            "default": "native"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "AiChatStreamRequest",
+        "description": "流式聊天请求模型\n\nstreamFormat 可选，缺省为 native，保持前端既有契约不变"
+      },
       "AiEnabledUpdate": {
         "properties": {
           "enabled": {
@@ -5018,6 +5246,41 @@
         ],
         "title": "ApiResponse[VectorSearchEnhanceResp]"
       },
+      "ApiResponse_list_AiChatModelMetadata__": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "description": "响应码"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AiChatModelMetadata"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "返回数据"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "响应消息",
+            "default": "success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiResponse[list[AiChatModelMetadata]]"
+      },
       "ApiResponse_list_AiHistoryResponse__": {
         "properties": {
           "code": {
@@ -5122,41 +5385,6 @@
           "code"
         ],
         "title": "ApiResponse[list[ApiLogResponse]]"
-      },
-      "ApiResponse_list_ChatModelMetadata__": {
-        "properties": {
-          "code": {
-            "type": "integer",
-            "title": "Code",
-            "description": "响应码"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ChatModelMetadata"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data",
-            "description": "返回数据"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Msg",
-            "description": "响应消息",
-            "default": "success"
-          }
-        },
-        "type": "object",
-        "required": [
-          "code"
-        ],
-        "title": "ApiResponse[list[ChatModelMetadata]]"
       },
       "ApiResponse_list_int__": {
         "properties": {
@@ -5517,234 +5745,6 @@
         ],
         "title": "CategoryArticleCountResponse",
         "description": "单个分类文章数量统计项的响应模型"
-      },
-      "ChatModelMetadata": {
-        "properties": {
-          "service_key": {
-            "type": "string",
-            "title": "Service Key",
-            "description": "聊天服务标识"
-          },
-          "user_id": {
-            "type": "integer",
-            "title": "User Id",
-            "description": "Spring AI 用户 ID"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "展示名称"
-          },
-          "img": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Img",
-            "description": "头像"
-          }
-        },
-        "type": "object",
-        "required": [
-          "service_key",
-          "user_id",
-          "name"
-        ],
-        "title": "ChatModelMetadata"
-      },
-      "ChatRequest": {
-        "properties": {
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "用户消息"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id",
-            "description": "用户ID",
-            "default": "default"
-          },
-          "conversation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conversation Id",
-            "description": "会话ID"
-          },
-          "service": {
-            "type": "string",
-            "title": "Service",
-            "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
-            "default": "GPT"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message"
-        ],
-        "title": "ChatRequest",
-        "description": "聊天请求模型"
-      },
-      "ChatResponse": {
-        "properties": {
-          "code": {
-            "type": "integer",
-            "title": "Code",
-            "description": "响应码：3位HTTP状态码",
-            "default": 200
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ChatResponseData"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "响应数据"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Msg",
-            "description": "响应消息",
-            "default": "success"
-          }
-        },
-        "type": "object",
-        "title": "ChatResponse",
-        "description": "聊天响应模型 - 符合success()格式"
-      },
-      "ChatResponseData": {
-        "properties": {
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "回复消息"
-          },
-          "conversation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conversation Id",
-            "description": "会话ID"
-          },
-          "chat_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Chat Id",
-            "description": "聊天ID"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id",
-            "description": "用户ID"
-          },
-          "timestamp": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timestamp",
-            "description": "时间戳"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message"
-        ],
-        "title": "ChatResponseData",
-        "description": "聊天响应数据模型 - 内部数据结构"
-      },
-      "ChatStreamRequest": {
-        "properties": {
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "description": "用户消息"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id",
-            "description": "用户ID",
-            "default": "default"
-          },
-          "conversation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conversation Id",
-            "description": "会话ID"
-          },
-          "service": {
-            "type": "string",
-            "title": "Service",
-            "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
-            "default": "GPT"
-          },
-          "stream_format": {
-            "$ref": "#/components/schemas/StreamFormat",
-            "description": "流式响应帧格式：native 为项目自定义帧（message/chunk/message_type，前端使用），openai 为 OpenAI Chat Completions 兼容分片（思考走 delta.reasoning_content，正文走 delta.content，末尾返回 [DONE]），便于 Apifox 等标准客户端自动合并",
-            "default": "native"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message"
-        ],
-        "title": "ChatStreamRequest",
-        "description": "流式聊天请求模型\n\nstreamFormat 可选，缺省为 native，保持前端既有契约不变"
       },
       "GenerateCommentTaskResponse": {
         "properties": {

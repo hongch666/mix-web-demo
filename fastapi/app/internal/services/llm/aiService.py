@@ -32,7 +32,7 @@ from app.internal.agents import (
     IntentRouter,
     MCPServerTools,
     default_agent_tool_factories,
-    is_direct_chat_intent,
+    is_direct_ai_chat_intent,
     supports_structured_output,
     supports_temperature,
 )
@@ -48,11 +48,11 @@ from app.internal.schemas import AiUserConfigData
 
 from .aiCallRecorder import AiCallRecorder
 from .contextBudget import (
-    ChatHistoryItem,
+    AiChatHistoryItem,
     ContextBudgetConfig,
     ContextPlan,
     estimate_tokens,
-    plan_chat_context,
+    plan_ai_chat_context,
     plan_compact_batch,
 )
 
@@ -288,9 +288,9 @@ class AiService:
     def _compose_direct_system_message(summary: str) -> str:
         """闲聊路径把历史摘要并入系统消息"""
         if not summary:
-            return Messages.GENERIC_CHAT_MESSAGE
+            return Messages.GENERIC_AI_CHAT_MESSAGE
         return (
-            Messages.GENERIC_CHAT_MESSAGE + Messages.CHAT_MEMORY_SUMMARY_HEADER()
+            Messages.GENERIC_AI_CHAT_MESSAGE + Messages.AI_CHAT_MEMORY_SUMMARY_HEADER()
         ) + summary
 
     async def _build_direct_messages(
@@ -317,12 +317,12 @@ class AiService:
             list[Any]: 系统消息、历史消息与本轮提问
         """
         summary = ""
-        chat_history: list[ChatHistoryItem] = []
+        chat_history: list[AiChatHistoryItem] = []
         if db and user_id is not None and is_memory_user(user_id):
-            summary, chat_history = await self._load_chat_memory(
+            summary, chat_history = await self._load_ai_chat_memory(
                 user_id,
                 message,
-                Messages.GENERIC_CHAT_MESSAGE,
+                Messages.GENERIC_AI_CHAT_MESSAGE,
                 db,
                 False,
                 runnable_config,
@@ -349,7 +349,7 @@ class AiService:
         db: Optional[AsyncSession],
         runnable_config: Optional[dict] = None,
         notes: Optional[list[str]] = None,
-    ) -> tuple[str, list[ChatHistoryItem]]:
+    ) -> tuple[str, list[AiChatHistoryItem]]:
         """加载 Agent 路径的聊天记忆
 
         Agent 路径的系统提示词更长且需要绑定工具，单独走带工具预留的预算，
@@ -363,14 +363,14 @@ class AiService:
             notes: 记忆压缩说明的收集列表，供前端思考流与历史记录复用
 
         Returns:
-            tuple[str, list[ChatHistoryItem]]: 历史摘要与注入的原文轮次
+            tuple[str, list[AiChatHistoryItem]]: 历史摘要与注入的原文轮次
         """
         if not (db and user_id is not None and is_memory_user(user_id)):
             if user_id is not None:
                 self._logger.info(Messages.MEMORY_SKIPPED_SYSTEM_USER(user_id))
             return "", []
 
-        return await self._load_chat_memory(
+        return await self._load_ai_chat_memory(
             user_id,
             message,
             Prompts.AGENT_PROMPT(),
@@ -387,10 +387,10 @@ class AiService:
         try:
             return await self.ai_summary_mapper.get_by_user_id_async(db, user_id)
         except Exception as error:
-            self._logger.error(Messages.LLM_CHAT_MEMORY_LOAD_FAILED(error))
+            self._logger.error(Messages.LLM_AI_CHAT_MEMORY_LOAD_FAILED(error))
             return None
 
-    async def _load_chat_memory(
+    async def _load_ai_chat_memory(
         self,
         user_id: int,
         message: str,
@@ -399,7 +399,7 @@ class AiService:
         use_tools: bool,
         runnable_config: Optional[dict] = None,
         notes: Optional[list[str]] = None,
-    ) -> tuple[str, list[ChatHistoryItem]]:
+    ) -> tuple[str, list[AiChatHistoryItem]]:
         """加载用户级聊天记忆，必要时压缩并持久化
 
         历史预算由模型窗口扣除提示词、输出预留与工具预留后推导；
@@ -416,7 +416,7 @@ class AiService:
             notes: 记忆压缩说明的收集列表，压缩发生时写入一条说明
 
         Returns:
-            tuple[str, list[ChatHistoryItem]]: 历史摘要与注入的原文轮次
+            tuple[str, list[AiChatHistoryItem]]: 历史摘要与注入的原文轮次
         """
         summary_row = await self._load_memory_summary(user_id, db)
         watermark = summary_row.last_summarized_history_id if summary_row else 0
@@ -430,14 +430,14 @@ class AiService:
             )
         except Exception as error:
             # 历史读取失败只降级为无原文，不打断本轮回答
-            self._logger.error(Messages.LLM_CHAT_HISTORY_LOAD_FAILED(error))
+            self._logger.error(Messages.LLM_AI_CHAT_HISTORY_LOAD_FAILED(error))
             return existing_summary, []
 
         # 达到候选上限说明水位线之后还有更早的记录被本轮查询越过
         limit_reached = len(histories) == candidate_rounds
         if limit_reached:
             self._logger.warning(
-                Messages.LLM_CHAT_MEMORY_CANDIDATE_LIMIT_REACHED(
+                Messages.LLM_AI_CHAT_MEMORY_CANDIDATE_LIMIT_REACHED(
                     self.service_name, candidate_rounds
                 )
             )
@@ -446,7 +446,7 @@ class AiService:
             (int(row.id), str(row.ask), str(row.reply)) for row in histories
         ]
         prompt_tokens = self._resolve_context_prompt_tokens(system_prompt, message)
-        plan = plan_chat_context(
+        plan = plan_ai_chat_context(
             existing_summary,
             [(ask, reply) for _history_id, ask, reply in records],
             self._context_budget,
@@ -454,7 +454,7 @@ class AiService:
             use_tools,
         )
         self._logger.info(
-            Messages.LLM_CHAT_MEMORY_PLANNED(
+            Messages.LLM_AI_CHAT_MEMORY_PLANNED(
                 self.service_name,
                 plan.budget_tokens,
                 plan.estimated_tokens,
@@ -465,7 +465,7 @@ class AiService:
         if plan.budget_tokens <= 0:
             # 窗口已被提示词与预留占满，本轮既不注入历史也不压缩，优先保证请求可用
             self._logger.warning(
-                Messages.LLM_CHAT_CONTEXT_BUDGET_EXHAUSTED(
+                Messages.LLM_AI_CHAT_CONTEXT_BUDGET_EXHAUSTED(
                     self.service_name,
                     self._context_budget.window_tokens,
                     self._context_budget.reserved_tokens(prompt_tokens, use_tools),
@@ -483,7 +483,7 @@ class AiService:
         if not batch.rounds:
             return plan.summary, plan.history
 
-        new_summary = await self._compact_chat_memory(
+        new_summary = await self._compact_ai_chat_memory(
             existing_summary=existing_summary,
             targets=batch.rounds,
             watermark_id=batch.last_id,
@@ -497,7 +497,7 @@ class AiService:
             return plan.summary, plan.history
 
         # 摘要长度可能变化，按新摘要重新收敛一次注入窗口，保证不超预算
-        replanned = plan_chat_context(
+        replanned = plan_ai_chat_context(
             new_summary, plan.history, self._context_budget, prompt_tokens, use_tools
         )
         return new_summary, replanned.history
@@ -548,7 +548,7 @@ class AiService:
                 db, user_id, watermark, self._context_budget.candidate_rounds
             )
         except Exception as error:
-            self._logger.error(Messages.LLM_CHAT_HISTORY_LOAD_FAILED(error))
+            self._logger.error(Messages.LLM_AI_CHAT_HISTORY_LOAD_FAILED(error))
             return []
 
         return [
@@ -557,10 +557,10 @@ class AiService:
             if int(row.id) < oldest_loaded_id
         ]
 
-    async def _compact_chat_memory(
+    async def _compact_ai_chat_memory(
         self,
         existing_summary: str,
-        targets: list[ChatHistoryItem],
+        targets: list[AiChatHistoryItem],
         watermark_id: int,
         summarized_count: int,
         db: AsyncSession,
@@ -578,21 +578,21 @@ class AiService:
             Optional[str]: 合并后的摘要，失败时返回 None
         """
         self._logger.info(
-            Messages.LLM_CHAT_MEMORY_COMPACT_START(
+            Messages.LLM_AI_CHAT_MEMORY_COMPACT_START(
                 self.service_name, len(targets), watermark_id
             )
         )
         try:
             new_content = "\n".join(
-                Messages.CHAT_HISTORY_LINE(ask, reply) for ask, reply in targets
+                Messages.AI_CHAT_HISTORY_LINE(ask, reply) for ask, reply in targets
             )
             prompt = Prompts.USER_MEMORY_COMPACT(
-                existing_summary or Messages.CHAT_MEMORY_EMPTY_SUMMARY,
+                existing_summary or Messages.AI_CHAT_MEMORY_EMPTY_SUMMARY,
                 new_content,
                 self._context_budget.summary_max_chars,
             )
             messages = [
-                SystemMessage(content=Messages.CHAT_MEMORY_COMPACT_SYSTEM_MESSAGE),
+                SystemMessage(content=Messages.AI_CHAT_MEMORY_COMPACT_SYSTEM_MESSAGE),
                 HumanMessage(content=prompt),
             ]
 
@@ -604,18 +604,18 @@ class AiService:
             )
             new_summary = str(response.content or "").strip()
             if not new_summary:
-                raise ValueError(Messages.CHAT_MEMORY_COMPACT_EMPTY_RESULT)
+                raise ValueError(Messages.AI_CHAT_MEMORY_COMPACT_EMPTY_RESULT)
             # 超限摘要不落库也不截断，保留旧摘要并保持水位线，下一轮重新合并
             if len(new_summary) > self._context_budget.summary_max_chars:
                 self._logger.warning(
-                    Messages.LLM_CHAT_MEMORY_COMPACT_OVER_LIMIT(
+                    Messages.LLM_AI_CHAT_MEMORY_COMPACT_OVER_LIMIT(
                         self.service_name,
                         len(new_summary),
                         self._context_budget.summary_max_chars,
                     )
                 )
                 self._append_compact_note(
-                    notes, Messages.CHAT_MEMORY_COMPACT_FAILED_THINKING(len(targets))
+                    notes, Messages.AI_CHAT_MEMORY_COMPACT_FAILED_THINKING(len(targets))
                 )
                 return None
 
@@ -623,21 +623,23 @@ class AiService:
                 db, user_id, new_summary, watermark_id, summarized_count
             )
             self._logger.info(
-                Messages.LLM_CHAT_MEMORY_COMPACT_COMPLETED(
+                Messages.LLM_AI_CHAT_MEMORY_COMPACT_COMPLETED(
                     self.service_name, len(new_summary), watermark_id
                 )
             )
             self._append_compact_note(
                 notes,
-                Messages.CHAT_MEMORY_COMPACT_THINKING(len(targets), len(new_summary)),
+                Messages.AI_CHAT_MEMORY_COMPACT_THINKING(
+                    len(targets), len(new_summary)
+                ),
             )
             return new_summary
         except Exception as error:
             self._logger.error(
-                Messages.LLM_CHAT_MEMORY_COMPACT_FAILED(self.service_name, error)
+                Messages.LLM_AI_CHAT_MEMORY_COMPACT_FAILED(self.service_name, error)
             )
             self._append_compact_note(
-                notes, Messages.CHAT_MEMORY_COMPACT_FAILED_THINKING(len(targets))
+                notes, Messages.AI_CHAT_MEMORY_COMPACT_FAILED_THINKING(len(targets))
             )
             return None
 
@@ -715,7 +717,7 @@ class AiService:
         return complete_text
 
     def _build_chat_context(
-        self, summary: str, chat_history: list[ChatHistoryItem]
+        self, summary: str, chat_history: list[AiChatHistoryItem]
     ) -> str:
         """构建聊天历史上下文
 
@@ -731,12 +733,12 @@ class AiService:
         """
         parts: list[str] = []
         if summary:
-            parts.append(Messages.CHAT_MEMORY_SUMMARY_HEADER() + summary)
+            parts.append(Messages.AI_CHAT_MEMORY_SUMMARY_HEADER() + summary)
         if chat_history:
             parts.append(
                 "\n\n历史对话:\n"
                 + "\n".join(
-                    Messages.CHAT_HISTORY_LINE(ask, reply)
+                    Messages.AI_CHAT_HISTORY_LINE(ask, reply)
                     for ask, reply in chat_history
                 )
             )
@@ -1012,7 +1014,7 @@ class AiService:
     async def basic_chat(self, message: str, *, raise_on_error: bool = False) -> str:
         """最基础的对话接口 - 不使用知识库和向量数据库"""
         try:
-            self._logger.info(Messages.BASIC_CHAT_START(message))
+            self._logger.info(Messages.BASIC_AI_CHAT_START(message))
 
             if not getattr(self, "llm", None):
                 if raise_on_error:
@@ -1020,7 +1022,7 @@ class AiService:
                 return Messages.INITIALIZATION_ERROR
 
             messages = [
-                SystemMessage(content=Messages.CHAT_SYSTEM_MESSAGE),
+                SystemMessage(content=Messages.AI_CHAT_SYSTEM_MESSAGE),
                 HumanMessage(content=message),
             ]
             response = await self.llm.ainvoke(
@@ -1029,24 +1031,24 @@ class AiService:
 
             result: str = response.content
             self._logger.info(
-                Messages.BASIC_CHAT_REPLY_LENGTH(self.service_name, len(result))
+                Messages.BASIC_AI_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
             self._logger.error(
-                Messages.BASIC_CHAT_EXCEPTION(self.service_name, str(error))
+                Messages.BASIC_AI_CHAT_EXCEPTION(self.service_name, str(error))
             )
             if raise_on_error:
                 raise
-            return Messages.CHAT_SERVICE_ERROR(error)
+            return Messages.AI_CHAT_SERVICE_ERROR(error)
 
     async def with_reference_chat(
         self, message: str, reference_content: str, *, raise_on_error: bool = False
     ) -> str:
         """基于参考文本进行评价和打分"""
         try:
-            self._logger.info(Messages.REFERENCE_CHAT_START(len(reference_content)))
+            self._logger.info(Messages.REFERENCE_AI_CHAT_START(len(reference_content)))
 
             if not getattr(self, "llm", None):
                 if raise_on_error:
@@ -1055,7 +1057,7 @@ class AiService:
 
             prompt = self._get_reference_evaluation_prompt(message, reference_content)
             messages = [
-                SystemMessage(content=Messages.REFERENCE_CHAT_MESSAGE),
+                SystemMessage(content=Messages.REFERENCE_AI_CHAT_MESSAGE),
                 HumanMessage(content=prompt),
             ]
 
@@ -1064,17 +1066,17 @@ class AiService:
             )
             result: str = response.content
             self._logger.info(
-                Messages.REFERENCE_CHAT_REPLY_LENGTH(self.service_name, len(result))
+                Messages.REFERENCE_AI_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
             self._logger.error(
-                Messages.REFERENCE_CHAT_EXCEPTION(self.service_name, str(error))
+                Messages.REFERENCE_AI_CHAT_EXCEPTION(self.service_name, str(error))
             )
             if raise_on_error:
                 raise
-            return Messages.CHAT_SERVICE_ERROR(error)
+            return Messages.AI_CHAT_SERVICE_ERROR(error)
 
     async def summarize_content(self, content: str, max_length: int = 1000) -> str:
         """总结长文本内容"""
@@ -1086,7 +1088,7 @@ class AiService:
 
             prompt = self._get_summarize_prompt(content, max_length)
             messages = [
-                SystemMessage(content=Messages.SUMMARIZE_CHAT_MESSAGE),
+                SystemMessage(content=Messages.SUMMARIZE_AI_CHAT_MESSAGE),
                 HumanMessage(content=prompt),
             ]
 
@@ -1126,7 +1128,7 @@ class AiService:
         try:
             normalized_user_id = self._normalize_user_id(user_id)
             self._logger.info(Messages.USER_SEND_MESSAGE(user_id, message))
-            config = self._with_scene(runnable_config, "chat_send")
+            config = self._with_scene(runnable_config, "ai_chat_send")
 
             if not getattr(self, "llm", None):
                 if raise_on_error:
@@ -1135,14 +1137,14 @@ class AiService:
 
             if not self.agent_executor:
                 # Agent 不可用时降级为直连对话，与流式路径一致地带上历史记忆
-                config.setdefault("run_name", "chat.direct")
+                config.setdefault("run_name", "ai_chat.direct")
                 messages = await self._build_direct_messages(
                     message, normalized_user_id, db, config, notes
                 )
                 response = await self.llm.ainvoke(messages, config=config)
                 result: str = response.content
                 self._logger.info(
-                    Messages.CHAT_REPLY_LENGTH(self.service_name, len(result))
+                    Messages.AI_CHAT_REPLY_LENGTH(self.service_name, len(result))
                 )
                 return result
 
@@ -1180,9 +1182,9 @@ class AiService:
                 }
             )
 
-            direct_chat = is_direct_chat_intent(intent)
+            direct_chat = is_direct_ai_chat_intent(intent)
             if direct_chat:
-                config.setdefault("run_name", "chat.direct")
+                config.setdefault("run_name", "ai_chat.direct")
                 messages = await self._build_direct_messages(
                     message, normalized_user_id, db, config, notes
                 )
@@ -1214,12 +1216,14 @@ class AiService:
                     raise RuntimeError(Messages.MESSAGE_RETRIEVAL_ERROR)
 
             self._logger.info(
-                Messages.CHAT_REPLY_LENGTH(self.service_name, len(result))
+                Messages.AI_CHAT_REPLY_LENGTH(self.service_name, len(result))
             )
             return result
 
         except Exception as error:
-            self._logger.error(Messages.CHAT_EXCEPTION(self.service_name, str(error)))
+            self._logger.error(
+                Messages.AI_CHAT_EXCEPTION(self.service_name, str(error))
+            )
             if raise_on_error:
                 raise
             return self._resolve_service_error_message(str(error))
@@ -1264,17 +1268,17 @@ class AiService:
         """
         try:
             normalized_user_id = self._normalize_user_id(user_id)
-            self._logger.info(Messages.USER_START_STREAMING_CHAT(user_id, message))
+            self._logger.info(Messages.USER_START_STREAMING_AI_CHAT(user_id, message))
             # 记忆压缩说明先以思考帧下发，让前端知道本轮在回答前整理过历史
             notes: list[str] = []
-            config = self._with_scene(runnable_config, "chat_stream")
+            config = self._with_scene(runnable_config, "ai_chat_stream")
 
             if not getattr(self, "llm", None):
                 yield {"type": "error", "content": Messages.INITIALIZATION_ERROR}
                 return
 
             if not self.agent_executor:
-                config.setdefault("run_name", "chat.direct")
+                config.setdefault("run_name", "ai_chat.direct")
                 messages = await self._build_direct_messages(
                     message, normalized_user_id, db, config, notes
                 )
@@ -1303,7 +1307,7 @@ class AiService:
                             continue
                 except Exception as stream_error:
                     error_msg = str(stream_error)
-                    self._logger.error(Messages.STREAM_BASIC_CHAT_FAILED(error_msg))
+                    self._logger.error(Messages.STREAM_BASIC_AI_CHAT_FAILED(error_msg))
                     yield {
                         "type": "content",
                         "content": self._resolve_service_error_message(error_msg),
@@ -1351,9 +1355,9 @@ class AiService:
                 }
             )
 
-            direct_chat = is_direct_chat_intent(intent)
+            direct_chat = is_direct_ai_chat_intent(intent)
             if direct_chat:
-                config.setdefault("run_name", "chat.direct")
+                config.setdefault("run_name", "ai_chat.direct")
                 messages = await self._build_direct_messages(
                     message, normalized_user_id, db, config, notes
                 )
@@ -1377,7 +1381,7 @@ class AiService:
                             continue
                 except Exception as stream_error:
                     error_msg = str(stream_error)
-                    self._logger.error(Messages.STREAM_CHAT_FAILED(error_msg))
+                    self._logger.error(Messages.STREAM_AI_CHAT_FAILED(error_msg))
                     yield {
                         "type": "content",
                         "content": self._resolve_service_error_message(error_msg),
@@ -1416,7 +1420,7 @@ class AiService:
                     async for event in self.agent_executor.astream_events(
                         {
                             "input": full_input,
-                            "system_message": Messages.STREAMING_CHAT_THINKING_SYSTEM_MESSAGE,
+                            "system_message": Messages.STREAMING_AI_CHAT_THINKING_SYSTEM_MESSAGE,
                         },
                         config=config,
                         version="v2",
@@ -1539,7 +1543,7 @@ class AiService:
                     history_messages.append(AIMessage(content=ai_msg))
 
                 stream_messages = [
-                    SystemMessage(content=Messages.GENERIC_CHAT_MESSAGE),
+                    SystemMessage(content=Messages.GENERIC_AI_CHAT_MESSAGE),
                     *history_messages,
                     HumanMessage(
                         content=(Messages.STREAM_FINAL_PROMPT(message, agent_result))
@@ -1599,7 +1603,7 @@ class AiService:
                     }
 
         except Exception as error:
-            self._logger.error(Messages.STREAM_CHAT_EXCEPTION(str(error)))
+            self._logger.error(Messages.STREAM_AI_CHAT_EXCEPTION(str(error)))
             yield {
                 "type": "error",
                 "content": self._resolve_service_error_message(str(error)),

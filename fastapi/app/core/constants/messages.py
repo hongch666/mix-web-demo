@@ -93,7 +93,7 @@ class Messages:
         )
 
     @staticmethod
-    def CHAT_SERVICE_ERROR(error: Exception) -> str:
+    def AI_CHAT_SERVICE_ERROR(error: Exception) -> str:
         """构造对话服务异常的错误消息"""
         return f"对话服务异常: {error}"
 
@@ -252,7 +252,7 @@ class Messages:
         return f"用户 {user_id} (角色: {role}) 有权访问 {tool_type} 工具，限定本人数据行级范围"
 
     @staticmethod
-    def CHAT_SERVICE_PROCESSING(
+    def AI_CHAT_SERVICE_PROCESSING(
         service_name: str, user_id: str, streaming: bool
     ) -> str:
         """构造对话服务开始处理用户请求的日志消息"""
@@ -277,7 +277,7 @@ class Messages:
         return f"系统调用身份不加载聊天历史，跳过记忆读取: user_id={user_id}"
 
     @staticmethod
-    def CHAT_MEMORY_SUMMARY_HEADER() -> str:
+    def AI_CHAT_MEMORY_SUMMARY_HEADER() -> str:
         """构造注入提示词的历史对话摘要标题头文本"""
         return "\n\n历史对话摘要:\n"
 
@@ -366,17 +366,17 @@ class Messages:
         return f"执行 {server_name} MCP 服务工具 {tool_name} 失败: {error}"
 
     @staticmethod
-    def LLM_CHAT_HISTORY_LOAD_FAILED(error: Exception) -> str:
+    def LLM_AI_CHAT_HISTORY_LOAD_FAILED(error: Exception) -> str:
         """构造聊天历史加载失败的日志消息"""
         return f"加载聊天历史失败: {error}"
 
     @staticmethod
-    def LLM_CHAT_MEMORY_LOAD_FAILED(error: Exception) -> str:
+    def LLM_AI_CHAT_MEMORY_LOAD_FAILED(error: Exception) -> str:
         """构造用户记忆摘要加载失败的日志消息"""
         return f"加载用户记忆摘要失败: {error}"
 
     @staticmethod
-    def LLM_CHAT_MEMORY_PLANNED(
+    def LLM_AI_CHAT_MEMORY_PLANNED(
         service_name: str,
         budget_tokens: int,
         estimated_tokens: int,
@@ -391,7 +391,7 @@ class Messages:
         )
 
     @staticmethod
-    def LLM_CHAT_MEMORY_COMPACT_START(
+    def LLM_AI_CHAT_MEMORY_COMPACT_START(
         service_name: str, rounds: int, watermark: int
     ) -> str:
         """构造聊天记忆压缩开始的日志消息"""
@@ -401,7 +401,7 @@ class Messages:
         )
 
     @staticmethod
-    def LLM_CHAT_MEMORY_COMPACT_COMPLETED(
+    def LLM_AI_CHAT_MEMORY_COMPACT_COMPLETED(
         service_name: str, summary_chars: int, watermark: int
     ) -> str:
         """构造聊天记忆压缩完成的日志消息"""
@@ -411,19 +411,21 @@ class Messages:
         )
 
     @staticmethod
-    def LLM_CHAT_MEMORY_COMPACT_FAILED(service_name: str, error: Exception) -> str:
+    def LLM_AI_CHAT_MEMORY_COMPACT_FAILED(service_name: str, error: Exception) -> str:
         """构造聊天记忆压缩失败仅用窗口原文的警告消息"""
         return f"{service_name} 聊天记忆压缩失败，本轮仅使用窗口内原文: {error}"
 
     @staticmethod
-    def LLM_CHAT_MEMORY_CANDIDATE_LIMIT_REACHED(service_name: str, limit: int) -> str:
+    def LLM_AI_CHAT_MEMORY_CANDIDATE_LIMIT_REACHED(
+        service_name: str, limit: int
+    ) -> str:
         """构造未压缩历史达到候选上限补折叠进摘要的日志消息"""
         return (
             f"{service_name} 未压缩历史达到候选上限 {limit} 轮，更早的记录补折叠进摘要"
         )
 
     @staticmethod
-    def LLM_CHAT_CONTEXT_BUDGET_EXHAUSTED(
+    def LLM_AI_CHAT_CONTEXT_BUDGET_EXHAUSTED(
         service_name: str, window_tokens: int, reserved_tokens: int
     ) -> str:
         """构造上下文窗口不足本轮不注入历史的日志消息"""
@@ -434,7 +436,7 @@ class Messages:
         )
 
     @staticmethod
-    def LLM_CHAT_MEMORY_COMPACT_OVER_LIMIT(
+    def LLM_AI_CHAT_MEMORY_COMPACT_OVER_LIMIT(
         service_name: str, summary_chars: int, max_chars: int
     ) -> str:
         """构造记忆压缩摘要超出上限保留旧摘要的日志消息"""
@@ -1349,7 +1351,7 @@ class Messages:
         return f"生成权威文章失败: {error}"
 
     @staticmethod
-    def CHAT_HISTORY_LINE(user_msg: str, ai_msg: str) -> str:
+    def AI_CHAT_HISTORY_LINE(user_msg: str, ai_msg: str) -> str:
         """构造单轮用户与 AI 对话的格式化文本"""
         return f"用户: {user_msg}\nAI: {ai_msg}"
 
@@ -1376,32 +1378,32 @@ class Messages:
     # ===== AI基础服务模块 =====
 
     @staticmethod
-    def BASIC_CHAT_START(message: str) -> str:
+    def BASIC_AI_CHAT_START(message: str) -> str:
         """构造基础对话开始的日志消息"""
         return f"基础对话: {message}"
 
     @staticmethod
-    def BASIC_CHAT_REPLY_LENGTH(service_name: str, length: int) -> str:
+    def BASIC_AI_CHAT_REPLY_LENGTH(service_name: str, length: int) -> str:
         """构造基础对话回复长度的日志消息"""
         return f"{service_name}基础回复长度: {length} 字符"
 
     @staticmethod
-    def BASIC_CHAT_EXCEPTION(service_name: str, error: str) -> str:
+    def BASIC_AI_CHAT_EXCEPTION(service_name: str, error: str) -> str:
         """构造基础对话异常的错误消息"""
         return f"{service_name}基础对话异常: {error}"
 
     @staticmethod
-    def REFERENCE_CHAT_START(length: int) -> str:
+    def REFERENCE_AI_CHAT_START(length: int) -> str:
         """构造基于参考文本对话开始的日志消息"""
         return f"基于参考文本的对话（长度: {length}）"
 
     @staticmethod
-    def REFERENCE_CHAT_REPLY_LENGTH(service_name: str, length: int) -> str:
+    def REFERENCE_AI_CHAT_REPLY_LENGTH(service_name: str, length: int) -> str:
         """构造参考文本对话回复长度的日志消息"""
         return f"{service_name}参考文本对话回复长度: {length} 字符"
 
     @staticmethod
-    def REFERENCE_CHAT_EXCEPTION(service_name: str, error: str) -> str:
+    def REFERENCE_AI_CHAT_EXCEPTION(service_name: str, error: str) -> str:
         """构造参考文本对话异常的错误消息"""
         return f"{service_name}参考文本对话异常: {error}"
 
@@ -1451,17 +1453,17 @@ class Messages:
         return f"当前问题: {message}"
 
     @staticmethod
-    def CHAT_REPLY_LENGTH(service_name: str, length: int) -> str:
+    def AI_CHAT_REPLY_LENGTH(service_name: str, length: int) -> str:
         """构造聊天回复长度的日志消息"""
         return f"{service_name}回复长度: {length} 字符"
 
     @staticmethod
-    def CHAT_EXCEPTION(service_name: str, error: str) -> str:
+    def AI_CHAT_EXCEPTION(service_name: str, error: str) -> str:
         """构造聊天异常的错误消息"""
         return f"{service_name}聊天异常: {error}"
 
     @staticmethod
-    def USER_START_STREAMING_CHAT(user_id: Any, message: str) -> str:
+    def USER_START_STREAMING_AI_CHAT(user_id: Any, message: str) -> str:
         """构造用户开始流式聊天的日志文本"""
         return f"用户 {user_id} 开始流式聊天: {message}"
 
@@ -1476,7 +1478,7 @@ class Messages:
         return f"处理流式内容块异常: {error}"
 
     @staticmethod
-    def STREAM_BASIC_CHAT_FAILED(error: str) -> str:
+    def STREAM_BASIC_AI_CHAT_FAILED(error: str) -> str:
         """构造基础流式对话失败的错误消息"""
         return f"基础流式对话失败: {error}"
 
@@ -1486,7 +1488,7 @@ class Messages:
         return f"检测到用户请求需要 {intent} 权限，但当前用户权限不足。"
 
     @staticmethod
-    def STREAM_CHAT_FAILED(error: str) -> str:
+    def STREAM_AI_CHAT_FAILED(error: str) -> str:
         """构造流式聊天失败的错误消息"""
         return f"流式聊天失败: {error}"
 
@@ -1506,7 +1508,7 @@ class Messages:
         return f"最终流式输出失败: {error}"
 
     @staticmethod
-    def STREAM_CHAT_EXCEPTION(error: str) -> str:
+    def STREAM_AI_CHAT_EXCEPTION(error: str) -> str:
         """构造流式聊天异常的错误消息"""
         return f"流式聊天异常: {error}"
 
@@ -1542,7 +1544,7 @@ class Messages:
         return f"\n\n最终分析结果:\n{result}"
 
     @staticmethod
-    def CHAT_MEMORY_COMPACT_THINKING(rounds: int, summary_chars: int) -> str:
+    def AI_CHAT_MEMORY_COMPACT_THINKING(rounds: int, summary_chars: int) -> str:
         """构造历史对话折叠进长期记忆摘要的思考提示文本"""
         return (
             f"历史记忆整理: 已将较早的 {rounds} 轮对话折叠进长期记忆摘要, "
@@ -1550,7 +1552,7 @@ class Messages:
         )
 
     @staticmethod
-    def CHAT_MEMORY_COMPACT_FAILED_THINKING(rounds: int) -> str:
+    def AI_CHAT_MEMORY_COMPACT_FAILED_THINKING(rounds: int) -> str:
         """构造历史记忆折叠失败仅使用窗口原文的思考提示文本"""
         return f"历史记忆整理: {rounds} 轮较早对话折叠失败, 本轮仅使用窗口内原文\n"
 
@@ -2456,7 +2458,7 @@ class Messages:
     )
     """分类统计回源数据库的说明"""
 
-    CHAT_SYSTEM_MESSAGE: str = (
+    AI_CHAT_SYSTEM_MESSAGE: str = (
         "你是一个中文AI助手，用于提供文章和博客推荐及分析系统数据。"
     )
     """对话使用的系统提示词"""
@@ -2467,7 +2469,7 @@ class Messages:
     COLLECTION_NAME_VALIDATION_ERROR: str = "错误: 必须提供 collection_name 参数"
     """MongoDB 工具缺少 collection_name 的校验消息"""
 
-    CONCURRENT_CHAT_MESSAGE_SUCCESS: str = "权威文章生成完成，所有大模型总结已完成"
+    CONCURRENT_AI_CHAT_MESSAGE_SUCCESS: str = "权威文章生成完成，所有大模型总结已完成"
     """权限校验完成后并发执行对话与总结的日志消息"""
 
     CONCURRENT_SUMMARY_MESSAGE: str = "开始并发调用三个大模型进行总结"
@@ -2590,7 +2592,7 @@ class Messages:
     FIRST_TIME_SYNC_MESSAGE: str = "首次同步向量库，将同步所有已发布文章"
     """首次同步、后续改为增量同步的提示"""
 
-    GENERIC_CHAT_MESSAGE: str = (
+    GENERIC_AI_CHAT_MESSAGE: str = (
         "你是一个中文AI助手，用于提供文章和博客推荐及分析系统数据。"
     )
     """不带工具的通用对话提示词"""
@@ -2862,7 +2864,7 @@ class Messages:
     REDIS_DATABASE_CLEARED_MESSAGE: str = "Redis数据库已清空"
     """Redis 数据库清空的日志消息"""
 
-    REFERENCE_CHAT_MESSAGE: str = (
+    REFERENCE_AI_CHAT_MESSAGE: str = (
         "你是一个专业的文章评价助手。请根据提供的权威参考文本进行客观、专业的评价。"
     )
     """带参考资料的对话提示词"""
@@ -3094,7 +3096,7 @@ class Messages:
     )
     """平台统计缓存读取失败的日志消息"""
 
-    STREAMING_CHAT_THINKING_SYSTEM_MESSAGE: str = (
+    STREAMING_AI_CHAT_THINKING_SYSTEM_MESSAGE: str = (
         "你是一个中文AI思考型助手，用于提供文章和博客推荐、日志分析以及系统数据查询的思考内容。"
         "其中 MongoDB 工具仅用于日志相关查询，例如 API 请求日志、错误日志和操作日志；"
         "系统相关数据、统计数据和业务数据必须优先使用 SQL 工具查询。"
@@ -3103,21 +3105,21 @@ class Messages:
     )
     """流式对话思考阶段使用的系统提示词"""
 
-    SUMMARIZE_CHAT_MESSAGE: str = (
+    SUMMARIZE_AI_CHAT_MESSAGE: str = (
         "你是一个专业的内容总结助手。请精准提取核心信息，用凝练的语言进行总结。"
     )
     """对话总结使用的提示词"""
 
-    CHAT_MEMORY_COMPACT_SYSTEM_MESSAGE: str = (
+    AI_CHAT_MEMORY_COMPACT_SYSTEM_MESSAGE: str = (
         "你是一个对话记忆整理助手。请把多轮对话压缩成可长期复用的记忆摘要，"
         "保留结论、关键实体、用户偏好与约束，丢弃寒暄与重复表述。"
     )
     """聊天记忆压缩使用的系统提示词"""
 
-    CHAT_MEMORY_EMPTY_SUMMARY: str = "无"
+    AI_CHAT_MEMORY_EMPTY_SUMMARY: str = "无"
     """记忆摘要为空时的占位文案"""
 
-    CHAT_MEMORY_COMPACT_EMPTY_RESULT: str = "历史记忆压缩结果为空"
+    AI_CHAT_MEMORY_COMPACT_EMPTY_RESULT: str = "历史记忆压缩结果为空"
     """历史压缩结果为空时的日志消息"""
 
     SYNC_TIME_SET_MESSAGE: str = "已设置同步时间戳，下次同步将使用增量模式"
@@ -3239,10 +3241,10 @@ class Messages:
     # ===== 请求参数校验 =====
 
     # PydanticCustomError 的 message_template 参数要求 LiteralString，三个校验文案按该类型声明
-    CHAT_MESSAGE_EMPTY: LiteralString = "用户消息不能为空"
+    AI_CHAT_MESSAGE_EMPTY: LiteralString = "用户消息不能为空"
     """聊天请求的用户消息为空时的校验提示"""
 
-    CHAT_SERVICE_INVALID: LiteralString = (
+    AI_CHAT_SERVICE_INVALID: LiteralString = (
         "聊天服务标识须以字母开头，且只包含字母、数字或下划线，最多 32 个字符"
     )
     """聊天请求的 AI 服务类型不在受支持取值内时的校验提示"""

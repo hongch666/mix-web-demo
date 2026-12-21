@@ -4,18 +4,18 @@ from fastapi.responses import StreamingResponse
 from app.core.base import ApiResponse, success
 from app.core.constants import SwaggerConfig
 from app.core.decorators import log
-from app.dependencies import ChatApplicationServiceDep, ChatServiceDep, DbSession
+from app.dependencies import AiChatApplicationServiceDep, AiChatServiceDep, DbSession
 from app.internal.schemas import (
-    ChatModelMetadata,
-    ChatRequest,
-    ChatResponse,
-    ChatResponseData,
-    ChatStreamRequest,
+    AiChatModelMetadata,
+    AiChatRequest,
+    AiChatResponse,
+    AiChatResponseData,
+    AiChatStreamRequest,
     OpenAIStreamChunk,
 )
 
 router: APIRouter = APIRouter(
-    prefix="/chat",
+    prefix="/ai-chat",
     tags=["AI聊天模块"],
 )
 
@@ -30,7 +30,7 @@ router: APIRouter = APIRouter(
     ),
 )
 @log("获取聊天模型列表")
-async def get_chat_models(chat_service: ChatServiceDep) -> ApiResponse:
+async def get_ai_chat_models(chat_service: AiChatServiceDep) -> ApiResponse:
     """获取聊天模型列表"""
 
     return success(data=await chat_service.get_available_models())
@@ -38,36 +38,36 @@ async def get_chat_models(chat_service: ChatServiceDep) -> ApiResponse:
 
 @router.get(
     "/model-metadata",
-    response_model=ApiResponse[list[ChatModelMetadata]],
+    response_model=ApiResponse[list[AiChatModelMetadata]],
     summary="获取聊天模型展示资料",
 )
 @log("查询聊天模型展示资料")
 async def get_model_metadata(
-    chat_service: ChatServiceDep,
-) -> ApiResponse[list[ChatModelMetadata]]:
+    chat_service: AiChatServiceDep,
+) -> ApiResponse[list[AiChatModelMetadata]]:
     return success(await chat_service.get_model_metadata())
 
 
 @router.post(
     "/send",
-    response_model=ChatResponse,
+    response_model=AiChatResponse,
     summary="普通聊天",
     description="发送聊天消息并返回响应",
 )
 @log("普通聊天")
 async def send_message(
     http_request: Request,
-    request: ChatRequest,
+    request: AiChatRequest,
     db: DbSession,
-    chat_service: ChatApplicationServiceDep,
-) -> ApiResponse[ChatResponseData]:
+    chat_service: AiChatApplicationServiceDep,
+) -> ApiResponse[AiChatResponseData]:
     """普通发送聊天消息"""
     return success(await chat_service.send(request, db))
 
 
 @router.post(
     "/stream",
-    response_model=ChatResponse | OpenAIStreamChunk,
+    response_model=AiChatResponse | OpenAIStreamChunk,
     summary="流式聊天",
     description=(
         "流式发送聊天消息并返回逐帧响应。streamFormat 可选：native（默认，项目自定义帧，"
@@ -80,8 +80,8 @@ async def send_message(
 @log("流式聊天")
 async def stream_message(
     http_request: Request,
-    request: ChatStreamRequest,
-    chat_service: ChatApplicationServiceDep,
+    request: AiChatStreamRequest,
+    chat_service: AiChatApplicationServiceDep,
 ) -> StreamingResponse:
     """流式发送聊天消息"""
     return StreamingResponse(
