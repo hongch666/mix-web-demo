@@ -281,7 +281,7 @@ routes:
   # forward-auth 在 limit-req 之后执行，此时拿不到 X-User-Id，故用请求自带的 Authorization 头或 query token 作为 key
   # 流式对话建连后长期占用 LLM，限制建连速率即可控制并发规模；扩容多副本时须改回 redis 策略
   - id: fastapi-chat-stream
-    uri: /chat/stream
+    uri: /ai-chat/stream
     upstream_id: fastapi-stream
     plugins: &ai_limit
       forward-auth:
@@ -372,7 +372,7 @@ routes:
     plugins: *auth
   # LLM/分析类接口消耗算力与外部模型额度，复用 *ai_limit 单独限流
   - id: fastapi-ai
-    uris: [/analyze, /analyze/*, /generate, /generate/*, /chat, /chat/*]
+    uris: [/analyze, /analyze/*, /generate, /generate/*, /ai-chat, /ai-chat/*]
     upstream_id: fastapi
     plugins: *ai_limit
   - id: fastapi-ai-admin
