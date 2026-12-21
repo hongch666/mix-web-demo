@@ -3,6 +3,7 @@
  *
  * 输入是已经加载好的规范对象，输出一份可直接发给前端的 Markdown 文档；
  * 不读取任何预生成文件，内容完全来自当前 Swagger 页面加载的 /swagger/*.json
+ * 导出结构按「服务 → 模块（OpenAPI tag）→ 接口」三级分层
  *
  * 用法：
  *   var markdown = SwaggerMarkdownExport.build([
@@ -14,6 +15,7 @@
 
   var METHODS = ["get", "post", "put", "patch", "delete", "head", "options"];
   var MAX_DEPTH = 3;
+  var UNTAGGED_MODULE = "未分组";
 
   // 公共请求头在展示层的声明，不写回仓库里的 OpenAPI 产物，避免 Apifox 侧重复定义
   var COMMON_HEADERS = [
@@ -376,8 +378,84 @@
     lines.push("");
   }
 
+  function collectOperations(spec) {
+    var paths = (spec && spec.paths) || {};
+    var operations = [];
+    Object.keys(paths).forEach(function (path) {
+      METHODS.forEach(function (method) {
+        if (isObject(paths[path]) && isObject(paths[path][method])) {
+          operations.push({ path: path, method: method, operation: paths[path][method] });
+        }
+      });
+    });
+    return operations;
+  }
+
+  function normalizeTagName(name) {
+    return typeof name === "string" ? name.trim() : "";
+  }
+
+  // 按接口首个 tag 归入模块，模块顺序优先跟随规范顶层 tags，未声明的 tag 与未分组排在后面
+  function groupOperationsByModule(spec, operations) {
+    var descriptions = {};
+    var declaredOrder = [];
+    (spec.tags || []).forEach(function (tag) {
+      if (!isObject(tag)) {
+        return;
+      }
+      var name = normalizeTagName(tag.name);
+      if (!name) {
+        return;
+      }
+      if (declaredOrder.indexOf(name) < 0) {
+        declaredOrder.push(name);
+      }
+      if (!descriptions[name] && tag.description) {
+        descriptions[name] = tag.description;
+      }
+    });
+
+    var grouped = {};
+    var extraOrder = [];
+    operations.forEach(function (item) {
+      var tags = (item.operation.tags || [])
+        .map(normalizeTagName)
+        .filter(function (name) {
+          return name;
+        });
+      var moduleName = tags.length ? tags[0] : UNTAGGED_MODULE;
+      if (!grouped[moduleName]) {
+        grouped[moduleName] = [];
+        if (moduleName !== UNTAGGED_MODULE && declaredOrder.indexOf(moduleName) < 0) {
+          extraOrder.push(moduleName);
+        }
+      }
+      grouped[moduleName].push(item);
+    });
+
+    var order = declaredOrder.filter(function (name) {
+      return grouped[name] && grouped[name].length;
+    });
+    order = order.concat(extraOrder);
+    if (grouped[UNTAGGED_MODULE] && grouped[UNTAGGED_MODULE].length) {
+      order.push(UNTAGGED_MODULE);
+    }
+
+    return order.map(function (name) {
+      return {
+        name: name,
+        description: descriptions[name] || "",
+        operations: grouped[name],
+      };
+    });
+  }
+
+  function collectModules(spec) {
+    return groupOperationsByModule(spec || {}, collectOperations(spec || {}));
+  }
+
   function renderOperation(serviceName, path, method, operation, spec) {
-    var lines = ["### `" + method.toUpperCase() + " " + path + "`", ""];
+    var lines = ["#### `" + method.toUpperCase() + " " + path + "`", ""];
     var summary = (operation.summary || "").trim();
     var description = (operation.description || "").trim();
 
@@ -494,14 +572,8 @@
   function renderService(service, spec) {
     var info = spec.info || {};
     var paths = spec.paths || {};
-    var operations = [];
-    Object.keys(paths).forEach(function (path) {
-      METHODS.forEach(function (method) {
-        if (isObject(paths[path]) && isObject(paths[path][method])) {
-          operations.push({ path: path, method: method, operation: paths[path][method] });
-        }
-      });
-    });
+    var operations = collectOperations(spec);
+    var modules = groupOperationsByModule(spec, operations);
 
     var lines = ["## " + service.name, ""];
     if (info.description || info.title) {
@@ -511,10 +583,20 @@
       ["服务标识", "`" + (info.title || service.name) + "`"],
       ["OpenAPI 版本", spec.openapi || "-"],
       ["接口数量", operations.length + " 个（" + Object.keys(paths).length + " 条路径）"],
+      ["模块数量", modules.length + " 个"],
     ]);
 
-    operations.forEach(function (item) {
-      lines = lines.concat(renderOperation(service.name, item.path, item.method, item.operation, spec));
+    modules.forEach(function (module) {
+      lines.push("### " + module.name, "");
+      if (module.description) {
+        lines.push("> " + escapeCell(module.description), "");
+      }
+      lines.push("模块接口数：" + module.operations.length + " 个", "");
+      module.operations.forEach(function (item) {
+        lines = lines.concat(
+          renderOperation(service.name, item.path, item.method, item.operation, spec),
+        );
+      });
     });
     return lines;
   }
@@ -534,22 +616,21 @@
       pad(now.getMinutes());
 
     var total = 0;
+    var totalModules = 0;
     var overview = [];
     var body = [];
 
     services.forEach(function (service) {
       var spec = service.spec || {};
+      var modules = collectModules(spec);
       var count = 0;
-      Object.keys(spec.paths || {}).forEach(function (path) {
-        METHODS.forEach(function (method) {
-          if (isObject(spec.paths[path]) && isObject(spec.paths[path][method])) {
-            count += 1;
-          }
-        });
+      modules.forEach(function (module) {
+        count += module.operations.length;
       });
       total += count;
+      totalModules += modules.length;
       var specTitle = (spec.info || {}).title || "-";
-      overview.push([service.name, "`" + specTitle + "`", String(count)]);
+      overview.push([service.name, "`" + specTitle + "`", String(modules.length), String(count)]);
       body = body.concat(renderService(service, spec));
     });
 
@@ -565,6 +646,7 @@
       "1. 所有请求走网关统一入口，按各接口路径直接拼接网关地址。",
       "2. 响应统一为 `{\"code\": 200, \"msg\": \"success\", \"data\": ...}`，`code` 为 3 位 HTTP 状态码。",
       "3. 字段类型若显示为 `` `XxxVO`（对象） ``，表示引用规范 `components/schemas` 中的结构，字段表已展开常用层级。",
+      "4. 文档按「服务 → 模块 → 接口」三级分层，模块对应 OpenAPI 的接口分组（tag）。",
       "",
       "## 公共请求头",
       "",
@@ -580,8 +662,8 @@
       ),
     );
     header.push("", "## 服务概览", "");
-    header = header.concat(table(["服务", "标识", "接口数"], overview));
-    header.push("", "合计 " + total + " 个接口。", "", "---", "");
+    header = header.concat(table(["服务", "标识", "模块数", "接口数"], overview));
+    header.push("", "合计 " + totalModules + " 个模块、" + total + " 个接口。", "", "---", "");
     return header.concat(body).join("\n") + "\n";
   }
 
