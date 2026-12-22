@@ -1,9 +1,9 @@
 package com.hcsy.spring.application.service.impl;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,10 +25,11 @@ import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO;
+import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO.Week;
 import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
-import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.infra.repository.FocusRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 
@@ -151,32 +152,29 @@ public class FocusServiceImpl implements FocusService {
         return focusRepository.countFollowersInPeriod(userId, startDate, endDate).defaultIfEmpty(0L);
     }
 
-    /**
-     * 实现统计指定时间段内用户每天新增关注数
-     */
+    /** 以当前关注关系为准，每七天一组并包含统计当天 */
     @Override
-    public Mono<MapDataVO> getDailyFollows(Long userId, LocalDateTime startDate, LocalDateTime endDate) {
-        return focusRepository.countDailyFollowsByUserIdAndPeriod(userId, startDate, endDate)
-            .map(row -> {
-                Map<String, Object> daily = new HashMap<>();
-                daily.put("date", row.getDate().toString());
-                daily.put("count", row.getCount());
-                return daily;
-            })
-            .collectList()
-            .map(list -> {
-                Map<String, Object> result = new HashMap<>();
-                result.put("daily_follows", list);
-                return new MapDataVO(result);
-            });
-    }
+    public Mono<AuthorFollowStatisticsVO> getAuthorFollowStatistics(Long userId, LocalDate asOf) {
+        if (userId == null || userId <= 0) {
+            return Mono.error(BusinessException.builder().httpStatus(HttpCode.BAD_REQUEST)
+                .errorMessage(Messages.AUTHOR_FOLLOW_USER_ID_INVALID).build());
+        }
+        LocalDate endExclusive = asOf.plusDays(1);
+        LocalDate firstStart = endExclusive.minusWeeks(4);
+        LocalDate secondStart = endExclusive.minusWeeks(3);
+        LocalDate thirdStart = endExclusive.minusWeeks(2);
+        LocalDate fourthStart = endExclusive.minusWeeks(1);
 
-    /**
-     * 实现统计用户的总关注数
-     */
-    @Override
-    public Mono<Long> getTotalFollows(Long userId) {
-        return focusRepository.countTotalFollowsByUserId(userId).defaultIfEmpty(0L);
+        return focusRepository.countAuthorFollows(userId, firstStart.atStartOfDay(), secondStart.atStartOfDay(),
+            thirdStart.atStartOfDay(), fourthStart.atStartOfDay(), endExclusive.atStartOfDay())
+            .map(counts -> new AuthorFollowStatisticsVO(
+                counts.totalAuthors(),
+                counts.firstWeek() + counts.secondWeek() + counts.thirdWeek() + counts.fourthWeek(),
+                List.of(
+                    new Week(firstStart, secondStart.minusDays(1), counts.firstWeek()),
+                    new Week(secondStart, thirdStart.minusDays(1), counts.secondWeek()),
+                    new Week(thirdStart, fourthStart.minusDays(1), counts.thirdWeek()),
+                    new Week(fourthStart, asOf, counts.fourthWeek()))));
     }
 
     /**

@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 
 import com.hcsy.spring.entity.po.Focus;
-import com.hcsy.spring.entity.vo.DateCountVO;
+import com.hcsy.spring.entity.projection.AuthorFollowCounts;
 import com.hcsy.spring.entity.vo.IdCountVO;
 
 import reactor.core.publisher.Flux;
@@ -85,26 +85,23 @@ public interface FocusRepository extends ReactiveCrudRepository<Focus, Long> {
         @Param("startDate") LocalDateTime startDate,
         @Param("endDate") LocalDateTime endDate);
 
-    /**
-     * 按天分组统计用户在时间段内关注他人的数量并按日期升序返回
-     */
+    /** 按用户聚合当前关注总数及四个区间的计数，复用 idx_user_created 覆盖索引 */
     @Query("""
-        SELECT DATE(created_time) AS date, COUNT(*) AS count
+        SELECT COUNT(*) AS total_authors,
+               COUNT(CASE WHEN created_time >= :firstStart AND created_time < :secondStart THEN 1 END) AS first_week,
+               COUNT(CASE WHEN created_time >= :secondStart AND created_time < :thirdStart THEN 1 END) AS second_week,
+               COUNT(CASE WHEN created_time >= :thirdStart AND created_time < :fourthStart THEN 1 END) AS third_week,
+               COUNT(CASE WHEN created_time >= :fourthStart AND created_time < :endExclusive THEN 1 END) AS fourth_week
         FROM focus
-        WHERE user_id = :userId AND created_time >= :startDate AND created_time <= :endDate
-        GROUP BY DATE(created_time)
-        ORDER BY DATE(created_time)
+        WHERE user_id = :userId
         """)
-    Flux<DateCountVO> countDailyFollowsByUserIdAndPeriod(
+    Mono<AuthorFollowCounts> countAuthorFollows(
         @Param("userId") Long userId,
-        @Param("startDate") LocalDateTime startDate,
-        @Param("endDate") LocalDateTime endDate);
-
-    /**
-     * 统计用户累计关注他人的总数
-     */
-    @Query("SELECT COUNT(*) FROM focus WHERE user_id = :userId")
-    Mono<Long> countTotalFollowsByUserId(@Param("userId") Long userId);
+        @Param("firstStart") LocalDateTime firstStart,
+        @Param("secondStart") LocalDateTime secondStart,
+        @Param("thirdStart") LocalDateTime thirdStart,
+        @Param("fourthStart") LocalDateTime fourthStart,
+        @Param("endExclusive") LocalDateTime endExclusive);
 
     /**
      * 查询最近 :limit 条关注记录（按 id 倒序），用于Neo4j同步全量抓取

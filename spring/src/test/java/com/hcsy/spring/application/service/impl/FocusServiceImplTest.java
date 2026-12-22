@@ -7,7 +7,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,8 @@ import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.po.Focus;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.projection.AuthorFollowCounts;
+import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO.Week;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.infra.repository.FocusRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
@@ -58,6 +62,44 @@ class FocusServiceImplTest {
     void setUp() {
         focusService = new FocusServiceImpl(focusRepository, userRepository, transactionalOperator,
             notificationOutboxService);
+    }
+
+    @Test
+    @DisplayName("四周关注统计使用连续的半开区间并返回零计数周")
+    void authorFollowStatisticsIncludesTodayAndEmptyWeeks() {
+        LocalDate asOf = LocalDate.of(2026, 12, 22);
+        LocalDate start = LocalDate.of(2026, 11, 25);
+        when(focusRepository.countAuthorFollows(USER_ID, start.atStartOfDay(),
+            start.plusWeeks(1).atStartOfDay(), start.plusWeeks(2).atStartOfDay(),
+            start.plusWeeks(3).atStartOfDay(), asOf.plusDays(1).atStartOfDay()))
+            .thenReturn(Mono.just(new AuthorFollowCounts(9, 1, 0, 2, 3)));
+
+        StepVerifier.create(focusService.getAuthorFollowStatistics(USER_ID, asOf))
+            .assertNext(statistics -> {
+                assertThat(statistics.totalAuthors()).isEqualTo(9);
+                assertThat(statistics.newActiveFollows()).isEqualTo(6);
+                assertThat(statistics.weeklyNewActiveFollows()).isEqualTo(List.of(
+                    new Week(start, LocalDate.of(2026, 12, 1), 1),
+                    new Week(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 8), 0),
+                    new Week(LocalDate.of(2026, 12, 9), LocalDate.of(2026, 12, 15), 2),
+                    new Week(LocalDate.of(2026, 12, 16), asOf, 3)));
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("无关注时仍返回四周零计数")
+    void authorFollowStatisticsWithNoRelationsHasFourZeroCounts() {
+        when(focusRepository.countAuthorFollows(any(), any(), any(), any(), any(), any()))
+            .thenReturn(Mono.just(new AuthorFollowCounts(0, 0, 0, 0, 0)));
+
+        StepVerifier.create(focusService.getAuthorFollowStatistics(USER_ID, LocalDate.of(2026, 12, 22)))
+            .assertNext(statistics -> {
+                assertThat(statistics.totalAuthors()).isZero();
+                assertThat(statistics.newActiveFollows()).isZero();
+                assertThat(statistics.weeklyNewActiveFollows()).extracting(Week::count).containsExactly(0L, 0L, 0L, 0L);
+            })
+            .verifyComplete();
     }
 
     @Test

@@ -6813,79 +6813,6 @@
         }
       }
     },
-    "/focus/internal/statistics/total-follows/{userId}" : {
-      "get" : {
-        "tags" : [
-          "用户关注模块"
-        ],
-        "summary" : "获取总关注数（内部）",
-        "description" : "获取用户的总关注数，供内部服务远程调用",
-        "operationId" : "getTotalFollows",
-        "parameters" : [
-          {
-            "name" : "user_id",
-            "in" : "path",
-            "required" : true,
-            "schema" : {
-              "type" : "integer",
-              "format" : "int64"
-            }
-          }
-        ],
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ResultLong"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "内部接口禁止外部访问",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "请求参数校验失败",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "用户未登录或登录已失效",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "服务器内部错误",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/focus/internal/statistics/followers-in-period/{userId}" : {
       "get" : {
         "tags" : [
@@ -7050,14 +6977,14 @@
         }
       }
     },
-    "/focus/internal/statistics/daily-follows/{userId}" : {
+    "/focus/internal/statistics/author-follows/{userId}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
         ],
-        "summary" : "获取每日关注数（内部）",
-        "description" : "获取指定时间段内每天的关注数，供内部服务远程调用",
-        "operationId" : "getDailyFollows",
+        "summary" : "获取关注作者统计（内部）",
+        "description" : "统计截至指定日期的近四周关注情况，仅统计当前关注关系",
+        "operationId" : "getAuthorFollowStatistics",
         "parameters" : [
           {
             "name" : "user_id",
@@ -7069,21 +6996,12 @@
             }
           },
           {
-            "name" : "start_date",
+            "name" : "as_of",
             "in" : "query",
             "required" : true,
             "schema" : {
               "type" : "string",
-              "format" : "date-time"
-            }
-          },
-          {
-            "name" : "end_date",
-            "in" : "query",
-            "required" : true,
-            "schema" : {
-              "type" : "string",
-              "format" : "date-time"
+              "format" : "date"
             }
           }
         ],
@@ -7093,7 +7011,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ResultMapDataVO"
+                  "$ref" : "#/components/schemas/ResultAuthorFollowStatisticsVO"
                 }
               }
             }
@@ -14564,6 +14482,86 @@
           "code",
           "msg"
         ]
+      },
+      "AuthorFollowStatisticsVO" : {
+        "properties" : {
+          "total_authors" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "当前关注作者总数"
+          },
+          "new_active_follows" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "近 28 天新增且目前仍在关注的作者数"
+          },
+          "weekly_new_active_follows" : {
+            "type" : [
+              "array",
+              "null"
+            ],
+            "description" : "按日期升序排列的四个七天区间",
+            "items" : {
+              "$ref" : "#/components/schemas/Week"
+            }
+          }
+        }
+      },
+      "ResultAuthorFollowStatisticsVO" : {
+        "description" : "统一响应",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "响应码"
+          },
+          "msg" : {
+            "type" : "string",
+            "description" : "响应信息"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AuthorFollowStatisticsVO",
+            "description" : "返回数据"
+          }
+        },
+        "required" : [
+          "code",
+          "msg"
+        ]
+      },
+      "Week" : {
+        "properties" : {
+          "start_date" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date",
+            "description" : "区间起始日期，包含当天"
+          },
+          "end_date" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date",
+            "description" : "区间结束日期，包含当天"
+          },
+          "count" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64",
+            "description" : "区间内新增且目前仍在关注的作者数"
+          }
+        }
       },
       "FocusSyncVO" : {
         "description" : "用户关注关系同步数据",
