@@ -1,11 +1,10 @@
 package com.hcsy.spring.application.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 
@@ -13,15 +12,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
-import org.springframework.data.relational.core.query.Query;
 
 import com.hcsy.spring.entity.po.Article;
+import com.hcsy.spring.infra.repository.ArticleRepository;
 
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,13 +29,14 @@ class WarehouseSyncServiceImplTest {
     private static final LocalDateTime UPDATED_AFTER = LocalDateTime.parse("2026-04-01T00:00:00");
 
     @Mock
-    private R2dbcEntityTemplate entityTemplate;
+    private ArticleRepository articleRepository;
 
     private WarehouseSyncServiceImpl warehouseSyncService;
 
     @BeforeEach
     void setUp() {
-        warehouseSyncService = new WarehouseSyncServiceImpl(entityTemplate);
+        warehouseSyncService = new WarehouseSyncServiceImpl(articleRepository, null, null, null, null, null, null,
+            null);
     }
 
     @Test
@@ -48,13 +47,13 @@ class WarehouseSyncServiceImplTest {
                 && error.getMessage().contains("unknown"))
             .verify();
 
-        verify(entityTemplate, never()).select(any(Query.class), ArgumentMatchers.<Class<Article>>any());
+        verify(articleRepository, never()).findFirstByOrderByUpdateAtDescIdDesc();
     }
 
     @Test
     @DisplayName("资源不存在时返回空页并跳过区间查询")
     void returnsEmptyPageWhenNoData() {
-        stubSelect(Flux.empty());
+        when(articleRepository.findFirstByOrderByUpdateAtDescIdDesc()).thenReturn(Mono.empty());
 
         StepVerifier.create(warehouseSyncService.sync("articles", null, 1, 10))
             .assertNext(page -> {
@@ -64,13 +63,13 @@ class WarehouseSyncServiceImplTest {
             })
             .verifyComplete();
 
-        verify(entityTemplate, times(1)).select(any(Query.class), ArgumentMatchers.<Class<Article>>any());
+        verify(articleRepository, times(1)).findFirstByOrderByUpdateAtDescIdDesc();
     }
 
     @Test
     @DisplayName("非法页码与超限每页大小被归一化后查询")
     void normalizesPageAndSizeBeforeQuery() {
-        stubSelect(Flux.just(article(UPPER_WATERMARK)), Flux.empty());
+        stubPage(null, 5001, Flux.empty());
 
         StepVerifier.create(warehouseSyncService.sync("articles", null, 0, 6000))
             .assertNext(page -> {
@@ -80,13 +79,13 @@ class WarehouseSyncServiceImplTest {
             })
             .verifyComplete();
 
-        verify(entityTemplate, times(2)).select(any(Query.class), ArgumentMatchers.<Class<Article>>any());
+        verify(articleRepository).findWarehousePage(null, UPPER_WATERMARK, 0, 5001);
     }
 
     @Test
     @DisplayName("存在下一条数据时标记 hasMore 并将结果裁剪到请求条数")
     void trimsResultAndFlagsHasMore() {
-        stubSelect(Flux.just(article(UPPER_WATERMARK)),
+        stubPage(UPDATED_AFTER, 3,
             Flux.just(article(UPPER_WATERMARK), article(UPPER_WATERMARK), article(UPPER_WATERMARK)));
 
         StepVerifier.create(warehouseSyncService.sync("articles", UPDATED_AFTER, 1, 2))
@@ -98,13 +97,10 @@ class WarehouseSyncServiceImplTest {
             .verifyComplete();
     }
 
-    /**
-     * 按调用顺序给定 select 的返回：服务先查水位线上界，再查区间增量数据
-     */
-    @SafeVarargs
-    private final void stubSelect(Flux<Article> first, Flux<Article>... rest) {
-        doReturn(first, (Object[]) rest).when(entityTemplate)
-            .select(any(Query.class), ArgumentMatchers.<Class<Article>>any());
+    private void stubPage(LocalDateTime lower, int limit, Flux<Article> rows) {
+        when(articleRepository.findFirstByOrderByUpdateAtDescIdDesc())
+            .thenReturn(Mono.just(article(UPPER_WATERMARK)));
+        when(articleRepository.findWarehousePage(lower, UPPER_WATERMARK, 0, limit)).thenReturn(rows);
     }
 
     private Article article(LocalDateTime updateAt) {

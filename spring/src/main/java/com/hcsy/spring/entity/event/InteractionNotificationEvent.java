@@ -20,6 +20,7 @@ public record InteractionNotificationEvent(
 
         private final String value;
 
+        /** 初始化互动通知类型的标识 */
         Type(String value) {
             this.value = value;
         }

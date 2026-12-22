@@ -34,6 +34,7 @@ public class HttpCode {
     // 服务不可用
     public static final int SERVICE_UNAVAILABLE = 503;
 
+    /** 禁止实例化 HTTP 状态码常量类 */
     private HttpCode() {
     }
 }

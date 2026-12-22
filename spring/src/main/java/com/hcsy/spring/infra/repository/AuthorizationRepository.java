@@ -1,5 +1,7 @@
 package com.hcsy.spring.infra.repository;
 
+import java.util.List;
+
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
@@ -26,5 +28,5 @@ public interface AuthorizationRepository extends ReactiveCrudRepository<Authoriz
     /** 将已删除账号的授权标记为解绑 */
     @Modifying
     @Query("UPDATE `authorization` SET deleted = 1, update_at = CURRENT_TIMESTAMP(6) WHERE active_user_id IN (:userIds)")
-    Mono<Integer> markDeletedByUserIds(java.util.List<Long> userIds);
+    Mono<Integer> markDeletedByUserIds(List<Long> userIds);
 }

@@ -89,6 +89,7 @@ public interface CategoryService {
     Mono<Map<Long, SubCategoryWithParentVO>> getSubCategorySnapshot();
 
     // 新增：供内部接口使用的方法
+    /** 查询全部分类及其子分类 */
     Flux<Category> listAllCategories();
 
     /**

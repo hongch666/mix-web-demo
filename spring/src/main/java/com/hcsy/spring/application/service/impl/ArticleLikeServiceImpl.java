@@ -121,6 +121,7 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
 
     // ==================== 统计方法 ====================
 
+    /** 统计全部文章点赞记录数量 */
     @Override
     public Mono<Long> getTotalLikes() {
         return articleLikeRepository.count();

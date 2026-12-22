@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.NotificationOutboxService;
@@ -56,8 +55,6 @@ class CommentsServiceImplTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private R2dbcEntityTemplate entityTemplate;
-    @Mock
     private TransactionalOperator transactionalOperator;
 
     @Mock
@@ -71,7 +68,7 @@ class CommentsServiceImplTest {
     @BeforeEach
     void setUp() {
         commentsService = new CommentsServiceImpl(commentsRepository, articleRepository, userRepository,
-            entityTemplate, transactionalOperator, fastAPIClient, notificationOutboxService);
+            transactionalOperator, fastAPIClient, notificationOutboxService);
     }
 
     @Test

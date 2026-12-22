@@ -2,6 +2,7 @@ package com.hcsy.spring.application.service.impl;
 
 import static org.mockito.Mockito.when;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,11 +48,11 @@ class OssReferenceServiceImplTest {
         StepVerifier.create(service.listOssReferenceUrls())
             .assertNext(urls -> {
                 // Spring 只返回原始链接并按空值过滤、去重；域名过滤由 NestJS 侧完成
-                org.junit.jupiter.api.Assertions.assertEquals(3, urls.size());
-                org.junit.jupiter.api.Assertions.assertTrue(urls.contains(AVATAR));
-                org.junit.jupiter.api.Assertions.assertTrue(
+                Assertions.assertEquals(3, urls.size());
+                Assertions.assertTrue(urls.contains(AVATAR));
+                Assertions.assertTrue(
                     urls.contains("https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pdf/guide.pdf"));
-                org.junit.jupiter.api.Assertions.assertTrue(
+                Assertions.assertTrue(
                     urls.contains("https://example.com/doc"));
             })
             .verifyComplete();
@@ -70,9 +71,9 @@ class OssReferenceServiceImplTest {
 
         StepVerifier.create(service.listOssReferenceUrls())
             .assertNext(urls -> {
-                org.junit.jupiter.api.Assertions.assertEquals(2, urls.size());
-                org.junit.jupiter.api.Assertions.assertTrue(urls.contains("https://example.com/doc"));
-                org.junit.jupiter.api.Assertions.assertTrue(
+                Assertions.assertEquals(2, urls.size());
+                Assertions.assertTrue(urls.contains("https://example.com/doc"));
+                Assertions.assertTrue(
                     urls.contains("https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pdf/a.pdf"));
             })
             .verifyComplete();
@@ -86,7 +87,7 @@ class OssReferenceServiceImplTest {
         when(categoryReferenceRepository.findAllWithPdfOrLink()).thenReturn(Flux.empty());
 
         StepVerifier.create(service.listOssReferenceUrls())
-            .assertNext(urls -> org.junit.jupiter.api.Assertions.assertTrue(urls.isEmpty()))
+            .assertNext(urls -> Assertions.assertTrue(urls.isEmpty()))
             .verifyComplete();
     }
 

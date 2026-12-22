@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Set;
 
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -143,7 +144,7 @@ class DataSyncAspectTest {
 
         ArgumentCaptor<ChangeEvent> captor = ArgumentCaptor.forClass(ChangeEvent.class);
         verify(asyncSyncService).syncNeo4jAsync(anyString(), anyString(), captor.capture());
-        assertEquals(java.util.List.of(7L), captor.getValue().getIds());
+        assertEquals(List.of(7L), captor.getValue().getIds());
     }
 
     private Mono<?> invoke(Mono<Result<?>> upstream, Long id) throws Throwable {

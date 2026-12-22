@@ -287,4 +287,9 @@ public final class RedisKeys {
     public static String lockTokenRefresh(String refreshToken) {
         return LOCK_TOKEN_REFRESH_PREFIX + refreshToken;
     }
+
+    /** 同步事件投递的分布式锁键 */
+    public static String lockTaskSyncOutbox() {
+        return "lock:task:sync:outbox";
+    }
 }

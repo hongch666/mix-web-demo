@@ -1,6 +1,7 @@
 package com.hcsy.spring.web.controller;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -178,10 +179,10 @@ public class FocusController {
     @ApiLog(value = "内部获取时间段内粉丝数", skipMq = true)
     public Mono<Result<Long>> getFollowersInPeriod(
         @PathVariable Long userId,
-        @RequestParam @org.springframework.format.annotation.DateTimeFormat(
-            iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime startDate,
-        @RequestParam @org.springframework.format.annotation.DateTimeFormat(
-            iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime endDate) {
+        @RequestParam @DateTimeFormat(
+            iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+        @RequestParam @DateTimeFormat(
+            iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
         return focusService.getFollowersInPeriod(userId, startDate, endDate).map(Result::success);
     }
 

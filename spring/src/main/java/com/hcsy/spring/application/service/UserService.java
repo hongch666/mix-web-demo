@@ -189,7 +189,10 @@ public interface UserService {
      */
     Mono<User> createAiUser(AiUserProfileDTO profile);
 
+    /** 更新指定 AI 用户的资料 */
     Mono<Void> updateAiUser(Long userId, AiUserProfileDTO profile);
+
+    /** 按创建请求新增用户 */
     Mono<User> createUser(UserCreateDTO userDto);
 
     /**

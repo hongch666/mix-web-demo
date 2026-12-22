@@ -80,4 +80,40 @@ public interface CommentsRepository extends ReactiveCrudRepository<Comments, Lon
     @Query("SELECT * FROM comments WHERE update_time > :after ORDER BY update_time DESC, id DESC LIMIT :limit")
     Flux<Comments> findLatestAfterForSync(
         @Param("after") LocalDateTime after, @Param("limit") int limit);
+
+    /** 评论筛选与计数共享的查询条件 */
+    String FILTERED_COMMENTS = """
+        FROM comments
+        WHERE user_id IN (:userIds)
+            AND (:matchArticle = FALSE OR article_id IN (:articleIds))
+            AND (:contentPattern IS NULL OR content LIKE :contentPattern)
+        """;
+
+    /** 按用户、文章与可选内容筛选评论，使用固定排序列 */
+    @Query("SELECT * " + FILTERED_COMMENTS + """
+        ORDER BY CASE WHEN :byStar THEN star END DESC,
+                 CASE WHEN NOT :byStar THEN create_time END DESC
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<Comments> findFiltered(List<Long> userIds, boolean matchArticle, List<Long> articleIds,
+        String contentPattern, boolean byStar, int limit, long offset);
+
+    /** 统计与评论分页一致的记录 */
+    @Query("SELECT COUNT(*) " + FILTERED_COMMENTS)
+    Mono<Long> countFiltered(List<Long> userIds, boolean matchArticle, List<Long> articleIds, String contentPattern);
+
+    /** 流式读取指定文章的用户评论 */
+    Flux<Comments> findByArticleIdAndUserIdInOrderByCreateTimeDesc(Long articleId, Collection<Long> userIds);
+
+    /** 获取数仓同步的最新水位线记录 */
+    Mono<Comments> findFirstByOrderByUpdateTimeDescIdDesc();
+
+    /** 查询数仓水位线范围内的记录，包含空水位线 */
+    @Query("""
+        SELECT * FROM `comments`
+        WHERE update_time IS NULL OR (update_time <= :upperBound AND (:updatedAfter IS NULL OR update_time > :updatedAfter))
+        ORDER BY update_time, id
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<Comments> findWarehousePage(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
 }

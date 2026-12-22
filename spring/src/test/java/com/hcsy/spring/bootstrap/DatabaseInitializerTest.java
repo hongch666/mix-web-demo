@@ -46,6 +46,7 @@ class DatabaseInitializerTest {
         Scripts.CREATE_LIKES_TABLE,
         Scripts.CREATE_COLLECTS_TABLE,
         Scripts.CREATE_FOCUS_TABLE,
+        Scripts.CREATE_SYNC_EVENT_OUTBOX_TABLE,
         Scripts.CREATE_NOTIFICATION_OUTBOX_TABLE
     };
 
@@ -98,7 +99,7 @@ class DatabaseInitializerTest {
     void should_execute_statements_in_declared_order() {
         StepVerifier.create(initializer.initializeDatabase()).verifyComplete();
 
-        assertThat(executedSql).hasSize(17);
+        assertThat(executedSql).hasSize(18);
         int subCategoryIndex = executedSql.indexOf(Scripts.CREATE_SUBCATEGORY_TABLE);
         assertThat(subCategoryIndex).isGreaterThan(-1);
         for (String script : BASE_TABLE_SCRIPTS) {

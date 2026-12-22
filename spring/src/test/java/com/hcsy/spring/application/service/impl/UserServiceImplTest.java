@@ -25,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openapitools.jackson.nullable.JsonNullable;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.EmailVerificationService;
@@ -816,7 +817,7 @@ class UserServiceImplTest {
         when(userRepository.findByPhone(PHONE)).thenReturn(Mono.empty());
         when(smsVerificationService.verifyCode(PHONE, VERIFICATION_CODE, "bind")).thenReturn(Mono.just(true));
         when(userRepository.updatePhone(USER_ID, PHONE))
-            .thenReturn(Mono.error(new org.springframework.dao.DuplicateKeyException("uk_user_phone")));
+            .thenReturn(Mono.error(new DuplicateKeyException("uk_user_phone")));
 
         StepVerifier.create(userService.bindPhone(USER_ID, PHONE, VERIFICATION_CODE))
             .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.PHONE_ALREADY_BOUND))

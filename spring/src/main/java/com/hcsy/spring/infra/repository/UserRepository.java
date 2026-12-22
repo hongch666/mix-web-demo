@@ -126,4 +126,16 @@ public interface UserRepository extends ReactiveCrudRepository<User, Long> {
      */
     @Query("SELECT img FROM user WHERE img IS NOT NULL")
     Flux<String> findAllImgs();
+
+    /** 获取数仓同步的最新水位线记录 */
+    Mono<User> findFirstByOrderByUpdateAtDescIdDesc();
+
+    /** 查询数仓水位线范围内的记录，包含空水位线 */
+    @Query("""
+        SELECT * FROM `user`
+        WHERE update_at IS NULL OR (update_at <= :upperBound AND (:updatedAfter IS NULL OR update_at > :updatedAfter))
+        ORDER BY update_at, id
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<User> findWarehousePage(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
 }

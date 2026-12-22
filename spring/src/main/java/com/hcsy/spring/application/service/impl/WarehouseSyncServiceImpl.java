@@ -4,17 +4,22 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.data.domain.Sort;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
-import org.springframework.data.relational.core.query.Criteria;
-import org.springframework.data.relational.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ReflectionUtils;
 
 import com.hcsy.spring.application.service.WarehouseSyncService;
 import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.constants.SyncResource;
 import com.hcsy.spring.common.constants.WarehouseResources;
 import com.hcsy.spring.common.constants.WarehouseResources.ResourceSpec;
+import com.hcsy.spring.infra.repository.ArticleCollectRepository;
+import com.hcsy.spring.infra.repository.ArticleLikeRepository;
+import com.hcsy.spring.infra.repository.ArticleRepository;
+import com.hcsy.spring.infra.repository.CategoryRepository;
+import com.hcsy.spring.infra.repository.CommentsRepository;
+import com.hcsy.spring.infra.repository.FocusRepository;
+import com.hcsy.spring.infra.repository.SubCategoryRepository;
+import com.hcsy.spring.infra.repository.UserRepository;
 
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +33,14 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public class WarehouseSyncServiceImpl implements WarehouseSyncService {
 
-    private final R2dbcEntityTemplate entityTemplate;
+    private final ArticleRepository articleRepository;
+    private final UserRepository userRepository;
+    private final CategoryRepository categoryRepository;
+    private final SubCategoryRepository subCategoryRepository;
+    private final ArticleLikeRepository articleLikeRepository;
+    private final ArticleCollectRepository articleCollectRepository;
+    private final CommentsRepository commentsRepository;
+    private final FocusRepository focusRepository;
 
     /**
      * 启动期校验资源规格：水位线属性写错时直接启动失败，而不是等到第一次同步才抛 SQL 错误
@@ -60,53 +72,40 @@ public class WarehouseSyncServiceImpl implements WarehouseSyncService {
 
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 5000);
-        int offset = (safePage - 1) * safeSize;
-        return findLatest(spec.entityType(), spec.watermarkProperty())
-            .map(spec.watermarkGetter())
-            .flatMap(upperBound -> findUpdated(spec.entityType(), spec.watermarkProperty(), updatedAfter,
-                upperBound, offset, safeSize + 1)
+        return switch (resource) {
+            case SyncResource.ARTICLES -> syncTable(spec, articleRepository.findFirstByOrderByUpdateAtDescIdDesc(),
+                articleRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.USER -> syncTable(spec, userRepository.findFirstByOrderByUpdateAtDescIdDesc(),
+                userRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.CATEGORY -> syncTable(spec, categoryRepository.findFirstByOrderByUpdateTimeDescIdDesc(),
+                categoryRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.SUB_CATEGORY ->
+                syncTable(spec, subCategoryRepository.findFirstByOrderByUpdateTimeDescIdDesc(),
+                    subCategoryRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.LIKES -> syncTable(spec, articleLikeRepository.findFirstByOrderByCreatedTimeDescIdDesc(),
+                articleLikeRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.COLLECTS ->
+                syncTable(spec, articleCollectRepository.findFirstByOrderByCreatedTimeDescIdDesc(),
+                    articleCollectRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.COMMENTS -> syncTable(spec, commentsRepository.findFirstByOrderByUpdateTimeDescIdDesc(),
+                commentsRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            case SyncResource.FOCUS -> syncTable(spec, focusRepository.findFirstByOrderByCreatedTimeDescIdDesc(),
+                focusRepository::findWarehousePage, updatedAfter, safePage, safeSize);
+            default -> Mono.error(new IllegalArgumentException(
+                String.format(Messages.WAREHOUSE_UNSUPPORTED_RESOURCE, resource)));
+        };
+    }
+
+    /** 按原水位线和页边界查询指定表的同步数据 */
+    private Mono<SyncPage> syncTable(ResourceSpec spec, Mono<?> latest, WarehousePageQuery query,
+        LocalDateTime updatedAfter, int page, int size) {
+        int offset = (page - 1) * size;
+        return latest.flatMap(row -> Mono.justOrEmpty(spec.watermarkGetter().apply(row)))
+            .flatMap(upperBound -> query.fetch(updatedAfter, upperBound, offset, size + 1)
                 .map(spec.rowMapper())
                 .collectList()
-                .map(rows -> toPage(rows, safePage, safeSize, upperBound)))
-            .defaultIfEmpty(new SyncPage(List.of(), safePage, safeSize, false, updatedAfter));
-    }
-
-    /**
-     * 按水位线字段倒序查询最近的一条记录，用于取同步上界；水位线为 NULL 的行排在最后，不会成为上界
-     */
-    private <T> Mono<T> findLatest(Class<T> entityType, String watermarkProperty) {
-        Query query = Query.empty()
-            .sort(Sort.by(Sort.Order.desc(watermarkProperty), Sort.Order.desc("id")))
-            .limit(1);
-        return entityTemplate.select(query, entityType).next();
-    }
-
-    /**
-     * 分页查询水位线字段落在指定区间内且按水位线升序排列的实体，用于数仓增量同步抓取
-     *
-     * updatedAfter 为空表示全量同步（取上界以内的全部数据）；水位线为 NULL 的行在 SQL 里不满足
-     * 「大于」比较，只按区间过滤会永远同步不到，因此额外放行 NULL：这类行每次同步都会被带出
-     * （不受上界约束），但不会漏数据；表上水位线字段都有默认值，正常情况下集合为空
-     */
-    private <T> Flux<T> findUpdated(
-        Class<T> entityType,
-        String watermarkProperty,
-        LocalDateTime updatedAfter,
-        LocalDateTime upperBound,
-        int offset,
-        int limit) {
-        Criteria ranged = Criteria.where(watermarkProperty).lessThanOrEquals(upperBound);
-        if (updatedAfter != null) {
-            ranged = Criteria.where(watermarkProperty)
-                .greaterThan(updatedAfter)
-                .and(Criteria.where(watermarkProperty).lessThanOrEquals(upperBound));
-        }
-        Criteria criteria = ranged.or(Criteria.where(watermarkProperty).isNull());
-        Query query = Query.query(criteria)
-            .sort(Sort.by(Sort.Order.asc(watermarkProperty), Sort.Order.asc("id")))
-            .limit(limit)
-            .offset(offset);
-        return entityTemplate.select(query, entityType);
+                .map(rows -> toPage(rows, page, size, upperBound)))
+            .defaultIfEmpty(new SyncPage(List.of(), page, size, false, updatedAfter));
     }
 
     /**
@@ -120,5 +119,12 @@ public class WarehouseSyncServiceImpl implements WarehouseSyncService {
         boolean hasMore = rows.size() > size;
         List<Map<String, Object>> result = hasMore ? rows.subList(0, size) : rows;
         return new SyncPage(result, page, size, hasMore, upperWatermark);
+    }
+
+    /** 表 Repository 提供的数仓分页方法 */
+    @FunctionalInterface
+    private interface WarehousePageQuery {
+        /** 按上下界读取一页记录 */
+        Flux<?> fetch(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
     }
 }

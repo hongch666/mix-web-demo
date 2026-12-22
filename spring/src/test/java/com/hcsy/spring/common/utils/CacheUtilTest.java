@@ -7,10 +7,12 @@ import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.ReactiveRedisMessageListenerContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -30,8 +32,8 @@ class CacheUtilTest {
     void loadsSourceOnMiss() {
         RedisUtil redis = mock(RedisUtil.class);
         ReactiveRedisMessageListenerContainer listener = mock(ReactiveRedisMessageListenerContainer.class);
-        when(listener.receive(org.mockito.ArgumentMatchers.any(ChannelTopic[].class)))
-            .thenReturn(reactor.core.publisher.Flux.empty());
+        when(listener.receive(ArgumentMatchers.any(ChannelTopic[].class)))
+            .thenReturn(Flux.empty());
         when(redis.get("k")).thenReturn(Mono.empty());
         when(redis.set("k", "\"v\"", 10)).thenReturn(Mono.just(true));
         CacheUtil util = new CacheUtil(redis, new ObjectMapper(), listener,

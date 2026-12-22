@@ -133,6 +133,7 @@ public class CommentsController {
             .map(Result::success);
     }
 
+    /** 返回可用于生成评论的 AI 作者 */
     @GetMapping("/ai/authors")
     @Operation(summary = "查询可见的 AI 评论作者")
     @RequirePermission(roles = { "admin" })
@@ -234,6 +235,7 @@ public class CommentsController {
         return commentsService.save(comments).thenReturn(Result.<Void>success());
     }
 
+    /** 替换指定文章的 AI 评论 */
     @PostMapping("/internal/ai/replace/{articleId}")
     @Operation(summary = "按作者替换 AI 评论（内部）")
     @RequireInternalToken

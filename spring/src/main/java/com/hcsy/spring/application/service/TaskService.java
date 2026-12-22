@@ -15,4 +15,7 @@ public interface TaskService {
      * 手动触发一次通知 outbox 投递任务，任务流程在后台异步执行并立即返回Mono空信号
      */
     Mono<Void> triggerNotificationOutbox();
+
+    /** 后台触发同步事件投递任务 */
+    Mono<Void> triggerSyncOutbox();
 }

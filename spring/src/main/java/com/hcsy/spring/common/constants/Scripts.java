@@ -315,24 +315,28 @@ public final class Scripts {
         ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '通用通知事件 outbox'
         """;
 
-    // ===== 业务查询 SQL =====
-
-    /**
-     * 导出 Excel 的多表 JOIN 查询，包含作者、分类、点赞、收藏与作者被关注数统计
-     */
-    public static final String EXPORT_ARTICLES_EXCEL_SQL = """
-        SELECT a.id AS id, a.title AS title, a.content AS content, a.user_id AS user_id,
-               u.name AS username, a.tags AS tags, a.status AS status,
-               a.create_at AS create_at, a.update_at AS update_at, a.views AS views,
-               a.sub_category_id AS sub_category_id, sc.name AS sub_category_name,
-               c.id AS category_id, c.name AS category_name,
-               (SELECT COUNT(*) FROM likes l WHERE l.article_id = a.id) AS like_count,
-               (SELECT COUNT(*) FROM collects cl WHERE cl.article_id = a.id) AS collect_count,
-               (SELECT COUNT(*) FROM focus f WHERE f.focus_id = a.user_id) AS author_follow_count
-        FROM articles a
-        LEFT JOIN `user` u ON a.user_id = u.id
-        LEFT JOIN sub_category sc ON a.sub_category_id = sc.id
-        LEFT JOIN category c ON sc.category_id = c.id
-        ORDER BY a.id
+    /** 同步事件及逐目标投递状态表 */
+    public static final String CREATE_SYNC_EVENT_OUTBOX_TABLE = """
+        CREATE TABLE IF NOT EXISTS sync_event_outbox (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
+            event_id VARCHAR(64) NOT NULL COMMENT '同步事件幂等键',
+            target VARCHAR(16) NOT NULL COMMENT '同步目标：es / vector / neo4j / warehouse',
+            resource VARCHAR(32) NOT NULL COMMENT '资源名，见 SyncResource',
+            change_type VARCHAR(16) NOT NULL COMMENT '变更类型：insert / update / delete',
+            payload JSON NOT NULL COMMENT 'SyncEventMessage 消息载荷',
+            dedupe_key VARCHAR(128) NULL COMMENT '高频事件合并键，普通事件为空',
+            status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '投递状态：pending / sent / failed',
+            attempts INT NOT NULL DEFAULT 0 COMMENT '已尝试次数',
+            next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '下次重试时间',
+            sent_at DATETIME(3) NULL COMMENT '确认投递时间',
+            last_error VARCHAR(512) NOT NULL DEFAULT '' COMMENT '最近一次投递错误',
+            created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
+            UNIQUE KEY uk_event_target (event_id, target),
+            UNIQUE KEY uk_dedupe_key (dedupe_key),
+            KEY idx_status_retry (status, next_attempt_at, id),
+            KEY idx_status_sent_at (status, sent_at),
+            KEY idx_status_created_at (status, created_at)
+        ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '同步事件 outbox';
         """;
+
 }

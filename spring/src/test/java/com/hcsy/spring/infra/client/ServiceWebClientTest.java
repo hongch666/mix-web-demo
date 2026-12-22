@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,7 @@ import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.ServiceClientProperties;
+import com.hcsy.spring.observability.MetricsRecorder;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -132,7 +134,7 @@ class ServiceWebClientTest {
             .verifyComplete();
 
         assertEquals(3, attempts.get());
-        verify(logger).error(anyString(), org.mockito.ArgumentMatchers.any(Throwable.class));
+        verify(logger).error(anyString(), ArgumentMatchers.any(Throwable.class));
     }
 
     private ServiceWebClient createClient(
@@ -155,7 +157,7 @@ class ServiceWebClientTest {
             CircuitBreakerRegistry.ofDefaults(),
             retryRegistry,
             new ServiceClientProperties(Duration.ofSeconds(1)),
-            mock(com.hcsy.spring.observability.MetricsRecorder.class));
+            mock(MetricsRecorder.class));
     }
 
     private ClientResponse jsonResponse(String body) {

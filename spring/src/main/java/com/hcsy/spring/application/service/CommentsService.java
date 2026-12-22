@@ -1,5 +1,6 @@
 package com.hcsy.spring.application.service;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.hcsy.spring.entity.dto.AiCommentsReplaceDTO;
@@ -50,7 +51,8 @@ public interface CommentsService {
     /**
      * 按ID批量查询评论并转为Neo4j同步视图对象
      */
-    Mono<List<CommentSyncVO>> getCommentSyncByIds(java.util.Collection<Long> ids);
+    Mono<List<CommentSyncVO>> getCommentSyncByIds(Collection<Long> ids);
+
     /**
      * 按用户名、文章标题、内容条件分页查询普通用户评论
      */
@@ -94,7 +96,7 @@ public interface CommentsService {
     /**
      * 批量查询评论，供内部服务按主键精确同步
      */
-    Flux<Comments> listByIds(java.util.Collection<Long> ids);
+    Flux<Comments> listByIds(Collection<Long> ids);
 
     /**
      * 删除指定评论，评论不存在时抛出404异常
@@ -111,7 +113,10 @@ public interface CommentsService {
      */
     Mono<Void> replaceAiComments(Long articleId, AiCommentsReplaceDTO dto);
 
+    /** 列出已配置的 AI 评论作者 */
     Mono<List<UserVO>> listConfiguredAiAuthors();
+
+    /** 统计指定文章的 AI 评论数量 */
     Mono<Long> getAiCommentsNumByArticleId(Long articleId);
 
     /**

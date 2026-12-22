@@ -138,20 +138,6 @@ public class Messages {
     /** 增加阅读量失败时文章不存在或更新失败的提示 */
     public static final String ADD_VIEW_ARTICLE = "增加阅读量失败：文章不存在或更新失败";
 
-    // ===== ES/Vector/数仓同步 =====
-
-    /** 同步目标名称：ES */
-    public static final String SYNC_TARGET_ES = "ES";
-    /** 同步目标名称：向量库 */
-    public static final String SYNC_TARGET_VECTOR = "向量库";
-    /** 同步目标名称：数仓 */
-    public static final String SYNC_TARGET_WAREHOUSE = "数仓";
-    /** 触发同步的日志消息模板 */
-    public static final String SYNC_TARGETS = "触发同步：%s...";
-    /** 同步事件发送到 MQ 成功的日志消息模板 */
-    public static final String SYNC_MQ_PUBLISH_SUCCESS = "同步事件已发送到 MQ，target=%s，队列=%s";
-    /** 同步事件发送到 MQ 失败的日志消息模板 */
-    public static final String SYNC_MQ_PUBLISH_FAIL = "同步事件发送到 MQ 失败，target=%s，队列=%s，错误=%s";
     // ===== ClickHouse 数仓同步 =====
 
     /** 数仓同步资源不受支持的日志消息 */
@@ -161,10 +147,6 @@ public class Messages {
     /** 数仓同步资源的水位线属性在实体上不存在的错误消息 */
     public static final String WAREHOUSE_SPEC_INVALID_PROPERTY = "数仓同步资源 %s 的水位线属性 %s 在实体 %s 上不存在";
 
-    // ===== Neo4j 同步任务描述 =====
-
-    /** Neo4j 同步任务开始执行的日志消息 */
-    public static final String NEO4J_SYNC_TASK_START_MESSAGE = "Neo4j 同步任务开始执行，方法: %s，操作: %s";
     // ===== 缓存清理 =====
 
     /** 缓存写入失败的日志消息 */
@@ -297,8 +279,6 @@ public class Messages {
     public static final String ADMIN_PASS = "用户具有管理员权限，直接通过";
     /** 资源已对外公开免登录校验通过的日志消息 */
     public static final String PUBLIC_RESOURCE_PASS = "资源已对外公开，跳过登录与权限校验";
-    /** 取消发布文章触发知识图谱删除的操作描述 */
-    public static final String UNPUBLISH_GRAPH_SYNC_DESCRIPTION = "取消发布了1篇文章，同步删除知识图谱节点";
     /** 权限不足无法执行操作的提示 */
     public static final String NO_PERMISSION = "权限不足，无法执行此操作";
     /** 获取目标资源 ID 失败的日志前缀 */
@@ -469,4 +449,20 @@ public class Messages {
 
     /** 标记尚未登记的第三方登录平台 */
     public static final String UNSUPPORTED_OAUTH_PROVIDER = "未登记的 OAuth 平台：";
+    // ===== 同步事件投递 =====
+
+    /** 同步事件投递失败时记录行号与原因 */
+    public static final String SYNC_OUTBOX_RETRY = "同步事件投递重试，记录 ";
+
+    /** 入队或确认更新后输出实际变更行数 */
+    public static final String SYNC_OUTBOX_ROWS_CHANGED = "同步事件 Outbox 更新行数：%s";
+
+    /** 分别记录已发送和失败记录的清理行数 */
+    public static final String SYNC_OUTBOX_CLEANED = "同步事件 Outbox 清理完成，已发送：%s，失败：%s";
+
+    /** 同步入队失败时记录原事件与目标 */
+    public static final String SYNC_OUTBOX_ENQUEUE_FAILED = "同步事件入队失败，事件：%s，资源：%s，目标：%s，原因：%s";
+
+    /** 取消发布文章触发知识图谱删除的操作描述 */
+    public static final String UNPUBLISH_GRAPH_SYNC_DESCRIPTION = "取消发布了1篇文章，同步删除知识图谱节点";
 }

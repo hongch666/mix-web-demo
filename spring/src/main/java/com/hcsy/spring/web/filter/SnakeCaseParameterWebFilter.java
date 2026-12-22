@@ -54,6 +54,7 @@ public class SnakeCaseParameterWebFilter implements WebFilter {
 
         MultiValueMap<String, String> mergedParams = mergeParams(queryParams);
         return new ServerHttpRequestDecorator(request) {
+            /** 返回归一化后的请求查询参数 */
             @Override
             public MultiValueMap<String, String> getQueryParams() {
                 return mergedParams;
@@ -89,6 +90,7 @@ public class SnakeCaseParameterWebFilter implements WebFilter {
                     .wrap(encodeFormBody(mergedParams).getBytes(StandardCharsets.UTF_8));
 
                 ServerHttpRequestDecorator decorated = new ServerHttpRequestDecorator(request) {
+                    /** 返回归一化后的请求体数据 */
                     @Override
                     public Flux<DataBuffer> getBody() {
                         return Flux.just(encoded);

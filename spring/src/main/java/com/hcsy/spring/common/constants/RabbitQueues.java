@@ -34,6 +34,7 @@ public final class RabbitQueues {
     /** ClickHouse 数仓增量同步队列，由 FastAPI 消费局部刷新数仓 */
     public static final String WAREHOUSE_SYNC = "warehouse-sync-queue";
 
+    /** 禁止实例化 RabbitMQ 队列常量类 */
     private RabbitQueues() {
     }
 }

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,7 +11,6 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiFunction;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,8 +20,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.r2dbc.core.DatabaseClient;
-import org.springframework.r2dbc.core.RowsFetchSpec;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.hcsy.spring.application.service.AsyncSyncService;
@@ -33,7 +29,6 @@ import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
-import com.hcsy.spring.common.constants.Scripts;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.entity.dto.ArticleCreateDTO;
 import com.hcsy.spring.entity.dto.ArticleUpdateDTO;
@@ -79,12 +74,6 @@ class ArticleServiceImplTest {
     private CategoryService categoryService;
     @Mock
     private TransactionalOperator transactionalOperator;
-    @Mock
-    private DatabaseClient databaseClient;
-    @Mock
-    private DatabaseClient.GenericExecuteSpec executeSpec;
-    @Mock
-    private RowsFetchSpec<ArticleExcelRow> rowsFetchSpec;
 
     private ArticleServiceImpl articleService;
 
@@ -92,7 +81,7 @@ class ArticleServiceImplTest {
     void setUp() {
         articleService = new ArticleServiceImpl(articleRepository, articleLikeRepository, articleCollectRepository,
             commentsRepository, userRepository, userService, categoryService, asyncSyncService,
-            notificationOutboxService, transactionalOperator, databaseClient);
+            notificationOutboxService, transactionalOperator);
     }
 
     @Test
@@ -582,9 +571,7 @@ class ArticleServiceImplTest {
         ArticleExcelRow row = new ArticleExcelRow(
             1L, "标题", "正文", USER_ID, "alice", "go,java", 1, createdAt, createdAt, 10,
             2, "子分类", 3L, "分类", 4L, 5L, 6L);
-        when(databaseClient.sql(Scripts.EXPORT_ARTICLES_EXCEL_SQL)).thenReturn(executeSpec);
-        doReturn(rowsFetchSpec).when(executeSpec).map(any(BiFunction.class));
-        when(rowsFetchSpec.all()).thenReturn(Flux.just(row));
+        when(articleRepository.findExcelRows()).thenReturn(Flux.just(row));
 
         StepVerifier.create(articleService.getArticlesForExcelExport())
             .assertNext(list -> {

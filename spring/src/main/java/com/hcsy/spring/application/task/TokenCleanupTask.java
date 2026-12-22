@@ -146,18 +146,21 @@ public class TokenCleanupTask {
     }
 
     // 响应式链路会切换线程，span 无法通过 makeCurrent 自动贯穿整个链条，因此在每个日志点把任务 span 显式置为当前，让 SimpleLogger 取到本次执行的 trace_id
+    /** 在任务追踪上下文中记录信息日志 */
     private void logInfo(Span span, String message) {
         try (Scope ignored = span.makeCurrent()) {
             logger.info(message);
         }
     }
 
+    /** 在任务追踪上下文中记录告警日志 */
     private void logWarning(Span span, String message) {
         try (Scope ignored = span.makeCurrent()) {
             logger.warning(message);
         }
     }
 
+    /** 在任务追踪上下文中记录异常日志 */
     private void logError(Span span, String message, Throwable error) {
         try (Scope ignored = span.makeCurrent()) {
             logger.error(message, error);

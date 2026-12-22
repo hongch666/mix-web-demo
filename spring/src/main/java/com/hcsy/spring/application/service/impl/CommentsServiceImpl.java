@@ -12,10 +12,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Sort;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
-import org.springframework.data.relational.core.query.Criteria;
-import org.springframework.data.relational.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
@@ -60,7 +56,6 @@ public class CommentsServiceImpl implements CommentsService {
     private final CommentsRepository commentsRepository;
     private final ArticleRepository articleRepository;
     private final UserRepository userRepository;
-    private final R2dbcEntityTemplate entityTemplate;
     private final TransactionalOperator transactionalOperator;
     private final FastAPIClient fastAPIClient;
     private final NotificationOutboxService notificationOutboxService;
@@ -184,8 +179,7 @@ public class CommentsServiceImpl implements CommentsService {
      */
     @Override
     public Mono<PageDTO<Comments>> listCommentsByUserId(long page, long size, Long userId) {
-        Criteria criteria = Criteria.where("user_id").is(userId);
-        return queryPage(criteria, page, size, Sort.by(Sort.Direction.DESC, "create_time"));
+        return queryPage(List.of(userId), List.of(), null, false, page, size);
     }
 
     /**
@@ -201,11 +195,7 @@ public class CommentsServiceImpl implements CommentsService {
                     if (userIds.isEmpty()) {
                         return Mono.just(emptyPage(page, size));
                     }
-                    Criteria criteria = Criteria.where("article_id").is(articleId).and("user_id").in(userIds);
-                    Sort sort = "star".equals(sortWay)
-                        ? Sort.by(Sort.Direction.DESC, "star")
-                        : Sort.by(Sort.Direction.DESC, "create_time");
-                    return queryPage(criteria, page, size, sort);
+                    return queryPage(userIds, List.of(articleId), null, "star".equals(sortWay), page, size);
                 }))
             .switchIfEmpty(Mono.just(emptyPage(page, size)));
     }
@@ -222,10 +212,7 @@ public class CommentsServiceImpl implements CommentsService {
                     if (userIds.isEmpty()) {
                         return Flux.empty();
                     }
-                    Query query = Query
-                        .query(Criteria.where("article_id").is(articleId).and("user_id").in(userIds))
-                        .sort(Sort.by(Sort.Direction.DESC, "create_time"));
-                    return entityTemplate.select(Comments.class).matching(query).all();
+                    return commentsRepository.findByArticleIdAndUserIdInOrderByCreateTimeDesc(articleId, userIds);
                 }));
     }
 
@@ -303,6 +290,7 @@ public class CommentsServiceImpl implements CommentsService {
         return transactionalOperator.transactional(operation);
     }
 
+    /** 列出已配置的 AI 评论作者 */
     @Override
     public Mono<List<UserVO>> listConfiguredAiAuthors() {
         return configuredAiUsers(null)
@@ -316,6 +304,7 @@ public class CommentsServiceImpl implements CommentsService {
             .collectList();
     }
 
+    /** 替换指定文章的 AI 评论 */
     @Override
     public Mono<Void> replaceAiComments(Long articleId, AiCommentsReplaceDTO dto) {
         Set<Long> authors = dto.comments().stream().map(AiCommentsReplaceDTO.Item::userId).collect(Collectors.toSet());
@@ -350,6 +339,7 @@ public class CommentsServiceImpl implements CommentsService {
 
     // ==================== 统计方法 ====================
 
+    /** 统计指定文章的 AI 评论数量 */
     @Override
     public Mono<Long> getAiCommentsNumByArticleId(Long articleId) {
         return configuredAiUsers(null).map(User::getId)
@@ -428,6 +418,8 @@ public class CommentsServiceImpl implements CommentsService {
             .collectList()
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
+
+    /** 查询符合筛选条件的已配置 AI 用户 */
     private Flux<User> configuredAiUsers(String username) {
         return fastAPIClient.getConfiguredAiUserIds().flatMapMany(ids -> {
             if (ids.isEmpty()) {
@@ -497,27 +489,24 @@ public class CommentsServiceImpl implements CommentsService {
             if (users.isEmpty() || (hasText(queryDTO.getArticleTitle()) && articles.isEmpty())) {
                 return Mono.just(emptyPage(page, size));
             }
-            Criteria criteria = Criteria.where("user_id").in(users);
-            if (hasText(queryDTO.getArticleTitle())) {
-                criteria = criteria.and("article_id").in(articles);
-            }
-            if (hasText(queryDTO.getContent())) {
-                criteria = criteria.and("content").like("%" + queryDTO.getContent() + "%");
-            }
-            return queryPage(criteria, page, size, Sort.by(Sort.Direction.DESC, "create_time"));
+            List<Long> articleFilter = hasText(queryDTO.getArticleTitle()) ? articles : List.of();
+            String contentPattern = hasText(queryDTO.getContent()) ? "%" + queryDTO.getContent() + "%" : null;
+            return queryPage(users, articleFilter, contentPattern, false, page, size);
         });
     }
 
     /**
      * 按条件与排序执行评论分页查询，同时返回记录与总数
      */
-    private Mono<PageDTO<Comments>> queryPage(Criteria criteria, long page, long size, Sort sort) {
+    private Mono<PageDTO<Comments>> queryPage(List<Long> userIds, List<Long> articleIds, String contentPattern,
+        boolean byStar, long page, long size) {
         long offset = Math.max(0, page - 1) * Math.max(1, size);
         int limit = (int) Math.max(1, Math.min(size, 1000));
-        Query dataQuery = Query.query(criteria).sort(sort).offset(offset).limit(limit);
-        Query countQuery = Query.query(criteria);
-        Mono<List<Comments>> records = entityTemplate.select(Comments.class).matching(dataQuery).all().collectList();
-        Mono<Long> total = entityTemplate.count(countQuery, Comments.class);
+        boolean matchArticle = !articleIds.isEmpty();
+        List<Long> boundArticleIds = matchArticle ? articleIds : List.of(0L);
+        Mono<List<Comments>> records = commentsRepository
+            .findFiltered(userIds, matchArticle, boundArticleIds, contentPattern, byStar, limit, offset).collectList();
+        Mono<Long> total = commentsRepository.countFiltered(userIds, matchArticle, boundArticleIds, contentPattern);
         return Mono.zip(records, total).map(result -> page(page, size, result.getT2(), result.getT1()));
     }
 

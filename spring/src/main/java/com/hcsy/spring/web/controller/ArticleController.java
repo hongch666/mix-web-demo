@@ -225,6 +225,7 @@ public class ArticleController {
         return articleService.getArticleDetailsByTitle(title).map(Result::success);
     }
 
+    /** 批量查询指定文章的统计信息 */
     @PostMapping("/internal/stats/batch")
     @Operation(summary = "批量查询文章统计数据（内部）", description = "一次返回阅读量、点赞、收藏、粉丝与评论评分，供内部服务远程调用")
     @RequireInternalToken
@@ -237,6 +238,7 @@ public class ArticleController {
 
     // ==================== 统计接口 ====================
 
+    /** 查询全部文章的总浏览量 */
     @GetMapping("/internal/statistics/total-views")
     @Operation(summary = "获取文章总阅读量（内部）", description = "获取所有文章的总阅读量，供内部服务远程调用")
     @RequireInternalToken
@@ -326,6 +328,8 @@ public class ArticleController {
         @RequestParam(required = false) String updatedAfter) {
         return articleService.getNeo4jSyncArticles(updatedAfter).map(Result::success);
     }
+
+    /** 按 ID 查询文章详情 */
     private Mono<Result<ArticleWithCategoryVO>> findArticleDetail(Long id) {
         return articleService.getArticleDetail(id)
             .map(Result::success)

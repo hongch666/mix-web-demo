@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.PageRequest;
@@ -236,6 +238,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     // ==================== 内部接口方法 ====================
 
+    /** 查询全部分类及其子分类 */
     @Override
     public Flux<Category> listAllCategories() {
         return categoryRepository.findAll();
@@ -250,11 +253,11 @@ public class CategoryServiceImpl implements CategoryService {
             .collectList()
             .flatMapMany(subCategories -> {
                 // 收集所有分类ID，批量查询，避免 N+1 问题
-                java.util.Set<Long> categoryIds = subCategories.stream()
+                Set<Long> categoryIds = subCategories.stream()
                     .map(SubCategory::getCategoryId)
-                    .collect(java.util.stream.Collectors.toSet());
+                    .collect(Collectors.toSet());
                 return categoryRepository.findAllById(categoryIds)
-                    .collectMap(Category::getId, java.util.function.Function.identity())
+                    .collectMap(Category::getId, Function.identity())
                     .flatMapMany(categoryMap -> Flux.fromIterable(subCategories)
                         .map(subCategory -> {
                             Category category = categoryMap.get(subCategory.getCategoryId());

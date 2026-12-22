@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Positive;
 public record AiCommentsReplaceDTO(
     @Schema(description = "本次成功生成的评论") @NotEmpty List<@Valid Item> comments) {
 
+    /** 单条待替换的 AI 评论内容 */
     public record Item(
         @Schema(description = "AI 作者 ID") @JsonAlias("user_id") @NotNull @Positive Long userId,
         @Schema(description = "评论正文") @NotBlank String content,

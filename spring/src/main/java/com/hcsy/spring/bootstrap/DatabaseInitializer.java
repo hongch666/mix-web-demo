@@ -49,6 +49,7 @@ public class DatabaseInitializer {
             execute(Scripts.CREATE_LIKES_TABLE),
             execute(Scripts.CREATE_COLLECTS_TABLE),
             execute(Scripts.CREATE_FOCUS_TABLE),
+            execute(Scripts.CREATE_SYNC_EVENT_OUTBOX_TABLE),
             execute(Scripts.CREATE_NOTIFICATION_OUTBOX_TABLE));
 
         return baseTables
