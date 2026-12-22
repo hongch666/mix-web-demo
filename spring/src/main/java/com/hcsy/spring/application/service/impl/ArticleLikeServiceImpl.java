@@ -136,6 +136,14 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
     }
 
     /**
+     * 实现统计指定作者已发布文章收到的点赞总数
+     */
+    @Override
+    public Mono<Long> getAuthorReceivedLikes(Long userId) {
+        return articleLikeRepository.countByArticleAuthorId(userId);
+    }
+
+    /**
      * 实现计算每篇文章的平均点赞数，结果保留两位小数
      */
     @Override

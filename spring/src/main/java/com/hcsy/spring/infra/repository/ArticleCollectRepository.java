@@ -54,6 +54,16 @@ public interface ArticleCollectRepository extends ReactiveCrudRepository<Article
     Mono<Long> countByArticleId(Long articleId);
 
     /**
+     * 统计指定作者已发布文章收到的收藏总数
+     */
+    @Query("""
+        SELECT COUNT(*) FROM collects AS c
+        INNER JOIN articles AS a ON c.article_id = a.id
+        WHERE a.user_id = :userId AND a.status = 1
+        """)
+    Mono<Long> countByArticleAuthorId(@Param("userId") Long userId);
+
+    /**
      * 批量统计多篇文章的收藏数，避免 N+1 查询
      */
     @Query("""

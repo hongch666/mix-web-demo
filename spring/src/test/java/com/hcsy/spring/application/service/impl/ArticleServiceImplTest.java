@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -249,6 +250,7 @@ class ArticleServiceImplTest {
         when(articleCollectRepository.deleteByArticleId(ARTICLE_ID)).thenReturn(Mono.empty());
         when(commentsRepository.deleteByArticleId(ARTICLE_ID)).thenReturn(Mono.empty());
         when(asyncSyncService.syncNeo4jAsync(any(), any(), any())).thenReturn(Mono.empty());
+        when(asyncSyncService.syncWarehouseAsync(any(), any(), any(), any())).thenReturn(Mono.empty());
         stubTransactional();
 
         StepVerifier.create(articleService.updateArticle(dto, true)).expectNext(true).verifyComplete();
@@ -257,6 +259,7 @@ class ArticleServiceImplTest {
         verify(articleCollectRepository).deleteByArticleId(ARTICLE_ID);
         verify(commentsRepository).deleteByArticleId(ARTICLE_ID);
         verify(asyncSyncService).syncNeo4jAsync(any(), any(), any());
+        verify(asyncSyncService, times(3)).syncWarehouseAsync(any(), any(), any(), any());
     }
 
     @Test

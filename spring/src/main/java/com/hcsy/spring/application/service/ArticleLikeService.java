@@ -49,6 +49,11 @@ public interface ArticleLikeService {
     Mono<Long> getUserTotalLikes(Long userId);
 
     /**
+     * 统计指定作者已发布文章收到的点赞总数
+     */
+    Mono<Long> getAuthorReceivedLikes(Long userId);
+
+    /**
      * 获取每篇文章的平均点赞数
      */
     Mono<Double> getAverageLikes();

@@ -272,4 +272,13 @@ public class CommentsController {
         return commentsService.getMonthlyCommentTrend(userId).map(Result::success);
     }
 
+    /** 内部接口，返回指定用户发表的评论总数 */
+    @GetMapping("/internal/statistics/user/{userId}")
+    @Operation(summary = "获取用户评论总数（内部）", description = "返回指定用户发表的评论总数，供内部服务远程调用")
+    @RequireInternalToken
+    @ApiLog(value = "内部获取用户评论总数", skipMq = true)
+    public Mono<Result<Long>> getUserTotalComments(@PathVariable Long userId) {
+        return commentsService.getUserTotalComments(userId).map(Result::success);
+    }
+
 }

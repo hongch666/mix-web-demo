@@ -492,13 +492,26 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     /**
-     * 清空文章关联的点赞、收藏与评论，用于取消发布
+     * 清空文章关联的点赞、收藏与评论，用于取消发布，并同步向数仓发出删除事件
      */
     private Mono<Void> clearArticleInteractions(Long articleId) {
         return Mono.when(
             articleLikeRepository.deleteByArticleId(articleId),
             articleCollectRepository.deleteByArticleId(articleId),
-            commentsRepository.deleteByArticleId(articleId));
+            commentsRepository.deleteByArticleId(articleId)).then(
+                Mono.when(
+                    enqueueUnpublishRelationDelete(SyncResource.LIKES, articleId),
+                    enqueueUnpublishRelationDelete(SyncResource.COLLECTS, articleId),
+                    enqueueUnpublishRelationDelete(SyncResource.COMMENTS, articleId)));
+    }
+
+    /**
+     * 文章取消发布清空互动后向数仓发出删除事件，携带文章主键供数仓按文章键清理关联关系
+     */
+    private Mono<Void> enqueueUnpublishRelationDelete(String resource, Long articleId) {
+        ChangeEvent event = ChangeEvent.of(resource, SyncChangeType.DELETE, List.of(articleId),
+            SyncAction.UNPUBLISH.value());
+        return asyncSyncService.syncWarehouseAsync(null, null, Set.of(resource), event);
     }
 
     /**

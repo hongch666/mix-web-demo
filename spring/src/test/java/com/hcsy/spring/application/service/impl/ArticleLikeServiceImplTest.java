@@ -214,6 +214,14 @@ class ArticleLikeServiceImplTest {
         StepVerifier.create(articleLikeService.getUserTotalLikes(USER_ID)).expectNext(5L).verifyComplete();
     }
 
+    @Test
+    @DisplayName("作者文章获赞总数按其已发布文章统计")
+    void getAuthorReceivedLikesCountsByArticleAuthor() {
+        when(articleLikeRepository.countByArticleAuthorId(USER_ID)).thenReturn(Mono.just(3L));
+
+        StepVerifier.create(articleLikeService.getAuthorReceivedLikes(USER_ID)).expectNext(3L).verifyComplete();
+    }
+
     /**
      * 构造指定发布状态的文章实体
      */

@@ -130,6 +130,11 @@ public interface CommentsService {
     Mono<MapDataVO> getMonthlyCommentTrend(Long userId);
 
     /**
+     * 统计指定用户发表的评论总数
+     */
+    Mono<Long> getUserTotalComments(Long userId);
+
+    /**
      * 获取评论数据，用于Neo4j同步
      *
      * @param updatedAfter
