@@ -203,7 +203,10 @@ async def test_get_user_article_stats_defaults_to_zero_when_missing(
     ("method_name", "path"),
     [
         ("get_user_total_likes", "/likes/internal/statistics/user/7"),
+        ("get_user_received_likes", "/likes/internal/statistics/author/7"),
         ("get_user_total_collects", "/collects/internal/statistics/user/7"),
+        ("get_user_received_collects", "/collects/internal/statistics/author/7"),
+        ("get_user_total_comments", "/comments/internal/statistics/user/7"),
         ("get_user_total_followers", "/focus/internal/statistics/follower/7"),
     ],
 )

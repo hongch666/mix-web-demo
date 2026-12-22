@@ -350,11 +350,38 @@ class SpringClient:
         )
         return int(result.get("data") or 0)
 
+    async def get_user_received_likes(self, user_id: int) -> int:
+        """获取用户已发布文章收到的点赞总数"""
+        result: dict[str, Any] = await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path=f"/likes/internal/statistics/author/{user_id}",
+            method="GET",
+        )
+        return int(result.get("data") or 0)
+
     async def get_user_total_collects(self, user_id: int) -> int:
         """获取用户的收藏记录总数"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
             path=f"/collects/internal/statistics/user/{user_id}",
+            method="GET",
+        )
+        return int(result.get("data") or 0)
+
+    async def get_user_received_collects(self, user_id: int) -> int:
+        """获取用户已发布文章收到的收藏总数"""
+        result: dict[str, Any] = await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path=f"/collects/internal/statistics/author/{user_id}",
+            method="GET",
+        )
+        return int(result.get("data") or 0)
+
+    async def get_user_total_comments(self, user_id: int) -> int:
+        """获取用户发表的评论总数"""
+        result: dict[str, Any] = await call_remote_service(
+            service_name=self.SERVICE_NAME,
+            path=f"/comments/internal/statistics/user/{user_id}",
             method="GET",
         )
         return int(result.get("data") or 0)

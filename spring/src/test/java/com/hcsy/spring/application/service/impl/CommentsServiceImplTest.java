@@ -364,6 +364,16 @@ class CommentsServiceImplTest {
         verify(commentsRepository, never()).deleteByArticleIdAndUserIdIn(any(), anyList());
     }
 
+    @Test
+    @DisplayName("用户评论总数按用户统计")
+    void getUserTotalCommentsCountsByUser() {
+        when(commentsRepository.countByUserId(NORMAL_USER_ID)).thenReturn(Mono.just(6L));
+
+        StepVerifier.create(commentsService.getUserTotalComments(NORMAL_USER_ID))
+            .expectNext(6L)
+            .verifyComplete();
+    }
+
     private void stubTransactional() {
         when(transactionalOperator.transactional(any(Mono.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));

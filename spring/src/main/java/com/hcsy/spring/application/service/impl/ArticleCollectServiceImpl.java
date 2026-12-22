@@ -136,6 +136,14 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
     }
 
     /**
+     * 实现统计指定作者已发布文章收到的收藏总数
+     */
+    @Override
+    public Mono<Long> getAuthorReceivedCollects(Long userId) {
+        return articleCollectRepository.countByArticleAuthorId(userId);
+    }
+
+    /**
      * 实现计算每篇文章的平均收藏数，结果保留两位小数
      */
     @Override

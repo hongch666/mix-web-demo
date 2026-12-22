@@ -347,38 +347,117 @@ def _snapshot_tables_by_resource() -> dict[str, set[str]]:
     return mapping
 
 
-async def _purge_deleted_resources(events: Optional[list[dict[str, Any]]]) -> set[str]:
-    """按变更事件中的 resource 与 ids 清理数仓当前态快照，保留行为日志与聚合统计"""
-    deleted_ids: dict[str, set[int]] = {}
+def _extract_event_ids(event: dict[str, Any]) -> set[int]:
+    """提取变更事件中的合法正整数主键"""
+    return {
+        int(item)
+        for item in event.get("ids") or []
+        if item is not None and int(item) > 0
+    }
+
+
+async def _relation_dirty_partitions(
+    table: str,
+    time_column: str,
+    key_column: str,
+    predicate: str,
+    params: dict[str, Any],
+) -> set[str]:
+    """按业务键查询待删除关系行所属月份分区，删除前先确定受影响的分区"""
+    sql = WarehouseScripts.ODS_RELATION_PARTITION_SQL.format(
+        table=table,
+        time_column=time_column,
+        predicate=predicate.format(column=key_column),
+    )
+    rows = await execute_clickhouse_query(sql, params)
+    return {str(row[0]) for row in rows if row and row[0]}
+
+
+async def _delete_relation_rows(
+    table: str,
+    time_column: str,
+    key_column: str,
+    where_by_user: bool,
+    ids: set[int],
+    user_id: int,
+) -> set[str]:
+    """按业务键删除关系类 ODS 行并返回删除前所在的月份分区"""
+    params: dict[str, Any] = {"ids": tuple(sorted(ids))}
+    predicate = WarehouseScripts.RELATION_DELETE_PREDICATE_BY_KEY
+    if where_by_user:
+        params["user_id"] = user_id
+        predicate = WarehouseScripts.RELATION_DELETE_PREDICATE_BY_USER_AND_KEY
+    partitions = await _relation_dirty_partitions(
+        table, time_column, key_column, predicate, params
+    )
+    await execute_clickhouse_sql(
+        f"ALTER TABLE warehouse.{table} "
+        + WarehouseScripts.ODS_RELATION_DELETE_SQL.format(
+            predicate=predicate.format(column=key_column)
+        ),
+        params,
+    )
+    return partitions
+
+
+async def _purge_deleted_resources(
+    events: Optional[list[dict[str, Any]]],
+) -> tuple[set[str], set[str]]:
+    """按变更事件中的资源、操作类型与触发用户清理数仓当前态快照，返回受影响源表与需要重建的分区"""
+    deleted_by_id: dict[str, set[int]] = {}
+    changed: set[str] = set()
+    dirty_partitions: set[str] = set()
     for event in events or []:
         if str(event.get("change_type") or "") != "delete":
             continue
-        resource = str(event.get("resource") or "")
-        ids = {int(item) for item in event.get("ids") or [] if item is not None}
-        if resource and ids:
-            deleted_ids.setdefault(resource, set()).update(ids)
-    if not deleted_ids:
-        return set()
+        resource = str(event.get("resource") or "").strip()
+        if not resource:
+            continue
+        ids = _extract_event_ids(event)
+        if not ids:
+            continue
+        action = str(event.get("action") or "")
+        trigger_user_id = int(event.get("trigger_user_id") or 0)
+        # 关系类事件的 ids 是文章或被关注用户主键，需结合触发用户定位待删除的关系行
+        relation_key = WarehouseScripts.RELATION_ODS_KEYS.get(resource)
+        if relation_key and trigger_user_id > 0:
+            table, key_column, time_column = relation_key
+            dirty_partitions |= await _delete_relation_rows(
+                table, time_column, key_column, True, ids, trigger_user_id
+            )
+            changed.add(table)
+            continue
+        # 文章取消发布会级联清空点赞、收藏与评论，按文章主键删除关联互动
+        if action == "unpublish":
+            cascade_key = WarehouseScripts.ARTICLE_RELATION_CASCADE_KEYS.get(resource)
+            if cascade_key:
+                table, key_column, time_column = cascade_key
+                dirty_partitions |= await _delete_relation_rows(
+                    table, time_column, key_column, False, ids, 0
+                )
+                changed.add(table)
+                continue
+        deleted_by_id.setdefault(resource, set()).update(ids)
 
-    mapping = _snapshot_tables_by_resource()
-    changed: set[str] = set()
-    for resource, ids in deleted_ids.items():
-        for table_name in mapping.get(resource, set()):
-            await execute_clickhouse_sql(
-                f"ALTER TABLE warehouse.{table_name} "
-                f"{WarehouseScripts.SNAPSHOT_DELETE_BY_IDS}",
-                {"ids": tuple(sorted(ids))},
-            )
-            changed.add(table_name)
-        # 删除分类会级联删除其子分类，子分类行需按 category_id 一并清理，避免 dim_category 残留
-        if resource == "category":
-            await execute_clickhouse_sql(
-                "ALTER TABLE warehouse.ods_sub_category "
-                f"{WarehouseScripts.SNAPSHOT_DELETE_BY_CATEGORY_IDS}",
-                {"category_ids": tuple(sorted(ids))},
-            )
-            changed.add("ods_sub_category")
-    return changed
+    if deleted_by_id:
+        mapping = _snapshot_tables_by_resource()
+        for resource, ids in deleted_by_id.items():
+            for table_name in mapping.get(resource, set()):
+                await execute_clickhouse_sql(
+                    f"ALTER TABLE warehouse.{table_name} "
+                    f"{WarehouseScripts.SNAPSHOT_DELETE_BY_IDS}",
+                    {"ids": tuple(sorted(ids))},
+                )
+                changed.add(table_name)
+            # 删除分类会级联删除其子分类，子分类行需按 category_id 一并清理，避免 dim_category 残留
+            if resource == "category":
+                await execute_clickhouse_sql(
+                    "ALTER TABLE warehouse.ods_sub_category "
+                    f"{WarehouseScripts.SNAPSHOT_DELETE_BY_CATEGORY_IDS}",
+                    {"category_ids": tuple(sorted(ids))},
+                )
+                changed.add("ods_sub_category")
+    return changed, dirty_partitions
 
 
 async def _existing_log_partitions(table_name: str) -> set[str]:
@@ -630,9 +709,10 @@ async def _sync_warehouse(
             changed_sources.add(table_name)
         dirty_partitions |= partitions
     try:
-        purged_resources = await _purge_deleted_resources(events)
+        purged_resources, purged_partitions = await _purge_deleted_resources(events)
         if purged_resources:
             changed_sources |= purged_resources
+        dirty_partitions |= purged_partitions
         if nestjs_client and _should_sync_log_sources(resources):
             article_log_result, api_log_result = await asyncio.gather(
                 _sync_article_logs(nestjs_client),

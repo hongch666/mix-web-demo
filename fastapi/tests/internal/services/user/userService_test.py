@@ -402,17 +402,22 @@ async def test_user_profile_prefers_clickhouse(service_deps) -> None:
 
     assert await service.get_user_profile_service(7) is profile
     spring.get_user_article_stats.assert_not_awaited()
+    spring.get_user_received_likes.assert_not_awaited()
 
 
-# ClickHouse 失败时并行调用多个远端统计并归一空值
+# ClickHouse 失败时并行调用远端当前关系统计并归一空值
 @pytest.mark.anyio
-async def test_user_profile_degrades_to_parallel_remote_calls(service_deps) -> None:
+async def test_user_profile_degrades_to_current_relation_calls(service_deps) -> None:
     service, spring, _nestjs, mapper = service_deps
     mapper.get_user_profile.side_effect = RuntimeError("clickhouse down")
     spring.get_user_article_stats.return_value = {"total": 4, "total_views": "12"}
-    spring.get_user_total_likes.return_value = None
-    spring.get_user_total_collects.return_value = 6
+    spring.get_user_total_likes.return_value = 13
+    spring.get_user_total_collects.return_value = None
+    spring.get_user_received_likes.return_value = 2
+    spring.get_user_received_collects.return_value = 3
     spring.get_user_total_followers.return_value = 8
+    spring.get_user_total_comments.return_value = 5
+    spring.get_author_follow_statistics.return_value = {"totalAuthors": 9}
 
     result = await service.get_user_profile_service(7)
 
@@ -421,17 +426,18 @@ async def test_user_profile_degrades_to_parallel_remote_calls(service_deps) -> N
         "user_name": "",
         "total_articles": 4,
         "total_views_received": 12,
-        "total_likes_received": 0,
-        "total_collects_received": 6,
+        "total_likes_received": 2,
+        "total_collects_received": 3,
         "total_followers": 8,
-        "total_likes_given": 0,
+        "total_likes_given": 13,
         "total_collects_given": 0,
-        "total_comments": 0,
-        "total_focus": 0,
+        "total_comments": 5,
+        "total_focus": 9,
         "last_active_time": None,
     }
     spring.get_user_article_stats.assert_awaited_once_with(7)
-    spring.get_user_total_followers.assert_awaited_once_with(7)
+    spring.get_user_received_likes.assert_awaited_once_with(7)
+    spring.get_user_total_comments.assert_awaited_once_with(7)
 
 
 # 远端统计失败时用户画像向上抛出异常
@@ -440,9 +446,6 @@ async def test_user_profile_remote_failure_propagates(service_deps) -> None:
     service, spring, _nestjs, mapper = service_deps
     mapper.get_user_profile.side_effect = RuntimeError("clickhouse down")
     spring.get_user_article_stats.side_effect = RuntimeError("spring down")
-    spring.get_user_total_likes.return_value = 0
-    spring.get_user_total_collects.return_value = 0
-    spring.get_user_total_followers.return_value = 0
 
     with pytest.raises(RuntimeError, match="spring down"):
         await service.get_user_profile_service(7)

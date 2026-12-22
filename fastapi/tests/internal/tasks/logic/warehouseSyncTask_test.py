@@ -893,7 +893,7 @@ async def test_purge_deleted_resources_uses_event_resource_and_ids(
     execute = AsyncMock()
     monkeypatch.setattr(task, "execute_clickhouse_sql", execute)
 
-    changed = await task._purge_deleted_resources(
+    changed, partitions = await task._purge_deleted_resources(
         [
             {"resource": "articles", "change_type": "delete", "ids": [101, 102]},
             {"resource": "category", "change_type": "delete", "ids": [7]},
@@ -907,6 +907,7 @@ async def test_purge_deleted_resources_uses_event_resource_and_ids(
         "ods_category",
         "ods_sub_category",
     }
+    assert partitions == set()
     calls = [call.args[0] for call in execute.await_args_list]
     assert any("warehouse.ods_articles" in sql for sql in calls)
     assert any("warehouse.dwd_article_event" in sql for sql in calls)
@@ -922,3 +923,96 @@ async def test_purge_deleted_resources_uses_event_resource_and_ids(
         for call in execute.await_args_list
         if "ids" in call.args[1]
     )
+
+
+# 关系取消事件按触发用户与文章或被关注用户主键删除关系行，并收集受影响月份分区
+@pytest.mark.anyio
+async def test_purge_relation_deletes_by_trigger_user_and_business_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executed: list[tuple[str, dict | None]] = []
+
+    async def fake_execute(sql: str, parameters: dict | None = None) -> None:
+        executed.append((sql, parameters))
+
+    async def fake_query(sql: str, parameters: dict | None = None) -> list[tuple[str]]:
+        assert "formatDateTime" in sql
+        return [("202612",), ("202601",)]
+
+    monkeypatch.setattr(task, "execute_clickhouse_sql", fake_execute)
+    monkeypatch.setattr(task, "execute_clickhouse_query", fake_query)
+
+    changed, partitions = await task._purge_deleted_resources(
+        [
+            {
+                "resource": "likes",
+                "change_type": "delete",
+                "ids": [23289],
+                "action": "unlike",
+                "trigger_user_id": 3003,
+            },
+            {
+                "resource": "focus",
+                "change_type": "delete",
+                "ids": [2577],
+                "action": "unfocus",
+                "trigger_user_id": 3003,
+            },
+        ]
+    )
+
+    assert changed == {"ods_likes", "ods_focus"}
+    assert partitions == {"202612", "202601"}
+    assert executed == [
+        (
+            "ALTER TABLE warehouse.ods_likes "
+            "DELETE WHERE user_id = %(user_id)s AND article_id IN %(ids)s "
+            "SETTINGS mutations_sync = 2",
+            {"user_id": 3003, "ids": (23289,)},
+        ),
+        (
+            "ALTER TABLE warehouse.ods_focus "
+            "DELETE WHERE user_id = %(user_id)s AND focus_id IN %(ids)s "
+            "SETTINGS mutations_sync = 2",
+            {"user_id": 3003, "ids": (2577,)},
+        ),
+    ]
+
+
+# 文章取消发布级联清理互动时按文章主键删除关联关系行，不按评论主键误删
+@pytest.mark.anyio
+async def test_purge_unpublish_cascade_deletes_relations_by_article_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executed: list[tuple[str, dict | None]] = []
+
+    async def fake_execute(sql: str, parameters: dict | None = None) -> None:
+        executed.append((sql, parameters))
+
+    async def fake_query(sql: str, parameters: dict | None = None) -> list[tuple[str]]:
+        return [("202612",)]
+
+    monkeypatch.setattr(task, "execute_clickhouse_sql", fake_execute)
+    monkeypatch.setattr(task, "execute_clickhouse_query", fake_query)
+
+    changed, partitions = await task._purge_deleted_resources(
+        [
+            {
+                "resource": "comments",
+                "change_type": "delete",
+                "ids": [23289],
+                "action": "unpublish",
+                "trigger_user_id": 0,
+            }
+        ]
+    )
+
+    assert changed == {"ods_comments"}
+    assert partitions == {"202612"}
+    assert executed == [
+        (
+            "ALTER TABLE warehouse.ods_comments "
+            "DELETE WHERE article_id IN %(ids)s SETTINGS mutations_sync = 2",
+            {"ids": (23289,)},
+        )
+    ]

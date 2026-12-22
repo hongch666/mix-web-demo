@@ -6655,6 +6655,79 @@
         }
       }
     },
+    "/likes/internal/statistics/author/{userId}" : {
+      "get" : {
+        "tags" : [
+          "文章点赞模块"
+        ],
+        "summary" : "获取作者文章获赞总数（内部）",
+        "description" : "返回指定作者已发布文章收到的点赞总数，供内部服务远程调用",
+        "operationId" : "getAuthorReceivedLikes",
+        "parameters" : [
+          {
+            "name" : "user_id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultLong"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/likes/internal/neo4j-sync" : {
       "get" : {
         "tags" : [
@@ -7897,6 +7970,79 @@
         }
       }
     },
+    "/comments/internal/statistics/user/{userId}" : {
+      "get" : {
+        "tags" : [
+          "评论模块"
+        ],
+        "summary" : "获取用户评论总数（内部）",
+        "description" : "返回指定用户发表的评论总数，供内部服务远程调用",
+        "operationId" : "getUserTotalComments",
+        "parameters" : [
+          {
+            "name" : "user_id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultLong"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/comments/internal/statistics/monthly-trend/{userId}" : {
       "get" : {
         "tags" : [
@@ -8822,6 +8968,79 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ResultDouble"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "内部接口禁止外部访问",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "请求参数校验失败",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "用户未登录或登录已失效",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "服务器内部错误",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/collects/internal/statistics/author/{userId}" : {
+      "get" : {
+        "tags" : [
+          "文章收藏模块"
+        ],
+        "summary" : "获取作者文章获收藏总数（内部）",
+        "description" : "返回指定作者已发布文章收到的收藏总数，供内部服务远程调用",
+        "operationId" : "getAuthorReceivedCollects",
+        "parameters" : [
+          {
+            "name" : "user_id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultLong"
                 }
               }
             }

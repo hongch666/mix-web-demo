@@ -401,6 +401,14 @@ public class CommentsServiceImpl implements CommentsService {
     }
 
     /**
+     * 实现统计指定用户发表的评论总数
+     */
+    @Override
+    public Mono<Long> getUserTotalComments(Long userId) {
+        return commentsRepository.countByUserId(userId);
+    }
+
+    /**
      * 实现查询评论数据用于Neo4j同步，全量时仅取最近限定条数
      */
     @Override

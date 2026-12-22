@@ -49,6 +49,11 @@ public interface ArticleCollectService {
     Mono<Long> getUserTotalCollects(Long userId);
 
     /**
+     * 统计指定作者已发布文章收到的收藏总数
+     */
+    Mono<Long> getAuthorReceivedCollects(Long userId);
+
+    /**
      * 获取每篇文章的平均收藏数
      */
     Mono<Double> getAverageCollects();

@@ -69,6 +69,37 @@ class WarehouseScripts:
     )
     """按分类主键删除子分类快照行的语句片段，用于分类级联删除后的子分类清理"""
 
+    RELATION_ODS_KEYS: Final[dict[str, tuple[str, str, str]]] = {
+        "likes": ("ods_likes", "article_id", "created_time"),
+        "collects": ("ods_collects", "article_id", "created_time"),
+        "focus": ("ods_focus", "focus_id", "created_time"),
+    }
+    """关系类删除事件对应的 ODS 目标表、业务键列与时间列，事件 ids 为该业务键而非关系行主键"""
+
+    ARTICLE_RELATION_CASCADE_KEYS: Final[dict[str, tuple[str, str, str]]] = {
+        "likes": ("ods_likes", "article_id", "created_time"),
+        "collects": ("ods_collects", "article_id", "created_time"),
+        "comments": ("ods_comments", "article_id", "create_time"),
+    }
+    """文章取消发布级联清理互动对应的 ODS 目标表、业务键列与时间列"""
+
+    ODS_RELATION_DELETE_SQL: Final[str] = (
+        "DELETE WHERE {predicate} SETTINGS mutations_sync = 2"
+    )
+    """按谓词删除关系类 ODS 行的语句模板，表名与列名只由白名单填充"""
+    ODS_RELATION_PARTITION_SQL: Final[str] = (
+        "SELECT DISTINCT formatDateTime({time_column}, '%Y%m') "
+        "FROM warehouse.{table} "
+        "WHERE {predicate}"
+    )
+    """删除关系行前查询其所属月份分区，供分区表重建"""
+    RELATION_DELETE_PREDICATE_BY_USER_AND_KEY: Final[str] = (
+        "user_id = %(user_id)s AND {column} IN %(ids)s"
+    )
+    """关系取消事件按触发用户与业务键定位 ODS 行的谓词模板"""
+    RELATION_DELETE_PREDICATE_BY_KEY: Final[str] = "{column} IN %(ids)s"
+    """文章取消发布级联清理按业务键定位关联 ODS 行的谓词模板"""
+
     WATERMARK_DELETE_BY_TABLE: Final[str] = (
         "ALTER TABLE warehouse.sync_watermark DELETE WHERE table_name = %(table_name)s"
     )
@@ -531,10 +562,10 @@ class WarehouseScripts:
         INSERT INTO warehouse.ads_user_stats
         SELECT
             u.id AS user_id,
-            ifNull(g.total_likes_given, 0),
-            ifNull(g.total_collects_given, 0),
-            ifNull(g.total_comments, 0),
-            ifNull(g.total_focus, 0),
+            ifNull(gl.total_likes_given, 0),
+            ifNull(gc.total_collects_given, 0),
+            ifNull(cm.total_comments, 0),
+            ifNull(gf.total_focus, 0),
             ifNull(g.total_views_given, 0),
             ifNull(p.total_articles, 0),
             ifNull(p.total_views_received, 0),
@@ -546,12 +577,32 @@ class WarehouseScripts:
         FROM warehouse.dim_user AS u FINAL
         LEFT JOIN
         (
-            -- 文章维度缺失说明文章已删除或从未入仓，这类浏览记录不再计入 total_views_given
+            SELECT user_id, count() AS total_likes_given
+            FROM warehouse.ods_likes FINAL
+            GROUP BY user_id
+        ) AS gl ON u.id = gl.user_id
+        LEFT JOIN
+        (
+            SELECT user_id, count() AS total_collects_given
+            FROM warehouse.ods_collects FINAL
+            GROUP BY user_id
+        ) AS gc ON u.id = gc.user_id
+        LEFT JOIN
+        (
+            SELECT user_id, count() AS total_comments
+            FROM warehouse.ods_comments FINAL
+            GROUP BY user_id
+        ) AS cm ON u.id = cm.user_id
+        LEFT JOIN
+        (
+            SELECT user_id, count() AS total_focus
+            FROM warehouse.ods_focus FINAL
+            GROUP BY user_id
+        ) AS gf ON u.id = gf.user_id
+        LEFT JOIN
+        (
+            -- 浏览行为只来自事件流，文章维度缺失说明文章已删除或从未入仓，这类浏览记录不再计入 total_views_given
             SELECT ua.user_id,
-                   countIf(ua.action_type = 'like') AS total_likes_given,
-                   countIf(ua.action_type = 'collect') AS total_collects_given,
-                   countIf(ua.action_type = 'comment') AS total_comments,
-                   countIf(ua.action_type = 'focus') AS total_focus,
                    countIf(ua.action_type = 'view' AND a.id > 0) AS total_views_given,
                    max(ua.action_time) AS last_active_time
             FROM warehouse.dwd_user_action AS ua FINAL
@@ -560,56 +611,36 @@ class WarehouseScripts:
         ) AS g ON u.id = g.user_id
         LEFT JOIN
         (
+            -- 点赞与收藏按关系快照表统计当前值，关系取消或文章取消发布后对应行会从 ODS 同步删除
             SELECT a.user_id AS author_id,
                    count() AS total_articles,
                    sum(a.views) AS total_views_received,
-                   ifNull(l.like_count, 0) AS total_likes_received,
-                   ifNull(c.collect_count, 0) AS total_collects_received
+                   sum(ifNull(l.like_count, 0)) AS total_likes_received,
+                   sum(ifNull(c.collect_count, 0)) AS total_collects_received
             FROM warehouse.dwd_article_event AS a FINAL
             LEFT JOIN
             (
-                SELECT article_id, countIf(action_type = 'like') AS like_count
-                FROM warehouse.dwd_user_action FINAL
-                WHERE article_id > 0
+                SELECT article_id, count() AS like_count
+                FROM warehouse.ods_likes FINAL
                 GROUP BY article_id
             ) AS l ON a.id = l.article_id
             LEFT JOIN
             (
-                SELECT article_id, countIf(action_type = 'collect') AS collect_count
-                FROM warehouse.dwd_user_action FINAL
-                WHERE article_id > 0
+                SELECT article_id, count() AS collect_count
+                FROM warehouse.ods_collects FINAL
                 GROUP BY article_id
             ) AS c ON a.id = c.article_id
-            GROUP BY a.user_id, l.like_count, c.collect_count
+            GROUP BY a.user_id
         ) AS p ON u.id = p.author_id
         LEFT JOIN
         (
-            -- 关注行的 article_id 固定为 -1，被关注用户不在该列，需要从来源分别解析
-            -- 事件流取 content.targetUserId；关系表存量只取事件流起点之前的数据，避免与事件流重复计数
-            SELECT author_id, count() AS total_followers
-            FROM
-            (
-                -- content 内的键存在两种历史形态：写入侧为驼峰，早期经对外命名转换落库为下划线，
-                -- 读取时两种都试，否则存量关注事件解析不出作者导致粉丝数统计归零
-                SELECT toInt64OrZero(
-                    if(
-                        JSONExtractString(content, 'targetUserId') != '',
-                        JSONExtractString(content, 'targetUserId'),
-                        JSONExtractString(content, 'target_user_id')
-                    )
-                ) AS author_id
-                FROM warehouse.ods_article_log FINAL
-                WHERE action = 'focus'
-                UNION ALL
-                SELECT focus_id AS author_id
-                FROM warehouse.ods_focus FINAL
-                WHERE created_time < (SELECT ifNull(min(created_at), toDateTime('1970-01-01 00:00:00')) FROM warehouse.ods_article_log)
-            )
-            WHERE author_id > 0
-            GROUP BY author_id
+            SELECT focus_id AS author_id, count() AS total_followers
+            FROM warehouse.ods_focus FINAL
+            WHERE focus_id > 0
+            GROUP BY focus_id
         ) AS f ON u.id = f.author_id
     """
-    """刷新用户画像应用层表的 SQL"""
+    """刷新用户画像应用层表的 SQL，关系类指标按 ODS 关系快照统计当前值"""
 
     REFRESH_DWD_API_CALL: Final[str] = """
         INSERT INTO warehouse.dwd_api_call
@@ -709,6 +740,9 @@ class WarehouseScripts:
                 "dwd_article_event",
                 "ods_article_log",
                 "ods_focus",
+                "ods_likes",
+                "ods_collects",
+                "ods_comments",
             }
         ),
         "ads_api_average_speed": frozenset({"dws_api_day"}),

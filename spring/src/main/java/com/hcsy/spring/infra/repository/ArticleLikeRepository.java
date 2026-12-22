@@ -54,6 +54,16 @@ public interface ArticleLikeRepository extends ReactiveCrudRepository<ArticleLik
     Mono<Long> countByArticleId(Long articleId);
 
     /**
+     * 统计指定作者已发布文章收到的点赞总数
+     */
+    @Query("""
+        SELECT COUNT(*) FROM likes AS l
+        INNER JOIN articles AS a ON l.article_id = a.id
+        WHERE a.user_id = :userId AND a.status = 1
+        """)
+    Mono<Long> countByArticleAuthorId(@Param("userId") Long userId);
+
+    /**
      * 批量统计多篇文章的点赞数，避免 N+1 查询
      */
     @Query("""

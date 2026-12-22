@@ -215,6 +215,14 @@ class ArticleCollectServiceImplTest {
         StepVerifier.create(articleCollectService.getUserTotalCollects(USER_ID)).expectNext(4L).verifyComplete();
     }
 
+    @Test
+    @DisplayName("作者文章获收藏总数按其已发布文章统计")
+    void getAuthorReceivedCollectsCountsByArticleAuthor() {
+        when(articleCollectRepository.countByArticleAuthorId(USER_ID)).thenReturn(Mono.just(2L));
+
+        StepVerifier.create(articleCollectService.getAuthorReceivedCollects(USER_ID)).expectNext(2L).verifyComplete();
+    }
+
     /**
      * 构造指定发布状态的文章实体
      */
