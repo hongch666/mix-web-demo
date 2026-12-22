@@ -96,10 +96,10 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
     Mono<Integer> publishById(@Param("id") Long id);
 
     /**
-     * 对已发布文章的浏览量原子加一，用于浏览计数
+     * 对已发布文章的浏览量原子加一，同步刷新更新时间供数仓按水位线增量同步捕获浏览量变化
      */
     @Modifying
-    @Query("UPDATE articles SET views = views + 1, update_at = update_at WHERE id = :id AND status = 1")
+    @Query("UPDATE articles SET views = views + 1, update_at = NOW() WHERE id = :id AND status = 1")
     Mono<Integer> incrementViews(@Param("id") Long id);
 
     /**
