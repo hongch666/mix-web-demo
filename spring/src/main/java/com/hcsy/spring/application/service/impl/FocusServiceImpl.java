@@ -147,6 +147,7 @@ public class FocusServiceImpl implements FocusService {
 
     // ==================== 统计方法 ====================
 
+    /** 统计指定时间范围内的新增粉丝 */
     @Override
     public Mono<Long> getFollowersInPeriod(Long userId, LocalDateTime startDate, LocalDateTime endDate) {
         return focusRepository.countFollowersInPeriod(userId, startDate, endDate).defaultIfEmpty(0L);
@@ -220,6 +221,7 @@ public class FocusServiceImpl implements FocusService {
         });
     }
 
+    /** 将关注记录转换为粉丝 ID 分页结果 */
     private FocusFollowerIdsVO toFollowerIds(List<Focus> rows, int limit) {
         boolean hasMore = rows.size() > limit;
         List<Focus> page = hasMore ? rows.subList(0, limit) : rows;

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,10 +69,10 @@ class TokenServiceImplTest {
 
         StepVerifier.create(tokenService.refreshToken(OLD_REFRESH_TOKEN))
             .assertNext(result -> {
-                org.junit.jupiter.api.Assertions.assertEquals(NEW_ACCESS_TOKEN, result.getAccessToken());
-                org.junit.jupiter.api.Assertions.assertEquals(NEW_REFRESH_TOKEN, result.getRefreshToken());
-                org.junit.jupiter.api.Assertions.assertEquals(USER_ID, result.getUserId());
-                org.junit.jupiter.api.Assertions.assertEquals(SESSION_ID, result.getSessionId());
+                Assertions.assertEquals(NEW_ACCESS_TOKEN, result.getAccessToken());
+                Assertions.assertEquals(NEW_REFRESH_TOKEN, result.getRefreshToken());
+                Assertions.assertEquals(USER_ID, result.getUserId());
+                Assertions.assertEquals(SESSION_ID, result.getSessionId());
             })
             .verifyComplete();
 
@@ -199,9 +200,9 @@ class TokenServiceImplTest {
 
         StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/ws?token=" + ACCESS_TOKEN))
             .assertNext(identity -> {
-                org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId());
-                org.junit.jupiter.api.Assertions.assertEquals("alice", identity.getUsername());
-                org.junit.jupiter.api.Assertions.assertEquals(SESSION_ID, identity.getSessionId());
+                Assertions.assertEquals(USER_ID, identity.getUserId());
+                Assertions.assertEquals("alice", identity.getUsername());
+                Assertions.assertEquals(SESSION_ID, identity.getSessionId());
             })
             .verifyComplete();
 
@@ -215,7 +216,7 @@ class TokenServiceImplTest {
         stubValidAccessToken(ACCESS_TOKEN);
 
         StepVerifier.create(tokenService.validateGatewayAccessToken(null, null, "/sse?token=" + ACCESS_TOKEN))
-            .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
+            .assertNext(identity -> Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
         verify(jwtUtil).validateAccessToken(ACCESS_TOKEN);
@@ -254,7 +255,7 @@ class TokenServiceImplTest {
 
         StepVerifier
             .create(tokenService.validateGatewayAccessToken(null, null, "/ws?token=" + ACCESS_TOKEN + "#frag"))
-            .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
+            .assertNext(identity -> Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
         verify(jwtUtil).validateAccessToken(ACCESS_TOKEN);
@@ -269,7 +270,7 @@ class TokenServiceImplTest {
 
         StepVerifier.create(tokenService.validateGatewayAccessToken(
             "Bearer " + headerToken, null, "/articles/internal/list?token=" + ACCESS_TOKEN))
-            .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
+            .assertNext(identity -> Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
         verify(jwtUtil).validateAccessToken(headerToken);
@@ -285,7 +286,7 @@ class TokenServiceImplTest {
 
         StepVerifier
             .create(tokenService.validateGatewayAccessToken(null, headerToken, "/ws?token=" + ACCESS_TOKEN))
-            .assertNext(identity -> org.junit.jupiter.api.Assertions.assertEquals(USER_ID, identity.getUserId()))
+            .assertNext(identity -> Assertions.assertEquals(USER_ID, identity.getUserId()))
             .verifyComplete();
 
         verify(jwtUtil).validateAccessToken(headerToken);

@@ -10,6 +10,7 @@ import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import com.hcsy.spring.entity.po.Category;
 
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * 负责文章分类实体（Category）的响应式数据访问，含分页列表与 Neo4j 增量同步查询
@@ -25,4 +26,16 @@ public interface CategoryRepository extends ReactiveCrudRepository<Category, Lon
      */
     @Query("SELECT * FROM category WHERE update_time > :after")
     Flux<Category> findByUpdateTimeAfter(@Param("after") LocalDateTime after);
+
+    /** 获取数仓同步的最新水位线记录 */
+    Mono<Category> findFirstByOrderByUpdateTimeDescIdDesc();
+
+    /** 查询数仓水位线范围内的记录，包含空水位线 */
+    @Query("""
+        SELECT * FROM `category`
+        WHERE update_time IS NULL OR (update_time <= :upperBound AND (:updatedAfter IS NULL OR update_time > :updatedAfter))
+        ORDER BY update_time, id
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<Category> findWarehousePage(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
 }

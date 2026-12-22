@@ -127,6 +127,7 @@ public class UserController {
         return userService.getAllAiUsers().map(Result::success);
     }
 
+    /** 创建 AI 用户资料 */
     @PostMapping("/internal/ai")
     @Operation(summary = "创建 AI 用户（内部）")
     @RequireInternalToken
@@ -136,6 +137,7 @@ public class UserController {
             .map(user -> Result.success(BeanUtil.copyProperties(user, UserVO.class)));
     }
 
+    /** 更新指定 AI 用户的资料 */
     @PutMapping("/internal/ai/{id}")
     @Operation(summary = "更新 AI 用户资料（内部）")
     @RequireInternalToken
@@ -692,6 +694,8 @@ public class UserController {
         @RequestParam(required = false) String updatedAfter) {
         return userService.getNeo4jSyncUsers(updatedAfter).map(Result::success);
     }
+
+    /** 按 ID 查询用户详情 */
     private Mono<Result<UserVO>> findUserDetail(Long id) {
         return userService.getUserDetail(id)
             .map(Result::success)

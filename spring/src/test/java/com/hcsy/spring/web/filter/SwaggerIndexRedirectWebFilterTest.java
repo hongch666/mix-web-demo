@@ -2,6 +2,7 @@ package com.hcsy.spring.web.filter;
 
 import static org.mockito.Mockito.*;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -18,7 +19,7 @@ class SwaggerIndexRedirectWebFilterTest {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/swagger-ui/index.html").build());
         WebFilterChain chain = mock(WebFilterChain.class);
         StepVerifier.create(new SwaggerIndexRedirectWebFilter().filter(exchange, chain)).verifyComplete();
-        org.junit.jupiter.api.Assertions.assertEquals(302, exchange.getResponse().getStatusCode().value());
+        Assertions.assertEquals(302, exchange.getResponse().getStatusCode().value());
         verifyNoInteractions(chain);
     }
 }

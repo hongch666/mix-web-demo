@@ -3,6 +3,7 @@ package com.hcsy.spring.web.controller;
 import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.beans.BeanUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -190,7 +191,7 @@ public class CategoryController {
         return categoryService.listByIds(dto.getIds())
             .map(category -> {
                 CategoryVO vo = new CategoryVO();
-                org.springframework.beans.BeanUtils.copyProperties(category, vo);
+                BeanUtils.copyProperties(category, vo);
                 return vo;
             })
             .collectList()
@@ -206,7 +207,7 @@ public class CategoryController {
         return categoryService.listSubCategoriesByIds(dto.getIds())
             .map(sub -> {
                 SubCategoryVO vo = new SubCategoryVO();
-                org.springframework.beans.BeanUtils.copyProperties(sub, vo);
+                BeanUtils.copyProperties(sub, vo);
                 return vo;
             })
             .collectList()
@@ -222,7 +223,7 @@ public class CategoryController {
         return categoryService.listAllCategories()
             .map(category -> {
                 CategoryVO vo = new CategoryVO();
-                org.springframework.beans.BeanUtils.copyProperties(category, vo);
+                BeanUtils.copyProperties(category, vo);
                 return vo;
             })
             .collectList()

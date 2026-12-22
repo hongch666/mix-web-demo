@@ -1767,7 +1767,7 @@ docker system prune -af
 项目的 SQL 初始化脚本已经统一迁移到根目录的 `db/` 目录下，按数据库类型拆分管理。
 
 - `db/mysql/`：MySQL 建表脚本，按服务拆分为子目录（spring/gozero/nestjs/fastapi），每个服务只管理自己的表，每个表独立一个 SQL 文件：
-  - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox
+  - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox、sync_event_outbox
   - `gozero/`：chat_messages、realtime_user_cursors、user_notifications、realtime_connections
   - `nestjs/`：user_table_settings、oss_object、download、oauth2、task、verification_code
   - `fastapi/`：ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config
@@ -1784,7 +1784,7 @@ docker system prune -af
 
 系统服务会自动创建，也可以先执行 `db/mysql/` 下的 SQL 脚本创建基础表结构。这些脚本不包含库前缀，`CREATE DATABASE` 由使用方按需自行执行（容器初始化目录 `~/mysql/init` 在仓库之外），库名以各服务的数据库配置项为准（Spring、NestJS、FastAPI 为 `DB_MYSQL_DATABASE`，GoZero 为 `DB_MYSQL_DBNAME`）。
 
-GoZero 启动时会自动创建 `chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`，Spring 启动时会自动创建 `notification_outbox`。存量库的补列、索引新增与数据回填由运维按环境手工执行，GoZero 的 goctl ORM 输入脚本维护在 `gozero/script/sql/`。
+GoZero 启动时会自动创建 `chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`，Spring 启动时会自动创建 `notification_outbox` 与 `sync_event_outbox`。存量库的补列、索引新增与数据回填由运维按环境手工执行，GoZero 的 goctl ORM 输入脚本维护在 `gozero/script/sql/`。
 
 从文章专用 Outbox 升级时，先备份 `article_notification_outbox`，按互动通知方案第 3.2 节将文章字段回填为 JSON 并原地升级为 `notification_outbox`，核对数据后再通过 CI/CD 部署。最终建表结构见 [notification_outbox.sql](db/mysql/spring/notification_outbox.sql)。
 
@@ -2424,7 +2424,7 @@ gh workflow run smoke.yml
 
 统一使用 Cron 表达式，复杂逻辑放 `logic`，需要分布式锁时 Key 用 `lock:task:<业务>:<动作>`。同步类任务走「AOP 精确触发 + 定时全量兜底」两条路径，共用同一套下游接口，按入参是否携带变更事件分流。
 
-四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务即使当前未使用，也必须在 `/task/*` 保留内部触发接口**（如 GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/article-notify-outbox`），触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。同步类任务接口保留但不再接收增量参数（`ids`、`events`、`change_type`、`resources` 等），只触发全量/默认兜底同步；正常增量事件经 MQ 投递。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
+四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务即使当前未使用，也必须在 `/task/*` 保留内部触发接口**（如 GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/notification-outbox`、`/task/sync-outbox`），触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。同步类任务接口保留但不再接收增量参数（`ids`、`events`、`change_type`、`resources` 等），只触发全量/默认兜底同步；正常增量事件经 MQ 投递。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
 
 #### Agent 技能包（skills/mix-\*）
 
@@ -3309,7 +3309,7 @@ Spring 管理 AI 用户身份，FastAPI 通过 `ai_user_config.user_id` 关联�
 
 | 服务    | 归属表（共 25 张）                                                                                      | 说明                         |
 | ------- | ------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox（共 10 张） | 核心业务数据、通用通知 Outbox |
+| Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox、sync_event_outbox（共 11 张） | 核心业务数据、通用通知 Outbox |
 | GoZero  | chat_messages、realtime_user_cursors、user_notifications、realtime_connections（共 4 张）               | 聊天消息、实时游标、用户通知与连接审计 |
 | NestJS  | user_table_settings、oss_object、download、oauth2、task、verification_code（共 6 张）                   | 用户表格列设置、OSS 账本与审计记录 |
 | FastAPI | ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config（共 5 张）                                      | AI 对话、调用记录、记忆摘要、模型与 MCP 配置 |
@@ -3342,11 +3342,13 @@ MongoDB 与 ClickHouse 存的是可查询的业务日志，Loki 存的是运行�
 
 ### 数据同步与最终一致
 
-MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 ClickHouse 都是派生读模型。Spring 写入成功后由 `@DataSync` / `@ArticleSync` 切面在响应成功时异步发布同步事件，失败不影响主流程：`AsyncSyncServiceImpl` 按同步目标将统一 `SyncEventMessage`（`event_id`、`schema_version`、`target`、`resource`、`change_type`、`ids` 等）发布到 `es-sync-queue`、`vector-sync-queue`、`neo4j-sync-queue`、`warehouse-sync-queue`，由 GoZero / FastAPI 消费执行原有精确同步；任务接口 `/task/syncer`、`/task/vector`、`/task/sync-neo4j`、`/task/sync-warehouse` 保留为无增量参数的兜底/手动触发入口。
+MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 ClickHouse 都是派生读模型。Spring 沿用 `ArticleSyncAspect` / `DataSyncAspect` 在业务成功后采集事件，经 `AsyncSyncServiceImpl` 在独立事务中批量写入 `sync_event_outbox`。业务提交到入队完成之间的失败窗口通过现有定时兜底同步收敛。`SyncOutboxTask` 每 5 秒持 Redis 锁扫描到期事件，按同步目标批量发布并逐条检查确认与退回结果。`SyncOutboxService` 将统一 `SyncEventMessage`（`event_id`、`schema_version`、`target`、`resource`、`change_type`、`ids` 等）发布到 `es-sync-queue`、`vector-sync-queue`、`neo4j-sync-queue`、`warehouse-sync-queue`，由 GoZero / FastAPI 消费执行原有精确同步；任务接口 `/task/syncer`、`/task/vector`、`/task/sync-neo4j`、`/task/sync-warehouse` 保留为无增量参数的兜底/手动触发入口。
 
 定时任务提供全量兜底：GoZero 每小时执行 MySQL 到 ES 的同步，FastAPI 每 24 小时增量同步向量与 Neo4j、每 7 天做一次 Neo4j 全量清理、每 10 分钟同步数仓。向量同步用 Redis 中文章标题、内容与标签的 MD5 判断是否需要重建；增量数据用时间戳水位，日志表用 Mongo ObjectId 游标，水位统一落 ClickHouse `sync_watermark`。
 
 删除传播走墓碑机制：NestJS 删除日志前先写 `logdeletions`（`eventId + logType` 唯一，90 天 TTL），FastAPI 按游标拉取墓碑，清理 ClickHouse ODS 中的已删记录并重建受影响的 DWS/ADS 分区。业务数据的删除通过同步事件下发，因此读模型在同步完成前可能短暂滞后，属于最终一致而非事务一致。
+
+同步事件的每个目标独立确认和重试，失败采用最多 300 秒的指数退避，累计 10 次后标记 failed。sent 保留 7 天，failed 保留 30 天，每轮各清理最多 1000 条。浏览事件按文章和目标合并，窗口由 `sync.outbox.view-window-seconds` 配置，默认 60 秒。内部接口 `POST /task/sync-outbox` 可后台触发投递与清理，文章操作日志继续由 `@ArticleSync` 投递。建表脚本见 [sync_event_outbox.sql](db/mysql/spring/sync_event_outbox.sql)。
 
 定时任务与手动同步任务的每次执行结果统一通过 RabbitMQ `task-record-queue` 上报，由 NestJS `TaskConsumerService` 写入 MySQL `task` 表；GoZero 的消息契约与发布函数集中在 `common/mq/message.go`，各服务队列名使用各自常量类维护。
 

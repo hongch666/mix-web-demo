@@ -121,6 +121,7 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
 
     // ==================== 统计方法 ====================
 
+    /** 统计全部文章收藏记录数量 */
     @Override
     public Mono<Long> getTotalCollects() {
         return articleCollectRepository.count();

@@ -19,6 +19,7 @@ public final class SyncTarget {
     /** 同步目标：ClickHouse 数仓 */
     public static final String WAREHOUSE = "warehouse";
 
+    /** 禁止实例化同步目标常量类 */
     private SyncTarget() {
     }
 }

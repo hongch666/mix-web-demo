@@ -53,6 +53,7 @@ public class ServiceWebClient {
     private final ServiceClientProperties serviceClientProperties;
     private final MetricsRecorder metricsRecorder;
 
+    /** 初始化微服务客户端及其调用依赖 */
     public ServiceWebClient(
         WebClient.Builder webClientBuilder,
         InternalTokenUtil internalTokenUtil,

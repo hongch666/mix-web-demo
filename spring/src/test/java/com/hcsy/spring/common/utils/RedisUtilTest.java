@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -17,7 +19,7 @@ class RedisUtilTest {
     @DisplayName("空键列表直接返回空结果")
     void batchGetEmpty() {
         RedisUtil util = new RedisUtil(mock(ReactiveStringRedisTemplate.class));
-        StepVerifier.create(util.batchGet(java.util.List.of())).assertNext(values -> assertEquals(0, values.size()))
+        StepVerifier.create(util.batchGet(List.of())).assertNext(values -> assertEquals(0, values.size()))
             .verifyComplete();
     }
 

@@ -3,7 +3,7 @@ package com.hcsy.spring.entity.projection;
 import java.time.LocalDateTime;
 
 /**
- * 文章 Excel 导出结果行，由 DatabaseClient 按列直接映射，避免走实体投影导致关联列丢失
+ * 文章 Excel 导出的构造器投影，包含关联名称和互动统计
  */
 public record ArticleExcelRow(
     Long id,

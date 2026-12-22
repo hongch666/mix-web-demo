@@ -12,7 +12,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
-import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
@@ -24,7 +23,6 @@ import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
-import com.hcsy.spring.common.constants.Scripts;
 import com.hcsy.spring.common.constants.SyncAction;
 import com.hcsy.spring.common.constants.SyncChangeType;
 import com.hcsy.spring.common.constants.SyncResource;
@@ -50,7 +48,6 @@ import com.hcsy.spring.infra.repository.CommentsRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 
 import cn.hutool.core.bean.BeanUtil;
-import io.r2dbc.spi.Row;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -72,7 +69,6 @@ public class ArticleServiceImpl implements ArticleService {
     private final AsyncSyncService asyncSyncService;
     private final NotificationOutboxService notificationOutboxService;
     private final TransactionalOperator transactionalOperator;
-    private final DatabaseClient databaseClient;
 
     /**
      * 实现查询所有已发布文章并以 Flux 流式返回
@@ -412,9 +408,7 @@ public class ArticleServiceImpl implements ArticleService {
      */
     @Override
     public Mono<List<ArticleExportVO>> getArticlesForExcelExport() {
-        return databaseClient.sql(Scripts.EXPORT_ARTICLES_EXCEL_SQL)
-            .map((row, metadata) -> toExcelRow(row))
-            .all()
+        return articleRepository.findExcelRows()
             .map(this::toArticleExportVO)
             .collectList()
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
@@ -515,30 +509,6 @@ public class ArticleServiceImpl implements ArticleService {
             List.of(articleId), SyncAction.UNPUBLISH.value());
         return asyncSyncService.syncNeo4jAsync("ArticleServiceImpl#updateArticle",
             Messages.UNPUBLISH_GRAPH_SYNC_DESCRIPTION, event);
-    }
-
-    /**
-     * 将导出查询结果行逐列映射为文章 Excel 行模型
-     */
-    private ArticleExcelRow toExcelRow(Row row) {
-        return new ArticleExcelRow(
-            row.get("id", Long.class),
-            row.get("title", String.class),
-            row.get("content", String.class),
-            row.get("user_id", Long.class),
-            row.get("username", String.class),
-            row.get("tags", String.class),
-            row.get("status", Integer.class),
-            row.get("create_at", LocalDateTime.class),
-            row.get("update_at", LocalDateTime.class),
-            row.get("views", Integer.class),
-            row.get("sub_category_id", Integer.class),
-            row.get("sub_category_name", String.class),
-            row.get("category_id", Long.class),
-            row.get("category_name", String.class),
-            row.get("like_count", Long.class),
-            row.get("collect_count", Long.class),
-            row.get("author_follow_count", Long.class));
     }
 
     /**

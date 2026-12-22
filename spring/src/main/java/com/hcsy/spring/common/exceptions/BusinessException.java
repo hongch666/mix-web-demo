@@ -103,26 +103,31 @@ public class BusinessException extends RuntimeException {
         private String errorMessage;
         private Throwable cause;
 
+        /** 设置业务异常对应的 HTTP 状态码 */
         public Builder httpStatus(int httpStatus) {
             this.httpStatus = httpStatus;
             return this;
         }
 
+        /** 设置业务错误码 */
         public Builder errorCode(String errorCode) {
             this.errorCode = errorCode;
             return this;
         }
 
+        /** 设置业务错误消息 */
         public Builder errorMessage(String errorMessage) {
             this.errorMessage = errorMessage;
             return this;
         }
 
+        /** 设置业务异常的原始原因 */
         public Builder cause(Throwable cause) {
             this.cause = cause;
             return this;
         }
 
+        /** 按当前配置构建业务异常 */
         public BusinessException build() {
             if (cause != null) {
                 if (errorCode != null) {

@@ -209,4 +209,14 @@ public class Defaults {
     public static final String NOTIFICATION_OUTBOX_TASK_NAME = "notification-outbox";
     /** 通知 outbox 扫描间隔（毫秒） */
     public static final long NOTIFICATION_OUTBOX_POLL_INTERVAL_MS = 5_000L;
+    // ===== 同步事件投递 =====
+
+    /** 同步事件投递任务名称 */
+    public static final String SYNC_OUTBOX_TASK_NAME = "sync-outbox";
+
+    /** 同步事件扫描周期 */
+    public static final long SYNC_OUTBOX_POLL_INTERVAL_MS = 5_000L;
+
+    /** 同步事件任务锁有效秒数 */
+    public static final long LOCK_TASK_SYNC_OUTBOX_EXPIRE = 300L;
 }

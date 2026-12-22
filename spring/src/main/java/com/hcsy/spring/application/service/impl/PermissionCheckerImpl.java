@@ -40,6 +40,7 @@ public class PermissionCheckerImpl implements PermissionChecker {
     private final CommentsService commentsService;
     private final CacheUtil cacheUtil;
 
+    /** 校验用户是否拥有任一指定角色 */
     @Override
     public Mono<Boolean> hasAnyRole(Long userId, String[] roles) {
         if (userId == null || roles == null || roles.length == 0) {

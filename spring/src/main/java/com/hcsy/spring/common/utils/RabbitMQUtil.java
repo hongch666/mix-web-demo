@@ -1,6 +1,7 @@
 package com.hcsy.spring.common.utils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
@@ -11,8 +12,10 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.AMQP;
 import lombok.RequiredArgsConstructor;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.rabbitmq.OutboundMessage;
+import reactor.rabbitmq.OutboundMessageResult;
 import reactor.rabbitmq.SendOptions;
 import reactor.rabbitmq.Sender;
 
@@ -75,6 +78,15 @@ public class RabbitMQUtil {
             .flatMap(result -> result.isAck() && !result.isReturned()
                 ? Mono.empty()
                 : Mono.error(new IllegalStateException(Messages.RABBITMQ_MESSAGE_UNCONFIRMED)));
+    }
+
+    /** 批量发送原始 JSON，逐条返回发布确认与退回结果 */
+    public Flux<OutboundMessageResult> sendJsonBatch(String queue, Map<Long, String> payloads) {
+        return sender.sendWithPublishConfirms(
+            Flux.fromIterable(payloads.entrySet())
+                .map(entry -> new OutboundMessage(DEFAULT_EXCHANGE, queue, JSON_MESSAGE_PROPERTIES.builder()
+                    .messageId(entry.getKey().toString()).build(), entry.getValue().getBytes(StandardCharsets.UTF_8))),
+            new SendOptions().trackReturned(true));
     }
 
     /**

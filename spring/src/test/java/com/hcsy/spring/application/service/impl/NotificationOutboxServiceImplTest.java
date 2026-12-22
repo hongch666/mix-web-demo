@@ -1,9 +1,8 @@
-package com.hcsy.spring.application.service;
+package com.hcsy.spring.application.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,11 +16,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
-import org.springframework.data.r2dbc.core.ReactiveUpdateOperation;
-import org.springframework.data.relational.core.query.Query;
-import org.springframework.data.relational.core.query.Update;
 
+import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.RabbitQueues;
 import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.SimpleLogger;
@@ -36,12 +32,10 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
-class NotificationOutboxServiceTest {
+class NotificationOutboxServiceImplTest {
 
     @Mock
     private NotificationOutboxRepository repository;
-    @Mock
-    private R2dbcEntityTemplate entityTemplate;
     @Mock
     private RabbitMQUtil rabbitMQUtil;
     @Mock
@@ -51,7 +45,7 @@ class NotificationOutboxServiceTest {
 
     @BeforeEach
     void setUp() {
-        outboxService = new NotificationOutboxService(repository, entityTemplate, rabbitMQUtil, logger,
+        outboxService = new NotificationOutboxServiceImpl(repository, rabbitMQUtil, logger,
             new ObjectMapper());
     }
 
@@ -97,31 +91,27 @@ class NotificationOutboxServiceTest {
     @DisplayName("确认投递后标记发送成功")
     void publishMarksConfirmedEventAsSent() {
         mockPendingEvent(0);
-        var update = mockUpdate();
+        when(repository.markSent(eq(1L), any())).thenReturn(Mono.just(1));
         when(rabbitMQUtil.sendRoutedMessage(eq(RabbitQueues.NOTIFICATION_EVENT), any(NotificationOutboxEvent.class)))
             .thenReturn(Mono.empty());
 
         StepVerifier.create(outboxService.publishPending()).verifyComplete();
 
-        ArgumentCaptor<Update> captor = ArgumentCaptor.forClass(Update.class);
-        verify(update).apply(captor.capture());
-        assertThat(captor.getValue().getAssignments()).containsValue(NotificationOutbox.Status.sent);
+        verify(repository).markSent(eq(1L), any());
     }
 
     @Test
     @DisplayName("第十次投递失败时标记为失败")
     void publishMarksExhaustedEventAsFailed() {
         mockPendingEvent(9);
-        var update = mockUpdate();
+        when(repository.recordRetry(eq(1L), eq(9), eq(10), eq("failed"), any(), eq("publish failed")))
+            .thenReturn(Mono.just(1));
         when(rabbitMQUtil.sendRoutedMessage(eq(RabbitQueues.NOTIFICATION_EVENT), any(NotificationOutboxEvent.class)))
             .thenReturn(Mono.error(new IllegalStateException("publish failed")));
 
         StepVerifier.create(outboxService.publishPending()).verifyComplete();
 
-        ArgumentCaptor<Update> captor = ArgumentCaptor.forClass(Update.class);
-        verify(update).apply(captor.capture());
-        assertThat(captor.getValue().getAssignments()).containsValue(NotificationOutbox.Status.failed)
-            .containsValue(10).containsValue("publish failed");
+        verify(repository).recordRetry(eq(1L), eq(9), eq(10), eq("failed"), any(), eq("publish failed"));
     }
 
     private ArticlePublishedNotificationEvent articleEvent() {
@@ -140,12 +130,4 @@ class NotificationOutboxServiceTest {
             eq(NotificationOutbox.Status.pending), any(LocalDateTime.class))).thenReturn(Flux.just(event));
     }
 
-    private ReactiveUpdateOperation.TerminatingUpdate mockUpdate() {
-        var operation = mock(ReactiveUpdateOperation.ReactiveUpdate.class);
-        var update = mock(ReactiveUpdateOperation.TerminatingUpdate.class);
-        when(entityTemplate.update(NotificationOutbox.class)).thenReturn(operation);
-        when(operation.matching(any(Query.class))).thenReturn(update);
-        when(update.apply(any(Update.class))).thenReturn(Mono.just(1L));
-        return update;
-    }
 }

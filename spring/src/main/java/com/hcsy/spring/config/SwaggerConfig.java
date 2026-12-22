@@ -76,6 +76,7 @@ public class SwaggerConfig {
     @Bean
     public ModelConverter jsonNullableModelConverter() {
         return new ModelConverter() {
+            /** 解析 OpenAPI 模型并补全属性定义 */
             @Override
             public Schema resolve(AnnotatedType type, ModelConverterContext context, Iterator<ModelConverter> chain) {
                 JavaType javaType = type.getType() == null
@@ -90,6 +91,7 @@ public class SwaggerConfig {
         };
     }
 
+    /** 构建 Spring 服务的 OpenAPI 配置 */
     @Bean
     OpenAPI customOpenAPI() {
         return new OpenAPI()
@@ -262,6 +264,7 @@ public class SwaggerConfig {
         }
     }
 
+    /** 递归处理组合模式中的可空属性 */
     @SuppressWarnings("rawtypes")
     private void transformSchemaListNullable(List<Schema> schemas) {
         if (schemas == null) {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Map;
 
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -125,7 +126,7 @@ class SmsVerificationServiceImplTest {
     void differentSmsPurposesUseSeparateKeys() {
         String loginKey = RedisKeys.smsVerify(PHONE, "login");
         String resetKey = RedisKeys.smsVerify(PHONE, "reset");
-        org.assertj.core.api.Assertions.assertThat(loginKey).isNotEqualTo(resetKey)
+        Assertions.assertThat(loginKey).isNotEqualTo(resetKey)
             .isNotEqualTo(RedisKeys.emailVerify(PHONE, "login"));
         when(redisUtil.compareAndDelete(resetKey, CODE)).thenReturn(Mono.just(false));
         StepVerifier.create(smsVerificationService.verifyCode(PHONE, CODE, "reset"))

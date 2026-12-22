@@ -93,4 +93,16 @@ public interface ArticleLikeRepository extends ReactiveCrudRepository<ArticleLik
     @Query("SELECT * FROM likes WHERE created_time > :after ORDER BY created_time DESC, id DESC LIMIT :limit")
     Flux<ArticleLike> findLatestAfterForSync(
         @Param("after") LocalDateTime after, @Param("limit") int limit);
+
+    /** 获取数仓同步的最新水位线记录 */
+    Mono<ArticleLike> findFirstByOrderByCreatedTimeDescIdDesc();
+
+    /** 查询数仓水位线范围内的记录，包含空水位线 */
+    @Query("""
+        SELECT * FROM `likes`
+        WHERE created_time IS NULL OR (created_time <= :upperBound AND (:updatedAfter IS NULL OR created_time > :updatedAfter))
+        ORDER BY created_time, id
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<ArticleLike> findWarehousePage(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
 }

@@ -83,6 +83,7 @@ public class SimpleLogger {
     }
 
     // 支持格式化字符串
+    /** 格式化消息并记录信息日志 */
     public void info(String format, Object... args) {
         info(String.format(format, args));
     }

@@ -1,5 +1,6 @@
 package com.hcsy.spring.web.filter;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -21,8 +22,8 @@ class UserContextWebFilterTest {
             .header(HeaderNames.USERNAME, "alice").header("Authorization", "Bearer access").build();
         var exchange = MockServerWebExchange.from(request);
         WebFilterChain chain = ex -> Mono.deferContextual(ctx -> {
-            org.junit.jupiter.api.Assertions.assertEquals(7L, UserContext.getUserId(ctx));
-            org.junit.jupiter.api.Assertions.assertEquals("access", UserContext.getToken(ctx));
+            Assertions.assertEquals(7L, UserContext.getUserId(ctx));
+            Assertions.assertEquals("access", UserContext.getToken(ctx));
             return Mono.empty();
         });
         StepVerifier.create(new UserContextWebFilter().filter(exchange, chain)).verifyComplete();

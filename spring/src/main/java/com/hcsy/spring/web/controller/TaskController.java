@@ -41,4 +41,13 @@ public class TaskController {
     public Mono<Result<Void>> executeNotificationOutbox() {
         return taskService.triggerNotificationOutbox().thenReturn(Result.success());
     }
+
+    /** 内部触发同步事件投递并立即返回 */
+    @PostMapping("/sync-outbox")
+    @Operation(summary = "手动执行同步 outbox 投递", description = "后台执行同步 outbox 投递与清理任务")
+    @RequireInternalToken
+    @ApiLog(value = "手动执行同步 outbox 投递任务", skipMq = true)
+    public Mono<Result<Void>> executeSyncOutbox() {
+        return taskService.triggerSyncOutbox().thenReturn(Result.success());
+    }
 }

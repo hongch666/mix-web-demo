@@ -26,21 +26,25 @@ public class Result<T> {
     private T data;
 
     // 增删改 成功响应
+    /** 构建不含数据的成功响应 */
     public static <T> Result<T> success() {
         return new Result<>(HttpCode.OK, Defaults.METRIC_STATUS_SUCCESS, null);
     }
 
     // 查询 成功响应
+    /** 构建包含数据的成功响应 */
     public static <T> Result<T> success(T data) {
         return new Result<>(HttpCode.OK, Defaults.METRIC_STATUS_SUCCESS, data);
     }
 
     // 失败响应（默认500）
+    /** 根据错误消息构建失败响应 */
     public static <T> Result<T> error(String msg) {
         return new Result<>(HttpCode.INTERNAL_SERVER_ERROR, msg, null);
     }
 
     // 失败响应（指定HTTP状态码）
+    /** 根据状态码和错误消息构建失败响应 */
     public static <T> Result<T> error(int code, String msg) {
         return new Result<>(code, msg, null);
     }

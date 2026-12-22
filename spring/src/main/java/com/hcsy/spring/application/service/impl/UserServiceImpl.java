@@ -563,6 +563,7 @@ public class UserServiceImpl implements UserService {
                 evictUserRoleCache(id)));
     }
 
+    /** 校验验证码并为用户绑定邮箱 */
     @Override
     public Mono<Void> bindEmail(Long userId, String email, String code) {
         return requireBindingUser(userId)
@@ -573,6 +574,7 @@ public class UserServiceImpl implements UserService {
             .flatMap(valid -> saveBoundContact(userRepository.updateEmail(userId, email), Messages.EMAIL_REGISTER));
     }
 
+    /** 校验验证码并为用户绑定手机号 */
     @Override
     public Mono<Void> bindPhone(Long userId, String phone, String code) {
         return requireBindingUser(userId)
@@ -759,6 +761,7 @@ public class UserServiceImpl implements UserService {
             .map(list -> list.isEmpty() ? new ArrayList<>() : list);
     }
 
+    /** 创建 AI 用户资料 */
     @Override
     public Mono<User> createAiUser(AiUserProfileDTO profile) {
         if (!hasText(profile.name())) {
@@ -775,6 +778,7 @@ public class UserServiceImpl implements UserService {
             .onErrorMap(DuplicateKeyException.class, error -> conflict("用户名或邮箱已被占用"));
     }
 
+    /** 更新指定 AI 用户的资料 */
     @Override
     public Mono<Void> updateAiUser(Long userId, AiUserProfileDTO profile) {
         return transactionalOperator.transactional(userRepository.findByIdForUpdate(userId)

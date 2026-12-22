@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -133,7 +134,7 @@ class EmailVerificationServiceImplTest {
     void differentEmailPurposesUseSeparateKeys() {
         String registerKey = RedisKeys.emailVerify(EMAIL, "register");
         String loginKey = RedisKeys.emailVerify(EMAIL, "login");
-        org.assertj.core.api.Assertions.assertThat(registerKey).isNotEqualTo(loginKey)
+        Assertions.assertThat(registerKey).isNotEqualTo(loginKey)
             .isNotEqualTo(RedisKeys.emailVerify(EMAIL, "reset"))
             .isNotEqualTo(RedisKeys.emailVerify(EMAIL, "bind"))
             .isNotEqualTo(RedisKeys.smsVerify(EMAIL, "register"));

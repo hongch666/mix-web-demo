@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 数据变更事件
- * 由同步切面采集后下发到 ES、向量库、Neo4j 与数仓，携带表名、主键与变更类型
+ * 由业务服务在事务内写入 Outbox 后下发到派生存储，携带表名、主键与变更类型
  */
 @Data
 @Builder
@@ -54,6 +54,7 @@ public class ChangeEvent {
     @JsonProperty("occurred_at")
     private String occurredAt;
 
+    /** 构造携带资源主键与操作类型的同步事件 */
     public static ChangeEvent of(String resource, SyncChangeType changeType, List<Long> ids, String action) {
         return ChangeEvent.builder()
             .eventId(UUID.randomUUID().toString())

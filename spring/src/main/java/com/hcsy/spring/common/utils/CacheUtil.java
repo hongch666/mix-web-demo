@@ -303,6 +303,7 @@ public class CacheUtil {
         long l1TtlSeconds,
         long l2TtlSeconds) {
 
+        /** 初始化并校验缓存配置 */
         public CacheOptions {
             if (name == null || name.isBlank()) {
                 throw new IllegalArgumentException(Messages.CACHE_OPTIONS_NAME_NOT_BLANK);
@@ -322,6 +323,7 @@ public class CacheUtil {
         }
 
         // 全参版本：显式指定 L1/L2 TTL（特殊场景使用）
+        /** 构建使用固定过期策略的缓存配置 */
         public static <V> CacheOptions<V> fixed(
             String name,
             String invalidationChannel,
@@ -332,6 +334,7 @@ public class CacheUtil {
         }
 
         // 简化版本：自动使用全局统一 TTL（L1=5min / L2=24h），业务方无需再引用 Defaults 或自行定义 TTL 中转常量
+        /** 构建支持自定义参数的固定过期缓存配置 */
         public static <V> CacheOptions<V> fixed(
             String name,
             String invalidationChannel,

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import com.hcsy.spring.application.service.TokenService;
 import com.hcsy.spring.application.task.NotificationOutboxTask;
+import com.hcsy.spring.application.task.SyncOutboxTask;
 import com.hcsy.spring.application.task.TokenCleanupTask;
 import com.hcsy.spring.common.constants.RabbitQueues;
 import com.hcsy.spring.common.utils.RabbitMQUtil;
@@ -39,7 +40,7 @@ class TaskServiceImplTest {
         TaskServiceImpl taskService = new TaskServiceImpl(
             new TokenCleanupTask(service, mock(SimpleLogger.class), lock, mock(MetricsRecorder.class), rabbitMQUtil),
             mock(NotificationOutboxTask.class),
-            mock(SimpleLogger.class));
+            mock(SimpleLogger.class), mock(SyncOutboxTask.class));
 
         StepVerifier.create(taskService.triggerTokenCleanup())
             .verifyComplete();
@@ -57,7 +58,7 @@ class TaskServiceImplTest {
         TaskServiceImpl taskService = new TaskServiceImpl(
             mock(TokenCleanupTask.class),
             outboxTask,
-            mock(SimpleLogger.class));
+            mock(SimpleLogger.class), mock(SyncOutboxTask.class));
 
         StepVerifier.create(taskService.triggerNotificationOutbox())
             .verifyComplete();

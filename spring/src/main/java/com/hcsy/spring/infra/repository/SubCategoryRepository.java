@@ -30,4 +30,16 @@ public interface SubCategoryRepository extends ReactiveCrudRepository<SubCategor
      */
     @Query("SELECT * FROM sub_category WHERE update_time > :after")
     Flux<SubCategory> findByUpdateTimeAfter(@Param("after") LocalDateTime after);
+
+    /** 获取数仓同步的最新水位线记录 */
+    Mono<SubCategory> findFirstByOrderByUpdateTimeDescIdDesc();
+
+    /** 查询数仓水位线范围内的记录，包含空水位线 */
+    @Query("""
+        SELECT * FROM `sub_category`
+        WHERE update_time IS NULL OR (update_time <= :upperBound AND (:updatedAfter IS NULL OR update_time > :updatedAfter))
+        ORDER BY update_time, id
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<SubCategory> findWarehousePage(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
 }

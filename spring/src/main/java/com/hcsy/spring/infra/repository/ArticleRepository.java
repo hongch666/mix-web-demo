@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 
 import com.hcsy.spring.entity.po.Article;
+import com.hcsy.spring.entity.projection.ArticleExcelRow;
 import com.hcsy.spring.entity.vo.CategoryCountVO;
 import com.hcsy.spring.entity.vo.IdCountVO;
 import com.hcsy.spring.entity.vo.MonthlyCountVO;
@@ -22,8 +23,10 @@ import reactor.core.publisher.Mono;
  */
 public interface ArticleRepository extends ReactiveCrudRepository<Article, Long> {
 
+    /** 按主键锁定文章记录并返回文章 ID */
     @Query("SELECT id FROM article WHERE id = :id FOR UPDATE")
     Mono<Long> lockById(Long id);
+
     /**
      * 按创建时间升序查询指定状态（如已发布）的文章列表
      */
@@ -165,4 +168,34 @@ public interface ArticleRepository extends ReactiveCrudRepository<Article, Long>
      */
     @Query("SELECT * FROM articles WHERE update_at > :after")
     Flux<Article> findByUpdateAtAfter(@Param("after") LocalDateTime after);
+
+    /** 查询带作者、分类及互动统计的文章导出行 */
+    @Query("""
+        SELECT a.id AS id, a.title AS title, a.content AS content, a.user_id AS user_id,
+               u.name AS username, a.tags AS tags, a.status AS status,
+               a.create_at AS create_at, a.update_at AS update_at, a.views AS views,
+               a.sub_category_id AS sub_category_id, sc.name AS sub_category_name,
+               c.id AS category_id, c.name AS category_name,
+               (SELECT COUNT(*) FROM likes l WHERE l.article_id = a.id) AS like_count,
+               (SELECT COUNT(*) FROM collects cl WHERE cl.article_id = a.id) AS collect_count,
+               (SELECT COUNT(*) FROM focus f WHERE f.focus_id = a.user_id) AS author_follow_count
+        FROM articles a
+        LEFT JOIN `user` u ON a.user_id = u.id
+        LEFT JOIN sub_category sc ON a.sub_category_id = sc.id
+        LEFT JOIN category c ON sc.category_id = c.id
+        ORDER BY a.id
+        """)
+    Flux<ArticleExcelRow> findExcelRows();
+
+    /** 获取数仓同步的最新水位线记录 */
+    Mono<Article> findFirstByOrderByUpdateAtDescIdDesc();
+
+    /** 查询数仓水位线范围内的记录，包含空水位线 */
+    @Query("""
+        SELECT * FROM `articles`
+        WHERE update_at IS NULL OR (update_at <= :upperBound AND (:updatedAfter IS NULL OR update_at > :updatedAfter))
+        ORDER BY update_at, id
+        LIMIT :limit OFFSET :offset
+        """)
+    Flux<Article> findWarehousePage(LocalDateTime updatedAfter, LocalDateTime upperBound, int offset, int limit);
 }
