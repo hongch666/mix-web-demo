@@ -1,13 +1,14 @@
 package com.hcsy.spring.application.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 import com.hcsy.spring.entity.dto.PageDTO;
+import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO;
 import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
-import com.hcsy.spring.entity.vo.MapDataVO;
 
 import reactor.core.publisher.Mono;
 
@@ -60,15 +61,8 @@ public interface FocusService {
      */
     Mono<Long> getFollowersInPeriod(Long userId, LocalDateTime startDate, LocalDateTime endDate);
 
-    /**
-     * 获取指定时间段内每天的关注数
-     */
-    Mono<MapDataVO> getDailyFollows(Long userId, LocalDateTime startDate, LocalDateTime endDate);
-
-    /**
-     * 获取用户的总关注数
-     */
-    Mono<Long> getTotalFollows(Long userId);
+    /** 获取当前关注总数及截至指定日期的四周关注统计 */
+    Mono<AuthorFollowStatisticsVO> getAuthorFollowStatistics(Long userId, LocalDate asOf);
 
     /**
      * 获取关注数据，用于Neo4j同步

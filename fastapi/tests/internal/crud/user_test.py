@@ -6,11 +6,7 @@ from typing import Any
 import pytest
 
 from app.internal.crud import UserMapper
-from app.internal.schemas import (
-    ActionTrendResponse,
-    AuthorFollowStatisticsResponse,
-    UserProfileResponse,
-)
+from app.internal.schemas import ActionTrendResponse, UserProfileResponse
 
 
 class _FakeMappings:
@@ -87,30 +83,6 @@ async def test_user_profile_keeps_empty_last_active_time() -> None:
     result = await mapper.get_user_profile(7)
 
     assert UserProfileResponse.model_validate(result).last_active_time is None
-
-
-# ClickHouse Date 列的每日关注日期按字符串返回，响应模型不再校验失败
-@pytest.mark.anyio
-async def test_author_follow_statistics_formats_dates_as_text() -> None:
-    mapper = _build_mapper(
-        [
-            {
-                "total_focus": 5,
-                "date": date(2026, 9, 21),
-                "count": 2,
-            }
-        ]
-    )
-
-    result = await mapper.get_author_follow_statistics(
-        7, datetime(2026, 9, 21), datetime(2026, 9, 22)
-    )
-
-    statistics = AuthorFollowStatisticsResponse.model_validate(result)
-    # 总数取关注他人数（total_focus），不是粉丝数
-    assert statistics.total_authors == 5
-    assert statistics.daily_follows[0].date == "2026-09-21"
-    assert statistics.daily_follows[0].count == 2
 
 
 # ClickHouse Date 列的月度趋势日期按字符串返回，响应模型不再校验失败

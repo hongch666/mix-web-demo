@@ -227,6 +227,9 @@ public class Messages {
 
     // ===== JWT/Token =====
 
+    /** 关注作者统计要求有效的用户 ID */
+    public static final String AUTHOR_FOLLOW_USER_ID_INVALID = "用户 ID 必须大于 0";
+
     /** 解析用户 ID 失败的日志消息 */
     public static final String EXPIRED_USER_FAIL = "解析用户 ID 失败: %s";
     /** JWT 密钥为空的校验消息 */

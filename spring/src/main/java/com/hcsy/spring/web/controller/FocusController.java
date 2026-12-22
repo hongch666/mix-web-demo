@@ -1,7 +1,9 @@
 package com.hcsy.spring.web.controller;
 
+import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,12 +23,12 @@ import com.hcsy.spring.common.constants.SyncResource;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.entity.dto.FocusDTO;
+import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO;
 import com.hcsy.spring.entity.vo.CountVO;
 import com.hcsy.spring.entity.vo.FocusCheckVO;
 import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
-import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.entity.vo.PageVO;
 import com.hcsy.spring.web.logging.annotation.ApiLog;
 import com.hcsy.spring.web.security.annotation.RequireInternalToken;
@@ -183,27 +185,15 @@ public class FocusController {
         return focusService.getFollowersInPeriod(userId, startDate, endDate).map(Result::success);
     }
 
-    /** 内部接口，返回指定用户在时间段内每天的关注数分布 */
-    @GetMapping("/internal/statistics/daily-follows/{userId}")
-    @Operation(summary = "获取每日关注数（内部）", description = "获取指定时间段内每天的关注数，供内部服务远程调用")
+    /** 内部接口，返回用户目前关注的作者总数及近四周的新增关注 */
+    @GetMapping("/internal/statistics/author-follows/{userId}")
+    @Operation(summary = "获取关注作者统计（内部）", description = "统计截至指定日期的近四周关注情况，仅统计当前关注关系")
     @RequireInternalToken
-    @ApiLog(value = "内部获取每日关注数", skipMq = true)
-    public Mono<Result<MapDataVO>> getDailyFollows(
+    @ApiLog(value = "内部获取关注作者统计", skipMq = true)
+    public Mono<Result<AuthorFollowStatisticsVO>> getAuthorFollowStatistics(
         @PathVariable Long userId,
-        @RequestParam @org.springframework.format.annotation.DateTimeFormat(
-            iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime startDate,
-        @RequestParam @org.springframework.format.annotation.DateTimeFormat(
-            iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime endDate) {
-        return focusService.getDailyFollows(userId, startDate, endDate).map(Result::success);
-    }
-
-    /** 内部接口，返回指定用户的总关注数 */
-    @GetMapping("/internal/statistics/total-follows/{userId}")
-    @Operation(summary = "获取总关注数（内部）", description = "获取用户的总关注数，供内部服务远程调用")
-    @RequireInternalToken
-    @ApiLog(value = "内部获取总关注数", skipMq = true)
-    public Mono<Result<Long>> getTotalFollows(@PathVariable Long userId) {
-        return focusService.getTotalFollows(userId).map(Result::success);
+        @RequestParam("as_of") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
+        return focusService.getAuthorFollowStatistics(userId, asOf).map(Result::success);
     }
 
     /** 内部接口，按 updatedAfter 增量返回关注关系表数据供 FastAPI 同步 Neo4j */

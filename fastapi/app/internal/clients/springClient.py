@@ -316,26 +316,17 @@ class SpringClient:
         )
         return result.get("data", 0)
 
-    async def get_daily_follows(
-        self, user_id: int, start_date: str, end_date: str
+    async def get_author_follow_statistics(
+        self, user_id: int, as_of: str
     ) -> dict[str, Any]:
-        """获取指定时间段内每天的关注数"""
+        """获取用户当前关注总数及截至指定日期的四周关注统计"""
         result: dict[str, Any] = await call_remote_service(
             service_name=self.SERVICE_NAME,
-            path=f"/focus/internal/statistics/daily-follows/{user_id}",
+            path=f"/focus/internal/statistics/author-follows/{user_id}",
             method="GET",
-            params={"start_date": start_date, "end_date": end_date},
+            params={"as_of": as_of},
         )
-        return result.get("data", {"daily_follows": []})
-
-    async def get_total_follows(self, user_id: int) -> int:
-        """获取用户的总关注数"""
-        result: dict[str, Any] = await call_remote_service(
-            service_name=self.SERVICE_NAME,
-            path=f"/focus/internal/statistics/total-follows/{user_id}",
-            method="GET",
-        )
-        return result.get("data", 0)
+        return result["data"]
 
     async def get_user_article_stats(self, user_id: int) -> dict[str, int]:
         """统计用户已发布文章数与总阅读量"""

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any, Optional
 
@@ -105,14 +105,6 @@ class UserService:
                 key = date.strftime("%Y")
                 timeline.append({"year": key, "count": values.get(key, 0)})
         return timeline
-
-    @staticmethod
-    def _fill_daily_follows(
-        start: datetime, count: int, rows: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """把缺失日期的关注数补 0，按日期升序返回完整窗口序列"""
-        timeline = UserService._build_period_timeline("day", start, count, rows)
-        return list(reversed(timeline))
 
     async def get_new_followers_service(
         self, user_id: int, period: str = "day"
@@ -264,77 +256,13 @@ class UserService:
     async def get_author_follow_statistics_service(
         self, user_id: int
     ) -> dict[str, Any]:
-        """获取用户关注作者的统计，优先读取两级缓存"""
+        """通过两级缓存获取按北京时间划分的四周关注统计"""
+        as_of = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
         return await self._cached(
             self._day_cache,
-            f"{user_id}:author_follow",
-            lambda: self._load_author_follow_statistics(user_id),
+            f"{user_id}:author_follow_weekly:{as_of}",
+            lambda: self._spring_client.get_author_follow_statistics(user_id, as_of),
         )
-
-    async def _load_author_follow_statistics(self, user_id: int) -> dict[str, Any]:
-        """回源获取用户关注作者的统计，作者总数以关注关系表为准，日趋势取数仓日汇总"""
-        try:
-            start, end, count, _ = self._period_dates("day")
-            statistics = await self._user_mapper.get_author_follow_statistics(
-                user_id, start, end
-            )
-        except Exception as ch_error:
-            self._logger.warning(
-                Messages.SERVICE_CLICKHOUSE_DEGRADE_TO_DB(
-                    "get_author_follow_statistics_service", ch_error
-                )
-            )
-            return await self._load_author_follow_statistics_from_remote(user_id)
-
-        statistics["daily_follows"] = self._fill_daily_follows(
-            start, count, statistics.get("daily_follows") or []
-        )
-        # 数仓 ods_focus 不做删除传播，取消关注后旧关系仍留在 ODS，作者总数必须回关注关系表取权威值
-        try:
-            statistics["total_authors"] = await self._spring_client.get_total_follows(
-                user_id
-            )
-        except Exception as remote_error:
-            self._logger.warning(
-                Messages.USER_AUTHOR_FOLLOW_TOTAL_DEGRADE(remote_error)
-            )
-        return statistics
-
-    async def _load_author_follow_statistics_from_remote(
-        self, user_id: int
-    ) -> dict[str, Any]:
-        """数仓不可用时改用远端总数与逐日关注窗口统计"""
-        try:
-            # 总数查询与7天循环查询相互独立，gather 并行降低延迟
-            async def _one_day_follow(days_ago: int) -> dict[str, Any]:
-                """远程查询指定某天用户关注作者数，返回日期与数量的字典"""
-                date = datetime.now() - timedelta(days=days_ago)
-                start_date = date.replace(hour=0, minute=0, second=0, microsecond=0)
-                end_date = date.replace(
-                    hour=23, minute=59, second=59, microsecond=999999
-                )
-                result = await self._spring_client.get_daily_follows(
-                    user_id, start_date.isoformat(), end_date.isoformat()
-                )
-                daily_follows_list = result.get("daily_follows", [])
-                count = (
-                    daily_follows_list[0].get("count", 0) if daily_follows_list else 0
-                )
-                return {"date": date.strftime("%Y-%m-%d"), "count": count}
-
-            async def _total_follows() -> int:
-                """远程查询用户关注作者的总数"""
-                return await self._spring_client.get_total_follows(user_id)
-
-            total_authors, *daily_follows = await asyncio.gather(
-                _total_follows(),
-                *[_one_day_follow(i) for i in range(6, -1, -1)],
-            )
-
-            return {"total_authors": total_authors, "daily_follows": daily_follows}
-        except Exception as e:
-            self._logger.error(Messages.USER_AUTHOR_FOLLOW_STATS_FAILED(e))
-            return {"total_authors": 0, "daily_follows": []}
 
     async def get_monthly_comment_trend_service(self, user_id: int) -> dict[str, Any]:
         """获取用户本月评论的趋势，优先读取两级缓存"""

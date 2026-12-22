@@ -1494,7 +1494,7 @@ paths:
       tags:
       - 用户个人数据分析模块
       summary: 获取关注作者统计
-      description: 获取用户的总关注数和前7天每天关注的作者数
+      description: 获取当前关注作者总数及包含当天的近 28 天统计，每七天一组，仅统计目前仍在关注的作者
       operationId: get_author_follow_statistics_analyze_user_author_follow_statistics_get
       parameters:
       - name: user_id
@@ -1502,6 +1502,7 @@ paths:
         required: true
         schema:
           type: integer
+          exclusiveMinimum: 0
           title: User Id
       responses:
         '200':
@@ -3181,20 +3182,53 @@ components:
       properties:
         total_authors:
           type: integer
+          minimum: 0.0
           title: Total Authors
-          description: 关注作者总数
-        daily_follows:
+          description: 当前关注作者总数
+        new_active_follows:
+          type: integer
+          minimum: 0.0
+          title: New Active Follows
+          description: 近 28 天新增且目前仍在关注的作者数
+        weekly_new_active_follows:
           items:
-            $ref: '#/components/schemas/UserTimelineItem'
+            $ref: '#/components/schemas/AuthorFollowWeek'
           type: array
-          title: Daily Follows
-          description: 每日关注统计
+          maxItems: 4
+          minItems: 4
+          title: Weekly New Active Follows
+          description: 最近四个连续七天区间，按起始日期升序排列
       type: object
       required:
       - total_authors
-      - daily_follows
+      - new_active_follows
+      - weekly_new_active_follows
       title: AuthorFollowStatisticsResponse
-      description: 用户关注作者统计响应，含关注总数与每日关注明细
+      description: 用户当前关注关系的总数与四周统计
+    AuthorFollowWeek:
+      properties:
+        start_date:
+          type: string
+          format: date
+          title: Start Date
+          description: 区间起始日期，包含当天
+        end_date:
+          type: string
+          format: date
+          title: End Date
+          description: 区间结束日期，包含当天
+        count:
+          type: integer
+          minimum: 0.0
+          title: Count
+          description: 区间内新增且目前仍在关注的作者数
+      type: object
+      required:
+      - start_date
+      - end_date
+      - count
+      title: AuthorFollowWeek
+      description: 连续七天内新增且目前仍在关注的作者数量
     CategoryArticleCountResponse:
       properties:
         category_id:
