@@ -1833,7 +1833,9 @@ class Messages:
         return f"缓存获取失败，将查询数据源: {error}"
 
     @staticmethod
-    def SERVICE_CLICKHOUSE_DEGRADE_TO_DB(service_name: str, error: Exception) -> str:
+    def SERVICE_CLICKHOUSE_DEGRADE_TO_DB(
+        service_name: str, error: BaseException
+    ) -> str:
         """构造服务 ClickHouse 查询失败降级 DB 的警告消息"""
         return f"{service_name}: ClickHouse 查询失败，降级为 DB: {error}"
 

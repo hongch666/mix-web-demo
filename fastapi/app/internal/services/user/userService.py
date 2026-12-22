@@ -363,7 +363,7 @@ class UserService:
         )
 
     async def _load_user_profile(self, user_id: int) -> dict[str, Any]:
-        """回源获取用户画像总览（优先 ClickHouse ADS，降级为远程组装）"""
+        """回源获取用户画像总览，优先读取数仓快照，失败时降级为远程组装当前关系计数"""
         try:
             return await self._user_mapper.get_user_profile(user_id)
         except Exception as ch_error:
@@ -372,33 +372,53 @@ class UserService:
                     "get_user_profile_service", ch_error
                 )
             )
-        # 降级：并行调用 Spring 内部统计接口组装画像数据，文章数与总阅读量由同一接口返回
+        return await self._load_current_profile_stats(user_id)
+
+    async def _load_current_profile_stats(self, user_id: int) -> dict[str, Any]:
+        """并行获取业务库当前关系类计数，按当前关注、点赞、收藏、粉丝、评论与文章统计组装画像字段"""
         (
             article_stats,
+            total_likes_given,
+            total_collects_given,
             total_likes_received,
             total_collects_received,
             total_followers,
+            total_comments,
+            follow_stats,
         ) = await asyncio.gather(
             self._spring_client.get_user_article_stats(user_id),
             self._spring_client.get_user_total_likes(user_id),
             self._spring_client.get_user_total_collects(user_id),
+            self._spring_client.get_user_received_likes(user_id),
+            self._spring_client.get_user_received_collects(user_id),
             self._spring_client.get_user_total_followers(user_id),
+            self._spring_client.get_user_total_comments(user_id),
+            self.get_author_follow_statistics_service(user_id),
         )
-        stats: dict[str, int] = article_stats if isinstance(article_stats, dict) else {}
+        stats: dict[str, Any] = article_stats if isinstance(article_stats, dict) else {}
+        follow: dict[str, Any] = follow_stats if isinstance(follow_stats, dict) else {}
+        total_focus = follow.get("totalAuthors", follow.get("total_authors", 0))
         return {
             "user_id": user_id,
             "user_name": "",
             "total_articles": int(stats.get("total") or 0),
             "total_views_received": int(stats.get("total_views") or 0),
-            "total_likes_received": int(total_likes_received or 0),
-            "total_collects_received": int(total_collects_received or 0),
-            "total_followers": int(total_followers or 0),
-            "total_likes_given": 0,
-            "total_collects_given": 0,
-            "total_comments": 0,
-            "total_focus": 0,
+            "total_likes_received": self._as_int(total_likes_received),
+            "total_collects_received": self._as_int(total_collects_received),
+            "total_followers": self._as_int(total_followers),
+            "total_likes_given": self._as_int(total_likes_given),
+            "total_collects_given": self._as_int(total_collects_given),
+            "total_comments": self._as_int(total_comments),
+            "total_focus": self._as_int(total_focus),
             "last_active_time": None,
         }
+
+    @staticmethod
+    def _as_int(value: Any) -> int:
+        """将远程统计返回值归一为整数，空值与非标量统一记为 0"""
+        if value is None or isinstance(value, dict):
+            return 0
+        return int(value)
 
 
 @lru_cache
