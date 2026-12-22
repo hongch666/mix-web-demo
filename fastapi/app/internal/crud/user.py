@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, Optional
@@ -101,43 +100,6 @@ class UserMapper:
         return {
             "total_views": sum(item["views"] for item in articles),
             "articles": articles,
-        }
-
-    async def get_author_follow_statistics(
-        self, user_id: int, start_date: datetime, end_date: datetime
-    ) -> dict[str, Any]:
-        """并发查询指定用户的关注作者总数与区间内每日关注趋势"""
-        # 关注作者数取 total_focus（关注他人），total_followers 是粉丝数，两者口径不同
-        total_statement = select(AdsUserStats.total_focus.label("total_focus")).where(
-            AdsUserStats.user_id == user_id
-        )
-        daily_statement = (
-            select(
-                AdsUserDay.stat_date.label("date"),
-                AdsUserDay.focus_count.label("count"),
-            )
-            .where(
-                AdsUserDay.user_id == user_id,
-                AdsUserDay.stat_date >= _date_value(start_date),
-                AdsUserDay.stat_date < _date_value(end_date),
-            )
-            .order_by(AdsUserDay.stat_date)
-        )
-        total_rows, daily_rows = await asyncio.gather(
-            self._execute_mappings(total_statement),
-            self._execute_mappings(daily_statement),
-        )
-        return {
-            "total_authors": int(total_rows[0].get("total_focus") or 0)
-            if total_rows
-            else 0,
-            "daily_follows": [
-                {
-                    "date": _to_date_text(row.get("date")),
-                    "count": int(row.get("count") or 0),
-                }
-                for row in daily_rows
-            ],
         }
 
     async def get_monthly_action_trend(

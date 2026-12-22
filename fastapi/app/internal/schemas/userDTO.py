@@ -1,6 +1,9 @@
+from datetime import date
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
+from app.core.base import Alias
 
 
 class UserTimelineItem(BaseModel):
@@ -39,11 +42,31 @@ class ArticleViewDistributionResponse(BaseModel):
     )
 
 
-class AuthorFollowStatisticsResponse(BaseModel):
-    """用户关注作者统计响应，含关注总数与每日关注明细"""
+class AuthorFollowWeek(BaseModel):
+    """连续七天内新增且目前仍在关注的作者数量"""
 
-    total_authors: int = Field(description="关注作者总数")
-    daily_follows: list[UserTimelineItem] = Field(description="每日关注统计")
+    model_config = {"populate_by_name": True}
+
+    startDate: date = Alias("startDate", description="区间起始日期，包含当天")
+    endDate: date = Alias("endDate", description="区间结束日期，包含当天")
+    count: int = Field(ge=0, description="区间内新增且目前仍在关注的作者数")
+
+
+class AuthorFollowStatisticsResponse(BaseModel):
+    """用户当前关注关系的总数与四周统计"""
+
+    model_config = {"populate_by_name": True}
+
+    totalAuthors: int = Alias("totalAuthors", ge=0, description="当前关注作者总数")
+    newActiveFollows: int = Alias(
+        "newActiveFollows", ge=0, description="近 28 天新增且目前仍在关注的作者数"
+    )
+    weeklyNewActiveFollows: list[AuthorFollowWeek] = Alias(
+        "weeklyNewActiveFollows",
+        min_length=4,
+        max_length=4,
+        description="最近四个连续七天区间，按起始日期升序排列",
+    )
 
 
 class ActionTrendResponse(BaseModel):

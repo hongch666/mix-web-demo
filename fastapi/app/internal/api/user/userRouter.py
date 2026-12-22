@@ -68,7 +68,7 @@ async def get_article_view_distribution(
 @router.get(
     "/author-follow-statistics",
     summary="获取关注作者统计",
-    description="获取用户的总关注数和前7天每天关注的作者数",
+    description="获取当前关注作者总数及包含当天的近 28 天统计，每七天一组，仅统计目前仍在关注的作者",
     response_model=ApiResponse[AuthorFollowStatisticsResponse],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
@@ -77,7 +77,7 @@ async def get_article_view_distribution(
 async def get_author_follow_statistics(
     request: Request,
     userService: UserServiceDep,
-    user_id: int = Query(alias="user_id"),
+    user_id: int = Query(alias="user_id", gt=0),
 ) -> ApiResponse:
     """获取关注作者统计"""
 

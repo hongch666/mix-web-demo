@@ -304,94 +304,36 @@ async def test_article_view_distribution_returns_zero_when_all_fail(
     }
 
 
-# ClickHouse 提供日趋势并补齐 7 天零值，关注作者总数改用关注关系表的权威值
 @pytest.mark.anyio
-async def test_author_follow_statistics_takes_total_from_relation_table(
-    service_deps,
-) -> None:
+async def test_author_follow_statistics_uses_current_relations(service_deps) -> None:
     service, spring, _nestjs, mapper = service_deps
-    today = datetime.now().date().isoformat()
-    rows = {"total_authors": 3, "daily_follows": [{"date": today, "count": 1}]}
-    mapper.get_author_follow_statistics.return_value = rows
-    spring.get_total_follows.return_value = 8
-
-    result = await service.get_author_follow_statistics_service(7)
-
-    expected_dates = [
-        (datetime.now() - timedelta(days=days_ago)).date().isoformat()
-        for days_ago in range(6, -1, -1)
-    ]
-    assert result["total_authors"] == 8
-    assert [item["date"] for item in result["daily_follows"]] == expected_dates
-    assert result["daily_follows"][-1] == {"date": today, "count": 1}
-    assert all(item["count"] == 0 for item in result["daily_follows"][:-1])
-    spring.get_total_follows.assert_awaited_once_with(7)
-
-
-# 远端总数查询失败时保留数仓快照值，日趋势仍补齐 7 天
-@pytest.mark.anyio
-async def test_author_follow_statistics_keeps_snapshot_when_remote_total_fails(
-    service_deps,
-) -> None:
-    service, spring, _nestjs, mapper = service_deps
-    today = datetime.now().date().isoformat()
-    rows = {"total_authors": 3, "daily_follows": [{"date": today, "count": 1}]}
-    mapper.get_author_follow_statistics.return_value = rows
-    spring.get_total_follows.side_effect = RuntimeError("spring down")
-
-    result = await service.get_author_follow_statistics_service(7)
-
-    assert result["total_authors"] == 3
-    assert len(result["daily_follows"]) == 7
-    assert result["daily_follows"][-1] == {"date": today, "count": 1}
-    assert all(item["count"] == 0 for item in result["daily_follows"][:-1])
-
-
-# ClickHouse 失败时降级为远端总数与逐日关注窗口
-@pytest.mark.anyio
-async def test_author_follow_statistics_degrades_to_remote(service_deps) -> None:
-    service, spring, _nestjs, mapper = service_deps
-    mapper.get_author_follow_statistics.side_effect = RuntimeError("clickhouse down")
-    spring.get_total_follows.return_value = 8
-    spring.get_daily_follows.return_value = {"daily_follows": [{"count": 4}]}
-
-    result = await service.get_author_follow_statistics_service(7)
-
-    assert result["total_authors"] == 8
-    assert len(result["daily_follows"]) == 7
-    assert all(item["count"] == 4 for item in result["daily_follows"])
-    assert spring.get_daily_follows.await_count == 7
-
-
-# ClickHouse 与远端均失败时返回空关注统计
-@pytest.mark.anyio
-async def test_author_follow_statistics_returns_empty_when_all_fail(
-    service_deps,
-) -> None:
-    service, spring, _nestjs, mapper = service_deps
-
-    # 用真实协程替代 AsyncMock.side_effect：mock 协程被 gather 提前取消时会留下未 await 的协程告警
-    async def failing_clickhouse(
-        *_args: object, **_kwargs: object
-    ) -> dict[str, object]:
-        raise RuntimeError("clickhouse down")
-
-    async def failing_total_follows(*_args: object, **_kwargs: object) -> int:
-        raise RuntimeError("remote down")
-
-    async def empty_daily_follows(
-        *_args: object, **_kwargs: object
-    ) -> dict[str, object]:
-        return {"daily_follows": []}
-
-    mapper.get_author_follow_statistics = failing_clickhouse
-    spring.get_total_follows = failing_total_follows
-    spring.get_daily_follows = empty_daily_follows
-
-    assert await service.get_author_follow_statistics_service(7) == {
-        "total_authors": 0,
-        "daily_follows": [],
+    payload = {
+        "total_authors": 8,
+        "new_active_follows": 3,
+        "weekly_new_active_follows": [
+            {"start_date": "2026-11-25", "end_date": "2026-12-01", "count": 0},
+            {"start_date": "2026-12-02", "end_date": "2026-12-08", "count": 1},
+            {"start_date": "2026-12-09", "end_date": "2026-12-15", "count": 0},
+            {"start_date": "2026-12-16", "end_date": "2026-12-22", "count": 2},
+        ],
     }
+    spring.get_author_follow_statistics.return_value = payload
+
+    result = await service.get_author_follow_statistics_service(7)
+
+    assert result == payload
+    spring.get_author_follow_statistics.assert_awaited_once()
+    assert spring.get_author_follow_statistics.await_args.args[0] == 7
+    assert mapper.mock_calls == []
+
+
+@pytest.mark.anyio
+async def test_author_follow_statistics_propagates_source_failure(service_deps) -> None:
+    service, spring, _nestjs, _mapper = service_deps
+    spring.get_author_follow_statistics.side_effect = RuntimeError("spring down")
+
+    with pytest.raises(RuntimeError, match="spring down"):
+        await service.get_author_follow_statistics_service(7)
 
 
 _TREND_CASES = [
