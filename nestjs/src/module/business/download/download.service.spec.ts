@@ -1,6 +1,9 @@
 import { HttpCode } from "src/common/constants";
 import { DownloadService } from "./download.service";
 
+// puppeteer 依赖的 env-paths 在 Bun 安装布局下被提升为 ESM-only 版本，Jest 的 CJS require 无法加载，单测不执行真实浏览器，这里提供 launch 桩
+jest.mock("puppeteer", () => ({ launch: jest.fn() }));
+
 /**
  * 构造下载服务与远程客户端桩，文章作者、发布状态与当前用户可按用例指定
  * @param userId 当前登录用户 ID
