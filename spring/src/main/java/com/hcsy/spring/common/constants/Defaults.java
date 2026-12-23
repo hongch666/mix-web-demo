@@ -1,12 +1,12 @@
 package com.hcsy.spring.common.constants;
 
 /**
- * 配置默认值类 — AI用户ID/名称/头像、锁过期时间等
+ * 配置默认值类 — 兜底文案、密码规则、缓存 TTL 与锁过期时间等
  */
 public class Defaults {
 
     /**
-     * 聚合默认文案、AI用户配置、缓存 TTL 与分布式锁过期时间等默认值常量
+     * 聚合默认文案、缓存 TTL 与分布式锁过期时间等默认值常量
      */
     private Defaults() {
     }
@@ -22,60 +22,10 @@ public class Defaults {
     /** 服务连通性测试返回的固定消息 */
     public static final String TEST = "Hello,I am Spring!";
 
-    // ===== AI 用户配置 =====
+    // ===== 密码规则 =====
 
-    /** Claude 评论作者的固定用户 ID */
-    public static final long CLAUDE_ID = 1001L;
-    /** Claude 评论作者的名称 */
-    public static final String CLAUDE_NAME = "Claude";
-    /** Claude 评论作者的邮箱 */
-    public static final String CLAUDE_EMAIL = "claude@example.com";
-    /** Claude 评论作者的头像地址 */
-    public static final String CLAUDE_IMG = "https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pic/claude.png";
-    /** Gemini 评论作者的固定用户 ID */
-    public static final long GEMINI_ID = 1002L;
-    /** Gemini 评论作者的名称 */
-    public static final String GEMINI_NAME = "Gemini";
-    /** Gemini 评论作者的邮箱 */
-    public static final String GEMINI_EMAIL = "gemini@example.com";
-    /** Gemini 评论作者的头像地址 */
-    public static final String GEMINI_IMG = "https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pic/gemini.jpeg";
-    /** GPT 评论作者的固定用户 ID */
-    public static final long GPT_ID = 1003L;
-    /** GPT 评论作者的名称 */
-    public static final String GPT_NAME = "GPT";
-    /** GPT 评论作者的邮箱 */
-    public static final String GPT_EMAIL = "gpt@example.com";
-    /** GPT 评论作者的头像地址 */
-    public static final String GPT_IMG = "https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pic/gpt.png";
-    /** DeepSeek 评论作者的固定用户 ID */
-    public static final long DEEPSEEK_ID = 1004L;
-    /** DeepSeek 评论作者的名称 */
-    public static final String DEEPSEEK_NAME = "DeepSeek";
-    /** DeepSeek 评论作者的邮箱 */
-    public static final String DEEPSEEK_EMAIL = "deepseek@example.com";
-    /** DeepSeek 评论作者的头像地址 */
-    public static final String DEEPSEEK_IMG = "https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pic/deepseek.png";
-    /** GLM 评论作者的固定用户 ID */
-    public static final long GLM_ID = 1005L;
-    /** GLM 评论作者的名称 */
-    public static final String GLM_NAME = "GLM";
-    /** GLM 评论作者的邮箱 */
-    public static final String GLM_EMAIL = "glm@example.com";
-    /** GLM 评论作者的头像地址 */
-    public static final String GLM_IMG = "https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pic/glm.png";
-    /** Qwen 评论作者的固定用户 ID */
-    public static final long QWEN_ID = 1006L;
-    /** Qwen 评论作者的名称 */
-    public static final String QWEN_NAME = "Qwen";
-    /** Qwen 评论作者的邮箱 */
-    public static final String QWEN_EMAIL = "qwen@example.com";
-    /** Qwen 评论作者的头像地址 */
-    public static final String QWEN_IMG = "https://mix-web-demo.oss-cn-guangzhou.aliyuncs.com/pic/qwen.png";
     /** 日志与响应中隐藏密码时使用的掩码 */
     public static final String HIDE_PASSWORD = "******";
-
-    // ===== 密码规则 =====
 
     /** 前端提交的 SHA256 摘要格式，64 位十六进制字符串 */
     public static final String SHA256_PATTERN = "^[a-fA-F0-9]{64}$";

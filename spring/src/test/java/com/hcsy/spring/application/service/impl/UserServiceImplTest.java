@@ -917,11 +917,11 @@ class UserServiceImplTest {
     }
 
     @Test
-    @DisplayName("AI 用户名是评论作者匹配依据，管理员也不能改名")
+    @DisplayName("AI 用户名作为稳定展示标识，管理员也不能改名")
     void adminCannotRenameAiUser() {
         UserUpdateDTO dto = profileUpdate();
         dto.setName("Claude-Renamed");
-        User aiUser = user(Defaults.CLAUDE_NAME);
+        User aiUser = user("Claude");
         aiUser.setRole(Defaults.AI_ROLE);
         when(userRepository.findById(USER_ID)).thenReturn(Mono.just(aiUser));
 

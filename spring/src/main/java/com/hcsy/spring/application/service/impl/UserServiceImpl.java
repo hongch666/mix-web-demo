@@ -906,7 +906,7 @@ public class UserServiceImpl implements UserService {
 
     /** 校验资料更新权限，并标记本次是否允许写入管理员专属字段 */
     private Mono<Boolean> authorizeProfileUpdate(UserUpdateDTO dto, User target, Long currentUserId) {
-        // AI 用户名是 FastAPI 匹配 AI 评论作者的唯一依据，改名会让已生成评论失去归属，因此任何角色都不允许修改
+        // AI 用户名作为稳定展示标识，通用资料更新不允许改名
         if (Defaults.AI_ROLE.equals(target.getRole()) && !Objects.equals(target.getName(), dto.getName())) {
             return Mono.error(new BusinessException(HttpCode.FORBIDDEN, Messages.AI_USERNAME_IMMUTABLE));
         }
