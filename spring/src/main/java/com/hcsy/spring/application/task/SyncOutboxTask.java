@@ -40,7 +40,7 @@ public class SyncOutboxTask {
     /**
      * 每五秒定时投递到期同步事件事件，通过Redis分布式锁防止多实例重复执行，并记录任务成功失败状态与耗时指标
      */
-    @Scheduled(fixedRate = Defaults.SYNC_OUTBOX_POLL_INTERVAL_MS)
+    @Scheduled(fixedRate = 5000)
     public Mono<Void> publishPending() {
         return Mono.defer(() -> {
             String lockKey = RedisKeys.lockTaskSyncOutbox();
