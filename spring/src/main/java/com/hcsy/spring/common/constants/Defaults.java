@@ -170,6 +170,8 @@ public class Defaults {
     public static final long LOCK_TASK_TOKEN_CLEANUP_EXPIRE = 3600L;
     /** 通知 outbox 投递任务的分布式锁过期秒数 */
     public static final long LOCK_TASK_NOTIFICATION_OUTBOX_EXPIRE = 300L;
+    /** 同步 outbox 投递任务的分布式锁过期秒数 */
+    public static final long LOCK_TASK_SYNC_OUTBOX_EXPIRE = 300L;
     /** 等待分布式锁释放时的重试间隔（毫秒） */
     public static final long LOCK_WAIT_INTERVAL_MS = 100L;
     /** 刷新令牌换发锁的过期秒数 */
@@ -207,16 +209,9 @@ public class Defaults {
 
     /** 通知 Outbox 投递任务的任务名，用于指标与 tracer */
     public static final String NOTIFICATION_OUTBOX_TASK_NAME = "notification-outbox";
-    /** 通知 outbox 扫描间隔（毫秒） */
-    public static final long NOTIFICATION_OUTBOX_POLL_INTERVAL_MS = 5_000L;
+
     // ===== 同步事件投递 =====
 
     /** 同步事件投递任务名称 */
     public static final String SYNC_OUTBOX_TASK_NAME = "sync-outbox";
-
-    /** 同步事件扫描周期 */
-    public static final long SYNC_OUTBOX_POLL_INTERVAL_MS = 5_000L;
-
-    /** 同步事件任务锁有效秒数 */
-    public static final long LOCK_TASK_SYNC_OUTBOX_EXPIRE = 300L;
 }

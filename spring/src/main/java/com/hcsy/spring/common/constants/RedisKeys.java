@@ -268,6 +268,8 @@ public final class RedisKeys {
     private static final String LOCK_TASK_TOKEN_CLEANUP = "lock:task:token:cleanup";
     /** 通知 outbox 投递任务的分布式锁 key */
     private static final String LOCK_TASK_NOTIFICATION_OUTBOX = "lock:task:article:notify:outbox";
+    /** 同步 outbox 投递任务的分布式锁 key */
+    private static final String LOCK_TASK_SYNC_OUTBOX = "lock:task:sync:outbox";
     /** 刷新令牌换发锁 key 的前缀 */
     private static final String LOCK_TOKEN_REFRESH_PREFIX = "lock:token:refresh:";
 
@@ -281,15 +283,15 @@ public final class RedisKeys {
         return LOCK_TASK_NOTIFICATION_OUTBOX;
     }
 
+    /** 返回同步 outbox 投递锁的 key */
+    public static String lockTaskSyncOutbox() {
+        return LOCK_TASK_SYNC_OUTBOX;
+    }
+
     /**
      * 生成刷新令牌换发分布式锁的 Redis key
      */
     public static String lockTokenRefresh(String refreshToken) {
         return LOCK_TOKEN_REFRESH_PREFIX + refreshToken;
-    }
-
-    /** 同步事件投递的分布式锁键 */
-    public static String lockTaskSyncOutbox() {
-        return "lock:task:sync:outbox";
     }
 }
