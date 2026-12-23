@@ -190,6 +190,8 @@ FastAPI 的编译校验刻意不用 Pyright：仓库既有类型基线存在大�
 
 工具未安装时该服务返回码 2 并跳过，「跳过」不能当成「通过」；只要改动了服务代码或测试，`./mix test <service>` 就是交付前必跑项（顺序见下一节）。
 
+覆盖率统计统一走 `./mix coverage [service...]`（底层 `scripts/quality/coverage.sh` 与 `scripts/quality/coverage-gate.py`，省略服务名时跑四个服务），按服务生成报告并校验硬门禁：**行/语句覆盖率不低于 80%、分支覆盖率不低于 70%**（`COVERAGE_MIN_LINE` / `COVERAGE_MIN_BRANCH` 可临时覆盖阈值；GoZero 的语句覆盖率来自 `go cover`，分支覆盖率通过第三方 `go-bcov` 统计 `if`/`switch` 分支，需安装 `go install github.com/alx99/go-bcov@v1.0.4`，缺失时返回码 2）。报告位置：Spring `spring/target/site/jacoco/index.html`（JaCoCo，排除 entity 与常量包）、GoZero `gozero/app/coverage.html`（`coverage.out` 与 `coverage-branch.xml`，排除 goctl 生成/脚手架文件、`main.go`、`common/constants/**` 与 `testkit`）、NestJS `nestjs/coverage/index.html`（含 `cobertura-coverage.xml`）、FastAPI `fastapi/htmlcov/index.html`（含 `coverage.xml`，`--cov-branch`）。CI 的 quality job 在单元测试后执行该步骤（gozero 安装 go-bcov），未达标直接失败并上传 `coverage-<service>` 工件；工具缺失时与其他 quality 脚本一样返回码 2（`CI_STRICT=1` 下视为失败）
+
 **NestJS 的 spec 必须同时能被 Jest 与 `bun test` 执行**：`./mix test nestjs` 与 `bun run test` 走的是 Jest（仓库基线，用 `ts-jest` 转换），而 `bun test` 走的是 Bun 内置 `bun:test` 与一层 `jest` 兼容层，两者 API 并不完全对齐。因此 spec 只使用两者都提供的 API（`jest.mock`、`jest.fn`、`jest.spyOn`、`jest.restoreAllMocks` 与 `expect.*`），**禁止 `jest.requireActual`、`jest.requireMock`、`jest.unmock`、`jest.deepUnmock`**，也禁止 `import ... from "bun:test"` 或为兼容新增双导出层，仓库不维护两套测试入口。mock 系统边界（如 `node:http`）时在工厂里显式返回被测代码真正用到的成员即可。报错 `TypeError: jest.requireActual is not a function` 表示用 `bun test` 跑到了含 Jest 专有 API 的 spec，修改 spec 而不是换运行器。
 
 ### 代码风格检查与格式化
@@ -230,6 +232,8 @@ FastAPI 的编译校验刻意不用 Pyright：仓库既有类型基线存在大�
 ./mix compile <service>   # 3. 编译校验（只编译，不打包）
 ./mix test <service>      # 4. 单元测试
 ```
+
+需要校验覆盖率门禁时执行 `./mix coverage <service>`（CI 在 quality job 自动执行；未达标会以非 0 退出并阻断，报告工件始终上传）。
 
 Windows 主机上执行第 3、4 步时，fastapi 必须在 Git Bash 里跑（WSL bash 中的 `uv run` 会重建 `.venv`，此项只影响 Windows + WSL，Linux/macOS 不受影响）；用不带服务名的 `./mix compile` / `./mix test` 会连带 fastapi，同样要在 Git Bash 执行，或把 fastapi 换成 `fastapi/.venv/Scripts/python.exe` 的只读等价命令
 

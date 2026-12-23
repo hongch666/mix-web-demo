@@ -80,6 +80,7 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 - 改 Dockerfile / `.dockerignore` / 镜像发布：加载 `mix-docker`
 - 改网关路由与插件：加载 `mix-gateway`
 - 测试规范只约束测试边界与质量，不要求为了覆盖率测试生成代码、DTO、getter 或第三方库内部行为
+- 查看或产出测试覆盖率报告并校验覆盖率门禁：执行 `./mix coverage [service...]`（省略服务名时跑四个服务，默认行/语句覆盖率 80%、分支 70%，GoZero 分支由第三方 go-bcov 统计），报告位置与排除项见 `mix-workflow` 及其 `references/unit-testing.md`
 
 ## 通用规则（全部服务）
 
