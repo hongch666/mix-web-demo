@@ -136,3 +136,305 @@ describe("MongoToolsService", () => {
     expect(result).toEqual([{ _id: "507f1f77bcf86cd799439011" }]);
   });
 });
+
+/**
+ * 构造带 listCollections 与统计方法的假连接
+ */
+function createListConnection(): {
+  connection: never;
+  findOne: jest.Mock;
+  countDocuments: jest.Mock;
+  listCollections: jest.Mock;
+} {
+  const findOne = jest.fn();
+  const countDocuments = jest.fn().mockResolvedValue(3);
+  const collection = jest.fn(() => ({
+    countDocuments,
+    findOne,
+    find: jest.fn(),
+    aggregate: jest.fn(),
+  }));
+  const listCollections = jest.fn().mockReturnValue({
+    toArray: jest
+      .fn()
+      .mockResolvedValue([{ name: "apilogs" }, { name: "users" }]),
+  });
+  const connection = {
+    db: { listCollections, collection },
+  };
+  return {
+    connection: connection as never,
+    findOne,
+    countDocuments,
+    listCollections,
+  };
+}
+
+/**
+ * 构造带 find 链式方法的假连接
+ */
+function createFindConnection(docs: unknown[]): {
+  connection: never;
+  find: jest.Mock;
+  aggregate: jest.Mock;
+} {
+  const find = jest.fn().mockReturnValue({
+    limit: jest.fn().mockReturnValue({
+      toArray: jest.fn().mockResolvedValue(docs),
+    }),
+  });
+  const aggregate = jest.fn().mockReturnValue({
+    toArray: jest.fn().mockResolvedValue(docs),
+  });
+  const connection = {
+    db: { collection: jest.fn().mockReturnValue({ find, aggregate }) },
+  };
+  return { connection: connection as never, find, aggregate };
+}
+
+describe("MongoToolsService 列表与查询", () => {
+  // 验证仅返回白名单集合且采样字段最多取前 10 个
+  it("listCollections 过滤白名单并返回基本信息", async () => {
+    const { connection, findOne, countDocuments, listCollections } =
+      createListConnection();
+    findOne.mockResolvedValueOnce({
+      _id: 1,
+      path: "/a",
+      userId: 2,
+    });
+    const service = new MongoToolsService(connection);
+
+    const result = await service.listCollections();
+
+    expect(listCollections).toHaveBeenCalled();
+    expect(countDocuments).toHaveBeenCalledWith({});
+    expect(findOne).toHaveBeenCalledWith({});
+    expect(result).toEqual([
+      {
+        name: "apilogs",
+        document_count: 3,
+        sample_fields: ["_id", "path", "userId"],
+      },
+    ]);
+  });
+
+  // 验证空集合采样为空字段列表
+  it("listCollections 集合为空时采样字段为空数组", async () => {
+    const { connection, findOne } = createListConnection();
+    findOne.mockResolvedValueOnce(null);
+    const service = new MongoToolsService(connection);
+
+    const result = await service.listCollections();
+
+    expect(result[0]!.sample_fields).toEqual([]);
+  });
+
+  // 验证查询成功并对 BSON 特殊类型递归序列化
+  it("query 递归序列化 BSON 类型", async () => {
+    const objectId = {
+      _bsontype: "ObjectId",
+      toString: () => "507f1f77bcf86cd799439011",
+    };
+    const { connection, find } = createFindConnection([
+      {
+        _id: objectId,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        raw: Buffer.from("hi"),
+        list: [new Date("2026-01-02T00:00:00.000Z"), null, 1],
+        nested: { value: undefined, flag: true },
+        count: 3,
+      },
+    ]);
+    const service = new MongoToolsService(connection);
+
+    const result = await service.query("apilogs", { userId: 1 }, 5);
+
+    expect(find).toHaveBeenCalledWith({ userId: 1 });
+    expect(result).toEqual([
+      {
+        _id: "507f1f77bcf86cd799439011",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        raw: Buffer.from("hi").toString("base64"),
+        list: ["2026-01-02T00:00:00.000Z", null, 1],
+        nested: { flag: true },
+        count: 3,
+      },
+    ]);
+  });
+
+  // 验证过滤条件为空时按空对象查询
+  it("query 过滤条件为空时按空对象查询", async () => {
+    const { connection, find } = createFindConnection([]);
+    const service = new MongoToolsService(connection);
+
+    await service.query("apilogs", null as never, 5);
+
+    expect(find).toHaveBeenCalledWith({});
+  });
+
+  // 验证嵌套数组中的危险操作符被拒绝
+  it("query 拒绝嵌套数组中的危险操作符", async () => {
+    const { connection } = createFindConnection([]);
+    const service = new MongoToolsService(connection);
+
+    await expect(
+      service.query("apilogs", { $or: [{ $where: "1" }] }, 5),
+    ).rejects.toThrow(Messages.MONGO_FORBIDDEN_OPERATOR_MSG("$where"));
+  });
+});
+
+describe("MongoToolsService 聚合参数校验", () => {
+  // 验证空管道与非数组管道被拒绝
+  it("空管道与非数组管道被拒绝", async () => {
+    const { connection } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+
+    await expect(service.aggregate("apilogs", [], 10)).rejects.toThrow(
+      Messages.MONGO_AGGREGATE_PIPELINE_EMPTY,
+    );
+    await expect(
+      service.aggregate("apilogs", null as never, 10),
+    ).rejects.toThrow(Messages.MONGO_AGGREGATE_PIPELINE_EMPTY);
+  });
+
+  // 验证超过阶段上限的管道被拒绝
+  it("超过阶段上限的管道被拒绝", async () => {
+    const { connection } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+    const pipeline = Array.from(
+      { length: MongoTools.MAX_PIPELINE_STAGES + 1 },
+      () => ({ $match: {} }),
+    );
+
+    await expect(service.aggregate("apilogs", pipeline, 10)).rejects.toThrow(
+      Messages.MONGO_AGGREGATE_PIPELINE_TOO_LONG_MSG(
+        MongoTools.MAX_PIPELINE_STAGES,
+      ),
+    );
+  });
+
+  // 验证非法形状的阶段被拒绝
+  it.each([
+    ["null 阶段", null],
+    ["数组阶段", []],
+    ["字符串阶段", "match"],
+    ["未定义阶段", undefined],
+  ])("%s 被拒绝", async (_name, stage) => {
+    const { connection } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+
+    await expect(
+      service.aggregate("apilogs", [stage as never], 10),
+    ).rejects.toThrow(/聚合管道/);
+  });
+
+  // 验证空对象阶段按未知阶段名拒绝
+  it("空对象阶段按 unknown 拒绝", async () => {
+    const { connection } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+
+    await expect(service.aggregate("apilogs", [{}], 10)).rejects.toThrow(
+      Messages.MONGO_AGGREGATE_STAGE_NOT_ALLOWED_MSG(1, "unknown"),
+    );
+  });
+
+  // 验证循环引用阶段序列化失败时仍能给出错误
+  it("循环引用阶段仍能拒绝", async () => {
+    const { connection } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+
+    await expect(service.aggregate("apilogs", [circular], 10)).rejects.toThrow(
+      /聚合管道/,
+    );
+  });
+
+  // 验证各阶段值类型校验
+  it.each([
+    ["$limit 非数字", { $limit: "10" }, "$limit"],
+    ["$limit 非有限数", { $limit: Number.POSITIVE_INFINITY }, "$limit"],
+    ["$count 非字符串", { $count: 1 }, "$count"],
+    ["$count 空字符串", { $count: "  " }, "$count"],
+    ["$group 缺少 _id", { $group: { total: { $sum: 1 } } }, "$group"],
+    ["$group 为数组", { $group: [] }, "$group"],
+    ["$unwind 空字符串", { $unwind: "" }, "$unwind"],
+    ["$unwind 缺少 path", { $unwind: { includeArrayIndex: "i" } }, "$unwind"],
+    ["$match 为数组", { $match: [] }, "$match"],
+    ["$match 为 null", { $match: null }, "$match"],
+  ])("%s 被拒绝", async (_name, stage, stageName) => {
+    const { connection } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+
+    await expect(
+      service.aggregate("apilogs", [stage as never], 10),
+    ).rejects.toThrow(
+      Messages.MONGO_AGGREGATE_STAGE_VALUE_INVALID_MSG(stageName),
+    );
+  });
+
+  // 验证合法阶段类型通过并按规则收敛 limit
+  it("合法阶段通过并收敛 limit", async () => {
+    const { connection, aggregate } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+
+    await service.aggregate(
+      "apilogs",
+      [
+        { $match: { action: "view" } },
+        { $group: { _id: "$articleId", total: { $sum: 1 } } },
+        { $count: "total" },
+        { $unwind: "$tags" },
+        { $unwind: { path: "$authors" } },
+        { $limit: 0 },
+      ],
+      500,
+    );
+
+    expect(aggregate).toHaveBeenCalledWith(
+      [
+        { $match: { action: "view" } },
+        { $group: { _id: "$articleId", total: { $sum: 1 } } },
+        { $count: "total" },
+        { $unwind: "$tags" },
+        { $unwind: { path: "$authors" } },
+        { $limit: 1 },
+      ],
+      {
+        allowDiskUse: false,
+        maxTimeMS: MongoTools.AGGREGATE_MAX_TIME_MS,
+      },
+    );
+  });
+
+  // 验证 safeLimit 下限为 1 上限为最大文档数
+  it("safeLimit 收敛到上下限", async () => {
+    const { connection, aggregate } = createFakeConnection();
+    const service = new MongoToolsService(connection);
+
+    await service.aggregate("apilogs", [{ $sort: { createdAt: -1 } }], 0);
+    await service.aggregate("apilogs", [{ $sort: { createdAt: -1 } }], 999);
+
+    expect(aggregate.mock.calls[0][0]).toEqual([
+      { $sort: { createdAt: -1 } },
+      { $limit: 1 },
+    ]);
+    expect(aggregate.mock.calls[1][0]).toEqual([
+      { $sort: { createdAt: -1 } },
+      { $limit: MongoTools.MAX_AGGREGATE_DOCS },
+    ]);
+  });
+
+  // 验证 $limit 解析非有限数时抛出参数错误
+  it("resolveStageLimit 非有限数抛出参数错误", () => {
+    const service = new MongoToolsService({} as never);
+
+    expect(() =>
+      (
+        service as unknown as {
+          resolveStageLimit: (stageValue: unknown, safeLimit: number) => number;
+        }
+      ).resolveStageLimit("abc", 10),
+    ).toThrow(Messages.MONGO_AGGREGATE_STAGE_VALUE_INVALID_MSG("$limit"));
+  });
+});

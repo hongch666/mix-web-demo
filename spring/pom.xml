@@ -288,6 +288,38 @@
                     </execution>
                 </executions>
             </plugin>
+            <!--
+                覆盖率统计（JaCoCo）
+                  报告：mvn test 后输出 target/site/jacoco/index.html 与 jacoco.xml
+                  排除项：PO/VO/DTO 所在 entity 包、常量包与启动入口
+            -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <configuration>
+                    <excludes>
+                        <exclude>com/hcsy/spring/entity/**</exclude>
+                        <exclude>com/hcsy/spring/common/constants/**</exclude>
+                        <exclude>com/hcsy/spring/Main.class</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>

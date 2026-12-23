@@ -33,6 +33,8 @@ env:
   # golangci-lint 必须用 v2：gozero/app/.golangci.yml 是 v2 配置，v1 会直接报错
   GOLANGCI_LINT_VERSION: v2.15.0
   GOCTL_VERSION: v1.10.0
+  # GoZero 分支覆盖率工具（./mix coverage gozero 调用）
+  GO_BCOV_VERSION: v1.0.4
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -165,7 +167,7 @@ jobs:
           cache-dependency-path: gozero/app/go.sum
 
       - if: steps.gate.outputs.run == 'true' && matrix.service == 'gozero'
-        name: 安装 golangci-lint 与 goctl
+        name: 安装 golangci-lint、goctl 与 go-bcov
         run: |
           set -euo pipefail
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
@@ -182,6 +184,9 @@ jobs:
           GOWORK=off go install "github.com/zeromicro/go-zero/tools/goctl@${GOCTL_VERSION}" \
             || GOWORK=off go install github.com/zeromicro/go-zero/tools/goctl@latest
           goctl --version
+          GOWORK=off go install "github.com/alx99/go-bcov@${GO_BCOV_VERSION}" \
+            || GOWORK=off go install github.com/alx99/go-bcov@latest
+          command -v "$(go env GOPATH)/bin/go-bcov"
 
       # ---------- nestjs：Node 20 + npm（脚本走 npm run lint / tsc，不用 bun） ----------
       - if: steps.gate.outputs.run == 'true' && matrix.service == 'nestjs'
@@ -222,6 +227,30 @@ jobs:
           bash scripts/quality/lint.sh "$SVC"
           bash scripts/quality/compile.sh "$SVC"
           bash scripts/quality/test.sh "$SVC"
+
+      # 覆盖率门禁：默认行/语句覆盖率不低于 80%、分支覆盖率不低于 70%（GoZero 分支由 go-bcov 统计 if/switch）
+      - name: coverage
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          bash scripts/quality/coverage.sh "${{ matrix.service }}"
+
+      # 覆盖率报告只在门禁失败时也上传，便于查看未达标文件与缺失行
+      - name: 上传覆盖率报告
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: |
+            spring/target/site/jacoco/**
+            gozero/app/coverage.out
+            gozero/app/coverage.html
+            gozero/app/coverage-branch.xml
+            nestjs/coverage/**
+            fastapi/htmlcov/**
+            fastapi/coverage.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   # ---------------------------------------------------------------------------
   # 文档一致性：重新生成静态 OpenAPI 产物并与仓库产物比对，发现「改了接口没跑 ./mix swag」
@@ -404,5 +433,5 @@ jobs:
         PR=${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || '非 PR 触发' }}
       note: |
         常见原因：lint / 编译 / 单测未通过，或改了接口没重新生成 OpenAPI 产物
-        本地复现：./mix lint <service>、./mix compile <service>、./mix test <service>
+        本地复现：./mix lint <service>、./mix compile <service>、./mix test <service>、./mix coverage <service>
         文档类失败：./mix swag <service> 后把产物与服务代码一起提交

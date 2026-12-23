@@ -8,6 +8,8 @@ import (
 
 	"app/common/constants"
 	commonmq "app/common/mq"
+	"app/common/utils"
+	"app/internal/config"
 	"app/internal/svc"
 )
 
@@ -124,5 +126,53 @@ func TestHandleESSyncMessageDispatchesAndHandlesErrors(t *testing.T) {
 	discard, err = handleESSyncMessage(context.Background(), nil, validESSyncBody(t))
 	if err == nil || discard {
 		t.Fatalf("同步失败应允许重试而不是丢弃: discard=%v err=%v", discard, err)
+	}
+}
+
+// TestStartESSyncConsumerGuardBranches 覆盖基础设施、上下文与 MQ 配置缺失的各类提前返回分支
+func TestStartESSyncConsumerGuardBranches(t *testing.T) {
+	StartESSyncConsumer(nil)
+	StartESSyncConsumer(&svc.ServiceContext{})
+	StartESSyncConsumer(&svc.ServiceContext{
+		InfrastructureContext: &svc.InfrastructureContext{},
+		RuntimeContext:        &svc.RuntimeContext{},
+	})
+	StartESSyncConsumer(&svc.ServiceContext{
+		InfrastructureContext: &svc.InfrastructureContext{},
+		RuntimeContext:        &svc.RuntimeContext{Context: context.Background()},
+	})
+	StartESSyncConsumer(&svc.ServiceContext{
+		InfrastructureContext: &svc.InfrastructureContext{},
+		RuntimeContext: &svc.RuntimeContext{
+			Context: context.Background(),
+			Config:  config.Config{MQ: config.MQConfig{Host: "127.0.0.1", Port: 0}},
+		},
+	})
+}
+
+// TestStartESSyncConsumerRetriesAfterConnectFailure 覆盖连接失败记录日志并在上下文取消后退出分支
+func TestStartESSyncConsumerRetriesAfterConnectFailure(t *testing.T) {
+	logDir := t.TempDir()
+	logger, err := utils.NewZeroLogger(logDir)
+	if err != nil {
+		t.Fatalf("创建日志实例失败: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sc := &svc.ServiceContext{
+		InfrastructureContext: &svc.InfrastructureContext{},
+		RuntimeContext: &svc.RuntimeContext{
+			Context: ctx,
+			Config: config.Config{MQ: config.MQConfig{
+				Username: "user", Password: "pass", Host: "bad\nhost", Port: 5672,
+			}},
+		},
+		LoggerContext: &svc.LoggerContext{Logger: logger},
+	}
+	StartESSyncConsumer(sc)
+	waitForLogContains(t, logDir, "通知消费者初始化失败")
+	cancel()
+	if err := logger.Close(); err != nil {
+		t.Fatalf("关闭日志实例失败: %v", err)
 	}
 }

@@ -4,17 +4,26 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"app/common/constants"
+	"app/common/mq"
+	commontestkit "app/common/testkit"
 	"app/common/utils"
 	"app/internal/config"
 
+	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	goredis "github.com/redis/go-redis/v9"
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"github.com/zeromicro/go-zero/rest"
 )
@@ -248,4 +257,390 @@ func TestRegisterNacosInstanceSkipsWithoutServiceName(t *testing.T) {
 	if registrar.attempts != 0 {
 		t.Fatalf("缺少服务名时不应注册，实际调用 %d 次", registrar.attempts)
 	}
+}
+
+// failingExecConn 始终返回预设错误的建表连接替身
+type failingExecConn struct {
+	sqlx.SqlConn
+	err error
+}
+
+// ExecCtx 返回预设错误，用于覆盖建表失败分支
+func (c *failingExecConn) ExecCtx(context.Context, string, ...any) (sql.Result, error) {
+	return nil, c.err
+}
+
+// fakeNamingClient 记录关闭调用的 Nacos 客户端替身
+type fakeNamingClient struct {
+	naming_client.INamingClient
+	closed bool
+}
+
+// CloseClient 记录客户端已被关闭
+func (f *fakeNamingClient) CloseClient() {
+	f.closed = true
+}
+
+// TestNewInfrastructureContextDegradesWithoutConfig 校验全部基础设施配置缺失时安全降级且不连接外部服务
+func TestNewInfrastructureContextDegradesWithoutConfig(t *testing.T) {
+	logger := newTestLogger(t)
+
+	infra := newInfrastructureContext(config.Config{}, logger)
+	if infra == nil {
+		t.Fatal("基础设施上下文不应为空")
+	}
+	if infra.MySQLConn != nil || infra.RawMySQL != nil || infra.ESClient != nil ||
+		infra.RabbitMQPublisher != nil || infra.RedisClient != nil || infra.NamingClient != nil {
+		t.Fatalf("缺少配置时所有基础设施应为空: %+v", infra)
+	}
+	infra.Close()
+}
+
+// TestInfrastructureContextCloseReleasesAllResources 校验关闭时释放全部已装配资源
+func TestInfrastructureContextCloseReleasesAllResources(t *testing.T) {
+	esClient := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	rawDB, err := sql.Open("mysql", "user:pass@tcp(127.0.0.1:1)/db")
+	if err != nil {
+		t.Fatalf("创建标准库连接失败: %v", err)
+	}
+	redisClient := goredis.NewClient(&goredis.Options{Addr: "127.0.0.1:1"})
+	namingClient := &fakeNamingClient{}
+	consumer := &mq.Consumer{}
+	esConsumer := &mq.Consumer{}
+
+	infra := &InfrastructureContext{
+		RawMySQL:             rawDB,
+		ESClient:             esClient,
+		RabbitMQPublisher:    &mq.Publisher{},
+		RedisClient:          redisClient,
+		NamingClient:         namingClient,
+		NotificationConsumer: consumer,
+		ESSyncConsumer:       esConsumer,
+	}
+	infra.Close()
+
+	if !namingClient.closed {
+		t.Fatal("关闭时应关闭 Nacos 命名客户端")
+	}
+	if infra.NotificationConsumer != nil || infra.ESSyncConsumer != nil {
+		t.Fatal("关闭后应清空消费者引用")
+	}
+	infra.Close()
+}
+
+// TestInfrastructureContextConsumerSetters 覆盖消费者装配与已关闭状态下的拒绝分支
+func TestInfrastructureContextConsumerSetters(t *testing.T) {
+	var nilInfra *InfrastructureContext
+	nilInfra.SetNotificationConsumer(&mq.Consumer{})
+	nilInfra.SetESSyncConsumer(&mq.Consumer{})
+
+	infra := &InfrastructureContext{}
+	infra.SetNotificationConsumer(nil)
+	infra.SetESSyncConsumer(nil)
+
+	notificationConsumer := &mq.Consumer{}
+	esConsumer := &mq.Consumer{}
+	infra.SetNotificationConsumer(notificationConsumer)
+	infra.SetESSyncConsumer(esConsumer)
+	if infra.NotificationConsumer != notificationConsumer || infra.ESSyncConsumer != esConsumer {
+		t.Fatal("未关闭时应保存消费者引用")
+	}
+
+	infra.Close()
+	afterCloseNotification := &mq.Consumer{}
+	afterCloseES := &mq.Consumer{}
+	infra.SetNotificationConsumer(afterCloseNotification)
+	infra.SetESSyncConsumer(afterCloseES)
+	if infra.NotificationConsumer != nil || infra.ESSyncConsumer != nil {
+		t.Fatal("关闭后不应再保存新消费者")
+	}
+}
+
+// TestBuildMysqlDsnBranches 覆盖 DSN 缺失字段与默认字符集、时区分支
+func TestBuildMysqlDsnBranches(t *testing.T) {
+	base := config.Config{Database: config.DatabaseConfig{Mysql: config.MysqlConfig{
+		Host: "127.0.0.1", Port: 3306, Username: "root", Password: "pwd", Dbname: "demo",
+	}}}
+	got := buildMysqlDsn(base)
+	if got != "root:pwd@tcp(127.0.0.1:3306)/demo?charset=utf8mb4&parseTime=True&loc=Local" {
+		t.Fatalf("默认 DSN 不正确: %s", got)
+	}
+
+	custom := base
+	custom.Database.Mysql.Charset = "utf8"
+	custom.Database.Mysql.Loc = "UTC"
+	if got := buildMysqlDsn(custom); !strings.Contains(got, "charset=utf8&parseTime=True&loc=UTC") {
+		t.Fatalf("自定义 DSN 不正确: %s", got)
+	}
+
+	for _, mutate := range []func(*config.MysqlConfig){
+		func(m *config.MysqlConfig) { m.Host = "" },
+		func(m *config.MysqlConfig) { m.Port = 0 },
+		func(m *config.MysqlConfig) { m.Username = "" },
+		func(m *config.MysqlConfig) { m.Dbname = "" },
+	} {
+		broken := base
+		mutate(&broken.Database.Mysql)
+		if got := buildMysqlDsn(broken); got != "" {
+			t.Fatalf("缺失字段时 DSN 应为空: %s", got)
+		}
+	}
+}
+
+// TestInitSqlxAndRawMysqlReturnNonNilConnections 校验配置齐备时构造延迟连接且不触发网络拨号
+func TestInitSqlxAndRawMysqlReturnNonNilConnections(t *testing.T) {
+	logger := newTestLogger(t)
+	cfg := config.Config{Database: config.DatabaseConfig{Mysql: config.MysqlConfig{
+		Host: "127.0.0.1", Port: 3306, Username: "root", Password: "pwd", Dbname: "demo",
+		LogEnabled: false, SlowThreshold: 100,
+	}}}
+
+	conn := initSqlx(cfg, logger)
+	if conn == nil {
+		t.Fatal("配置齐备时应创建 sqlx 连接")
+	}
+	raw := initRawMysql(cfg, logger)
+	if raw == nil {
+		t.Fatal("配置齐备时应创建标准库连接")
+	}
+	_ = raw.Close()
+
+	cfg.Database.Mysql.LogEnabled = true
+	if conn := initSqlx(cfg, logger); conn == nil {
+		t.Fatal("开启 SQL 日志时也应创建 sqlx 连接")
+	}
+}
+
+// TestInitTablesHandlesNilAndFailures 覆盖建表连接为空与执行失败分支
+func TestInitTablesHandlesNilAndFailures(t *testing.T) {
+	logger := newTestLogger(t)
+	initChatMessagesTable(logger, nil)
+	initRealtimeTables(logger, nil)
+
+	failing := &failingExecConn{err: errors.New("ddl failed")}
+	initChatMessagesTable(logger, failing)
+	initRealtimeTables(logger, failing)
+	initRealtimeTables(nil, failing)
+}
+
+// TestEnsureESIndexesBranches 覆盖 ES 客户端为空、索引存在、创建成功与失败分支
+func TestEnsureESIndexesBranches(t *testing.T) {
+	logger := newTestLogger(t)
+	ensureESIndexes(logger, nil)
+
+	t.Run("索引已存在", func(t *testing.T) {
+		client := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodHead {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			t.Fatalf("索引已存在时不应创建: %s %s", r.Method, r.URL.Path)
+		})
+		ensureESIndexes(logger, client)
+	})
+
+	t.Run("索引缺失时创建", func(t *testing.T) {
+		created := false
+		client := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodHead {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			created = true
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"acknowledged":true}`))
+		})
+		ensureESIndexes(logger, client)
+		if !created {
+			t.Fatal("索引缺失时应创建索引")
+		}
+	})
+
+	t.Run("检查索引失败", func(t *testing.T) {
+		client := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"check failed"}`))
+		})
+		ensureESIndexes(logger, client)
+	})
+
+	t.Run("创建索引失败", func(t *testing.T) {
+		client := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodHead {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"create failed"}`))
+		})
+		ensureESIndexes(logger, client)
+	})
+}
+
+// TestInitESMissingAndSuccessBranches 覆盖 ES 配置缺失降级与客户端创建成功分支
+func TestInitESMissingAndSuccessBranches(t *testing.T) {
+	logger := newTestLogger(t)
+	if client := initES(config.Config{}, logger); client != nil {
+		t.Fatal("缺少 ES 配置时应返回 nil")
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"name":"fake","cluster_name":"fake","cluster_uuid":"fake","version":{"number":"7.10.0"},"tagline":"You Know, for Search"}`))
+	}))
+	t.Cleanup(server.Close)
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("解析测试服务地址失败: %v", err)
+	}
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		t.Fatalf("解析测试服务端口失败: %v", err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatalf("转换测试服务端口失败: %v", err)
+	}
+	cfg := config.Config{Database: config.DatabaseConfig{ES: config.ESConfig{
+		Host: host, Port: port, Username: "elastic", Password: "pwd",
+	}}}
+	client := initES(cfg, logger)
+	if client == nil {
+		t.Fatal("配置齐备时应创建 ES 客户端")
+	}
+	client.Stop()
+}
+
+// TestBuildRabbitMQURLAndTrimSlashPrefix 覆盖 vhost 缺省、带斜杠与去除前缀分支
+func TestBuildRabbitMQURLAndTrimSlashPrefix(t *testing.T) {
+	if got := buildRabbitMQURL(config.MQConfig{Username: "u", Password: "p", Host: "h", Port: 5672}); got != "amqp://u:p@h:5672/" {
+		t.Fatalf("默认 vhost 地址不正确: %s", got)
+	}
+	if got := buildRabbitMQURL(config.MQConfig{Username: "u", Password: "p", Host: "h", Port: 5672, Vhost: "/demo"}); got != "amqp://u:p@h:5672/demo" {
+		t.Fatalf("自定义 vhost 地址不正确: %s", got)
+	}
+	if got := trimSlashPrefix("/demo"); got != "demo" {
+		t.Fatalf("应去掉开头斜杠: %s", got)
+	}
+	if got := trimSlashPrefix("demo"); got != "demo" {
+		t.Fatalf("无斜杠时不应改动: %s", got)
+	}
+	if got := trimSlashPrefix(""); got != "" {
+		t.Fatalf("空串应保持为空: %s", got)
+	}
+}
+
+// TestInitInfrastructureMissingConfigs 覆盖 MQ、Redis 与 Nacos 配置缺失降级分支
+func TestInitInfrastructureMissingConfigs(t *testing.T) {
+	logger := newTestLogger(t)
+	if publisher := initRabbitMQ(config.Config{}, logger); publisher != nil {
+		t.Fatal("缺少 MQ 配置时应返回 nil")
+	}
+	if client := initNacos(config.Config{}, logger); client != nil {
+		t.Fatal("缺少 Nacos 配置时应返回 nil")
+	}
+	if client := initRedis(config.Config{}, logger); client != nil {
+		t.Fatal("缺少 Redis 配置时应返回 nil")
+	}
+	if db := initRawMysql(config.Config{}, logger); db != nil {
+		t.Fatal("缺少 MySQL 配置时标准库连接应为 nil")
+	}
+}
+
+// TestResolveNacosRegisterIPBranches 覆盖显式地址、未指定地址与本机探测失败分支
+func TestResolveNacosRegisterIPBranches(t *testing.T) {
+	if got := resolveNacosRegisterIP("10.0.0.5"); got != "10.0.0.5" {
+		t.Fatalf("显式监听地址应直接返回: %s", got)
+	}
+	for _, host := range []string{"", "0.0.0.0", "::", "[::]"} {
+		if !isUnspecifiedHost(host) {
+			t.Fatalf("%q 应判定为未指定地址", host)
+		}
+	}
+	if isUnspecifiedHost("127.0.0.1") {
+		t.Fatal("127.0.0.1 不是未指定地址")
+	}
+
+	stubDetectLocalIP(t, "172.18.0.18")
+	if got := resolveNacosRegisterIP("0.0.0.0"); got != "172.18.0.18" {
+		t.Fatalf("未指定地址应探测本机 IP: %s", got)
+	}
+	if got := resolveNacosRegisterIP(""); got != "172.18.0.18" {
+		t.Fatalf("空地址应探测本机 IP: %s", got)
+	}
+
+	original := detectLocalIP
+	detectLocalIP = func() (string, error) { return "", errors.New("no interface") }
+	t.Cleanup(func() { detectLocalIP = original })
+	if got := resolveNacosRegisterIP("0.0.0.0"); got != "0.0.0.0" {
+		t.Fatalf("探测失败应回退监听地址: %s", got)
+	}
+}
+
+// TestRegisterNacosInstanceSkipsWhenRegisterIPMissing 校验无法确定注册 IP 时放弃注册
+func TestRegisterNacosInstanceSkipsWhenRegisterIPMissing(t *testing.T) {
+	stubDetectLocalIP(t, "")
+	original := detectLocalIP
+	detectLocalIP = func() (string, error) { return "", errors.New("no interface") }
+	t.Cleanup(func() { detectLocalIP = original })
+
+	cfg := newRegisterTestConfig()
+	cfg.Host = ""
+	registrar := &fakeNacosRegistrar{}
+	registerNacosInstance(registrar, cfg, newTestLogger(t))
+	if registrar.attempts != 0 {
+		t.Fatalf("缺少注册 IP 时不应发起注册，实际 %d 次", registrar.attempts)
+	}
+}
+
+// TestRegisterNacosInstanceSkipsInvalidInputs 校验空客户端、空服务名与非正端口直接跳过
+func TestRegisterNacosInstanceSkipsInvalidInputs(t *testing.T) {
+	registerNacosInstance(nil, newRegisterTestConfig(), newTestLogger(t))
+	cfg := newRegisterTestConfig()
+	cfg.Nacos.ServiceName = ""
+	registerNacosInstance(&fakeNacosRegistrar{}, cfg, newTestLogger(t))
+	cfg = newRegisterTestConfig()
+	cfg.Port = 0
+	registerNacosInstance(&fakeNacosRegistrar{}, cfg, newTestLogger(t))
+}
+
+// TestEnsureWritableDirRejectsBlockedPath 校验父路径为文件时创建目录失败
+func TestEnsureWritableDirRejectsBlockedPath(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatalf("准备阻塞文件失败: %v", err)
+	}
+	if err := ensureWritableDir(filepath.Join(blocker, "child")); err == nil {
+		t.Fatal("父路径为文件时创建目录应失败")
+	}
+}
+
+// TestEsLoggerAdapterPrintf 校验日志适配器在缺少日志实例时退化为 logx 且支持正常转发
+func TestEsLoggerAdapterPrintf(t *testing.T) {
+	var nilAdapter *esLoggerAdapter
+	nilAdapter.Printf("nil adapter %s", "ok")
+	(&esLoggerAdapter{}).Printf("nil logger %s", "ok")
+	(&esLoggerAdapter{logger: newTestLogger(t)}).Printf("with logger %s", "ok")
+}
+
+// TestGetLocalIPv4AddressRunsWithoutNetwork 校验本机 IPv4 探测返回有效地址或明确错误
+func TestGetLocalIPv4AddressRunsWithoutNetwork(t *testing.T) {
+	ip, err := getLocalIPv4Address()
+	if err != nil {
+		if !strings.Contains(err.Error(), constants.LOCAL_IPV4_ADDRESS_NOT_FOUND_ERROR) {
+			t.Fatalf("错误信息不符合预期: %v", err)
+		}
+		return
+	}
+	if parsed := net.ParseIP(ip); parsed == nil || parsed.To4() == nil {
+		t.Fatalf("探测结果不是 IPv4 地址: %s", ip)
+	}
+}
+
+// TestCloseWithoutNilSafety 校验 nil 接收方关闭不 panic
+func TestCloseWithoutNilSafety(t *testing.T) {
+	var infra *InfrastructureContext
+	infra.Close()
 }

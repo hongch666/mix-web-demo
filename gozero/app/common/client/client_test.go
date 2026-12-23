@@ -9,14 +9,19 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"app/common/constants"
 	"app/common/keys"
+	commontestkit "app/common/testkit"
 	"app/common/utils"
 
+	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
+	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 )
 
 const testCallTokenSecret = "unit-test-secret-unit-test-secret"
@@ -185,4 +190,197 @@ func parseInternalTokenHeader(t *testing.T, header string) *utils.InternalTokenC
 		t.Fatalf("验证内部令牌失败: %v", err)
 	}
 	return claims
+}
+
+// fakeNamingClient 返回预置实例列表或错误的 Nacos 客户端替身
+type fakeNamingClient struct {
+	naming_client.INamingClient
+	instances []model.Instance
+	err       error
+	calls     int
+}
+
+// SelectInstances 记录查询次数并返回预置实例列表或错误
+func (f *fakeNamingClient) SelectInstances(vo.SelectInstancesParam) ([]model.Instance, error) {
+	f.calls++
+	return f.instances, f.err
+}
+
+// TestCallServiceSuccessAndBusinessErrors 覆盖统一入口成功、业务错误与响应解析失败分支
+func TestCallServiceSuccessAndBusinessErrors(t *testing.T) {
+	t.Run("调用成功返回业务数据", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/resource/7" || r.URL.Query().Get("page") != "2" {
+				t.Errorf("请求路径或查询参数不正确: %s", r.URL.String())
+			}
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), constants.ContentTypeJSON) {
+				t.Errorf("请求 Content-Type 不正确: %s", r.Header.Get("Content-Type"))
+			}
+			if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+				t.Errorf("Authorization 头不正确: %s", r.Header.Get("Authorization"))
+			}
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["id"] == nil {
+				t.Errorf("请求体不正确: %v err=%v", body, err)
+			}
+			_ = json.NewEncoder(w).Encode(Result{Code: 200, Msg: "ok", Data: map[string]any{"id": 1}})
+		}))
+		defer server.Close()
+		sd := newTestServiceDiscovery(t, server, 1)
+		ctx := context.WithValue(context.Background(), keys.TokenKey, "token")
+		result, err := sd.CallService(ctx, "spring", "/resource/:id", RequestOptions{
+			Method: http.MethodPost, PathParams: map[string]string{"id": "7"},
+			QueryParams: url.Values{"page": {"2"}}, BodyData: map[string]any{"id": 1},
+		})
+		if err != nil || result.Code != 200 {
+			t.Fatalf("调用失败: result=%+v err=%v", result, err)
+		}
+	})
+
+	t.Run("业务错误码返回错误并记录日志", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(Result{Code: 500, Msg: "business failed"})
+		}))
+		defer server.Close()
+		sd := newTestServiceDiscovery(t, server, 1)
+		if _, err := sd.CallService(context.Background(), "spring", "/resource", RequestOptions{Method: http.MethodGet}); err == nil || !strings.Contains(err.Error(), "business failed") {
+			t.Fatalf("业务错误应返回错误: %v", err)
+		}
+		sd.logger = commontestkit.NewTestLogger(t)
+		if _, err := sd.CallService(context.Background(), "spring", "/resource", RequestOptions{Method: http.MethodGet}); err == nil {
+			t.Fatal("带日志实例时业务错误也应返回错误")
+		}
+	})
+
+	t.Run("非法响应体返回解析错误", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("not-json"))
+		}))
+		defer server.Close()
+		sd := newTestServiceDiscovery(t, server, 1)
+		if _, err := sd.CallService(context.Background(), "spring", "/resource", RequestOptions{Method: http.MethodGet}); err == nil {
+			t.Fatal("非法响应体应返回错误")
+		}
+	})
+
+	t.Run("没有可用实例返回服务发现错误", func(t *testing.T) {
+		sd := NewServiceDiscovery(&fakeNamingClient{err: errors.New("nacos failed")}, RemoteCallConfig{Timeout: time.Second, MaxRetries: 1}, nil, nil)
+		if _, err := sd.CallService(context.Background(), "spring", "/resource", RequestOptions{Method: http.MethodGet}); err == nil {
+			t.Fatal("服务发现失败应返回错误")
+		}
+		sd2 := NewServiceDiscovery(&fakeNamingClient{instances: []model.Instance{}}, RemoteCallConfig{Timeout: time.Second, MaxRetries: 1}, nil, nil)
+		if _, err := sd2.CallService(context.Background(), "spring", "/resource", RequestOptions{Method: http.MethodGet}); err == nil {
+			t.Fatal("无可用实例应返回错误")
+		}
+	})
+}
+
+// TestGetInstanceRoundRobinAndCacheBranches 覆盖实例缓存命中、过期刷新、非缓存类型与轮询负载均衡分支
+func TestGetInstanceRoundRobinAndCacheBranches(t *testing.T) {
+	first := model.Instance{Ip: "10.0.0.1", Port: 8081}
+	second := model.Instance{Ip: "10.0.0.2", Port: 8082}
+	naming := &fakeNamingClient{instances: []model.Instance{first, second}}
+	sd := NewServiceDiscovery(naming, RemoteCallConfig{Timeout: time.Second}, nil, nil)
+
+	instance, err := sd.GetInstance("spring")
+	if err != nil || instance.Ip != first.Ip {
+		t.Fatalf("首次应返回第一个实例: %+v err=%v", instance, err)
+	}
+	instance, err = sd.GetInstance("spring")
+	if err != nil || instance.Ip != second.Ip {
+		t.Fatalf("第二次应轮询到第二个实例: %+v err=%v", instance, err)
+	}
+	instance, err = sd.GetInstance("spring")
+	if err != nil || instance.Ip != first.Ip {
+		t.Fatalf("第三次应回到第一个实例: %+v err=%v", instance, err)
+	}
+	if naming.calls != 1 {
+		t.Fatalf("缓存有效期内只应查询一次 Nacos，实际 %d", naming.calls)
+	}
+
+	sd.serviceMap.Store("stale", &serviceCache{instances: []model.Instance{first}, timestamp: time.Now().Add(-time.Minute)})
+	if _, err := sd.GetInstance("stale"); err != nil || naming.calls != 2 {
+		t.Fatalf("缓存过期应重新查询: calls=%d err=%v", naming.calls, err)
+	}
+	sd.serviceMap.Store("weird", "not-cache")
+	if _, err := sd.GetInstance("weird"); err != nil || naming.calls != 3 {
+		t.Fatalf("非缓存值应触发远程查询: calls=%d err=%v", naming.calls, err)
+	}
+}
+
+// TestServiceCacheAndCloseBranches 覆盖 httpc 服务缓存复用与关闭空指针保护分支
+func TestServiceCacheAndCloseBranches(t *testing.T) {
+	sd := NewServiceDiscovery(nil, RemoteCallConfig{Timeout: time.Second}, nil, nil)
+	first := sd.service("spring")
+	second := sd.service("spring")
+	if first == nil || second == nil {
+		t.Fatal("应返回 httpc 服务实例")
+	}
+	sd.Close()
+	var nilSD *ServiceDiscovery
+	nilSD.Close()
+	(&ServiceDiscovery{}).Close()
+}
+
+// TestInjectContextHeadersBranches 覆盖无令牌工具、无授权令牌与内部令牌生成分支
+func TestInjectContextHeadersBranches(t *testing.T) {
+	sd := NewServiceDiscovery(nil, RemoteCallConfig{}, nil, nil)
+	ctx := context.WithValue(context.Background(), keys.UserIDKey, int64(7))
+	ctx = context.WithValue(ctx, keys.UsernameKey, "alice")
+	ctx = context.WithValue(ctx, keys.SessionIDKey, "session-1")
+	request := httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx)
+	result := sd.injectContextHeaders(request)
+	if result.Header.Get("X-User-Id") != "7" || result.Header.Get("Authorization") != "" || result.Header.Get("X-Internal-Token") != "" {
+		t.Fatalf("无令牌工具时请求头不正确: %+v", result.Header)
+	}
+
+	tokenCtx := context.WithValue(ctx, keys.TokenKey, "token")
+	request = httptest.NewRequest(http.MethodGet, "/", nil).WithContext(tokenCtx)
+	sd.injectContextHeaders(request)
+	if request.Header.Get("Authorization") != "Bearer token" {
+		t.Fatalf("访问令牌未注入: %q", request.Header.Get("Authorization"))
+	}
+}
+
+// TestBuildRequestBodyBranches 覆盖各类请求体序列化与序列化失败分支
+func TestBuildRequestBodyBranches(t *testing.T) {
+	if body, contentType, err := buildRequestBody(nil); body != nil || contentType != "" || err != nil {
+		t.Fatalf("nil 请求体不应序列化: %v %q %v", body, contentType, err)
+	}
+	if body, contentType, err := buildRequestBody(map[string]any{"a": 1}); err != nil || string(body) != `{"a":1}` || contentType != constants.ContentTypeJSON {
+		t.Fatalf("map 请求体不正确: %s %q %v", body, contentType, err)
+	}
+	if body, contentType, err := buildRequestBody("raw"); err != nil || string(body) != "raw" || contentType != constants.ContentTypeJSON {
+		t.Fatalf("字符串请求体不正确: %s %q %v", body, contentType, err)
+	}
+	if body, contentType, err := buildRequestBody([]byte("bytes")); err != nil || string(body) != "bytes" || contentType != constants.ContentTypeJSON {
+		t.Fatalf("字节请求体不正确: %s %q %v", body, contentType, err)
+	}
+	if body, contentType, err := buildRequestBody(url.Values{"a": {"b c"}}); err != nil || string(body) != "a=b+c" || contentType != constants.ContentTypeFormURLEncoded {
+		t.Fatalf("表单请求体不正确: %s %q %v", body, contentType, err)
+	}
+	if body, contentType, err := buildRequestBody(struct {
+		Name string `json:"name"`
+	}{Name: "x"}); err != nil || string(body) != `{"name":"x"}` || contentType != constants.ContentTypeJSON {
+		t.Fatalf("结构体请求体不正确: %s %q %v", body, contentType, err)
+	}
+	if _, _, err := buildRequestBody(map[string]any{"bad": make(chan int)}); err == nil {
+		t.Fatal("不可序列化值应返回错误")
+	}
+	if _, _, err := buildRequestBody(make(chan int)); err == nil {
+		t.Fatal("不可序列化类型应返回错误")
+	}
+}
+
+// TestCalculateBackoffCapsAtMax 覆盖退避翻倍与超过上限封顶分支
+func TestCalculateBackoffCapsAtMax(t *testing.T) {
+	if got := calculateBackoff(1, 10*time.Millisecond, time.Second); got != 10*time.Millisecond {
+		t.Fatalf("首次退避不正确: %v", got)
+	}
+	if got := calculateBackoff(2, 10*time.Millisecond, time.Second); got != 20*time.Millisecond {
+		t.Fatalf("第二次退避不正确: %v", got)
+	}
+	if got := calculateBackoff(10, 10*time.Millisecond, time.Second); got != time.Second {
+		t.Fatalf("超过上限应封顶: %v", got)
+	}
 }

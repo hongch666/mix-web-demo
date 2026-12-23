@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -252,5 +253,110 @@ func assertValidateResult(t *testing.T, requestValidator *RequestValidator, data
 	}
 	if !strings.Contains(err.Error(), wantMsg) {
 		t.Errorf("错误消息 %q 未包含期望片段 %q", err.Error(), wantMsg)
+	}
+}
+
+// TestRequestValidatorFieldNameAndNonValidationErrors 覆盖字段名来源标签、无标签回退与非校验错误转换分支
+func TestRequestValidatorFieldNameAndNonValidationErrors(t *testing.T) {
+	requestValidator, err := NewRequestValidator()
+	if err != nil {
+		t.Fatalf("创建校验器失败: %v", err)
+	}
+
+	if err := requestValidator.Validate(nil, "not-a-struct"); err == nil {
+		t.Fatal("非结构体参数应返回业务错误")
+	}
+
+	checkFieldName := func(data any, wantName string) {
+		t.Helper()
+		validateErr := requestValidator.Validate(nil, data)
+		if validateErr == nil {
+			t.Fatal("空白字段应校验失败")
+		}
+		if !strings.Contains(validateErr.Error(), wantName) {
+			t.Fatalf("错误消息应使用请求参数名 %s: %s", wantName, validateErr.Error())
+		}
+	}
+	checkFieldName(struct {
+		FormField string `form:"form_name" validate:"notblank"`
+	}{}, "form_name")
+	checkFieldName(struct {
+		PathField string `path:"path_name" validate:"notblank"`
+	}{}, "path_name")
+	checkFieldName(struct {
+		HeaderField string `header:"header_name" validate:"notblank"`
+	}{}, "header_name")
+	checkFieldName(struct {
+		DashField string `json:"-" validate:"notblank"`
+	}{}, "DashField")
+	if err := requestValidator.Validate(nil, struct {
+		FormField string `form:"form_name" validate:"notblank"`
+	}{FormField: "ok"}); err != nil {
+		t.Fatalf("合法字段不应报错: %v", err)
+	}
+
+	if got := requestFieldName(reflect.TypeOf(struct {
+		Field string `json:"-"`
+	}{}).Field(0)); got != "Field" {
+		t.Fatalf("标签为短横线时应回退字段名: %s", got)
+	}
+}
+
+// TestValidateCustomRuleBoundaryBranches 覆盖日期为空、枚举空值、非法上限参数与同级字段缺失分支
+func TestValidateCustomRuleBoundaryBranches(t *testing.T) {
+	requestValidator, err := NewRequestValidator()
+	if err != nil {
+		t.Fatalf("创建校验器失败: %v", err)
+	}
+
+	hybridEnum := " Hybrid "
+	emptyDatePtr := ""
+	assertValidateResult(t, requestValidator, struct {
+		Mode string `json:"mode" validate:"searchmode"`
+	}{Mode: ""}, "")
+	assertValidateResult(t, requestValidator, struct {
+		Mode string `json:"mode" validate:"searchmode"`
+	}{Mode: "keyword"}, "")
+	assertValidateResult(t, requestValidator, struct {
+		Mode string `json:"mode" validate:"searchmode"`
+	}{Mode: "hybrid"}, "")
+	assertValidateResult(t, requestValidator, struct {
+		Mode *string `json:"mode" validate:"omitempty,searchmode"`
+	}{Mode: &hybridEnum}, "")
+	assertValidateResult(t, requestValidator, struct {
+		StartDate string `json:"start_date" validate:"datetime"`
+	}{StartDate: ""}, "格式必须为")
+	assertValidateResult(t, requestValidator, struct {
+		StartDate *string `json:"start_date" validate:"omitempty,datetime"`
+	}{StartDate: &emptyDatePtr}, "格式必须为")
+	assertValidateResult(t, requestValidator, struct {
+		Text string `json:"text" validate:"maxrunes=bad"`
+	}{Text: "abc"}, "长度不能超过")
+	assertValidateResult(t, requestValidator, struct {
+		End *string `json:"end_date" validate:"omitempty,notbefore=Missing"`
+	}{End: &emptyDatePtr}, "")
+}
+
+// TestParseFieldTimeBranches 覆盖字段值无效、空指针、非字符串、空串与非法时间分支
+func TestParseFieldTimeBranches(t *testing.T) {
+	cases := []struct {
+		name   string
+		field  reflect.Value
+		wantOK bool
+	}{
+		{name: "无效值", field: reflect.Value{}, wantOK: false},
+		{name: "空指针", field: reflect.ValueOf((*string)(nil)), wantOK: false},
+		{name: "非字符串类型", field: reflect.ValueOf(7), wantOK: false},
+		{name: "空字符串", field: reflect.ValueOf("   "), wantOK: false},
+		{name: "格式非法", field: reflect.ValueOf("2026/01/02"), wantOK: false},
+		{name: "合法时间", field: reflect.ValueOf(" 2026-01-02 03:04:05 "), wantOK: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, ok := parseFieldTime(c.field)
+			if ok != c.wantOK {
+				t.Fatalf("parseFieldTime ok = %v, 期望 %v", ok, c.wantOK)
+			}
+		})
 	}
 }

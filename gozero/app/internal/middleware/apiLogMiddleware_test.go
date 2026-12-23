@@ -1,12 +1,22 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"app/common/constants"
+	"app/common/keys"
+	"app/common/utils"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/zeromicro/go-zero/rest/pathvar"
@@ -503,4 +513,146 @@ func TestSanitizeBodyEdgeCases(t *testing.T) {
 		}
 		assert.Equal(t, expected, result)
 	})
+}
+
+// failingRequestBody 读取时固定返回错误的请求体替身
+type failingRequestBody struct{}
+
+// Read 返回固定读取错误
+func (failingRequestBody) Read([]byte) (int, error) { return 0, errors.New("read failed") }
+
+// Close 关闭请求体返回成功
+func (failingRequestBody) Close() error { return nil }
+
+// waitForApiLogContains 轮询日志目录直到出现指定内容，用于等待异步队列投递日志落盘
+func waitForApiLogContains(t *testing.T, dir, substr string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		found := false
+		_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || found {
+				return nil
+			}
+			data, readErr := os.ReadFile(path)
+			if readErr == nil && strings.Contains(string(data), substr) {
+				found = true
+			}
+			return nil
+		})
+		if found {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("日志目录 %s 未出现内容: %s", dir, substr)
+}
+
+// TestApiLogMiddlewareWithLoggerQueuesSanitizedLog 覆盖登录用户、脱敏请求体、查询参数与异步投递失败日志
+func TestApiLogMiddlewareWithLoggerQueuesSanitizedLog(t *testing.T) {
+	logDir := t.TempDir()
+	logger, err := utils.NewZeroLogger(logDir)
+	if err != nil {
+		t.Fatalf("创建日志实例失败: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/items/3003?page=1&token=secret", strings.NewReader(`{"name":"test","password":"secret"}`))
+	request = pathvar.WithVars(request, map[string]string{"id": "3003"})
+	ctx := context.WithValue(request.Context(), keys.UserIDKey, int64(7))
+	ctx = context.WithValue(ctx, keys.UsernameKey, "alice")
+	ctx = context.WithValue(ctx, keys.SessionIDKey, "session-1")
+	request = request.WithContext(ctx)
+	recorder := httptest.NewRecorder()
+
+	handler := NewApiLogMiddleware("测试接口", nil, logger, false, "password", "token").Handle(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || !strings.Contains(string(body), "secret") {
+			t.Errorf("handler 应读取到原始请求体: %s err=%v", body, err)
+		}
+		w.WriteHeader(http.StatusCreated)
+	})
+	handler(recorder, request)
+
+	assert.Equal(t, http.StatusCreated, recorder.Code)
+	waitForApiLogContains(t, logDir, "发送 API 日志到队列失败")
+	waitForApiLogContains(t, logDir, constants.SENSITIVE_FIELD_MASK)
+	if err := logger.Close(); err != nil {
+		t.Fatalf("关闭日志实例失败: %v", err)
+	}
+}
+
+// TestApiLogMiddlewareAnonymousFallbackPath 覆盖匿名用户、空路径回退 RequestURI 与无日志实例分支
+func TestApiLogMiddlewareAnonymousFallbackPath(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/fallback?page=1", nil)
+	request.URL.Path = ""
+	recorder := httptest.NewRecorder()
+	called := false
+	handler := NewApiLogMiddleware("匿名接口", nil, nil, true).Handle(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+	handler(recorder, request)
+	if !called || recorder.Code != http.StatusNoContent {
+		t.Fatalf("匿名请求应正常放行: called=%v code=%d", called, recorder.Code)
+	}
+}
+
+// TestApiLogFormattingAndBodyEdgeBranches 覆盖日志格式化、空请求体、读取失败、超长截断与路径参数空值分支
+func TestApiLogFormattingAndBodyEdgeBranches(t *testing.T) {
+	withDetails := formatLogMessage(http.MethodPost, "/items", "描述", 7, "alice", map[string]any{
+		constants.API_LOG_QUERY_PARAMS_FIELD: map[string]any{"page": "1"},
+		constants.API_LOG_REQUEST_BODY_FIELD: map[string]any{"name": "test"},
+	})
+	if !strings.Contains(withDetails, "用户7:alice") || !strings.Contains(withDetails, "page") || !strings.Contains(withDetails, "name") {
+		t.Fatalf("带详情日志格式不正确: %s", withDetails)
+	}
+	withoutDetails := formatLogMessage(http.MethodGet, "/items", "描述", 0, "unknown", map[string]any{})
+	if !strings.Contains(withoutDetails, "匿名用户") || strings.Contains(withoutDetails, "\n") {
+		t.Fatalf("无详情日志格式不正确: %s", withoutDetails)
+	}
+
+	if extractRequestBody(&http.Request{}) != nil {
+		t.Fatal("空 Body 应返回 nil")
+	}
+	if extractRequestBody(&http.Request{Body: failingRequestBody{}}) != nil {
+		t.Fatal("读取失败应返回 nil")
+	}
+	longRaw := "%zz" + strings.Repeat("a", 1500)
+	longBody := extractRequestBody(&http.Request{Body: io.NopCloser(strings.NewReader(longRaw))})
+	text, ok := longBody.(string)
+	if !ok || !strings.HasSuffix(text, constants.LOG_TRUNCATED_SUFFIX) || len(text) <= 1000 {
+		t.Fatalf("超长原始请求体应被截断: %q", longBody)
+	}
+	if _, err := parseFormData("%zz"); err == nil {
+		t.Fatal("非法表单应返回错误")
+	}
+
+	emptyVarsRequest := httptest.NewRequest(http.MethodGet, "/items/3003", nil)
+	emptyVarsRequest = pathvar.WithVars(emptyVarsRequest, map[string]string{"id": ""})
+	normalized, pathParams := normalizeApiLogPath(emptyVarsRequest.URL.Path, emptyVarsRequest)
+	if normalized != "/items/3003" || pathParams != nil {
+		t.Fatalf("路径参数为空时应原样返回: path=%s params=%v", normalized, pathParams)
+	}
+
+	sendApiLogToQueue(nil, nil, 0, "unknown", http.MethodGet, "/items", nil, "描述", nil, nil, 1)
+	logger, err := utils.NewZeroLogger(t.TempDir())
+	if err != nil {
+		t.Fatalf("创建日志实例失败: %v", err)
+	}
+	sendApiLogToQueue(logger, nil, 7, "alice", http.MethodGet, "/items", nil, "描述", nil, nil, 1)
+	if err := logger.Close(); err != nil {
+		t.Fatalf("关闭日志实例失败: %v", err)
+	}
+}
+
+// TestApplyApiLogWrapperPassesRequest 覆盖 ApplyApiLog 包装函数与中间件链调用
+func TestApplyApiLogWrapperPassesRequest(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/items", nil)
+	handler := ApplyApiLog(nil, nil, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}, "测试接口")
+	handler(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("包装后的 handler 状态码不正确: %d", recorder.Code)
+	}
 }

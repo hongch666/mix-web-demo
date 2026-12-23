@@ -438,3 +438,272 @@ func TestChatMessagesMarkChatHistoryAsReadThrough(t *testing.T) {
 		t.Fatal("会话已读更新失败应返回错误")
 	}
 }
+
+// failingInsertResult 固定返回主键读取失败的 sql.Result 替身
+type failingInsertResult struct{}
+
+// LastInsertId 返回主键读取错误
+func (failingInsertResult) LastInsertId() (int64, error) {
+	return 0, errors.New("last insert id failed")
+}
+
+// RowsAffected 返回固定影响行数
+func (failingInsertResult) RowsAffected() (int64, error) { return 1, nil }
+
+// TestChatMessagesCreateIdempotentTransactionFailureFallbacks 覆盖事务失败后按幂等键回查的各分支
+func TestChatMessagesCreateIdempotentTransactionFailureFallbacks(t *testing.T) {
+	lockErr := errors.New("cursor lock failed")
+	t.Run("无幂等键直接返回事务错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(_ any, query string, _ []any) error {
+			if isCursorLockQuery(query) {
+				return lockErr
+			}
+			return nil
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "")
+		if !errors.Is(err, lockErr) || created {
+			t.Fatalf("无幂等键应直接返回事务错误: created=%v err=%v", created, err)
+		}
+	})
+
+	t.Run("回查失败返回原事务错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(_ any, query string, _ []any) error {
+			if isCursorLockQuery(query) {
+				return lockErr
+			}
+			return errors.New("lookup failed")
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "client-1")
+		if !errors.Is(err, lockErr) || created {
+			t.Fatalf("回查失败应返回事务错误: created=%v err=%v", created, err)
+		}
+	})
+
+	t.Run("回查到相同内容返回已有消息", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(v any, query string, _ []any) error {
+			if isCursorLockQuery(query) {
+				return lockErr
+			}
+			if isSenderClientLookup(query) {
+				*v.(*ChatMessages) = ChatMessages{Id: 88, SenderId: 1, ReceiverId: 2, Content: "hello", ReceiverSeq: 5}
+				return nil
+			}
+			return nil
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "client-1")
+		if err != nil || created || message.Id != 88 {
+			t.Fatalf("回查相同消息应成功返回原记录: created=%v err=%v message=%+v", created, err, message)
+		}
+	})
+
+	t.Run("回查到内容冲突返回冲突错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(v any, query string, _ []any) error {
+			if isCursorLockQuery(query) {
+				return lockErr
+			}
+			if isSenderClientLookup(query) {
+				*v.(*ChatMessages) = ChatMessages{Id: 88, SenderId: 1, ReceiverId: 2, Content: "other"}
+				return nil
+			}
+			return nil
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "client-1")
+		if !errors.Is(err, ErrIdempotencyConflict) || created {
+			t.Fatalf("回查内容冲突应返回冲突错误: created=%v err=%v", created, err)
+		}
+	})
+
+	t.Run("插入失败返回错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.execFunc = func(string, []any) (sql.Result, error) {
+			return nil, errors.New("insert failed")
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "")
+		if err == nil || created {
+			t.Fatalf("插入失败应返回错误: created=%v err=%v", created, err)
+		}
+	})
+
+	t.Run("主键读取失败返回错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.execFunc = func(string, []any) (sql.Result, error) {
+			return failingInsertResult{}, nil
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "")
+		if err == nil || created {
+			t.Fatalf("主键读取失败应返回错误: created=%v err=%v", created, err)
+		}
+	})
+
+	t.Run("保存游标失败返回错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.execFunc = func(query string, _ []any) (sql.Result, error) {
+			if strings.Contains(query, "update `realtime_user_cursors`") {
+				return nil, errors.New("save cursor failed")
+			}
+			return insertResult{}, nil
+		}
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "")
+		if err == nil || created {
+			t.Fatalf("保存游标失败应返回错误: created=%v err=%v", created, err)
+		}
+	})
+
+	t.Run("插入后回查失败返回错误", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(any, string, []any) error { return errors.New("find failed") }
+		message := &ChatMessages{SenderId: 1, ReceiverId: 2, Content: "hello"}
+		created, err := model.CreateChatMessageIdempotent(context.Background(), message, "")
+		if err == nil || created {
+			t.Fatalf("回查失败应返回错误: created=%v err=%v", created, err)
+		}
+	})
+}
+
+// TestChatMessagesGetChatHistoryBranches 覆盖历史分页交换双方 ID、查询成功与两处查询失败分支
+func TestChatMessagesGetChatHistoryBranches(t *testing.T) {
+	t.Run("成功分页并交换大小用户 ID", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(v any, query string, args []any) error {
+			if !strings.Contains(query, "select count(*)") {
+				t.Fatalf("应先查询总数: %s", query)
+			}
+			if len(args) != 2 || args[0] != int64(7) || args[1] != int64(8) {
+				t.Fatalf("总数查询参数应按小 ID 在前: %v", args)
+			}
+			*v.(*int64) = 2
+			return nil
+		}
+		conn.queryRowsFunc = func(v any, query string, args []any) error {
+			if !strings.Contains(query, "order by created_at asc, id asc limit ? offset ?") {
+				t.Fatalf("历史查询语句不正确: %s", query)
+			}
+			if len(args) != 4 || args[2] != 10 || args[3] != 20 {
+				t.Fatalf("历史分页参数不正确: %v", args)
+			}
+			*v.(*[]ChatMessages) = []ChatMessages{{Id: 1, Content: "a"}, {Id: 2, Content: "b"}}
+			return nil
+		}
+		messages, total, err := model.GetChatHistory(context.Background(), 8, 7, 20, 10)
+		if err != nil || total != 2 || len(messages) != 2 || messages[0].Id != 1 || messages[1].Content != "b" {
+			t.Fatalf("历史查询结果不正确: messages=%+v total=%d err=%v", messages, total, err)
+		}
+	})
+
+	t.Run("总数查询失败", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(any, string, []any) error { return errors.New("count failed") }
+		if _, _, err := model.GetChatHistory(context.Background(), 7, 8, 0, 10); err == nil {
+			t.Fatal("总数查询失败应返回错误")
+		}
+	})
+
+	t.Run("数据查询失败", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowsFunc = func(any, string, []any) error { return errors.New("data failed") }
+		if _, _, err := model.GetChatHistory(context.Background(), 7, 8, 0, 10); err == nil {
+			t.Fatal("数据查询失败应返回错误")
+		}
+	})
+}
+
+// TestChatMessagesUnreadAndReadBranches 覆盖未读统计与已读标记方法的成功与失败分支
+func TestChatMessagesUnreadAndReadBranches(t *testing.T) {
+	t.Run("单会话未读数", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowFunc = func(v any, query string, args []any) error {
+			if !strings.Contains(query, "receiver_id = ? and sender_id = ? and is_read = 0") || len(args) != 2 {
+				t.Fatalf("未读查询不正确: %s %v", query, args)
+			}
+			*v.(*int64) = 3
+			return nil
+		}
+		count, err := model.GetUnreadCount(context.Background(), 7, 8)
+		if err != nil || count != 3 {
+			t.Fatalf("未读数不正确: count=%d err=%v", count, err)
+		}
+		conn.queryRowFunc = func(any, string, []any) error { return errors.New("unread failed") }
+		if _, err := model.GetUnreadCount(context.Background(), 7, 8); err == nil {
+			t.Fatal("未读查询失败应返回错误")
+		}
+	})
+
+	t.Run("全部会话未读映射", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		conn.queryRowsFunc = func(v any, query string, args []any) error {
+			if !strings.Contains(query, "group by sender_id") || len(args) != 1 || args[0] != int64(7) {
+				t.Fatalf("全部未读查询不正确: %s %v", query, args)
+			}
+			target := v.(*[]struct {
+				SenderID int64 `db:"sender_id"`
+				Count    int64 `db:"count"`
+			})
+			*target = []struct {
+				SenderID int64 `db:"sender_id"`
+				Count    int64 `db:"count"`
+			}{{SenderID: 8, Count: 2}, {SenderID: 9, Count: 5}}
+			return nil
+		}
+		counts, err := model.GetAllUnreadCounts(context.Background(), 7)
+		if err != nil || counts[8] != 2 || counts[9] != 5 {
+			t.Fatalf("全部未读映射不正确: counts=%v err=%v", counts, err)
+		}
+		conn.queryRowsFunc = func(any, string, []any) error { return errors.New("all unread failed") }
+		if _, err := model.GetAllUnreadCounts(context.Background(), 7); err == nil {
+			t.Fatal("全部未读查询失败应返回错误")
+		}
+	})
+
+	t.Run("单条消息已读", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		if err := model.MarkAsRead(context.Background(), 42); err != nil {
+			t.Fatalf("单条已读失败: %v", err)
+		}
+		if len(conn.execs) != 1 || !strings.Contains(conn.execs[0].query, "set is_read = 1 where id = ?") || conn.execs[0].args[0] != uint64(42) {
+			t.Fatalf("单条已读语句不正确: %+v", conn.execs)
+		}
+		conn.execFunc = func(string, []any) (sql.Result, error) { return nil, errors.New("mark failed") }
+		if err := model.MarkAsRead(context.Background(), 42); err == nil {
+			t.Fatal("单条已读失败应返回错误")
+		}
+	})
+
+	t.Run("会话全部已读", func(t *testing.T) {
+		model, conn := newScriptedChatModel()
+		if err := model.MarkChatHistoryAsRead(context.Background(), 7, 8); err != nil {
+			t.Fatalf("会话已读失败: %v", err)
+		}
+		if len(conn.execs) != 1 || !strings.Contains(conn.execs[0].query, "receiver_id = ? and sender_id = ?") ||
+			len(conn.execs[0].args) != 2 || conn.execs[0].args[0] != int64(7) || conn.execs[0].args[1] != int64(8) {
+			t.Fatalf("会话已读语句不正确: %+v", conn.execs)
+		}
+		conn.execFunc = func(string, []any) (sql.Result, error) { return nil, errors.New("mark history failed") }
+		if err := model.MarkChatHistoryAsRead(context.Background(), 7, 8); err == nil {
+			t.Fatal("会话已读失败应返回错误")
+		}
+	})
+}
+
+// TestChatMessagesGetMessagesAfterSeqNoMore 覆盖补发条数不足一页时 hasMore 为 false 分支
+func TestChatMessagesGetMessagesAfterSeqNoMore(t *testing.T) {
+	model, conn := newScriptedChatModel()
+	conn.queryRowsFunc = func(v any, _ string, _ []any) error {
+		*v.(*[]ChatMessages) = []ChatMessages{{Id: 1, ReceiverSeq: 2}}
+		return nil
+	}
+	rows, hasMore, err := model.GetMessagesAfterSeq(context.Background(), 7, 1, 2)
+	if err != nil || hasMore || len(rows) != 1 {
+		t.Fatalf("不足一页时 hasMore 应为 false: rows=%v hasMore=%v err=%v", rows, hasMore, err)
+	}
+}

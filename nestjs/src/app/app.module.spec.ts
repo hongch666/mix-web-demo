@@ -8,6 +8,8 @@ import { getDataSourceToken } from "@nestjs/typeorm";
 
 // uuid@14 为 ESM-only 包，jest-runtime 的 CJS require 无法加载（生产 Node 20.19+ 与 Bun 均支持），冒烟测试只关心 DI 图解析，与 uuid 的真实实现无关，这里按单测规范在工厂中提供被用到的成员
 jest.mock("uuid", () => ({ v4: () => "mocked-uuid" }));
+// puppeteer 依赖的 env-paths 在 Bun 安装布局下被提升为 ESM-only 版本，Jest 的 CJS require 无法加载，冒烟测试只验证 DI 图解析，这里提供 launch 桩
+jest.mock("puppeteer", () => ({ launch: jest.fn() }));
 import { RedisKeys } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
 import { InternalTokenUtil } from "src/common/utils";

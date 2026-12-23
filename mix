@@ -121,6 +121,7 @@ show_help() {
     echo "  client-contracts        - Check all internal Client routes against downstream OpenAPI docs"
     echo "  format [services...]     - Format code (default: all services)"
     echo "  test [services...]       - Run unit tests (default: all services)"
+    echo "  coverage [services...]   - Run unit tests and enforce coverage gate (line 80% / branch 70%)"
     echo "  compile [services...]    - Verify compilation without packaging (default: all services)"
     echo ""
     echo "Git Hooks Commands (提交钩子):"
@@ -177,6 +178,8 @@ show_help() {
     echo "  ./mix format nestjs            # Format code of a specific service"
     echo "  ./mix test                     # Run unit tests for all services"
     echo "  ./mix test nestjs gozero       # Run unit tests for specific services"
+    echo "  ./mix coverage                 # Run unit tests with coverage for all services"
+    echo "  ./mix coverage spring fastapi  # Run coverage for specific services"
     echo "  ./mix compile                  # Verify compilation of all services"
     echo "  ./mix compile spring fastapi   # Verify compilation of specific services"
     echo "  ./mix hooks                    # Enable Git hooks (.githooks)"
@@ -389,6 +392,10 @@ case $COMMAND in
     test)
         echo "Running unit tests..."
         bash "$SCRIPTS_DIR/quality/test.sh" "${@:2}"
+        ;;
+    coverage)
+        echo "Running unit tests with coverage..."
+        bash "$SCRIPTS_DIR/quality/coverage.sh" "${@:2}"
         ;;
     compile)
         echo "Checking compilation..."

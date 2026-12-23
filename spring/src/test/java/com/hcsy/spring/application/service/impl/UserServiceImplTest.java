@@ -17,6 +17,8 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,14 +38,21 @@ import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.constants.MetricNames;
 import com.hcsy.spring.common.constants.RedisKeys;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.CacheUtil;
 import com.hcsy.spring.common.utils.PasswordEncryptor;
 import com.hcsy.spring.common.utils.RedisUtil;
+import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.UserPasswordProperties;
+import com.hcsy.spring.entity.dto.AiUserProfileDTO;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
+import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
+import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
+import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
+import com.hcsy.spring.entity.dto.OAuthIdentityDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
@@ -52,15 +61,21 @@ import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
 import com.hcsy.spring.entity.po.Authorization;
 import com.hcsy.spring.entity.po.User;
+import com.hcsy.spring.entity.vo.AuthorizationListVO;
+import com.hcsy.spring.entity.vo.AuthorizationVO;
+import com.hcsy.spring.entity.vo.UserListVO;
 import com.hcsy.spring.entity.vo.UserLoginVO;
+import com.hcsy.spring.entity.vo.UserVO;
 import com.hcsy.spring.infra.repository.AuthorizationRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 import com.hcsy.spring.observability.MetricsRecorder;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import reactor.util.context.Context;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceImplTest {
@@ -975,6 +990,798 @@ class UserServiceImplTest {
                 assertThat(saved.getPassword()).isEqualTo(ENCODED_PASSWORD);
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("查询他人用户详情时不加载绑定列表")
+    void getUserDetailForOtherUserSkipsAuthorizations() {
+        User user = user(USERNAME);
+        user.setPhone(PHONE);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
+        when(redisUtil.get(RedisKeys.userStatus(USER_ID))).thenReturn(Mono.empty());
+        when(tokenService.getUserOnlineDeviceCount(USER_ID)).thenReturn(Mono.just(0L));
+
+        StepVerifier.create(userService.getUserDetail(USER_ID)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, USER_ID + 1)))
+            .assertNext(detail -> {
+                assertThat(detail.getAuthorizations()).isEmpty();
+                assertThat(detail.getLoginStatus()).isZero();
+            })
+            .verifyComplete();
+
+        verify(authorizationRepository, never()).findByUserIdOrderByProvider(anyLong());
+    }
+
+    @Test
+    @DisplayName("短信验证码拒绝空手机号与不支持的用途")
+    void sendSmsCodeRejectsNullPhoneAndInvalidType() {
+        StepVerifier.create(userService.sendSmsVerificationCode(null, "login"))
+            .expectNext(UserService.SmsCodeSendOutcome.INVALID_PHONE)
+            .verifyComplete();
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "other"))
+            .expectNext(UserService.SmsCodeSendOutcome.INVALID_TYPE)
+            .verifyComplete();
+        when(smsVerificationService.sendVerificationCode(PHONE, "bind")).thenReturn(Mono.empty());
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "bind"))
+            .expectNext(UserService.SmsCodeSendOutcome.SENT)
+            .verifyComplete();
+        verify(smsVerificationService).sendVerificationCode(PHONE, "bind");
+    }
+
+    @Test
+    @DisplayName("复位短信验证码在手机号已绑定时发送")
+    void sendSmsCodeForResetSendsWhenPhoneBound() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(user(USERNAME)));
+        when(smsVerificationService.sendVerificationCode(PHONE, "reset")).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.sendSmsVerificationCode(PHONE, "reset"))
+            .expectNext(UserService.SmsCodeSendOutcome.SENT)
+            .verifyComplete();
+        verify(smsVerificationService).sendVerificationCode(PHONE, "reset");
+    }
+
+    @Test
+    @DisplayName("手机号查询空值直接返回空且非空委托仓储")
+    void findByPhoneHandlesBlankAndPresent() {
+        when(userRepository.findByPhone(PHONE)).thenReturn(Mono.just(user(USERNAME)));
+
+        StepVerifier.create(userService.findByPhone("  ")).verifyComplete();
+        StepVerifier.create(userService.findByPhone(PHONE))
+            .assertNext(user -> assertThat(user.getName()).isEqualTo(USERNAME))
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("按用户名列表查询支持空条件返回全部与名称过滤")
+    void listAllUserByUsernameHandlesBlankAndFilter() {
+        when(userRepository.findAll()).thenReturn(Flux.just(user("bob")));
+        when(userRepository.findByNameContaining("ali")).thenReturn(Flux.just(user(USERNAME)));
+
+        StepVerifier.create(userService.listAllUserByUsername(null))
+            .assertNext(user -> assertThat(user.getName()).isEqualTo("bob"))
+            .verifyComplete();
+        StepVerifier.create(userService.listAllUserByUsername("ali"))
+            .assertNext(user -> assertThat(user.getName()).isEqualTo(USERNAME))
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("用户列表为空时返回空分页且不读取状态")
+    void listUsersWithFilterReturnsEmptyForNoUsers() {
+        when(userRepository.findByRoleNotOrderByIdAsc(Defaults.AI_ROLE)).thenReturn(Flux.empty());
+
+        StepVerifier.create(userService.listUsersWithFilter(1, 10, null))
+            .assertNext(page -> {
+                assertThat(page.getTotal()).isZero();
+                assertThat(page.getList()).isEmpty();
+            })
+            .verifyComplete();
+
+        verify(redisUtil, never()).batchGet(any());
+    }
+
+    @Test
+    @DisplayName("用户列表按在线优先与ID排序后进行内存分页")
+    void listUsersWithFilterSortsAndPaginates() {
+        User offlineFirst = user("a");
+        offlineFirst.setId(1L);
+        User online = user("b");
+        online.setId(2L);
+        User offlineLast = user("c");
+        offlineLast.setId(3L);
+        when(userRepository.findByRoleNotAndNameContainingOrderByIdAsc(Defaults.AI_ROLE, "name"))
+            .thenReturn(Flux.just(offlineFirst, online, offlineLast));
+        when(redisUtil.batchGet(List.of(RedisKeys.userStatus(1L), RedisKeys.userStatus(2L),
+            RedisKeys.userStatus(3L)))).thenReturn(Mono.just(List.of("0", "1")));
+        when(tokenService.getUserOnlineDeviceCount(anyLong())).thenReturn(Mono.just(2L));
+
+        StepVerifier.create(userService.listUsersWithFilter(1, 2, "name"))
+            .assertNext(page -> {
+                assertThat(page.getTotal()).isEqualTo(3L);
+                assertThat(page.getList()).extracting(UserVO::getId).containsExactly(2L, 1L);
+                assertThat(page.getList().get(0).getLoginStatus()).isEqualTo(1);
+                assertThat(page.getList().get(0).getOnlineDeviceCount()).isEqualTo(2L);
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("读取登录状态失败时降级所有用户离线")
+    void listUsersWithFilterFallsBackWhenStatusLookupFails() {
+        User user = user(USERNAME);
+        user.setId(1L);
+        when(userRepository.findByRoleNotOrderByIdAsc(Defaults.AI_ROLE)).thenReturn(Flux.just(user));
+        when(redisUtil.batchGet(List.of(RedisKeys.userStatus(1L))))
+            .thenReturn(Mono.error(new IllegalStateException("redis down")));
+        when(tokenService.getUserOnlineDeviceCount(1L)).thenReturn(Mono.just(0L));
+
+        StepVerifier.create(userService.listUsersWithFilter(1, 10, " "))
+            .assertNext(page -> {
+                assertThat(page.getTotal()).isEqualTo(1L);
+                assertThat(page.getList().get(0).getLoginStatus()).isZero();
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("删除单个用户时清理绑定、状态与全部缓存")
+    void deleteUserByIdDeletesAndEvictsCaches() {
+        User user = user(USERNAME);
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.markDeletedByUserIds(List.of(USER_ID))).thenReturn(Mono.just(1));
+        when(userRepository.delete(user)).thenReturn(Mono.empty());
+        stubTransactional();
+        stubUserCacheEviction();
+        when(redisUtil.delete(RedisKeys.userStatus(USER_ID))).thenReturn(Mono.just(true));
+
+        StepVerifier.create(userService.deleteUserAndStatusById(USER_ID)).verifyComplete();
+
+        verify(redisUtil).delete(RedisKeys.userStatus(USER_ID));
+        verify(userRepository).delete(user);
+    }
+
+    @Test
+    @DisplayName("删除不存在的用户返回404且不删除缓存")
+    void deleteUserByIdRejectsMissingUser() {
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.empty());
+        stubTransactional();
+
+        StepVerifier.create(userService.deleteUserAndStatusById(USER_ID))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+
+        verify(userRepository, never()).delete(any(User.class));
+    }
+
+    @Test
+    @DisplayName("获取全部用户支持缓存读取与用户名过滤")
+    void getAllUsersUsesCacheAndUsernameFilter() {
+        UserListVO cached = UserListVO.builder().total(1L).list(List.of(new UserVO())).build();
+        when(cacheUtil.get(any(), eq(RedisKeys.allUsersCache()), eq(RedisKeys.allUsersCache()),
+            eq(UserListVO.class), any(Supplier.class))).thenReturn(Mono.just(cached));
+        when(userRepository.findByRoleNotAndNameContainingOrderByIdAsc(Defaults.AI_ROLE, "ali"))
+            .thenReturn(Flux.just(user(USERNAME)));
+
+        StepVerifier.create(userService.getAllUsers(null))
+            .assertNext(result -> {
+                assertThat(result.getTotal()).isEqualTo(1L);
+                assertThat(result.getList()).hasSize(1);
+            })
+            .verifyComplete();
+        StepVerifier.create(userService.getAllUsers("ali"))
+            .assertNext(result -> {
+                assertThat(result.getTotal()).isEqualTo(1L);
+                assertThat(result.getList()).hasSize(1);
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("读取全部用户名称映射时处理空ID、缓存与空名称")
+    @SuppressWarnings("unchecked")
+    void getUserNamesByIdsHandlesEmptyAndCacheLoader() {
+        StepVerifier.create(userService.getUserNamesByIds(List.of()))
+            .expectNext(Map.of())
+            .verifyComplete();
+
+        when(cacheUtil.get(any(), eq(RedisKeys.userNames()), eq(RedisKeys.userNames()), any(TypeReference.class),
+            any(Supplier.class))).thenAnswer(
+                invocation -> ((Supplier<Mono<Map<Long, String>>>) invocation
+                    .getArgument(4)).get());
+        User current = user(USERNAME);
+        User unnamed = user(null);
+        unnamed.setId(USER_ID + 1);
+        when(userRepository.findAllIdAndName()).thenReturn(Flux.just(current, unnamed));
+
+        StepVerifier.create(userService.getUserNamesByIds(List.of(USER_ID)))
+            .assertNext(names -> {
+                assertThat(names).containsEntry(USER_ID, USERNAME);
+                assertThat(names).containsEntry(USER_ID + 1, "");
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("查询全部AI用户返回VO列表")
+    void getAllAiUsersMapsToVoList() {
+        User aiUser = user("ai-bot");
+        aiUser.setRole(Defaults.AI_ROLE);
+        when(userRepository.findByRoleOrderByIdAsc(Defaults.AI_ROLE)).thenReturn(Flux.just(aiUser));
+
+        StepVerifier.create(userService.getAllAiUsers())
+            .assertNext(result -> {
+                assertThat(result.getTotal()).isEqualTo(1L);
+                assertThat(result.getList()).extracting(UserVO::getName).containsExactly("ai-bot");
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("更新用户状态写入Redis并失效列表缓存")
+    void updateUserStatusWritesRedisAndEvictsCache() {
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "1")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateUserStatus(USER_ID, "1")).verifyComplete();
+
+        verify(redisUtil).set(RedisKeys.userStatus(USER_ID), "1");
+    }
+
+    @Test
+    @DisplayName("创建AI用户拒绝空白名称")
+    void createAiUserRejectsBlankName() {
+        StepVerifier.create(userService.createAiUser(new AiUserProfileDTO(" ", null, null, null)))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST, "AI 用户名不能为空"))
+            .verify();
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("创建AI用户裁剪名称与邮箱并保存为AI角色")
+    void createAiUserSavesTrimmedProfile() {
+        AiUserProfileDTO profile = new AiUserProfileDTO(" ai-bot ", " ai@example.com ", "img", "sig");
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.createAiUser(profile))
+            .assertNext(saved -> {
+                assertThat(saved.getName()).isEqualTo("ai-bot");
+                assertThat(saved.getEmail()).isEqualTo("ai@example.com");
+                assertThat(saved.getRole()).isEqualTo(Defaults.AI_ROLE);
+                assertThat(saved.getPassword()).isEqualTo(ENCODED_PASSWORD);
+                assertThat(saved.getImg()).isEqualTo("img");
+                assertThat(saved.getSignature()).isEqualTo("sig");
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("创建AI用户邮箱为空时保存空邮箱并映射重名冲突")
+    void createAiUserHandlesBlankEmailAndConflict() {
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(any(User.class)))
+            .thenAnswer(invocation -> {
+                User saved = invocation.getArgument(0);
+                saved.setId(USER_ID);
+                return Mono.just(saved);
+            })
+            .thenReturn(Mono.error(new DuplicateKeyException("uk_user_name")));
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.createAiUser(new AiUserProfileDTO("ai-bot", " ", null, null)))
+            .assertNext(saved -> assertThat(saved.getEmail()).isNull())
+            .verifyComplete();
+        StepVerifier.create(userService.createAiUser(new AiUserProfileDTO("ai-bot", null, null, null)))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, "用户名或邮箱已被占用"))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("更新AI用户仅接受已存在的AI用户")
+    void updateAiUserRejectsMissingOrNonAiUser() {
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Mono.empty());
+        User normal = user(USERNAME);
+        normal.setId(2L);
+        normal.setRole("user");
+        when(userRepository.findByIdForUpdate(2L)).thenReturn(Mono.just(normal));
+        stubTransactional();
+
+        StepVerifier.create(userService.updateAiUser(1L, new AiUserProfileDTO(null, null, null, null)))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+        StepVerifier.create(userService.updateAiUser(2L, new AiUserProfileDTO(null, null, null, null)))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("更新AI用户按提供字段更新并映射邮箱冲突")
+    void updateAiUserUpdatesProvidedFields() {
+        User aiUser = user("ai-bot");
+        aiUser.setRole(Defaults.AI_ROLE);
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(aiUser));
+        when(userRepository.save(aiUser)).thenReturn(Mono.just(aiUser));
+        stubTransactional();
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateAiUser(USER_ID,
+            new AiUserProfileDTO("ignored", " new@example.com ", "new-img", "new-sig")))
+            .verifyComplete();
+
+        assertThat(aiUser.getEmail()).isEqualTo("new@example.com");
+        assertThat(aiUser.getImg()).isEqualTo("new-img");
+        assertThat(aiUser.getSignature()).isEqualTo("new-sig");
+        assertThat(aiUser.getUpdateAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("更新AI用户邮箱冲突映射为409")
+    void updateAiUserMapsDuplicateEmailConflict() {
+        User aiUser = user("ai-bot");
+        aiUser.setRole(Defaults.AI_ROLE);
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(aiUser));
+        when(userRepository.save(aiUser)).thenReturn(Mono.error(new DuplicateKeyException("uk_user_email")));
+        stubTransactional();
+
+        StepVerifier.create(userService.updateAiUser(USER_ID,
+            new AiUserProfileDTO(null, "taken@example.com", null, null)))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, "邮箱已被占用"))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("保存用户时已加密密码跳过重新加密并补本地来源")
+    void saveUserAndStatusKeepsEncodedPasswordAndDefaultsProvider() {
+        stubTransactional();
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        for (String prefix : List.of("$2a$", "$2b$", "$2x$", "$2y$")) {
+            User user = user(USERNAME);
+            user.setAuthProvider(null);
+            user.setPassword(prefix + "encoded");
+            StepVerifier.create(userService.saveUserAndStatus(user))
+                .assertNext(saved -> {
+                    assertThat(saved.getAuthProvider()).isEqualTo("local");
+                    assertThat(saved.getPassword()).isEqualTo(prefix + "encoded");
+                })
+                .verifyComplete();
+        }
+        verify(passwordEncryptor, never()).encryptPassword(anyString());
+    }
+
+    @Test
+    @DisplayName("保存用户时未加密密码先使用默认密码加密")
+    void saveUserAndStatusEncryptsPlainPassword() {
+        User user = user(USERNAME);
+        user.setPassword("plain-password");
+        when(passwordEncryptor.encryptPassword("plain-password")).thenReturn(ENCODED_PASSWORD);
+        stubTransactional();
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.saveUserAndStatus(user))
+            .assertNext(saved -> assertThat(saved.getPassword()).isEqualTo(ENCODED_PASSWORD))
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("按ID查询与批量查询用户委托仓储")
+    void getByIdAndListByIdsDelegateRepository() {
+        User user = user(USERNAME);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
+        when(userRepository.findAllById(List.of(USER_ID))).thenReturn(Flux.just(user));
+
+        StepVerifier.create(userService.getById(USER_ID)).expectNext(user).verifyComplete();
+        StepVerifier.create(userService.listByIds(List.of(USER_ID))).expectNext(user).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Neo4j全量同步处理空与非空列表，增量同步处理空列表")
+    void getNeo4jSyncUsersCoversFullAndEmptyBranches() {
+        User user = user(USERNAME);
+        when(userRepository.findAll()).thenReturn(Flux.just(user)).thenReturn(Flux.empty());
+        LocalDateTime after = LocalDateTime.parse("2026-01-01T00:00:00");
+        when(userRepository.findByUpdateAtAfter(after)).thenReturn(Flux.empty());
+
+        StepVerifier.create(userService.getNeo4jSyncUsers(null))
+            .assertNext(list -> assertThat(list).hasSize(1))
+            .verifyComplete();
+        StepVerifier.create(userService.getNeo4jSyncUsers(" "))
+            .assertNext(list -> assertThat(list).isEmpty())
+            .verifyComplete();
+        StepVerifier.create(userService.getNeo4jSyncUsers("2026-01-01T00:00:00"))
+            .assertNext(list -> assertThat(list).isEmpty())
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("为存在用户创建OAuth登录票据并写入Redis")
+    void createOAuthTokenTicketStoresTicketInRedis() throws Exception {
+        User user = user(USERNAME);
+        UserLoginVO login = UserLoginVO.builder().userId(USER_ID).username(USERNAME).accessToken("access").build();
+        when(objectMapper.writeValueAsString(login)).thenReturn("{\"accessToken\":\"access\"}");
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
+        when(tokenService.createLoginSession(USER_ID, USERNAME)).thenReturn(Mono.just(login));
+        when(redisUtil.set(anyString(), eq("{\"accessToken\":\"access\"}"),
+            eq(Defaults.GITHUB_TOKEN_TICKET_TTL_SECONDS))).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.createGithubTokenTicket(ticketCreateDTO()))
+            .assertNext(ticket -> {
+                assertThat(ticket.getTicket()).isNotBlank();
+                assertThat(ticket.getExpiresIn()).isEqualTo(Defaults.GITHUB_TOKEN_TICKET_TTL_SECONDS);
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("为不存在用户创建票据返回404且缓存失败回滚会话")
+    void createOAuthTokenTicketHandlesMissingUserAndCacheFailure() throws Exception {
+        when(userRepository.findById(1L)).thenReturn(Mono.empty());
+        StepVerifier.create(userService.createOAuthTokenTicket("github",
+            new GithubTokenTicketCreateDTO(1L, USERNAME)))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+
+        User user = user(USERNAME);
+        UserLoginVO login = UserLoginVO.builder().userId(USER_ID).username(USERNAME).accessToken("access").build();
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
+        when(tokenService.createLoginSession(USER_ID, USERNAME)).thenReturn(Mono.just(login));
+        when(objectMapper.writeValueAsString(login)).thenReturn("{}");
+        when(redisUtil.set(anyString(), eq("{}"), eq(Defaults.GITHUB_TOKEN_TICKET_TTL_SECONDS)))
+            .thenReturn(Mono.error(new IllegalStateException("cache down")));
+        when(tokenService.removeSessionByAccessToken("access")).thenReturn(Mono.empty());
+        when(cacheUtil.evict(anyString(), any(CacheUtil.CacheOptions[].class))).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.createOAuthTokenTicket("github", ticketCreateDTO()))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.INTERNAL_SERVER_ERROR,
+                Messages.GITHUB_LOGIN_TICKET_CACHE_FAILED))
+            .verify();
+        verify(tokenService).removeSessionByAccessToken("access");
+    }
+
+    @Test
+    @DisplayName("兑换OAuth票据拒绝空票据、过期票据与解析失败")
+    void exchangeOAuthTokenTicketHandlesInvalidTickets() throws Exception {
+        StepVerifier.create(userService.exchangeGithubTokenTicket(new GithubTokenExchangeDTO("  ")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST,
+                Messages.GITHUB_TOKEN_TICKET_EMPTY))
+            .verify();
+
+        String key = RedisKeys.oauthTokenTicket("github", "ticket-1");
+        when(redisUtil.getAndDelete(key)).thenReturn(Mono.empty());
+        StepVerifier.create(userService.exchangeGithubTokenTicket(new GithubTokenExchangeDTO("ticket-1")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
+                Messages.GITHUB_TOKEN_TICKET_EXPIRED))
+            .verify();
+
+        when(redisUtil.getAndDelete(key)).thenReturn(Mono.just("bad json"));
+        when(objectMapper.readValue("bad json", UserLoginVO.class))
+            .thenThrow(new IllegalStateException("bad json"));
+        StepVerifier.create(userService.exchangeGithubTokenTicket(new GithubTokenExchangeDTO("ticket-1")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.INTERNAL_SERVER_ERROR,
+                Messages.GITHUB_TOKEN_TICKET_PARSE_FAILED))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("兑换OAuth票据成功返回登录信息并记录微信指标")
+    void exchangeOAuthTokenTicketReturnsLoginAndRecordsWechatMetrics() throws Exception {
+        String key = RedisKeys.oauthTokenTicket("wechat_miniprogram", "ticket-1");
+        UserLoginVO login = UserLoginVO.builder().userId(USER_ID).username(USERNAME).accessToken("access").build();
+        when(redisUtil.getAndDelete(key)).thenReturn(Mono.just("{}"));
+        when(objectMapper.readValue("{}", UserLoginVO.class)).thenReturn(login);
+
+        StepVerifier.create(userService.exchangeOAuthTokenTicket("wechat_miniprogram",
+            new GithubTokenExchangeDTO("ticket-1")))
+            .assertNext(result -> assertThat(result.getAccessToken()).isEqualTo("access"))
+            .verifyComplete();
+
+        verify(metricsRecorder).increment(MetricNames.WECHAT_EVENTS, "stage", "exchange", "result", "success");
+    }
+
+    @Test
+    @DisplayName("兑换微信票据失败时记录失败指标")
+    void exchangeWechatOAuthTokenRecordsFailureMetric() {
+        String key = RedisKeys.oauthTokenTicket("wechat_miniprogram", "ticket-2");
+        when(redisUtil.getAndDelete(key)).thenReturn(Mono.empty());
+
+        StepVerifier.create(userService.exchangeOAuthTokenTicket("wechat_miniprogram",
+            new GithubTokenExchangeDTO("ticket-2")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED,
+                Messages.GITHUB_TOKEN_TICKET_EXPIRED))
+            .verify();
+
+        verify(metricsRecorder).increment(MetricNames.WECHAT_EVENTS, "stage", "exchange", "result", "failure");
+    }
+
+    @Test
+    @DisplayName("已有第三方绑定时刷新资料与最后登录时间")
+    void findOrCreateOAuthUserRefreshesExistingBinding() {
+        User user = user(USERNAME);
+        Authorization binding = new Authorization();
+        binding.setId(5L);
+        binding.setUserId(USER_ID);
+        binding.setProvider("github");
+        binding.setProviderUserId("pid");
+        Authorization active = new Authorization();
+        active.setId(5L);
+        active.setProviderUserId("pid");
+        when(authorizationRepository.findByProviderAndProviderUserId("github", "pid"))
+            .thenReturn(Mono.just(binding));
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findActiveByIdForUpdate(5L)).thenReturn(Mono.just(active));
+        when(authorizationRepository.save(active)).thenReturn(Mono.just(active));
+        when(userRepository.save(user)).thenReturn(Mono.just(user));
+        stubFluxTransactional();
+
+        StepVerifier.create(userService.findOrCreateOAuthUser("github", identity("pid", "github")))
+            .assertNext(result -> {
+                assertThat(result.getId()).isEqualTo(USER_ID);
+                assertThat(result.getLastLoginAt()).isNotNull();
+            })
+            .verifyComplete();
+        verify(authorizationRepository).save(active);
+    }
+
+    @Test
+    @DisplayName("首次OAuth登录创建用户并绑定授权")
+    void findOrCreateOAuthUserCreatesUserAndBinding() {
+        when(authorizationRepository.findByProviderAndProviderUserId("github", "pid"))
+            .thenReturn(Mono.empty());
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(authorizationRepository.save(any(Authorization.class)))
+            .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+        stubFluxTransactional();
+
+        StepVerifier.create(userService.findOrCreateOAuthUser("github", identity("pid", "github")))
+            .assertNext(result -> {
+                assertThat(result.getName()).isEqualTo("Name");
+                assertThat(result.getRole()).isEqualTo("user");
+                assertThat(result.getAuthProvider()).isEqualTo("github");
+                assertThat(result.getImg()).isNull();
+            })
+            .verifyComplete();
+        verify(authorizationRepository).save(any(Authorization.class));
+    }
+
+    @Test
+    @DisplayName("GitHub内部请求转换为OAuth用户创建")
+    void findOrCreateGithubUserDelegatesToOAuth() {
+        GithubUserInternalDTO dto = new GithubUserInternalDTO();
+        dto.setGithubId("gh-id");
+        dto.setGithubLogin("gh-login");
+        dto.setGithubName("GH Name");
+        dto.setGithubUrl("https://github.com/gh");
+        dto.setAvatarUrl("https://avatar");
+        dto.setEmail("gh@example.com");
+        when(authorizationRepository.findByProviderAndProviderUserId("github", "gh-id"))
+            .thenReturn(Mono.empty());
+        when(passwordEncryptor.encryptPassword(anyString())).thenReturn(ENCODED_PASSWORD);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(USER_ID);
+            return Mono.just(saved);
+        });
+        when(authorizationRepository.save(any(Authorization.class)))
+            .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(redisUtil.set(RedisKeys.userStatus(USER_ID), "0")).thenReturn(Mono.just(true));
+        stubUserCacheEviction();
+        stubFluxTransactional();
+
+        StepVerifier.create(userService.findOrCreateGithubUser(dto))
+            .assertNext(result -> assertThat(result.getEmail()).isEqualTo("gh@example.com"))
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("绑定OAuth账号校验用户并更新已有绑定")
+    void bindOAuthAccountRevalidatesUserAndSavesExistingBinding() {
+        User user = user(USERNAME);
+        Authorization existing = new Authorization();
+        existing.setId(5L);
+        existing.setUserId(USER_ID);
+        existing.setProvider("github");
+        existing.setProviderUserId("pid");
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByProviderAndProviderUserId("github", "pid"))
+            .thenReturn(Mono.just(existing));
+        when(authorizationRepository.save(existing)).thenReturn(Mono.just(existing));
+        stubTransactional();
+
+        StepVerifier.create(userService.bindOAuthAccount(USER_ID, "github", identity("pid", "github")))
+            .verifyComplete();
+        verify(authorizationRepository).save(existing);
+    }
+
+    @Test
+    @DisplayName("绑定OAuth账号拒绝他人占用与新绑定冲突")
+    void bindOAuthAccountRejectsOtherOwnerAndInvalidUser() {
+        stubTransactional();
+        StepVerifier.create(userService.bindOAuthAccount(null, "github", identity("pid", "github")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.GET_USER_TOKEN_ID))
+            .verify();
+
+        User user = user(USERNAME);
+        Authorization other = new Authorization();
+        other.setId(5L);
+        other.setUserId(USER_ID + 1);
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByProviderAndProviderUserId("github", "pid"))
+            .thenReturn(Mono.just(other));
+
+        StepVerifier.create(userService.bindOAuthAccount(USER_ID, "github", identity("pid", "github")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.OAUTH_BIND_CONFLICT))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("绑定OAuth账号在无已有绑定时更新同平台旧绑定或创建新绑定")
+    void bindOAuthAccountCreatesOrUpdatesProviderBinding() {
+        User user = user(USERNAME);
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByProviderAndProviderUserId("github", "new-pid"))
+            .thenReturn(Mono.empty());
+        Authorization previous = new Authorization();
+        previous.setId(6L);
+        previous.setUserId(USER_ID);
+        previous.setProvider("github");
+        previous.setProviderUserId("old-pid");
+        when(authorizationRepository.findByUserIdOrderByProvider(USER_ID)).thenReturn(Flux.just(previous));
+        when(authorizationRepository.save(any(Authorization.class)))
+            .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        stubTransactional();
+
+        StepVerifier.create(userService.bindOAuthAccount(USER_ID, "github", identity("new-pid", "github")))
+            .verifyComplete();
+        assertThat(previous.getProviderUserId()).isEqualTo("new-pid");
+    }
+
+    @Test
+    @DisplayName("绑定OAuth账号处理并发唯一键冲突")
+    void bindOAuthAccountHandlesDuplicateKeyException() {
+        User user = user(USERNAME);
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByProviderAndProviderUserId("google", "pid"))
+            .thenReturn(Mono.empty());
+        when(authorizationRepository.findByUserIdOrderByProvider(USER_ID)).thenReturn(Flux.empty());
+        when(authorizationRepository.save(any(Authorization.class)))
+            .thenReturn(Mono.error(new DuplicateKeyException("dup")));
+        stubTransactional();
+
+        StepVerifier.create(userService.bindOAuthAccount(USER_ID, "google", identity("pid", "google")))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.OAUTH_BIND_CONFLICT))
+            .verify();
+    }
+
+    @Test
+    @DisplayName("解绑OAuth账号更新目标绑定标记")
+    void unbindOAuthAccountMarksBindingDeleted() {
+        User user = user(USERNAME);
+        user.setPassword(ENCODED_PASSWORD);
+        Authorization github = new Authorization();
+        github.setProvider("github");
+        github.setProviderUserId("pid");
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByUserIdOrderByProvider(USER_ID)).thenReturn(Flux.just(github));
+        when(authorizationRepository.save(github)).thenReturn(Mono.just(github));
+        stubTransactional();
+
+        StepVerifier.create(userService.unbindOAuthAccount(USER_ID, "github")).verifyComplete();
+
+        assertThat(github.isDeleted()).isTrue();
+        assertThat(github.getUpdateAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("解绑OAuth账号时无目标绑定直接完成")
+    void unbindOAuthAccountSkipsWhenNoMatchingBinding() {
+        User user = user(USERNAME);
+        Authorization google = new Authorization();
+        google.setProvider("google");
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByUserIdOrderByProvider(USER_ID)).thenReturn(Flux.just(google));
+        stubTransactional();
+
+        StepVerifier.create(userService.unbindOAuthAccount(USER_ID, "github")).verifyComplete();
+
+        verify(authorizationRepository, never()).save(any(Authorization.class));
+    }
+
+    @Test
+    @DisplayName("查询授权列表返回绑定信息与各平台解绑权限")
+    void listAuthorizationsListsBindingsAndCanUnbindFlags() {
+        StepVerifier.create(userService.listAuthorizations(null))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.UNAUTHORIZED, Messages.GET_USER_TOKEN_ID))
+            .verify();
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.empty());
+        StepVerifier.create(userService.listAuthorizations(USER_ID))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.NOT_FOUND, Messages.UNDEFINED_USER))
+            .verify();
+
+        User user = user(USERNAME);
+        user.setPassword(null);
+        user.setEmail(null);
+        user.setPhone(PHONE);
+        Authorization github = new Authorization();
+        github.setProvider("github");
+        github.setProviderLogin("gh");
+        github.setProviderUrl("https://github.com/gh");
+        github.setBoundAt(LocalDateTime.parse("2026-01-01T00:00:00"));
+        Authorization google = new Authorization();
+        google.setProvider("google");
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
+        when(authorizationRepository.findByUserIdOrderByProvider(USER_ID))
+            .thenReturn(Flux.just(github, google));
+
+        StepVerifier.create(userService.listAuthorizations(USER_ID))
+            .assertNext(result -> {
+                AuthorizationListVO vo = result;
+                assertThat(vo.authorizations()).extracting(AuthorizationVO::provider)
+                    .containsExactly("github", "google");
+                assertThat(vo.canUnbind().github()).isTrue();
+                assertThat(vo.canUnbind().google()).isTrue();
+                assertThat(vo.canUnbind().wechatMiniprogram()).isFalse();
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("本人更新非受保护资料允许修改且重复键冲突映射409")
+    void updateUserInfoHandlesSelfPlainUpdateAndDuplicateConflict() {
+        UserUpdateDTO dto = profileUpdate();
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user(USERNAME)));
+        when(userRepository.updateProfile(USER_ID, USERNAME, 20, null, null, null, "", null, null, false, false))
+            .thenReturn(Mono.just(1))
+            .thenReturn(Mono.error(new DuplicateKeyException("uk_user_name")));
+        stubUserCacheEviction();
+
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID)).verifyComplete();
+        StepVerifier.create(userService.updateUserInfo(dto, USER_ID))
+            .expectErrorMatches(error -> isBusinessError(error, HttpCode.CONFLICT, Messages.USER_PROFILE_CONFLICT))
+            .verify();
+    }
+
+    private void stubFluxTransactional() {
+        when(transactionalOperator.transactional(any(Flux.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private OAuthIdentityDTO identity(String providerUserId, String provider) {
+        return new OAuthIdentityDTO(providerUserId, provider + "-login", "Name", "https://profile",
+            null, provider + "@example.com", "{}");
+    }
+
+    private GithubTokenTicketCreateDTO ticketCreateDTO() {
+        return new GithubTokenTicketCreateDTO(USER_ID, USERNAME);
     }
 
     private UserUpdateDTO profileUpdate() {

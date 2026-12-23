@@ -57,6 +57,7 @@ version = "1.0.0"
 dev = [
   "ruff>=0.9.0",
   "pyright>=1.1.390",
+  "pytest-cov>=7.1.0",
 ]
 
 [tool.ruff]
@@ -112,6 +113,18 @@ filterwarnings = [
   # jieba 0.42.1 正则字符串中的转义写法在 Python 3.12 起报 SyntaxWarning，属上游源码问题
   # 该告警在导入编译期抛出，没有可匹配的 module 名，写成 :jieba 不会生效，只能按消息与类别过滤
   "ignore:invalid escape sequence:SyntaxWarning",
+]
+
+[tool.coverage.run]
+# 统计行与分支覆盖，排除模型、Schema 声明、入口与包初始化文件
+branch = true
+source = ["app"]
+omit = [
+  "app/internal/models/*",
+  "app/internal/schemas/*",
+  "app/**/__init__.py",
+  "app/main.py",
+  "app/lifespan.py",
 ]
 
 [tool.pyright]
