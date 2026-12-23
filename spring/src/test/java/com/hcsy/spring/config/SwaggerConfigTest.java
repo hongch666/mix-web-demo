@@ -6,8 +6,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -160,9 +163,20 @@ class SwaggerConfigTest {
         assertThat(customized.getResponses()).isEmpty();
     }
 
+    private Path newlyCreatedBlocklist;
+
     @Test
     @DisplayName("下划线定制器转换 schema、参数、示例、响应并补充错误响应与网关拦截描述")
-    void snakeCaseCustomizerTransformsDocument() {
+    void snakeCaseCustomizerTransformsDocument() throws IOException {
+        ensureGatewayBlocklist();
+        try {
+            verifySnakeCaseDocument();
+        } finally {
+            cleanupGatewayBlocklist();
+        }
+    }
+
+    private void verifySnakeCaseDocument() {
         OpenAPI openApi = buildFullDocument();
 
         config.snakeCaseOpenApiCustomizer().customise(openApi);
@@ -597,5 +611,36 @@ class SwaggerConfigTest {
         public Mono<Void> plain() {
             return Mono.empty();
         }
+    }
+
+    private void ensureGatewayBlocklist() throws IOException {
+        Path root = Path.of("").toAbsolutePath();
+        while (root != null && !Files.exists(root.resolve("gateway/apisix/apisix.yaml"))) {
+            root = root.getParent();
+        }
+        if (root == null) {
+            throw new IllegalStateException("未找到仓库根目录，无法准备网关黑名单测试夹具");
+        }
+        Path generatedDir = root.resolve("scripts/generated");
+        Path blocklist = generatedDir.resolve("gateway-blocklist.json");
+        if (Files.exists(blocklist)) {
+            return;
+        }
+        Files.createDirectories(generatedDir);
+        Files.writeString(blocklist, "{\"uris\": [\"/articles/internal/*\"]}");
+        newlyCreatedBlocklist = blocklist;
+    }
+
+    private void cleanupGatewayBlocklist() throws IOException {
+        if (newlyCreatedBlocklist == null) {
+            return;
+        }
+        Files.deleteIfExists(newlyCreatedBlocklist);
+        try {
+            Files.deleteIfExists(newlyCreatedBlocklist.getParent());
+        } catch (IOException ignored) {
+            // 目录非空时保留，可能是其他产物
+        }
+        newlyCreatedBlocklist = null;
     }
 }
