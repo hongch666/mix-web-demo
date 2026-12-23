@@ -8,12 +8,7 @@ import pytest
 
 from app.core.base import StreamFrameContext
 from app.core.constants import Defaults
-from app.internal.schemas import (
-    AIServiceType,
-    AiChatRequest,
-    AiChatStreamRequest,
-    StreamFormat,
-)
+from app.internal.schemas import AiChatRequest, AiChatStreamRequest, StreamFormat
 from app.internal.services.aiChat import AiChatApplicationService, AiChatStreamEvent
 
 ai_chat_module = importlib.import_module(
@@ -65,7 +60,7 @@ async def test_send_keeps_ordinary_reply_with_error_word_and_saves_history(
     db = Mock()
 
     response = await service.send(
-        AiChatRequest(message="问题", service=AIServiceType.GPT, conversationId="c-1"),
+        AiChatRequest(message="问题", service="GPT", conversationId="c-1"),
         db,
     )
 
@@ -77,6 +72,7 @@ async def test_send_keeps_ordinary_reply_with_error_word_and_saves_history(
     assert passed_db is db
     assert saved.user_id == 7
     assert saved.reply == response.message
+    assert saved.ai_type == "GPT"
 
 
 @pytest.mark.anyio
@@ -135,6 +131,7 @@ async def test_stream_saves_content_and_thinking_then_releases_session(
     chunks = [event async for event in events]
 
     assert context.user_id == "7"
+    assert context.service == "GPT"
     assert [(event.kind, event.content) for event in chunks] == [
         (Defaults.STREAM_TYPE_THINKING, "推理"),
         (Defaults.STREAM_TYPE_CONTENT, "回答"),
@@ -143,7 +140,67 @@ async def test_stream_saves_content_and_thinking_then_releases_session(
     assert passed_db is db
     assert saved.thinking == "推理"
     assert saved.reply == "回答"
+    assert saved.ai_type == "GPT"
     assert closed is True
+
+
+@pytest.mark.anyio
+async def test_send_without_service_records_actual_selected_service_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """省略 service 时历史 ai_type 使用实际解析到的模型标识"""
+    monkeypatch.setattr(ai_chat_module, "get_current_user_id", lambda: 7)
+    monkeypatch.setattr(
+        ai_chat_module, "get_langsmith_context", lambda **_: nullcontext()
+    )
+    model = Mock(service_name="Custom_2", model_name="unit-model")
+    model.simple_chat = AsyncMock(return_value="动态回复")
+    history = AsyncMock()
+    registry = Mock(resolve=AsyncMock(return_value=model))
+    service = AiChatApplicationService(registry, history)
+    db = Mock()
+
+    await service.send(AiChatRequest(message="问题"), db)
+
+    registry.resolve.assert_awaited_once_with(None)
+    saved = history.create_ai_history.await_args.args[0]
+    assert saved.ai_type == "Custom_2"
+    assert saved.reply == "动态回复"
+
+
+@pytest.mark.anyio
+async def test_stream_without_service_uses_selected_service_key_in_context_and_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """省略 service 时流式帧上下文与历史 ai_type 均使用实际选中的模型标识"""
+    monkeypatch.setattr(ai_chat_module, "get_current_user_id", lambda: 7)
+    model = Mock(service_name="Custom_Stream", model_name="unit-model")
+    history = AsyncMock()
+    registry = Mock(resolve=AsyncMock(return_value=model))
+    service = AiChatApplicationService(registry, history)
+    db = Mock()
+
+    async def get_db() -> AsyncGenerator[Mock, None]:
+        yield db
+
+    @asynccontextmanager
+    async def trace(**_):
+        yield
+
+    async def stream_chat(**_):
+        yield {"type": Defaults.STREAM_TYPE_CONTENT, "content": "回答"}
+
+    monkeypatch.setattr(ai_chat_module, "get_db", get_db)
+    monkeypatch.setattr(ai_chat_module, "get_langsmith_context_async", trace)
+    model.stream_chat = stream_chat
+
+    context, events = await service.stream(AiChatStreamRequest(message="问题"))
+    _ = [event async for event in events]
+
+    registry.resolve.assert_awaited_once_with(None)
+    assert context.service == "Custom_Stream"
+    saved = history.create_ai_history.await_args.args[0]
+    assert saved.ai_type == "Custom_Stream"
 
 
 def _context() -> StreamFrameContext:

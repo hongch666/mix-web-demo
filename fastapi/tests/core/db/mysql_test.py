@@ -1,5 +1,4 @@
 from collections.abc import AsyncGenerator
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -10,16 +9,11 @@ from app.core.db import mysql as mysql_module
 class _FakeConnection:
     """替代 SQLAlchemy 连接边界，记录 run_sync 收到的回调"""
 
-    def __init__(self, inserted: int) -> None:
+    def __init__(self) -> None:
         self.ran: list[Any] = []
-        self.inserted = inserted
 
     async def run_sync(self, fn: Any) -> None:
         self.ran.append(fn)
-
-    async def execute(self, statement: Any) -> SimpleNamespace:
-        self.ran.append(str(statement))
-        return SimpleNamespace(rowcount=self.inserted)
 
 
 class _FakeBegin:
@@ -39,8 +33,8 @@ class _FakeBegin:
 class _FakeEngine:
     """替代 async_engine 的 begin() 上下文"""
 
-    def __init__(self, error: Exception | None = None, *, inserted: int = 0) -> None:
-        self.connection = _FakeConnection(inserted)
+    def __init__(self, error: Exception | None = None) -> None:
+        self.connection = _FakeConnection()
         self._error = error
 
     def begin(self) -> _FakeBegin:
@@ -60,24 +54,20 @@ class _FakeSessionContext:
         return False
 
 
+# 启动建表只执行 create_all 补齐缺失表，不插入任何默认 AI 模型配置
 @pytest.mark.anyio
-@pytest.mark.parametrize("inserted", [0, 6])
-async def test_create_tables_async_seeds_defaults_after_create_all(
+async def test_create_tables_async_only_creates_missing_tables(
     monkeypatch: pytest.MonkeyPatch,
-    inserted: int,
 ) -> None:
-    engine = _FakeEngine(inserted=inserted)
+    engine = _FakeEngine()
     monkeypatch.setattr(mysql_module, "async_engine", engine)
     logged: list[str] = []
     monkeypatch.setattr(mysql_module.Logger, "info", logged.append)
 
-    seeded = await mysql_module.create_tables_async()
+    initialized = await mysql_module.create_tables_async()
 
-    assert engine.connection.ran == [
-        mysql_module.Base.metadata.create_all,
-        mysql_module.Scripts.INSERT_AI_USER_CONFIG,
-    ]
-    assert seeded is (inserted > 0)
+    assert engine.connection.ran == [mysql_module.Base.metadata.create_all]
+    assert initialized is True
     assert logged
 
 
@@ -92,8 +82,9 @@ async def test_create_tables_async_swallows_error(
     errors: list[str] = []
     monkeypatch.setattr(mysql_module.Logger, "error", errors.append)
 
-    await mysql_module.create_tables_async()
+    initialized = await mysql_module.create_tables_async()
 
+    assert initialized is False
     assert len(errors) == 2
     assert errors[1].startswith("Traceback")
 

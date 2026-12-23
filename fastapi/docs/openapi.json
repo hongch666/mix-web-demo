@@ -3787,10 +3787,16 @@
             "description": "会话ID"
           },
           "service": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Service",
-            "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
-            "default": "GPT"
+            "description": "聊天服务标识（对应 /ai-chat/models 返回值）；省略或传 null 时自动使用展示顺序最靠前的启用模型"
           }
         },
         "type": "object",
@@ -3926,10 +3932,16 @@
             "description": "会话ID"
           },
           "service": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Service",
-            "description": "AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
-            "default": "GPT"
+            "description": "聊天服务标识（对应 /ai-chat/models 返回值）；省略或传 null 时自动使用展示顺序最靠前的启用模型"
           },
           "stream_format": {
             "$ref": "#/components/schemas/StreamFormat",

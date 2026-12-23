@@ -34,7 +34,7 @@ def test_chat_request_rejects_blank_message() -> None:
     assert error.value.errors()[0]["type"] == "message_empty"
 
 
-# 白名单外的 service 值被校验拒绝
+# 格式非法的 service 值被校验拒绝
 def test_chat_request_rejects_invalid_service_key() -> None:
     with pytest.raises(ValidationError) as error:
         AiChatRequest(message="你好", service="Unknown model")
@@ -42,8 +42,20 @@ def test_chat_request_rejects_invalid_service_key() -> None:
     assert error.value.errors()[0]["type"] == "service_invalid"
 
 
-# 白名单内的合法 service 值正常放行
+# 合法的自定义 service 值正常放行
 def test_chat_request_accepts_custom_service_key() -> None:
     request = AiChatRequest(message="你好", service="Custom_2")
 
     assert request.service == "Custom_2"
+
+
+# 不传 service 或显式传 null 时不绑定固定默认模型，交由服务端动态选择
+@pytest.mark.parametrize(
+    "payload", [{"message": "你好"}, {"message": "你好", "service": None}]
+)
+def test_chat_request_without_service_has_no_fixed_default(
+    payload: dict[str, object],
+) -> None:
+    request = AiChatRequest.model_validate(payload)
+
+    assert request.service is None
