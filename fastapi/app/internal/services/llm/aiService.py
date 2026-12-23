@@ -1664,15 +1664,23 @@ class AiServiceRegistry:
             del self._models[key]
         return configs
 
-    async def resolve(self, service_key: str) -> AiService:
+    async def resolve(self, service_key: str | None) -> AiService:
+        """按聊天服务标识解析模型，未指定时选择排序最靠前的启用模型"""
         configs = await self.configs()
-        config = next((row for row in configs if row.service_key == service_key), None)
-        if config is None:
-            if not any(row.enabled for row in configs):
+        if service_key is None:
+            config = next((row for row in configs if row.enabled), None)
+            if config is None:
                 raise BusinessException.bad_request("当前未配置可用 AI 模型")
-            raise BusinessException.bad_request("该 AI 模型未配置")
-        if not config.enabled:
-            raise BusinessException.bad_request("该 AI 模型已停用")
+        else:
+            config = next(
+                (row for row in configs if row.service_key == service_key), None
+            )
+            if config is None:
+                if not any(row.enabled for row in configs):
+                    raise BusinessException.bad_request("当前未配置可用 AI 模型")
+                raise BusinessException.bad_request("该 AI 模型未配置")
+            if not config.enabled:
+                raise BusinessException.bad_request("该 AI 模型已停用")
         return await self.for_config(config)
 
     async def for_config(self, config: AiUserConfigData) -> AiService:

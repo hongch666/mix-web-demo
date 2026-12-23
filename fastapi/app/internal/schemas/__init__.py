@@ -28,7 +28,6 @@ from .analyzeDTO import (
 )
 from .apiLogDTO import ApiLogResponse
 from .aiChatDTO import (
-    AIServiceType,
     AiChatRequest,
     AiChatResponse,
     AiChatResponseData,
@@ -87,7 +86,6 @@ __all__: list[str] = [
     "AiUserProfile",
     "AiUserUpdate",
     "AiChatModelMetadata",
-    "AIServiceType",
     "AiChatRequest",
     "AiChatResponse",
     "AiChatResponseData",

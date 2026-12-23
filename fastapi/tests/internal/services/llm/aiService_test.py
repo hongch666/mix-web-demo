@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from langchain_core.prompts import ChatPromptTemplate
 
-from app.core.constants import Messages, Prompts
+from app.core.constants import HttpCode, Messages, Prompts
+from app.core.errors import BusinessException
 from app.internal.agents import AgentToolFactories
 from app.internal.services.llm import AiService, get_agent_prompt, initialize_ai_tools
 from app.internal.services.llm.contextBudget import ContextBudgetConfig
@@ -58,6 +59,80 @@ async def test_registry_shares_tools_from_all_reachable_mcp_profiles(
     ]
     assert await registry._resolve_tools() is tools
     assert mcp.discover_server_tools.await_count == 3
+
+
+def _registry_for_resolve(
+    configs: list[SimpleNamespace],
+) -> ai_module.AiServiceRegistry:
+    """构造仅含配置列表与模型解析替身的模型注册表"""
+    registry = ai_module.AiServiceRegistry(
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+    )
+    registry.configs = AsyncMock(return_value=configs)
+    registry.for_config = AsyncMock(return_value=SimpleNamespace(service_name="chosen"))
+    return registry
+
+
+@pytest.mark.anyio
+async def test_registry_resolve_without_key_uses_first_enabled_config() -> None:
+    """未指定 service 时跳过停用项，按配置排序选择第一个启用模型"""
+    configs = [
+        SimpleNamespace(service_key="Off", enabled=0, sort_order=0),
+        SimpleNamespace(service_key="FirstEnabled", enabled=1, sort_order=1),
+        SimpleNamespace(service_key="SecondEnabled", enabled=1, sort_order=2),
+    ]
+    registry = _registry_for_resolve(configs)
+
+    resolved = await registry.resolve(None)
+
+    assert resolved.service_name == "chosen"
+    registry.for_config.assert_awaited_once_with(configs[1])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "configs",
+    [
+        [],
+        [SimpleNamespace(service_key="Off", enabled=0, sort_order=0)],
+    ],
+)
+async def test_registry_resolve_without_key_rejects_when_nothing_enabled(
+    configs: list[SimpleNamespace],
+) -> None:
+    """未指定 service 且没有启用模型时返回 400，不抛默认模型缺失文案"""
+    registry = _registry_for_resolve(configs)
+
+    with pytest.raises(BusinessException) as error:
+        await registry.resolve(None)
+
+    assert error.value.status_code == HttpCode.BAD_REQUEST
+    assert error.value.message == "当前未配置可用 AI 模型"
+    registry.for_config.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_registry_resolve_explicit_unknown_key_does_not_fallback() -> None:
+    """显式传入未配置的 service 时明确报错，不静默回退到其他模型"""
+    configs = [
+        SimpleNamespace(service_key="FirstEnabled", enabled=1, sort_order=1),
+    ]
+    registry = _registry_for_resolve(configs)
+
+    with pytest.raises(BusinessException) as error:
+        await registry.resolve("Missing")
+
+    assert error.value.status_code == HttpCode.BAD_REQUEST
+    assert error.value.message == "该 AI 模型未配置"
+    registry.for_config.assert_not_awaited()
 
 
 # ===== 测试替身 =====

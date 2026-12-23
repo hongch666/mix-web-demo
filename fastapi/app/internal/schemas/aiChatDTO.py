@@ -9,17 +9,6 @@ from app.core.base import Alias
 from app.core.constants import HttpCode, Messages
 
 
-class AIServiceType(StrEnum):
-    """AI服务类型枚举"""
-
-    GPT = "GPT"
-    GEMINI = "Gemini"
-    GLM = "GLM"
-    DEEPSEEK = "DeepSeek"
-    CLAUDE = "Claude"
-    QWEN = "Qwen"
-
-
 class StreamFormat(StrEnum):
     """流式响应帧格式枚举"""
 
@@ -39,9 +28,12 @@ class AiChatRequest(BaseModel):
     conversationId: Optional[str] = Alias(
         "conversationId", default=None, description="会话ID"
     )
-    service: str = Field(
-        default="GPT",
-        description="AI服务类型：gpt、gemini、glm、deepseek、claude或qwen",
+    service: Optional[str] = Field(
+        default=None,
+        description=(
+            "聊天服务标识（对应 /ai-chat/models 返回值）；省略或传 null 时自动使用"
+            "展示顺序最靠前的启用模型"
+        ),
     )
 
     @field_validator("message")
@@ -54,8 +46,9 @@ class AiChatRequest(BaseModel):
 
     @field_validator("service")
     @classmethod
-    def validate_service(cls, value: str) -> str:
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", value):
+    def validate_service(cls, value: Optional[str]) -> Optional[str]:
+        """校验可选聊天服务标识格式，空值交由模型注册表动态选择"""
+        if value is not None and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", value):
             raise PydanticCustomError(
                 "service_invalid", Messages.AI_CHAT_SERVICE_INVALID
             )

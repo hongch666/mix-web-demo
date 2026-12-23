@@ -130,7 +130,7 @@ class AiChatApplicationService:
             conversation_id=conversation_id,
             chat_id=chat_id,
             user_id=user_id,
-            service=request.service,
+            service=model.service_name,
             model=model_name,
             completion_id=f"{Defaults.STREAM_OPENAI_COMPLETION_ID_PREFIX}{uuid.uuid4().hex[:12]}",
             created=int(time.time()),
@@ -142,8 +142,9 @@ class AiChatApplicationService:
     async def send(
         self, request: AiChatRequest, db: AsyncSession
     ) -> AiChatResponseData:
-        """同步聊天：按请求类型选定模型调用 simple_chat 获取完整回复，保存历史并返回响应数据"""
+        """同步聊天：按请求类型选定模型（缺省取首个启用模型）调用 simple_chat 获取完整回复，保存历史并返回响应数据"""
         model = await self._registry.resolve(request.service)
+        service_key = model.service_name
         session = self._prepare(request, model, streaming=False)
         with get_langsmith_context(
             name="ai_chat.send", tags=session.tags, metadata=session.metadata
@@ -158,9 +159,7 @@ class AiChatApplicationService:
                     }
             notes: list[str] = []
             self._logger.info(
-                Messages.AI_CHAT_SERVICE_PROCESSING(
-                    request.service, session.user_id, False
-                )
+                Messages.AI_CHAT_SERVICE_PROCESSING(service_key, session.user_id, False)
             )
             response_message: str = await model.simple_chat(
                 message=request.message,
@@ -178,11 +177,11 @@ class AiChatApplicationService:
             request.message,
             response_message,
             "".join(notes),
-            request.service,
+            service_key,
         )
         if saved:
             self._logger.info(
-                Messages.AI_HISTORY_SAVED(session.user_id, request.service, False)
+                Messages.AI_HISTORY_SAVED(session.user_id, service_key, False)
             )
         else:
             self._logger.info(
@@ -199,8 +198,9 @@ class AiChatApplicationService:
     async def stream(
         self, request: AiChatStreamRequest
     ) -> tuple[StreamFrameContext, AsyncGenerator[AiChatStreamEvent, None]]:
-        """流式聊天：返回 SSE 帧上下文与事件生成器，逐块区分思考和正文并累积，结束后保存聊天历史"""
+        """流式聊天：选定模型（缺省取首个启用模型）后返回 SSE 帧上下文与事件生成器，结束后保存聊天历史"""
         model = await self._registry.resolve(request.service)
+        service_key = model.service_name
         session = self._prepare(request, model, streaming=True)
 
         async def generate() -> AsyncGenerator[AiChatStreamEvent, None]:
@@ -221,7 +221,7 @@ class AiChatApplicationService:
                 db = await anext(db_generator)
                 self._logger.info(
                     Messages.AI_CHAT_SERVICE_PROCESSING(
-                        request.service, session.user_id, True
+                        service_key, session.user_id, True
                     )
                 )
                 async for chunk in model.stream_chat(
@@ -253,12 +253,12 @@ class AiChatApplicationService:
                         request.message,
                         message_acc,
                         thinking_acc,
-                        request.service,
+                        service_key,
                     )
                     if saved:
                         self._logger.info(
                             Messages.AI_HISTORY_SAVED(
-                                session.user_id, request.service, True
+                                session.user_id, service_key, True
                             )
                         )
                     else:

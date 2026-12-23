@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.internal.schemas import AIServiceType
 from app.internal.services.aiChat.aiChatService import (
     AiChatService,
     persist_ai_chat_history,
@@ -36,7 +35,7 @@ async def test_persist_chat_history_saves_real_user_and_compact_note() -> None:
         "问题",
         "回答",
         "压缩摘要",
-        AIServiceType.GPT,
+        "GPT",
     )
 
     assert saved is True
@@ -46,7 +45,7 @@ async def test_persist_chat_history_saves_real_user_and_compact_note() -> None:
     assert history.ask == "问题"
     assert history.reply == "回答"
     assert history.thinking == "压缩摘要"
-    assert history.ai_type == AIServiceType.GPT.value
+    assert history.ai_type == "GPT"
 
 
 @pytest.mark.anyio
@@ -61,7 +60,7 @@ async def test_persist_chat_history_skips_system_identity(user_id: str) -> None:
         "问题",
         "回答",
         None,
-        AIServiceType.GLM,
+        "GLM",
     )
 
     assert saved is False
@@ -73,7 +72,7 @@ async def test_persist_chat_history_normalizes_empty_thinking() -> None:
     history_service = AsyncMock()
 
     await persist_ai_chat_history(
-        history_service, object(), "7", "问题", "回答", "", AIServiceType.QWEN
+        history_service, object(), "7", "问题", "回答", "", "Qwen"
     )
 
     history = history_service.create_ai_history.await_args.args[0]
@@ -93,5 +92,5 @@ async def test_persist_chat_history_propagates_write_failure() -> None:
             "问题",
             "回答",
             None,
-            AIServiceType.GPT,
+            "GPT",
         )

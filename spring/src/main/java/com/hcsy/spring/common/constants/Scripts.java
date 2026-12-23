@@ -6,7 +6,7 @@ package com.hcsy.spring.common.constants;
 public final class Scripts {
 
     /**
-     * 聚合数据库建表 SQL、AI用户插入语句与 Redis 解锁 Lua 脚本
+     * 聚合数据库建表 SQL 与 Redis Lua 脚本
      */
     private Scripts() {
     }
@@ -122,13 +122,6 @@ public final class Scripts {
         redis.call('SET', KEYS[2], '0')
         return #sessions
         """;
-
-    // ===== 用户初始化 SQL =====
-
-    /** 插入 AI 用户的幂等 SQL */
-    public static final String INSERT_AI_USER = "INSERT IGNORE INTO user "
-        + "(id, name, password, email, role, img, create_at, update_at) "
-        + "VALUES (?, ?, ?, ?, 'ai', ?, NOW(), NOW())";
 
     // ===== 建表 SQL =====
 

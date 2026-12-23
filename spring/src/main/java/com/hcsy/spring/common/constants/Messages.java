@@ -394,16 +394,10 @@ public class Messages {
     /** 短信服务不可用的用户提示 */
     public static final String NESTJS_SMS_SERVICE_UNAVAILABLE_MSG = "短信服务暂时不可用，请稍后再试";
 
-    // ===== AI 初始化 =====
+    // ===== 数据库初始化 =====
 
-    /** AI 用户初始化完成的日志消息 */
-    public static final String INIT_AI_SUCCESS = "AI用户初始化完成";
-    /** AI 用户创建成功的日志消息 */
-    public static final String AI_CREATED = "AI用户 '%s' (id: %d) 已创建";
-    /** AI 用户已存在的日志消息 */
-    public static final String AI_EXIST = "AI用户 (id: %d) 已存在";
-    /** 插入 AI 用户失败的日志消息 */
-    public static final String AI_INSERT = "插入AI用户 (id: %d) 失败";
+    /** 业务表结构初始化完成的日志消息 */
+    public static final String INIT_DATABASE_SUCCESS = "数据库表结构初始化完成";
 
     // ===== .env =====
 
