@@ -1766,7 +1766,7 @@ docker system prune -af
 
 项目的 SQL 初始化脚本已经统一迁移到根目录的 `db/` 目录下，按数据库类型拆分管理。
 
-- `db/mysql/`：MySQL 建表脚本，按服务拆分为子目录（spring/gozero/nestjs/fastapi），每个服务只管理自己的表，每个表独立一个 SQL 文件：
+- `db/mysql/`：MySQL 建表脚本（只含表结构、约束与索引 DDL，不含预置业务数据），按服务拆分为子目录（spring/gozero/nestjs/fastapi），每个服务只管理自己的表，每个表独立一个 SQL 文件：
   - `spring/`：user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox、sync_event_outbox
   - `gozero/`：chat_messages、realtime_user_cursors、user_notifications、realtime_connections
   - `nestjs/`：user_table_settings、oss_object、download、oauth2、task、verification_code
@@ -1784,7 +1784,7 @@ docker system prune -af
 
 系统服务会自动创建，也可以先执行 `db/mysql/` 下的 SQL 脚本创建基础表结构。这些脚本不包含库前缀，`CREATE DATABASE` 由使用方按需自行执行（容器初始化目录 `~/mysql/init` 在仓库之外），库名以各服务的数据库配置项为准（Spring、NestJS、FastAPI 为 `DB_MYSQL_DATABASE`，GoZero 为 `DB_MYSQL_DBNAME`）。
 
-GoZero 启动时会自动创建 `chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`，Spring 启动时会自动创建 `notification_outbox` 与 `sync_event_outbox`。存量库的补列、索引新增与数据回填由运维按环境手工执行，GoZero 的 goctl ORM 输入脚本维护在 `gozero/script/sql/`。
+GoZero 启动时会自动创建 `chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`，Spring 启动时会自动创建缺失的核心业务与 Outbox 表，FastAPI 启动时通过 `create_all` 补齐缺失表及其声明的索引；AI 用户与模型配置均不在启动时自动预置。存量库的补列、索引新增与数据回填由运维按环境手工执行，GoZero 的 goctl ORM 输入脚本维护在 `gozero/script/sql/`。
 
 从文章专用 Outbox 升级时，先备份 `article_notification_outbox`，按互动通知方案第 3.2 节将文章字段回填为 JSON 并原地升级为 `notification_outbox`，核对数据后再通过 CI/CD 部署。最终建表结构见 [notification_outbox.sql](db/mysql/spring/notification_outbox.sql)。
 
@@ -3268,7 +3268,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 ### AI 说明
 
 1. 聊天和评论生成通过统一的 `AiService` 调用 [Close AI](https://platform.closeai-asia.com/dashboard)。FastAPI 的 `agent.closeai` 从运行环境读取 `CLOSEAI_BASE_URL` 和 `CLOSEAI_API_KEY`。模型 ID 从 MySQL 的 `ai_user_config.closeai_model_id` 读取。
-2. 管理员可在「后台管理 → AI 管理 → AI 用户」新增、编辑、启停、改绑或移除模型配置。变更提交后清理本地和 Redis 缓存，已开始的对话自然完成。Web 与小程序通过 `GET /ai-chat/models` 获取启用模型，列表为空时禁用发送。
+2. 管理员可在「后台管理 → AI 管理 → AI 用户」新增、编辑、启停、改绑或移除模型配置。变更提交后清理本地和 Redis 缓存，已开始的对话自然完成。Web 与小程序通过 `GET /ai-chat/models` 获取启用模型，列表为空时禁用发送。聊天接口的 `service` 省略或传 `null` 时自动使用展示顺序最靠前的启用模型，显式传入未配置的 `service` 返回 400，没有启用模型时也返回 400。
 3. 嵌入模型使用[阿里云百炼平台](https://bailian.console.aliyun.com/)的嵌入模型。服务密钥通过部署环境注入。
 4. 配置 `LANGSMITH_API_KEY` 并启用追踪后可查看链路，见 [LangSmith 可观测性说明](#langsmith-可观测性说明)。
 5. `AiCallRecorder` 将场景、模型、状态、耗时、输入输出字符数和失败摘要写入 MySQL 的 `ai_call` 表。提问与回复正文不进入该表。
@@ -3279,19 +3279,10 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
 
 ### AI 用户说明
 
-Spring 管理 AI 用户身份，FastAPI 通过 `ai_user_config.user_id` 关联模型与评论作者。两个服务启动时分别用 `INSERT IGNORE` 补齐缺失的默认记录，保留已有模型 ID 和启停状态。也可手动执行对应的初始化 SQL。 [Spring 用户表](db/mysql/spring/user.sql) · [FastAPI 模型配置表](db/mysql/fastapi/ai_user_config.sql)
+Spring 管理 AI 用户身份（`role = 'ai'`），FastAPI 通过 `ai_user_config.user_id` 关联模型与评论作者。两个服务启动只创建缺失的表结构与索引，不再自动预置 AI 用户或默认模型配置；首次部署后由管理员通过「后台管理 → AI 管理」或 `/ai-users` 接口新增 AI 用户与模型配置，也可给已有 AI 用户补建配置。建表镜像脚本见 [Spring 用户表](db/mysql/spring/user.sql) · [FastAPI 模型配置表](db/mysql/fastapi/ai_user_config.sql)。
 
-| AI 用户 | Spring 用户 ID | 默认 CloseAI 模型 ID |
-| --- | --- | --- |
-| GLM | 1005 | `glm-5.3-flash` |
-| Gemini | 1002 | `gemini-3.5-flash-lite` |
-| GPT | 1003 | `gpt-6-luna` |
-| DeepSeek | 1004 | `deepseek-v4.1-flash-1214` |
-| Claude | 1001 | `claude-haiku-5-5` |
-| Qwen | 1006 | `qwen3.8-flash` |
-
-- 停用后停止新对话和评论生成，历史评论仍可查。移除关联后保留 Spring 用户和评论数据，该用户的评论从 AI 评论查询及分页总数中隐藏，重新配置后恢复展示。
-- 如果默认关联被移除且对应服务标识和用户 ID 都未被占用，下次启动会补回。长期下线使用停用。
+- 移除模型配置只删除 FastAPI 关联配置，保留 Spring 用户和评论数据，该用户的评论从 AI 评论查询及分页总数中隐藏；服务重启不会补回已移除的配置或已删除的用户。重新给同一 `user_id` 配置后恢复展示。
+- 停用后停止新对话和评论生成，历史评论仍可查。
 - 普通生成和带参考资料的生成都只替换本次成功生成的作者评论。未配置、已停用或生成失败的作者保留原评论。
 
 ### 分库分表说明
