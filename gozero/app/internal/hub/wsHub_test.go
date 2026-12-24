@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"app/common/constants"
 	"app/common/exceptions"
 	commontestkit "app/common/testkit"
+	"app/common/utils"
 	"app/internal/types"
 
 	"github.com/gorilla/websocket"
@@ -840,7 +843,9 @@ func TestHandleWebSocketConnectionBranches(t *testing.T) {
 		hub.ConfigureInitialState(func(context.Context, int64) (types.ChatWsMessage, error) {
 			return types.ChatWsMessage{}, errors.New("init failed")
 		})
+		handlerDone := make(chan struct{})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer close(handlerDone)
 			conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 			if err != nil {
 				return
@@ -853,13 +858,21 @@ func TestHandleWebSocketConnectionBranches(t *testing.T) {
 			t.Fatalf("连接测试 WebSocket 失败: %v", err)
 		}
 		defer conn.Close()
-		waitUntil(t, time.Second, func() bool { return !hub.IsUserInQueue(7) })
-		time.Sleep(10 * time.Millisecond)
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-handlerDone:
+		case <-time.After(time.Second):
+			t.Fatal("初始化失败的连接处理未在预期时间内结束")
+		}
 	})
 
 	t.Run("首帧与补发帧写出成功", func(t *testing.T) {
-		hub := NewWSHub(commontestkit.NewTestLogger(t))
+		dir := t.TempDir()
+		logger, loggerErr := utils.NewZeroLogger(dir)
+		if loggerErr != nil {
+			t.Fatalf("创建测试日志器失败: %v", loggerErr)
+		}
+		t.Cleanup(func() { _ = logger.Close() })
+		hub := NewWSHub(logger)
 		hub.ConfigureInitialState(func(context.Context, int64) (types.ChatWsMessage, error) {
 			return types.ChatWsMessage{UnreadCounts: map[int64]int64{2: 3}}, nil
 		})
@@ -897,9 +910,14 @@ func TestHandleWebSocketConnectionBranches(t *testing.T) {
 			t.Fatalf("补发帧内容不正确: %+v", replayed)
 		}
 		_ = conn.Close()
-		waitUntil(t, time.Second, func() bool { return !hub.IsUserInQueue(7) })
-		time.Sleep(10 * time.Millisecond)
-		time.Sleep(10 * time.Millisecond)
+		waitUntil(t, time.Second, func() bool {
+			files, _ := filepath.Glob(filepath.Join(dir, "*.log"))
+			if len(files) == 0 {
+				return false
+			}
+			data, readErr := os.ReadFile(files[0])
+			return readErr == nil && strings.Contains(string(data), constants.USER_LEFT_QUEUE_MESSAGE)
+		})
 	})
 
 	t.Run("超过连接上限拒绝新连接", func(t *testing.T) {
@@ -958,7 +976,6 @@ func TestWSHubApplyAuditOnConnectAndClose(t *testing.T) {
 	}
 	_ = conn.Close()
 	waitUntil(t, time.Second, func() bool { return !hub.IsUserInQueue(7) })
-	time.Sleep(10 * time.Millisecond)
 	writer.Close()
 	if len(store.events) < 2 {
 		t.Fatalf("连接建立与关闭应写入审计记录，实际 %d 条", len(store.events))

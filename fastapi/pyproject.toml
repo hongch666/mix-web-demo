@@ -116,14 +116,15 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
-# 统计行与分支覆盖，排除模型、Schema 声明、入口与包初始化文件
+# 统计行与分支覆盖，排除模型、Schema 声明、常量、入口与包初始化文件
 branch = true
 source = ["app"]
 omit = [
   "app/internal/models/*",
   "app/internal/schemas/*",
+  "app/core/constants/*",
   "app/**/__init__.py",
-  "app/main.py",
+  "*/main.py",
   "app/lifespan.py",
 ]
 

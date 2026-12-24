@@ -31,6 +31,10 @@ function createService(
   return { service, aggregate };
 }
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe("ArticleLogService.getViewDistribution", () => {
   // 验证文章已删除（查不到标题）的浏览记录被丢弃，总浏览量与列表口径一致
   it("验证未知文章的浏览记录被丢弃", async () => {

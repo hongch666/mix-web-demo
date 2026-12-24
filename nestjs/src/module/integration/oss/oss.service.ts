@@ -258,14 +258,21 @@ export class OssService implements OnModuleInit {
     }
 
     const uploadPromise: Promise<unknown> = this.client.put(ossFile, localFile);
-    const timeoutPromise: Promise<never> = new Promise((_, reject) =>
-      setTimeout(
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise: Promise<never> = new Promise((_, reject) => {
+      timeoutId = setTimeout(
         () => reject(new Error(Messages.OSS_PUT_OPERATION_TIMEOUT)),
         this.putTimeout,
-      ),
-    );
+      );
+    });
 
-    return Promise.race([uploadPromise, timeoutPromise]);
+    try {
+      return await Promise.race([uploadPromise, timeoutPromise]);
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+    }
   }
 
   /**

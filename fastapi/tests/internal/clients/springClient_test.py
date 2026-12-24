@@ -55,6 +55,7 @@ async def test_sync_warehouse_data_returns_empty_dict_when_data_missing(
         ("get_users_by_ids", []),
         ("get_categories_by_ids", []),
         ("get_sub_categories_by_ids", []),
+        ("get_comments_by_ids", []),
     ],
 )
 async def test_batch_methods_skip_remote_call_for_empty_ids(
@@ -357,3 +358,513 @@ def test_factory_returns_lru_cached_singleton() -> None:
         assert isinstance(module.get_spring_client(), module.SpringClient)
     finally:
         module.get_spring_client.cache_clear()
+
+
+# 批量查询用户、分类与子分类非空 ID 时按各自契约 POST 并解包 data
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "path"),
+    [
+        ("get_users_by_ids", "/users/internal/batch"),
+        ("get_categories_by_ids", "/category/internal/batch"),
+        ("get_sub_categories_by_ids", "/category/internal/sub/batch"),
+        ("get_comments_by_ids", "/comments/internal/batch"),
+        ("get_articles_by_ids", "/articles/internal/batch"),
+    ],
+)
+async def test_batch_by_ids_posts_ids_and_unwraps_list_data(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    path: str,
+) -> None:
+    remote.return_value = {"code": 200, "data": [{"id": 4}]}
+    assert await getattr(client, method_name)([4, 5]) == [{"id": 4}]
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path=path,
+        method="POST",
+        json={"ids": [4, 5]},
+    )
+
+    remote.reset_mock()
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)([4]) == []
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path=path,
+        method="POST",
+        json={"ids": [4]},
+    )
+
+
+# 按 ID 批量查询评论空列表早退且非空列表解包 data
+@pytest.mark.anyio
+async def test_get_comments_by_ids_non_empty_posts_to_batch_path(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    remote.return_value = {"code": 200, "data": [{"comment_id": 8}]}
+
+    assert await client.get_comments_by_ids([8]) == [{"comment_id": 8}]
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/comments/internal/batch",
+        method="POST",
+        json={"ids": [8]},
+    )
+
+
+# AI 用户列表兼容 data 为空、list 为空与正常列表三种响应形态
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ({"data": {"list": [{"id": 1, "name": "Bot"}]}}, [{"id": 1, "name": "Bot"}]),
+        ({"data": {}}, []),
+        ({"data": None}, []),
+        ({}, []),
+    ],
+)
+async def test_get_ai_users_normalizes_various_data_shapes(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    response: dict[str, Any],
+    expected: list[dict[str, Any]],
+) -> None:
+    remote.return_value = response
+
+    assert await client.get_ai_users() == expected
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/users/internal/ai",
+        method="GET",
+    )
+
+
+# 创建 AI 用户以 POST 透传资料字典并返回 data
+@pytest.mark.anyio
+async def test_create_ai_user_posts_profile_and_returns_data(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    profile = {"name": "Bot", "email": "bot@example.com"}
+    remote.return_value = {"code": 200, "data": {"id": 21, **profile}}
+
+    result = await client.create_ai_user(profile)
+
+    assert result == {"id": 21, **profile}
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/users/internal/ai",
+        method="POST",
+        json=profile,
+    )
+
+
+# 更新 AI 用户以 PUT 调用带用户 ID 的内部路径且不返回值
+@pytest.mark.anyio
+async def test_update_ai_user_puts_profile_to_user_path(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    profile = {"signature": "新签名"}
+
+    assert await client.update_ai_user(12, profile) is None
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/users/internal/ai/12",
+        method="PUT",
+        json=profile,
+    )
+
+
+# 管理员判断把下游 data 归一化为布尔值并在缺失时返回 False
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ({"data": True}, True),
+        ({"data": False}, False),
+        ({"data": 1}, True),
+        ({"data": 0}, False),
+        ({"data": None}, False),
+        ({}, False),
+    ],
+)
+async def test_is_admin_user_coerces_data_to_bool(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    response: dict[str, Any],
+    expected: bool,
+) -> None:
+    remote.return_value = response
+
+    assert await client.is_admin_user(31) is expected
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/users/internal/is-admin/31",
+        method="GET",
+    )
+
+
+# 全量分类与带子分类的父分类接口均走 GET 并兼容缺失 data
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "path"),
+    [
+        ("get_all_categories", "/category/internal/all"),
+        (
+            "get_subcategories_with_parent",
+            "/category/internal/sub/with-parent",
+        ),
+    ],
+)
+async def test_category_listing_methods_read_get_data(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    path: str,
+) -> None:
+    remote.return_value = {"code": 200, "data": [{"id": 3}]}
+    assert await getattr(client, method_name)() == [{"id": 3}]
+    remote.assert_awaited_once_with(service_name="spring", path=path, method="GET")
+
+    remote.reset_mock()
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)() == []
+    remote.assert_awaited_once_with(service_name="spring", path=path, method="GET")
+
+
+# 分类参考查询存在 data 时原样返回字典
+@pytest.mark.anyio
+async def test_get_category_reference_returns_data_dict(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    reference = {"text": "权威参考", "sub_category_id": 4}
+    remote.return_value = {"code": 200, "data": reference}
+
+    assert await client.get_category_reference_by_sub_category_id(4) == reference
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/category/internal/reference/sub/4",
+        method="GET",
+    )
+
+
+# 已发布文章分页在 data 为空、total 为空或 list 为空时归一化默认值
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ({"data": None}, {"total": 0, "records": []}),
+        ({}, {"total": 0, "records": []}),
+        (
+            {"data": {"total": None, "list": [], "records": []}},
+            {"total": 0, "records": []},
+        ),
+        (
+            {"data": {"total": "3", "list": [], "records": [{"id": 2}]}},
+            {"total": 3, "records": [{"id": 2}]},
+        ),
+        (
+            {"data": {"total": "3", "list": [{"id": 1}], "records": [{"id": 2}]}},
+            {"total": 3, "records": [{"id": 1}]},
+        ),
+    ],
+)
+async def test_get_published_articles_normalizes_empty_and_fallback_fields(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    response: dict[str, Any],
+    expected: dict[str, Any],
+) -> None:
+    remote.return_value = response
+
+    assert await client.get_published_articles() == expected
+
+
+# 总量与均值统计接口非零返回值与对应内部统计路径正确
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "path", "data", "expected"),
+    [
+        (
+            "get_total_views",
+            "/articles/internal/statistics/total-views",
+            123,
+            123,
+        ),
+        ("get_total_articles", "/articles/internal/statistics/total", 45, 45),
+        (
+            "get_active_authors",
+            "/articles/internal/statistics/active-authors",
+            8,
+            8,
+        ),
+        (
+            "get_average_views",
+            "/articles/internal/statistics/average-views",
+            12.5,
+            12.5,
+        ),
+        ("get_total_likes", "/likes/internal/statistics/total", 66, 66),
+        ("get_average_likes", "/likes/internal/statistics/average", 2.5, 2.5),
+        ("get_total_collects", "/collects/internal/statistics/total", 19, 19),
+        (
+            "get_average_collects",
+            "/collects/internal/statistics/average",
+            1.5,
+            1.5,
+        ),
+    ],
+)
+async def test_statistics_values_and_internal_paths_match(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    path: str,
+    data: Any,
+    expected: Any,
+) -> None:
+    remote.return_value = {"code": 200, "data": data}
+
+    assert await getattr(client, method_name)() == expected
+    remote.assert_awaited_once_with(service_name="spring", path=path, method="GET")
+
+
+# 点赞总数与 AI 评论数在缺少 data 时同样回落为零
+@pytest.mark.anyio
+@pytest.mark.parametrize("method_name", ["get_total_likes", "get_total_collects"])
+async def test_additional_count_statistics_default_to_zero(
+    remote: AsyncMock, client: module.SpringClient, method_name: str
+) -> None:
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)() == 0
+
+
+# 列表型统计接口按各自 GET 路径读取数据并在缺失时返回空列表
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "path"),
+    [
+        (
+            "get_articles_for_excel_export",
+            "/articles/internal/statistics/excel-export",
+        ),
+        ("get_top10_articles", "/articles/internal/statistics/top10"),
+        (
+            "get_category_article_count",
+            "/articles/internal/statistics/category-count",
+        ),
+        (
+            "get_monthly_publish_count",
+            "/articles/internal/statistics/monthly-publish-count",
+        ),
+    ],
+)
+async def test_list_statistics_methods_read_paths_and_default_empty(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    path: str,
+) -> None:
+    remote.return_value = {"code": 200, "data": [{"name": "x", "count": 2}]}
+    assert await getattr(client, method_name)() == [{"name": "x", "count": 2}]
+    remote.assert_awaited_once_with(service_name="spring", path=path, method="GET")
+
+    remote.reset_mock()
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)() == []
+
+
+# 点赞、收藏、评论三类月度趋势共用默认结构并支持返回真实趋势
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "path"),
+    [
+        (
+            "get_monthly_like_trend",
+            "/likes/internal/statistics/monthly-trend/7",
+        ),
+        (
+            "get_monthly_collect_trend",
+            "/collects/internal/statistics/monthly-trend/7",
+        ),
+        (
+            "get_monthly_comment_trend",
+            "/comments/internal/statistics/monthly-trend/7",
+        ),
+    ],
+)
+async def test_monthly_trends_default_and_populated_payloads(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    path: str,
+) -> None:
+    trend = {"total": 5, "daily_trends": [{"day": 1, "count": 5}]}
+    remote.return_value = {"code": 200, "data": trend}
+    assert await getattr(client, method_name)(7) == trend
+    remote.assert_awaited_once_with(service_name="spring", path=path, method="GET")
+
+    remote.reset_mock()
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)(7) == {
+        "total": 0,
+        "daily_trends": [],
+    }
+
+
+# 时间段新增粉丝数透传起止日期参数并在缺失 data 时返回 0
+@pytest.mark.anyio
+async def test_get_followers_in_period_forwards_dates_and_defaults_zero(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    remote.return_value = {"code": 200, "data": 14}
+
+    assert await client.get_followers_in_period(7, "2026-01-01", "2026-01-31") == 14
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/focus/internal/statistics/followers-in-period/7",
+        method="GET",
+        params={"start_date": "2026-01-01", "end_date": "2026-01-31"},
+    )
+
+    remote.return_value = {"code": 200}
+    assert await client.get_followers_in_period(7, "2026-01-01", "2026-01-31") == 0
+
+
+# 作者关注统计透传 as_of 参数并原样返回 data 字典
+@pytest.mark.anyio
+async def test_get_author_follow_statistics_forwards_as_of_param(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    payload = {"total": 30, "weeks": [1, 2, 3, 4]}
+    remote.return_value = {"code": 200, "data": payload}
+
+    assert await client.get_author_follow_statistics(7, "2026-02-01") == payload
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/focus/internal/statistics/author-follows/7",
+        method="GET",
+        params={"as_of": "2026-02-01"},
+    )
+
+
+# 文章 AI 评论数查询走评论统计路径并兼容缺省 data
+@pytest.mark.anyio
+async def test_get_ai_comments_num_by_article_id_reads_ai_count_path(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    remote.return_value = {"code": 200, "data": 6}
+
+    assert await client.get_ai_comments_num_by_article_id(15) == 6
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/comments/internal/statistics/ai-count/15",
+        method="GET",
+    )
+
+    remote.return_value = {"code": 200}
+    assert await client.get_ai_comments_num_by_article_id(15) == 0
+
+
+# 其余六类图谱同步接口在有、无水位参数时分别传递 params 与 None
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "path"),
+    [
+        ("get_neo4j_sync_categories", "/category/internal/neo4j-sync"),
+        (
+            "get_neo4j_sync_sub_categories",
+            "/category/internal/sub/neo4j-sync",
+        ),
+        ("get_neo4j_sync_likes", "/likes/internal/neo4j-sync"),
+        ("get_neo4j_sync_collects", "/collects/internal/neo4j-sync"),
+        ("get_neo4j_sync_comments", "/comments/internal/neo4j-sync"),
+        ("get_neo4j_sync_focus", "/focus/internal/neo4j-sync"),
+    ],
+)
+async def test_remaining_neo4j_sync_methods_forward_optional_watermark(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    path: str,
+) -> None:
+    remote.return_value = {"code": 200, "data": [{"id": 1}]}
+    assert await getattr(client, method_name)("2026-03-01", timeout=15) == [{"id": 1}]
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path=path,
+        method="GET",
+        params={"updated_after": "2026-03-01"},
+        timeout=15,
+    )
+
+    remote.reset_mock()
+    remote.return_value = {"code": 200}
+    assert await getattr(client, method_name)() == []
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path=path,
+        method="GET",
+        params=None,
+        timeout=None,
+    )
+
+
+# 执行 SQL 传入显式参数时原样转发且空响应 data 回落为空字典
+@pytest.mark.anyio
+async def test_execute_query_forwards_explicit_params_and_handles_missing_data(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    remote.return_value = {"code": 200, "data": {"rows": []}}
+    params = {"user_id": 42}
+
+    assert await client.execute_query("SELECT * FROM t WHERE id=:user_id", params) == {
+        "rows": []
+    }
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/sql-tools/internal/query",
+        method="POST",
+        json={"query": "SELECT * FROM t WHERE id=:user_id", "params": params},
+    )
+
+    remote.return_value = {"code": 200}
+    assert await client.execute_query("SELECT 1") == {}
+
+
+# 创建评论在缺少 data 字段时返回空字典
+@pytest.mark.anyio
+async def test_create_comment_defaults_to_empty_dict_when_data_missing(
+    remote: AsyncMock, client: module.SpringClient
+) -> None:
+    remote.return_value = {"code": 200}
+    assert await client.create_comment({"content": "x"}) == {}
+
+
+# 各类型下游接口遇到远程异常均原样向上传播不吞错
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("method_name", "args"),
+    [
+        ("get_ai_users", ()),
+        ("create_ai_user", ({"name": "Bot"},)),
+        ("update_ai_user", (7, {"signature": "s"})),
+        ("is_admin_user", (7,)),
+        ("get_author_follow_statistics", (7, "2026-02-01")),
+        ("get_ai_comments_num_by_article_id", (3,)),
+        ("get_comments_by_ids", ([1],)),
+        ("execute_query", ("SELECT 1",)),
+    ],
+)
+async def test_untested_endpoints_propagate_downstream_errors(
+    remote: AsyncMock,
+    client: module.SpringClient,
+    method_name: str,
+    args: tuple[Any, ...],
+) -> None:
+    remote.side_effect = RuntimeError("spring service unavailable")
+
+    with pytest.raises(RuntimeError, match="spring service unavailable"):
+        await getattr(client, method_name)(*args)
+    remote.assert_awaited_once()

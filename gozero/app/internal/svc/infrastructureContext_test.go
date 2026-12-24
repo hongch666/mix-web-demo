@@ -405,10 +405,10 @@ func TestInitSqlxAndRawMysqlReturnNonNilConnections(t *testing.T) {
 	if raw == nil {
 		t.Fatal("配置齐备时应创建标准库连接")
 	}
-	_ = raw.Close()
+	t.Cleanup(func() { _ = raw.Close() })
 
 	cfg.Database.Mysql.LogEnabled = true
-	if conn := initSqlx(cfg, logger); conn == nil {
+	if logConn := initSqlx(cfg, logger); logConn == nil {
 		t.Fatal("开启 SQL 日志时也应创建 sqlx 连接")
 	}
 }

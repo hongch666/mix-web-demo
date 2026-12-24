@@ -1,14 +1,19 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.core.constants import Defaults
 from app.core.db import RedisClient, redis as redis_module
+
+_ORIGINAL_ENSURE_CLIENT = redis_module.RedisClient._ensure_client
 
 _REDIS_CONFIG: dict[str, Any] = {
     "host": "127.0.0.1",
@@ -343,3 +348,206 @@ def test_get_redis_client_is_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(redis_module, "_redis_client", None)
 
     assert redis_module.get_redis_client() is redis_module.get_redis_client()
+
+
+# MeasuredRedis 记录成功、超时、取消与失败的指标结果标签
+@pytest.mark.anyio
+async def test_measured_redis_records_command_outcomes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed: list[tuple[str, str]] = []
+
+    class FakeMetric:
+        def labels(self, command: str, outcome: str) -> Any:
+            class _Bucket:
+                def observe(self, duration: float) -> None:
+                    observed.append((command, outcome))
+
+            return _Bucket()
+
+    monkeypatch.setattr(redis_module, "redis_duration", FakeMetric())
+    measured = object.__new__(redis_module.MeasuredRedis)
+
+    async def ok_command(*args: Any, **kwargs: Any) -> Any:
+        return "pong"
+
+    monkeypatch.setattr(redis_module.redis.Redis, "execute_command", ok_command)
+    assert await measured.execute_command("PING") == "pong"
+    assert observed == [("ping", "success")]
+
+    async def timeout_command(*args: Any, **kwargs: Any) -> Any:
+        raise RedisTimeoutError("timeout")
+
+    monkeypatch.setattr(redis_module.redis.Redis, "execute_command", timeout_command)
+    with pytest.raises(RedisTimeoutError):
+        await measured.execute_command("GET", "secret-key")
+
+    async def fail_command(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(redis_module.redis.Redis, "execute_command", fail_command)
+    with pytest.raises(RuntimeError):
+        await measured.execute_command("DEL", "k")
+
+    assert observed == [
+        ("ping", "success"),
+        ("get", "timeout"),
+        ("del", "failure"),
+    ]
+
+
+# _ensure_client 在同一事件循环复用客户端，配置缺失与无运行循环走降级分支
+@pytest.mark.anyio
+async def test_ensure_client_creates_pool_once_per_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _new_client(monkeypatch)
+    fake_client = SimpleNamespace(marker=True)
+    pool_calls: list[dict[str, Any]] = []
+
+    def make_pool(**params: Any) -> Any:
+        pool_calls.append(params)
+        return SimpleNamespace(params=params)
+
+    monkeypatch.setattr(redis_module.redis, "ConnectionPool", make_pool)
+    monkeypatch.setattr(
+        redis_module, "MeasuredRedis", lambda connection_pool: fake_client
+    )
+    monkeypatch.setattr(redis_module.Logger, "info", lambda *args, **kwargs: None)
+
+    async def real_ensure_client() -> Any:
+        return await _ORIGINAL_ENSURE_CLIENT(client)
+
+    monkeypatch.setattr(client, "_ensure_client", real_ensure_client)
+    first = await client._ensure_client()
+    second = await client._ensure_client()
+
+    assert first is fake_client and second is fake_client
+    assert len(pool_calls) == 1
+    assert pool_calls[0]["host"] == "127.0.0.1"
+
+    monkeypatch.setattr(
+        asyncio,
+        "get_running_loop",
+        lambda: (_ for _ in ()).throw(RuntimeError("no loop")),
+    )
+    assert await client._ensure_client() is fake_client
+
+    client._redis_config = None
+    assert await client._ensure_client() is None
+
+
+# is_available 在 ping 成功时返回 True，ping 异常时吞掉返回 False
+@pytest.mark.anyio
+async def test_is_available_pings_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _new_client(monkeypatch)
+    fake = AsyncMock()
+    monkeypatch.setattr(client, "_ensure_client", AsyncMock(return_value=fake))
+
+    assert await client.is_available() is True
+    fake.ping.assert_awaited_once()
+
+    fake.ping.side_effect = RuntimeError("down")
+    assert await client.is_available() is False
+
+
+# get_many 跳过缺失键并兼容非 JSON 字符串，空输入短路且异常降级为空字典
+@pytest.mark.anyio
+async def test_get_many_parses_hits_and_degrades(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _new_client(monkeypatch)
+    assert await client.get_many([]) == {}
+
+    fake = AsyncMock()
+    fake.mget.return_value = ['{"x": 1}', None, "plain"]
+    monkeypatch.setattr(client, "_ensure_client", AsyncMock(return_value=fake))
+
+    assert await client.get_many(["a", "b", "c"]) == {
+        "a": {"x": 1},
+        "c": "plain",
+    }
+
+    fake.mget.side_effect = RuntimeError("mget down")
+    assert await client.get_many(["a"]) == {}
+
+    monkeypatch.setattr(client, "_ensure_client", AsyncMock(return_value=None))
+    assert await client.get_many(["a"]) == {}
+
+
+# set_many 通过 pipeline 批量序列化提交，空映射直接成功，异常或不可用返回 False
+@pytest.mark.anyio
+async def test_set_many_uses_pipeline_and_handles_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _new_client(monkeypatch)
+    assert await client.set_many({}) is True
+
+    set_calls: list[tuple[Any, ...]] = []
+    pipe = SimpleNamespace(execute=AsyncMock(return_value=[True]))
+    pipe.set = lambda *args, **kwargs: set_calls.append(args)
+    fake = SimpleNamespace(pipeline=lambda transaction: pipe)
+    monkeypatch.setattr(client, "_ensure_client", AsyncMock(return_value=fake))
+
+    assert await client.set_many({"a": {"k": 1}, "b": "raw"}, ex=30) is True
+    assert set_calls == [("a", '{"k": 1}'), ("b", "raw")]
+    pipe.execute.assert_awaited_once()
+
+    async def failing_execute() -> Any:
+        raise RuntimeError("pipeline failed")
+
+    pipe.execute = failing_execute
+    assert await client.set_many({"a": 1}) is False
+
+    monkeypatch.setattr(client, "_ensure_client", AsyncMock(return_value=None))
+    assert await client.set_many({"a": 1}) is False
+
+
+# 各写读与发布订阅方法在后端抛错时按约定降级并记录日志
+@pytest.mark.anyio
+async def test_error_branches_return_degraded_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _new_client(monkeypatch)
+    fake = AsyncMock()
+    monkeypatch.setattr(client, "_ensure_client", AsyncMock(return_value=fake))
+
+    fake.set.side_effect = RuntimeError("set fail")
+    assert await client.set("k", "v") is False
+    assert await client.set("k", "plain") is False
+
+    fake.get.side_effect = RuntimeError("get fail")
+    assert await client.get("k") is None
+
+    fake.delete.side_effect = RuntimeError("del fail")
+    assert await client.delete("k") is False
+    fake.delete.side_effect = None
+    fake.delete.return_value = 1
+    assert await client.delete("k") is True
+
+    fake.exists.side_effect = RuntimeError("ex fail")
+    assert await client.exists("k") is False
+    fake.expire.side_effect = RuntimeError("exp fail")
+    assert await client.expire("k", 5) is False
+    fake.ttl.side_effect = RuntimeError("ttl fail")
+    assert await client.ttl("k") == -2
+    fake.keys.side_effect = RuntimeError("keys fail")
+    assert await client.keys("*") == []
+    fake.flushdb.side_effect = RuntimeError("flush fail")
+    assert await client.flushdb() is False
+
+    fake.publish.side_effect = RuntimeError("pub fail")
+    assert await client.publish("chan", "m") is False
+    fake.publish.side_effect = None
+    fake.publish.return_value = 1
+    assert await client.publish("chan", "m") is True
+
+    fake.pubsub = Mock(side_effect=RuntimeError("ps fail"))
+    assert await client.get_pubsub() is None
+    fake.pubsub = Mock(return_value="pubsub-obj")
+    assert await client.get_pubsub() == "pubsub-obj"
+
+    fake.set.side_effect = RuntimeError("lock fail")
+    assert await client.try_lock("lk", 10) is None
+    fake.eval.side_effect = RuntimeError("eval fail")
+    assert await client.unlock("lk", "v") is False
