@@ -10,3 +10,6 @@ lint:
 breaking:
   use:
     - FILE
+  except:
+    # 内部 proto 统一按业务域命名（去掉冗余 _internal 后缀），包名与消息未变不影响 wire 兼容
+    - FILE_NO_DELETE

@@ -26,6 +26,11 @@ else
     export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-${OTEL_EXPORTER_OTLP_ENDPOINT%/}/v1/traces}"
 fi
 
+if [ "$OTEL_SERVICE_NAME_ARG" = "spring" ]; then
+    # gRPC 链路由代码内显式 ClientInterceptor/ServerInterceptor 埋点，关闭 Agent 自动 gRPC 插桩避免双 span
+    export OTEL_INSTRUMENTATION_GRPC_ENABLED=false
+fi
+
 if [ "$OTEL_SERVICE_NAME_ARG" = "spring" ] && [ "$OTEL_ENABLED" = "true" ]; then
     OTEL_JAVA_AGENT_VERSION="${OTEL_JAVA_AGENT_VERSION:-2.31.1}"
     OTEL_JAVA_AGENT_DIR="$OTEL_PROJECT_ROOT/.otel"
