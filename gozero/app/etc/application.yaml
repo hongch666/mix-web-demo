@@ -92,6 +92,12 @@ remote-call:
   maxBackoff: 2000 # 最大退避时间（毫秒）
   # 熔断由 go-zero httpc 按服务名内置的 breaker 承担，不在此处配置
 
+# gRPC 客户端配置
+grpc-client:
+  enabled: ${GOZERO_GRPC_ENABLED:true} # 是否启用 gRPC 优先调用
+  fallbackHttp: ${GOZERO_GRPC_FALLBACK_HTTP:true} # gRPC 失败是否回退原 HTTP 接口
+  timeout: ${GOZERO_GRPC_TIMEOUT:3000} # 单次 gRPC 调用超时时间（毫秒）
+
 # 实时通信
 realtime:
   instanceId: ${SERVER_INSTANCE_ID:} # 连接审计实例标识，留空使用 hostname:port

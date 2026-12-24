@@ -39,6 +39,7 @@ func newClientContext(
 	tokenUtil *utils.InternalTokenUtil,
 	redisClient *goredis.Client,
 	searchConfigCacheTTL cache.TTL,
+	grpcConfigs ...config.GrpcClientConfig,
 ) *ClientContext {
 	remoteCallCfg := client.RemoteCallConfig{
 		Timeout:        time.Duration(remoteCallConfig.Timeout) * time.Millisecond,
@@ -46,8 +47,17 @@ func newClientContext(
 		InitialBackoff: time.Duration(remoteCallConfig.InitialBackoff) * time.Millisecond,
 		MaxBackoff:     time.Duration(remoteCallConfig.MaxBackoff) * time.Millisecond,
 	}
+	fc := fastapiClient.NewFastapiClient(namingClient, remoteCallCfg, zLogger, tokenUtil, redisClient, searchConfigCacheTTL)
+	if len(grpcConfigs) > 0 {
+		gc := grpcConfigs[0]
+		fc.ConfigureGRPC(fastapiClient.GRPCConfig{
+			Enabled:      gc.Enabled,
+			FallbackHTTP: gc.FallbackHTTP,
+			Timeout:      time.Duration(gc.Timeout) * time.Millisecond,
+		})
+	}
 	return &ClientContext{
-		FastapiClient: fastapiClient.NewFastapiClient(namingClient, remoteCallCfg, zLogger, tokenUtil, redisClient, searchConfigCacheTTL),
+		FastapiClient: fc,
 		NestjsClient:  nestjsClient.NewNestjsClient(namingClient, remoteCallCfg, zLogger, tokenUtil),
 		SpringClient:  springClient.NewSpringClient(namingClient, remoteCallCfg, zLogger, tokenUtil),
 	}
