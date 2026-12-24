@@ -19,17 +19,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.web.method.HandlerMethod;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.config.properties.ServerProperties;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
 import com.hcsy.spring.web.swagger.annotation.ApiErrorCode;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.core.converter.ModelConverterContext;
@@ -54,7 +56,20 @@ import reactor.core.publisher.Mono;
 
 class SwaggerConfigTest {
 
-    private final SwaggerConfig config = new SwaggerConfig(new ServerProperties("prod", 9090, "127.0.0.1"));
+    @TempDir
+    Path gatewayBlocklistDir;
+
+    private SwaggerConfig config;
+
+    @BeforeEach
+    void setUp() {
+        config = new SwaggerConfig(new ServerProperties("prod", 9090, "127.0.0.1")) {
+            @Override
+            List<Path> gatewayBlocklistCandidates() {
+                return List.of(gatewayBlocklistDir.resolve("gateway-blocklist.json"));
+            }
+        };
+    }
 
     @Test
     @DisplayName("按配置端口生成 OpenAPI 基础信息与服务地址")
@@ -163,17 +178,23 @@ class SwaggerConfigTest {
         assertThat(customized.getResponses()).isEmpty();
     }
 
-    private Path newlyCreatedBlocklist;
-
     @Test
     @DisplayName("下划线定制器转换 schema、参数、示例、响应并补充错误响应与网关拦截描述")
     void snakeCaseCustomizerTransformsDocument() throws IOException {
-        ensureGatewayBlocklist();
-        try {
-            verifySnakeCaseDocument();
-        } finally {
-            cleanupGatewayBlocklist();
-        }
+        Files.writeString(gatewayBlocklistDir.resolve("gateway-blocklist.json"),
+            "{\"uris\": [\"/articles/internal/*\"]}");
+        verifySnakeCaseDocument();
+    }
+
+    @Test
+    @DisplayName("临时目录无黑名单文件时保留原有 403 描述且不注入网关描述")
+    void snakeCaseCustomizerWithoutBlocklistKeepsOriginalForbidden() {
+        OpenAPI openApi = buildFullDocument();
+
+        config.snakeCaseOpenApiCustomizer().customise(openApi);
+
+        Operation operation = openApi.getPaths().get("/articles/internal/list").getGet();
+        assertThat(operation.getResponses().get("403").getDescription()).isEqualTo("旧描述");
     }
 
     private void verifySnakeCaseDocument() {
@@ -600,47 +621,15 @@ class SwaggerConfigTest {
 
     @ApiErrorCode(code = "409", description = "类级冲突")
     private static class ClassAnnotatedHandler {
-        @SuppressWarnings("unused")
         public Mono<Void> plain() {
             return Mono.empty();
         }
     }
 
     private static class PlainHandler {
-        @SuppressWarnings("unused")
         public Mono<Void> plain() {
             return Mono.empty();
         }
     }
 
-    private void ensureGatewayBlocklist() throws IOException {
-        Path root = Path.of("").toAbsolutePath();
-        while (root != null && !Files.exists(root.resolve("gateway/apisix/apisix.yaml"))) {
-            root = root.getParent();
-        }
-        if (root == null) {
-            throw new IllegalStateException("未找到仓库根目录，无法准备网关黑名单测试夹具");
-        }
-        Path generatedDir = root.resolve("scripts/generated");
-        Path blocklist = generatedDir.resolve("gateway-blocklist.json");
-        if (Files.exists(blocklist)) {
-            return;
-        }
-        Files.createDirectories(generatedDir);
-        Files.writeString(blocklist, "{\"uris\": [\"/articles/internal/*\"]}");
-        newlyCreatedBlocklist = blocklist;
-    }
-
-    private void cleanupGatewayBlocklist() throws IOException {
-        if (newlyCreatedBlocklist == null) {
-            return;
-        }
-        Files.deleteIfExists(newlyCreatedBlocklist);
-        try {
-            Files.deleteIfExists(newlyCreatedBlocklist.getParent());
-        } catch (IOException ignored) {
-            // 目录非空时保留，可能是其他产物
-        }
-        newlyCreatedBlocklist = null;
-    }
 }
