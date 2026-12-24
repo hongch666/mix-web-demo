@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package fastapi.analyze;
+
+option go_package = "app/internal/rpc/fastapi/analyzepb;analyzepb";
+
+// AnalyzeInternalService 承载 fastapi 服务 analyze 域内部强类型接口契约
+service AnalyzeInternalService {
+  // GetWordcloudUrl 对应内部 HTTP 接口：GET /analyze/internal/wordcloud-url（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetWordcloudUrl(GetWordcloudUrlRequest) returns (GetWordcloudUrlResponse);
+}
+
+// GetWordcloudUrl 强类型请求参数（GET /analyze/internal/wordcloud-url）
+message GetWordcloudUrlRequest {}
+
+// GetWordcloudUrl 强类型响应（GET /analyze/internal/wordcloud-url，成功直接返回 data）
+message GetWordcloudUrlResponse {
+  // 业务结果 data（字符串值，未设置表示 null）
+  optional string data = 1 [json_name = "data"];
+}

@@ -1,0 +1,393 @@
+syntax = "proto3";
+
+package spring.article;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/spring/articlepb;articlepb";
+
+// ArticleInternalService 承载 spring 服务 article 域内部强类型接口契约
+service ArticleInternalService {
+  // GetPublishedArticles 对应内部 HTTP 接口：GET /articles/internal/list（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetPublishedArticles(GetPublishedArticlesRequest) returns (GetPublishedArticlesResponse);
+  // GetArticleById 对应内部 HTTP 接口：GET /articles/internal/{id}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetArticleById(GetArticleByIdRequest) returns (GetArticleByIdResponse);
+  // GetArticlesByIds 对应内部 HTTP 接口：POST /articles/internal/batch（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetArticlesByIds(GetArticlesByIdsRequest) returns (GetArticlesByIdsResponse);
+  // GetArticlesByTitle 对应内部 HTTP 接口：GET /articles/internal/by-title（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetArticlesByTitle(GetArticlesByTitleRequest) returns (GetArticlesByTitleResponse);
+  // GetArticleStatsBatch 对应内部 HTTP 接口：POST /articles/internal/stats/batch（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetArticleStatsBatch(GetArticleStatsBatchRequest) returns (GetArticleStatsBatchResponse);
+  // GetTotalViews 对应内部 HTTP 接口：GET /articles/internal/statistics/total-views（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetTotalViews(GetTotalViewsRequest) returns (GetTotalViewsResponse);
+  // GetTotalArticles 对应内部 HTTP 接口：GET /articles/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetTotalArticles(GetTotalArticlesRequest) returns (GetTotalArticlesResponse);
+  // GetActiveAuthors 对应内部 HTTP 接口：GET /articles/internal/statistics/active-authors（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetActiveAuthors(GetActiveAuthorsRequest) returns (GetActiveAuthorsResponse);
+  // GetAverageViews 对应内部 HTTP 接口：GET /articles/internal/statistics/average-views（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetAverageViews(GetAverageViewsRequest) returns (GetAverageViewsResponse);
+  // GetArticlesForExcelExport 对应内部 HTTP 接口：GET /articles/internal/statistics/excel-export（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetArticlesForExcelExport(GetArticlesForExcelExportRequest) returns (GetArticlesForExcelExportResponse);
+  // GetTop10Articles 对应内部 HTTP 接口：GET /articles/internal/statistics/top10（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetTop10Articles(GetTop10ArticlesRequest) returns (GetTop10ArticlesResponse);
+  // GetCategoryArticleCount 对应内部 HTTP 接口：GET /articles/internal/statistics/category-count（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetCategoryArticleCount(GetCategoryArticleCountRequest) returns (GetCategoryArticleCountResponse);
+  // GetMonthlyPublishCount 对应内部 HTTP 接口：GET /articles/internal/statistics/monthly-publish-count（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetMonthlyPublishCount(GetMonthlyPublishCountRequest) returns (GetMonthlyPublishCountResponse);
+  // GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetUserArticleStats(GetUserArticleStatsRequest) returns (GetUserArticleStatsResponse);
+  // GetNeo4jSyncArticles 对应内部 HTTP 接口：GET /articles/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetNeo4jSyncArticles(GetNeo4jSyncArticlesRequest) returns (GetNeo4jSyncArticlesResponse);
+}
+
+// GetPublishedArticles 强类型请求参数（GET /articles/internal/list）
+message GetPublishedArticlesRequest {
+  // query 参数 page
+  optional int64 page = 1 [json_name = "page"];
+  // query 参数 size
+  optional int64 size = 2 [json_name = "size"];
+}
+
+// GetArticleById 强类型请求参数（GET /articles/internal/{id}）
+message GetArticleByIdRequest {
+  // path 参数 id
+  int64 id = 1 [json_name = "id"];
+}
+
+// GetArticlesByIds 强类型请求参数（POST /articles/internal/batch）
+message GetArticlesByIdsRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  BatchIdsDTO body = 1 [json_name = "body"];
+}
+
+// GetArticlesByTitle 强类型请求参数（GET /articles/internal/by-title）
+message GetArticlesByTitleRequest {
+  // query 参数 title
+  string title = 1 [json_name = "title"];
+}
+
+// GetArticleStatsBatch 强类型请求参数（POST /articles/internal/stats/batch）
+message GetArticleStatsBatchRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  ArticleStatsBatchDTO body = 1 [json_name = "body"];
+}
+
+// GetTotalViews 强类型请求参数（GET /articles/internal/statistics/total-views）
+message GetTotalViewsRequest {}
+
+// GetTotalArticles 强类型请求参数（GET /articles/internal/statistics/total）
+message GetTotalArticlesRequest {}
+
+// GetActiveAuthors 强类型请求参数（GET /articles/internal/statistics/active-authors）
+message GetActiveAuthorsRequest {}
+
+// GetAverageViews 强类型请求参数（GET /articles/internal/statistics/average-views）
+message GetAverageViewsRequest {}
+
+// GetArticlesForExcelExport 强类型请求参数（GET /articles/internal/statistics/excel-export）
+message GetArticlesForExcelExportRequest {}
+
+// GetTop10Articles 强类型请求参数（GET /articles/internal/statistics/top10）
+message GetTop10ArticlesRequest {}
+
+// GetCategoryArticleCount 强类型请求参数（GET /articles/internal/statistics/category-count）
+message GetCategoryArticleCountRequest {}
+
+// GetMonthlyPublishCount 强类型请求参数（GET /articles/internal/statistics/monthly-publish-count）
+message GetMonthlyPublishCountRequest {}
+
+// GetUserArticleStats 强类型请求参数（GET /articles/internal/statistics/user/{userId}）
+message GetUserArticleStatsRequest {
+  // path 参数 user_id
+  int64 user_id = 1 [json_name = "user_id"];
+}
+
+// GetNeo4jSyncArticles 强类型请求参数（GET /articles/internal/neo4j-sync）
+message GetNeo4jSyncArticlesRequest {
+  // query 参数 updated_after
+  optional string updated_after = 1 [json_name = "updated_after"];
+}
+
+// GetPublishedArticles 强类型响应（GET /articles/internal/list，成功直接返回 data）
+message GetPublishedArticlesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  PageVOArticle data = 1 [json_name = "data"];
+}
+
+// GetArticleById 强类型响应（GET /articles/internal/{id}，成功直接返回 data）
+message GetArticleByIdResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  ArticleWithCategoryVO data = 1 [json_name = "data"];
+}
+
+// GetArticlesByIds 强类型响应（POST /articles/internal/batch，成功直接返回 data）
+message GetArticlesByIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated ArticleWithCategoryVO data = 1 [json_name = "data"];
+}
+
+// GetArticlesByTitle 强类型响应（GET /articles/internal/by-title，成功直接返回 data）
+message GetArticlesByTitleResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated ArticleWithCategoryVO data = 1 [json_name = "data"];
+}
+
+// GetArticleStatsBatch 强类型响应（POST /articles/internal/stats/batch，成功直接返回 data）
+message GetArticleStatsBatchResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  ArticleStatsBatchVO data = 1 [json_name = "data"];
+}
+
+// GetTotalViews 强类型响应（GET /articles/internal/statistics/total-views，成功直接返回 data）
+message GetTotalViewsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// GetTotalArticles 强类型响应（GET /articles/internal/statistics/total，成功直接返回 data）
+message GetTotalArticlesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// GetActiveAuthors 强类型响应（GET /articles/internal/statistics/active-authors，成功直接返回 data）
+message GetActiveAuthorsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// GetAverageViews 强类型响应（GET /articles/internal/statistics/average-views，成功直接返回 data）
+message GetAverageViewsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional double data = 1 [json_name = "data"];
+}
+
+// GetArticlesForExcelExport 强类型响应（GET /articles/internal/statistics/excel-export，成功直接返回 data）
+message GetArticlesForExcelExportResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated ArticleExportVO data = 1 [json_name = "data"];
+}
+
+// GetTop10Articles 强类型响应（GET /articles/internal/statistics/top10，成功直接返回 data）
+message GetTop10ArticlesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated ArticleSyncVO data = 1 [json_name = "data"];
+}
+
+// GetCategoryArticleCount 强类型响应（GET /articles/internal/statistics/category-count，成功直接返回 data）
+message GetCategoryArticleCountResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated CategoryArticleCountVO data = 1 [json_name = "data"];
+}
+
+// GetMonthlyPublishCount 强类型响应（GET /articles/internal/statistics/monthly-publish-count，成功直接返回 data）
+message GetMonthlyPublishCountResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated MonthlyPublishCountVO data = 1 [json_name = "data"];
+}
+
+// GetUserArticleStats 强类型响应（GET /articles/internal/statistics/user/{userId}，成功直接返回 data）
+message GetUserArticleStatsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserArticleStatsVO data = 1 [json_name = "data"];
+}
+
+// GetNeo4jSyncArticles 强类型响应（GET /articles/internal/neo4j-sync，成功直接返回 data）
+message GetNeo4jSyncArticlesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated ArticleSyncVO data = 1 [json_name = "data"];
+}
+
+// 文章
+message Article {
+  // 文章内容
+  optional string content = 1 [json_name = "content"];
+  // 创建时间
+  optional string create_at = 2 [json_name = "create_at"];
+  // 文章ID
+  optional int64 id = 3 [json_name = "id"];
+  // 状态，0草稿 1已发布
+  optional int64 status = 4 [json_name = "status"];
+  // 子分类ID
+  optional int64 sub_category_id = 5 [json_name = "sub_category_id"];
+  // 标签，多个用英文逗号分隔
+  optional string tags = 6 [json_name = "tags"];
+  // 文章标题
+  optional string title = 7 [json_name = "title"];
+  // 更新时间
+  optional string update_at = 8 [json_name = "update_at"];
+  // 作者用户ID
+  optional int64 user_id = 9 [json_name = "user_id"];
+  // 浏览量
+  optional int64 views = 10 [json_name = "views"];
+}
+
+// 文章评论评分
+message ArticleCommentScoresVO {
+  // 文章ID
+  optional int64 article_id = 1 [json_name = "article_id"];
+  // 按角色汇总的评分
+  map<string, google.protobuf.Value> role_scores = 2 [json_name = "role_scores"];
+}
+
+// 文章导出数据
+message ArticleExportVO {
+  // 作者被关注数
+  optional int64 author_follow_count = 1 [json_name = "author_follow_count"];
+  // 分类ID
+  optional int64 category_id = 2 [json_name = "category_id"];
+  // 分类名称
+  optional string category_name = 3 [json_name = "category_name"];
+  // 收藏数
+  optional int64 collect_count = 4 [json_name = "collect_count"];
+  // 文章正文
+  optional string content = 5 [json_name = "content"];
+  // 创建时间
+  optional string create_at = 6 [json_name = "create_at"];
+  // 文章ID
+  optional int64 id = 7 [json_name = "id"];
+  // 点赞数
+  optional int64 like_count = 8 [json_name = "like_count"];
+  // 文章状态，0 草稿，1 已发布
+  optional int64 status = 9 [json_name = "status"];
+  // 子分类ID
+  optional int64 sub_category_id = 10 [json_name = "sub_category_id"];
+  // 子分类名称
+  optional string sub_category_name = 11 [json_name = "sub_category_name"];
+  // 标签，多个标签以逗号分隔
+  optional string tags = 12 [json_name = "tags"];
+  // 文章标题
+  optional string title = 13 [json_name = "title"];
+  // 更新时间
+  optional string update_at = 14 [json_name = "update_at"];
+  // 作者用户ID
+  optional int64 user_id = 15 [json_name = "user_id"];
+  // 作者用户名
+  optional string username = 16 [json_name = "username"];
+  // 浏览量
+  optional int64 views = 17 [json_name = "views"];
+}
+
+// 批量文章统计请求
+message ArticleStatsBatchDTO {
+  // 作者用户ID列表，用于查询粉丝数，可为空
+  repeated int64 author_ids = 1 [json_name = "author_ids"];
+  // 文章ID列表
+  repeated int64 ids = 2 [json_name = "ids"];
+}
+
+// 批量文章统计数据
+message ArticleStatsBatchVO {
+  // 文章收藏数列表
+  repeated IdCountVO collects = 1 [json_name = "collects"];
+  // 文章评论评分列表
+  repeated ArticleCommentScoresVO comment_scores = 2 [json_name = "comment_scores"];
+  // 作者粉丝数列表
+  repeated IdCountVO follows = 3 [json_name = "follows"];
+  // 文章点赞数列表
+  repeated IdCountVO likes = 4 [json_name = "likes"];
+  // 文章阅读量列表
+  repeated IdCountVO views = 5 [json_name = "views"];
+}
+
+// 文章同步数据
+message ArticleSyncVO {
+  // 文章正文
+  optional string content = 1 [json_name = "content"];
+  // 创建时间
+  optional string create_at = 2 [json_name = "create_at"];
+  // 文章ID
+  optional int64 id = 3 [json_name = "id"];
+  // 文章状态，0 草稿，1 已发布
+  optional int64 status = 4 [json_name = "status"];
+  // 子分类ID
+  optional int64 sub_category_id = 5 [json_name = "sub_category_id"];
+  // 标签，多个标签以逗号分隔
+  optional string tags = 6 [json_name = "tags"];
+  // 文章标题
+  optional string title = 7 [json_name = "title"];
+  // 更新时间
+  optional string update_at = 8 [json_name = "update_at"];
+  // 作者用户ID
+  optional int64 user_id = 9 [json_name = "user_id"];
+  // 浏览量
+  optional int64 views = 10 [json_name = "views"];
+}
+
+// 带分类的文章
+message ArticleWithCategoryVO {
+  // 父分类ID
+  optional int64 category_id = 1 [json_name = "category_id"];
+  // 父分类名称
+  optional string category_name = 2 [json_name = "category_name"];
+  // 文章内容
+  optional string content = 3 [json_name = "content"];
+  // 创建时间
+  optional string create_at = 4 [json_name = "create_at"];
+  // 文章ID
+  optional int64 id = 5 [json_name = "id"];
+  // 状态，0草稿 1已发布
+  optional int64 status = 6 [json_name = "status"];
+  // 子分类ID
+  optional int64 sub_category_id = 7 [json_name = "sub_category_id"];
+  // 子分类名称
+  optional string sub_category_name = 8 [json_name = "sub_category_name"];
+  // 标签，多个用英文逗号分隔
+  optional string tags = 9 [json_name = "tags"];
+  // 文章标题
+  optional string title = 10 [json_name = "title"];
+  // 更新时间
+  optional string update_at = 11 [json_name = "update_at"];
+  // 作者用户ID
+  optional int64 user_id = 12 [json_name = "user_id"];
+  // 作者名称
+  optional string username = 13 [json_name = "username"];
+  // 浏览量
+  optional int64 views = 14 [json_name = "views"];
+}
+
+// 批量ID请求
+message BatchIdsDTO {
+  // ID列表
+  repeated int64 ids = 1 [json_name = "ids"];
+}
+
+// 子分类文章数量统计
+message CategoryArticleCountVO {
+  // 该子分类下的文章数量
+  optional int64 count = 1 [json_name = "count"];
+  // 子分类ID
+  optional int64 sub_category_id = 2 [json_name = "sub_category_id"];
+}
+
+// ID 与数量
+message IdCountVO {
+  // 数量
+  optional int64 count = 1 [json_name = "count"];
+  // ID
+  optional int64 id = 2 [json_name = "id"];
+}
+
+// 月度文章发布数量统计
+message MonthlyPublishCountVO {
+  // 该月发布文章数量
+  optional int64 count = 1 [json_name = "count"];
+  // 年月，格式 yyyy-MM
+  optional string year_month = 2 [json_name = "year_month"];
+}
+
+// 分页结果
+message PageVOArticle {
+  // 当前页数据
+  repeated Article list = 1 [json_name = "list"];
+  // 总记录数
+  optional int64 total = 2 [json_name = "total"];
+}
+
+// 用户文章统计
+message UserArticleStatsVO {
+  // 该用户已发布的文章数量
+  optional int64 total = 1 [json_name = "total"];
+  // 该用户已发布文章的总阅读量
+  optional int64 total_views = 2 [json_name = "total_views"];
+}

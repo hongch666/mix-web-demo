@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package spring.sqltools;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/spring/sqltoolspb;sqltoolspb";
+
+// SqlToolsInternalService 承载 spring 服务 sqltools 域内部强类型接口契约
+service SqlToolsInternalService {
+  // GetTables 对应内部 HTTP 接口：GET /sql-tools/internal/tables（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetTables(GetTablesRequest) returns (GetTablesResponse);
+  // ExecuteQuery 对应内部 HTTP 接口：POST /sql-tools/internal/query（只读幂等，允许瞬时故障回退 HTTP）
+  rpc ExecuteQuery(ExecuteQueryRequest) returns (ExecuteQueryResponse);
+}
+
+// GetTables 强类型请求参数（GET /sql-tools/internal/tables）
+message GetTablesRequest {
+  // query 参数 table
+  optional string table = 1 [json_name = "table"];
+}
+
+// ExecuteQuery 强类型请求参数（POST /sql-tools/internal/query）
+message ExecuteQueryRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  SqlQueryDTO body = 1 [json_name = "body"];
+}
+
+// GetTables 强类型响应（GET /sql-tools/internal/tables，成功直接返回 data）
+message GetTablesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated SqlTableSchemaVO data = 1 [json_name = "data"];
+}
+
+// ExecuteQuery 强类型响应（POST /sql-tools/internal/query，成功直接返回 data）
+message ExecuteQueryResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SqlQueryResultVO data = 1 [json_name = "data"];
+}
+
+// 数据库列信息
+message SqlColumnInfoVO {
+  // 列注释
+  optional string comment = 1 [json_name = "comment"];
+  // 键类型，如 PRI
+  optional string key = 2 [json_name = "key"];
+  // 列名
+  optional string name = 3 [json_name = "name"];
+  // 列类型
+  optional string type = 4 [json_name = "type"];
+}
+
+// 只读 SQL 查询请求
+message SqlQueryDTO {
+  // 命名参数
+  map<string, google.protobuf.Value> params = 1 [json_name = "params"];
+  // 只读 SELECT 语句，使用 :param 占位
+  string query = 2 [json_name = "query"];
+}
+
+// 只读SQL查询结果
+message SqlQueryResultVO {
+  // 结果列名，顺序与每行值的顺序一致
+  repeated string columns = 1 [json_name = "columns"];
+  // 返回行数
+  optional int64 row_count = 2 [json_name = "row_count"];
+  // 结果行，每行按列顺序排列
+  repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
+}
+
+// 数据库表结构
+message SqlTableSchemaVO {
+  // 列信息，仅在指定表名查询时返回
+  repeated SqlColumnInfoVO columns = 1 [json_name = "columns"];
+  // 表行数，无法统计时为 -1，未查询时为空
+  optional int64 row_count = 2 [json_name = "row_count"];
+  // 表名
+  optional string table = 3 [json_name = "table"];
+}

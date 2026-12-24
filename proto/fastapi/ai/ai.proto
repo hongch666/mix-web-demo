@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package fastapi.ai;
+
+option go_package = "app/internal/rpc/fastapi/aipb;aipb";
+
+// AiInternalService 承载 fastapi 服务 ai 域内部强类型接口契约
+service AiInternalService {
+  // GetConfiguredUserIds 对应内部 HTTP 接口：GET /ai-users/internal/configured-user-ids（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetConfiguredUserIds(GetConfiguredUserIdsRequest) returns (GetConfiguredUserIdsResponse);
+}
+
+// GetConfiguredUserIds 强类型请求参数（GET /ai-users/internal/configured-user-ids）
+message GetConfiguredUserIdsRequest {}
+
+// GetConfiguredUserIds 强类型响应（GET /ai-users/internal/configured-user-ids，成功直接返回 data）
+message GetConfiguredUserIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated int64 data = 1 [json_name = "data"];
+}

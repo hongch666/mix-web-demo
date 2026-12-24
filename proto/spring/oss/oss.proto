@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package spring.oss;
+
+option go_package = "app/internal/rpc/spring/osspb;osspb";
+
+// OssInternalService 承载 spring 服务 oss 域内部强类型接口契约
+service OssInternalService {
+  // ListOssReferenceUrls 对应内部 HTTP 接口：GET /oss/internal/references（只读幂等，允许瞬时故障回退 HTTP）
+  rpc ListOssReferenceUrls(ListOssReferenceUrlsRequest) returns (ListOssReferenceUrlsResponse);
+}
+
+// ListOssReferenceUrls 强类型请求参数（GET /oss/internal/references）
+message ListOssReferenceUrlsRequest {}
+
+// ListOssReferenceUrls 强类型响应（GET /oss/internal/references，成功直接返回 data）
+message ListOssReferenceUrlsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated string data = 1 [json_name = "data"];
+}
