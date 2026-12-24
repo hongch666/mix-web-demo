@@ -125,7 +125,7 @@ def parse_go_profile(path: Path) -> tuple[float, float]:
             covered += stmts
     if total <= 0:
         raise ValueError("GoZero 覆盖率报告过滤后可统计语句数为 0，拒绝按满分放行")
-    branch_path = WORKDIR / "gozero" / "app" / "coverage-branch.xml"
+    branch_path = WORKDIR / "gozero" / "app" / "coverage" / "coverage-branch.xml"
     if not branch_path.is_file():
         raise FileNotFoundError(f"GoZero branch coverage report missing: {branch_path}")
     branch_rate = parse_sonar_branches(branch_path)
@@ -252,9 +252,14 @@ def check_diff_coverage(service: str, report: Path) -> bool:
             "但未找到 diff-cover，请先执行 uv tool install diff-cover 或 pipx install diff-cover"
         )
         return False
+    diff_report = (
+        WORKDIR / "gozero" / "app" / "coverage" / "coverage.xml"
+        if service == "gozero"
+        else report
+    )
     cmd = [
         exe,
-        str(report),
+        str(diff_report),
         f"--compare-branch={DIFF_COVER_BASE}",
         f"--fail-under={MIN_LINE:.2f}",
     ]
@@ -275,10 +280,10 @@ def check_service(service: str) -> bool:
         report = WORKDIR / "nestjs" / "coverage" / "cobertura-coverage.xml"
         parser = parse_cobertura
     elif service == "fastapi":
-        report = WORKDIR / "fastapi" / "coverage.xml"
+        report = WORKDIR / "fastapi" / "coverage" / "coverage.xml"
         parser = parse_cobertura
     elif service == "gozero":
-        report = WORKDIR / "gozero" / "app" / "coverage.out"
+        report = WORKDIR / "gozero" / "app" / "coverage" / "coverage.out"
         parser = parse_go_profile
     else:
         print(f"Unknown service: {service}")
