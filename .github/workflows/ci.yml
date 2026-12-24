@@ -62,6 +62,8 @@ jobs:
               - 'spring/eclipse-formatter.xml'
               - 'spring/src/**'
               - 'scripts/**'
+              - 'proto/**'
+              - 'buf.yaml'
               - '.github/workflows/ci.yml'
             gozero:
               - 'gozero/app/**'
@@ -71,6 +73,8 @@ jobs:
               - 'gozero/template/**'
               - 'gozero/script/**'
               - 'scripts/**'
+              - 'proto/**'
+              - 'buf.yaml'
               - '.github/workflows/ci.yml'
             nestjs:
               - 'nestjs/package*.json'
@@ -80,6 +84,8 @@ jobs:
               - 'nestjs/nest-cli.json'
               - 'nestjs/src/**'
               - 'scripts/**'
+              - 'proto/**'
+              - 'buf.yaml'
               - '.github/workflows/ci.yml'
             fastapi:
               - 'fastapi/requirements.txt'
@@ -89,6 +95,8 @@ jobs:
               - 'fastapi/app/**'
               - 'fastapi/tests/**'
               - 'scripts/**'
+              - 'proto/**'
+              - 'buf.yaml'
               - '.github/workflows/ci.yml'
 
       - id: plan
@@ -261,6 +269,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # buf breaking 需要读取目标分支或基线 commit 的历史文件
+          fetch-depth: 0
 
       # 文档产物或网关黑名单单独变更时也要全量检测：网关黑名单会注入各服务 403 响应说明
       - id: artifacts
@@ -407,6 +418,86 @@ jobs:
       - name: 校验内部 Client 与下游 OpenAPI 契约
         if: steps.gate.outputs.services != ''
         run: ./mix client-contracts
+
+      # ---------- gRPC proto 契约治理（不改变本 job 的固定 check 名称 Docs Consistency） ----------
+      - name: 安装固定版本 buf 与 Go/Python 生成环境
+        if: always()
+        env:
+          BUF_VERSION: "1.76.0"
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64" \
+            -o /tmp/buf
+          sudo install -m 0755 /tmp/buf /usr/local/bin/buf
+          rm -f /tmp/buf
+          buf --version
+
+      - uses: actions/setup-go@v5
+        if: always()
+        with:
+          go-version-file: gozero/app/go.mod
+          cache: true
+          cache-dependency-path: gozero/app/go.sum
+
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: "3.12"
+
+      - name: 校验 proto 契约 buf lint
+        if: always()
+        run: buf lint
+
+      - name: 校验 proto 契约无破坏性变更（buf breaking）
+        if: always()
+        run: |
+          set -euo pipefail
+          BASE_REF="${{ github.base_ref }}"
+          if [ -z "$BASE_REF" ]; then BASE_REF="prod"; fi
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$BASE_SHA" ]; then BASE_SHA="origin/${BASE_REF}"; fi
+          if git cat-file -e "${BASE_SHA}:buf.yaml" 2>/dev/null && git rev-parse --verify "${BASE_SHA}:proto" >/dev/null 2>&1; then
+            echo "执行 buf breaking，基线：$BASE_SHA"
+            buf breaking --against ".git#commit=${BASE_SHA}"
+          else
+            echo "::notice::基线 $BASE_SHA 尚未包含 buf/proto 契约，本次为首次引入，跳过 breaking 对比"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: "20"
+
+      - name: 校验 proto 与生成代码同步提交（重新生成后无 diff）
+        if: always()
+        run: |
+          set -euo pipefail
+          # 生成脚本末尾用仓库锁定的 Prettier 格式化 NestJS 描述符 TS 文件，先安装依赖保证 Prettier 存在
+          (cd nestjs && npm ci --no-audit --no-fund --ignore-scripts)
+          # 独立虚拟环境提供 grpcio-tools/protobuf，避免污染其它步骤的 python/venv
+          python3 -m venv .proto-gen-venv
+          .proto-gen-venv/bin/pip install --no-cache-dir "grpcio-tools==1.78.0" "protobuf==6.33.5"
+          export PATH="$PWD/.proto-gen-venv/bin:$(go env GOPATH)/bin:$PATH"
+          hash -r
+          bash scripts/codegen/gen-grpc.sh
+          echo "buf lint（生成脚本内复检）完成"
+          # 检查契约源、全部生成代码与描述符产物均已提交且无本地改动或未跟踪残留
+          GEN_PATHS=(
+            proto/
+            gozero/app/internal/rpc/
+            fastapi/app/internal/rpc/
+            spring/src/main/resources/grpc/internal.protoset
+            nestjs/src/module/common/grpc/grpcDescriptors.ts
+          )
+          STATUS="$(git status --porcelain -- "${GEN_PATHS[@]}")"
+          if [ -n "$STATUS" ]; then
+            echo "::error::proto 契约与生成产物未同步，请在本地执行 bash scripts/codegen/gen-grpc.sh 并提交生成代码"
+            echo "$STATUS"
+            git diff -- "${GEN_PATHS[@]}"
+            exit 1
+          fi
+          echo "proto 契约与生成产物完全一致"
 
   # ---------------------------------------------------------------------------
   # 失败通知：门禁或文档一致性任一失败时发自定义邮件（替代 GitHub 自带的失败邮件）
