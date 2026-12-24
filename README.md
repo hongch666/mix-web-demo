@@ -1476,6 +1476,7 @@ Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 Powe
 | `apifox-check.sh`           | scripts/docs/          | 只读检查 Apifox 项目里接口与数据模型的引用完整性（导出项目快照后与现存模型比对）                  | Linux/macOS         |
 | `apifox-schema-refs.py`     | scripts/docs/          | `apifox-check.sh` 与 `apifox-sync.sh` 自检共用的比对实现，可单独 `--check <快照> --models <清单>` | 有 Python 的环境    |
 | `apifox-readme-sync.sh`     | scripts/docs/          | 将根目录 README.md 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI 的 doc create/update）         | Linux/macOS         |
+| `gen-grpc.sh`               | scripts/codegen/       | 按 `proto/` 下定义生成 Go/Python gRPC 代码并写入各服务源码目录（含 `.pyi` 类型存根，生成代码提交进仓库） | Linux/macOS/Windows |
 | `goctl-api-init.sh`         | scripts/codegen/       | 生成 GoZero API 代码，参数透传给`genApi.sh`                                                       | Linux/macOS         |
 | `goctl-orm-init.sh`         | scripts/codegen/       | 生成 GoZero ORM 代码，参数透传给`genOrm.sh`                                                       | Linux/macOS         |
 | `checkGenerated.sh`         | gozero/script/goctl/   | 校验 goctl 生成产物是否被人工改动（按`gozero/template`重新生成后比对）                            | Linux/macOS/Windows |
