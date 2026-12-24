@@ -13,6 +13,7 @@ import qs from "qs";
 import {
   Defaults,
   ErrorIds,
+  GrpcConstants,
   HeaderNames,
   HttpCode,
   Messages,
@@ -199,6 +200,26 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
     this.registeredInstance = instance;
 
     this.logger.info(Messages.REGISTER_NACOS);
+  }
+
+  /**
+   * 在 gRPC 端口监听成功后把 grpc_port 合并进已注册实例 metadata 并重新注册，使后续心跳携带最新 metadata
+   */
+  async setGrpcPort(grpcPort: number): Promise<void> {
+    if (!this.client || !this.registeredInstance) {
+      this.logger.warning(GrpcConstants.NACOS_NOT_READY());
+      return;
+    }
+
+    const nextInstance: NacosInstancePayload = {
+      ...this.registeredInstance,
+      metadata: {
+        ...(this.registeredInstance.metadata ?? {}),
+        [GrpcConstants.GRPC_PORT_METADATA_KEY]: String(grpcPort),
+      },
+    };
+    await this.client.registerInstance(this.serviceName, nextInstance);
+    this.registeredInstance = nextInstance;
   }
 
   /**

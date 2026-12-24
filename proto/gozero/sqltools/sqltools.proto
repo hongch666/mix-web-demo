@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package gozero.sqltools;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/gozero/sqltoolspb;sqltoolspb";
+
+// SqlToolsInternalService 承载 gozero 服务 sqltools 域内部强类型接口契约
+service SqlToolsInternalService {
+  // GetTables 对应内部 HTTP 接口：GET /sql-tools/internal/tables（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetTables(GetTablesRequest) returns (GetTablesResponse);
+  // ExecuteQuery 对应内部 HTTP 接口：POST /sql-tools/internal/query（只读幂等，允许瞬时故障回退 HTTP）
+  rpc ExecuteQuery(ExecuteQueryRequest) returns (ExecuteQueryResponse);
+}
+
+// GetTables 强类型请求参数（GET /sql-tools/internal/tables）
+message GetTablesRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GozeroSqlToolsInternalTablesGetRequest body = 1 [json_name = "body"];
+}
+
+// ExecuteQuery 强类型请求参数（POST /sql-tools/internal/query）
+message ExecuteQueryRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GozeroSqlToolsInternalQueryPostRequest body = 1 [json_name = "body"];
+}
+
+// GetTables 强类型响应（GET /sql-tools/internal/tables，成功直接返回 data）
+message GetTablesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated GetTablesDataItem data = 1 [json_name = "data"];
+}
+
+// ExecuteQuery 强类型响应（POST /sql-tools/internal/query，成功直接返回 data）
+message ExecuteQueryResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  ExecuteQueryData data = 1 [json_name = "data"];
+}
+
+// 查询结果
+message ExecuteQueryData {
+  // 结果列名
+  repeated string columns = 1 [json_name = "columns"];
+  // 返回行数
+  int64 row_count = 2 [json_name = "rowCount"];
+  // 结果行，每行按列顺序排列
+  repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
+}
+
+// GetTablesDataItem 内联对象结构
+message GetTablesDataItem {
+  // 列信息
+  repeated GetTablesDataItemColumnsItem columns = 1 [json_name = "columns"];
+  // 表名
+  string table = 2 [json_name = "table"];
+}
+
+// GetTablesDataItemColumnsItem 内联对象结构
+message GetTablesDataItemColumnsItem {
+  // 列注释
+  string comment = 1 [json_name = "comment"];
+  // 键类型，如 PRI
+  string key = 2 [json_name = "key"];
+  // 列名
+  string name = 3 [json_name = "name"];
+  // 列类型
+  string type = 4 [json_name = "type"];
+}
+
+// GozeroSqlToolsInternalQueryPostRequest 契约结构
+message GozeroSqlToolsInternalQueryPostRequest {
+  // 占位符参数，key 为参数名
+  map<string, string> params = 1 [json_name = "params"];
+  // 只读 SQL，须使用参数占位符
+  string query = 2 [json_name = "query"];
+}
+
+// GozeroSqlToolsInternalTablesGetRequest 契约结构
+message GozeroSqlToolsInternalTablesGetRequest {
+  // 表名，可选；不传则返回白名单内全部表
+  optional string table = 1 [json_name = "table"];
+}

@@ -95,9 +95,9 @@ func TestGRPCClientConfigLoadedFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取配置文件失败: %v", err)
 	}
-	t.Setenv("GOZERO_GRPC_ENABLED", "true")
-	t.Setenv("GOZERO_GRPC_FALLBACK_HTTP", "false")
-	t.Setenv("GOZERO_GRPC_TIMEOUT", "2500")
+	t.Setenv("GRPC_CLIENT_ENABLED", "true")
+	t.Setenv("GRPC_CLIENT_FALLBACK_HTTP", "false")
+	t.Setenv("GRPC_CLIENT_TIMEOUT", "2500")
 
 	var c config.Config
 	if err := conf.LoadFromYamlBytes([]byte(expandEnvWithDefaults(string(content))), &c); err != nil {
@@ -105,5 +105,24 @@ func TestGRPCClientConfigLoadedFromEnv(t *testing.T) {
 	}
 	if !c.GrpcClient.Enabled || c.GrpcClient.FallbackHTTP || c.GrpcClient.Timeout != 2500 {
 		t.Fatalf("gRPC 客户端环境变量配置未生效: %+v", c.GrpcClient)
+	}
+}
+
+func TestGRPCServerAndAccessLogConfigLoadedFromEnv(t *testing.T) {
+	content, err := os.ReadFile("../../etc/application.yaml")
+	if err != nil {
+		t.Fatalf("读取配置文件失败: %v", err)
+	}
+	t.Setenv("GRPC_SERVER_ENABLED", "true")
+	t.Setenv("GRPC_SERVER_PORT", "18099")
+	t.Setenv("GRPC_SERVER_ACCESS_LOG", "true")
+	t.Setenv("GRPC_CLIENT_ACCESS_LOG", "true")
+
+	var c config.Config
+	if err := conf.LoadFromYamlBytes([]byte(expandEnvWithDefaults(string(content))), &c); err != nil {
+		t.Fatalf("解析 gRPC 配置失败: %v", err)
+	}
+	if !c.GrpcServer.Enabled || c.GrpcServer.Port != 18099 || !c.GrpcServer.AccessLog || !c.GrpcClient.AccessLog {
+		t.Fatalf("gRPC 服务端与 accessLog 环境变量未生效: %+v", c)
 	}
 }

@@ -2,11 +2,13 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { RedisModule } from "src/module/common/redis";
+import { GrpcModule } from "src/module/common/grpc";
 import { ApiLogModule } from "src/module/business/apiLog";
 import { OssObjectModule } from "src/module/system/ossObject";
 import { Task } from "./entities/task.entity";
 import { TaskConsumerService } from "./task.consume.service";
 import { TaskController } from "./task.controller";
+import { TaskGrpcRegistrar } from "./task.grpc";
 import { TaskService } from "./task.service";
 
 /**
@@ -18,10 +20,11 @@ import { TaskService } from "./task.service";
     RedisModule,
     OssObjectModule,
     ConfigModule,
+    GrpcModule,
     TypeOrmModule.forFeature([Task]),
   ],
   controllers: [TaskController],
-  providers: [TaskService, TaskConsumerService],
+  providers: [TaskService, TaskConsumerService, TaskGrpcRegistrar],
   exports: [TaskService],
 })
 export class TaskModule {}

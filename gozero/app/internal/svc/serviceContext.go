@@ -97,6 +97,10 @@ func (sc *ServiceContext) Close() {
 	if sc.RuntimeContext != nil && sc.RuntimeContext.TaskScheduler != nil {
 		sc.RuntimeContext.TaskScheduler.Stop()
 	}
+	if sc.RuntimeContext != nil && sc.RuntimeContext.GRPCServer != nil {
+		sc.RuntimeContext.GRPCServer.Close()
+		sc.RuntimeContext.GRPCServer = nil
+	}
 	if sc.HubContext != nil {
 		if sc.WSHub != nil {
 			sc.WSHub.CloseAll(constants.CloseReasonServerShutdown)

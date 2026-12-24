@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package spring.warehouse;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/spring/warehousepb;warehousepb";
+
+// WarehouseInternalService 承载 spring 服务 warehouse 域内部强类型接口契约
+service WarehouseInternalService {
+  // SyncWarehouse 对应内部 HTTP 接口：GET /warehouse/internal/sync/{resource}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc SyncWarehouse(SyncWarehouseRequest) returns (SyncWarehouseResponse);
+}
+
+// SyncWarehouse 强类型请求参数（GET /warehouse/internal/sync/{resource}）
+message SyncWarehouseRequest {
+  // query 参数 page
+  optional int64 page = 1 [json_name = "page"];
+  // path 参数 resource
+  string resource = 2 [json_name = "resource"];
+  // query 参数 size
+  optional int64 size = 3 [json_name = "size"];
+  // query 参数 updated_after
+  optional string updated_after = 4 [json_name = "updated_after"];
+}
+
+// SyncWarehouse 强类型响应（GET /warehouse/internal/sync/{resource}，成功直接返回 data）
+message SyncWarehouseResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SyncPage data = 1 [json_name = "data"];
+}
+
+// 数仓同步的分页结果，按增量水位线分页返回
+message SyncPage {
+  // 是否还有下一页，可据此继续翻页
+  optional bool has_more = 1 [json_name = "has_more"];
+  // 当前页的数据行，每行为一张表的字段到取值的映射
+  repeated google.protobuf.Value list = 2 [json_name = "list"];
+  // 当前页码，从 1 开始
+  optional int64 page = 3 [json_name = "page"];
+  // 每页条数
+  optional int64 size = 4 [json_name = "size"];
+  // 本次返回数据的上界水位时间，下次增量同步以它为 updatedAfter
+  optional string upper_watermark = 5 [json_name = "upper_watermark"];
+}

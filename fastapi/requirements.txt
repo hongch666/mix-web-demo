@@ -45,3 +45,4 @@ opentelemetry-instrumentation-fastapi~=0.65b0
 opentelemetry-instrumentation-httpx~=0.65b0
 opentelemetry-instrumentation-sqlalchemy~=0.65b0
 opentelemetry-instrumentation-redis~=0.65b0
+opentelemetry-instrumentation-grpc~=0.65b0

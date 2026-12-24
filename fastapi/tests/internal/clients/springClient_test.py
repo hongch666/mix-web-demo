@@ -1,7 +1,19 @@
-from unittest.mock import AsyncMock
+import inspect
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
+import grpc
 import pytest
+
+from app.core.base import Logger
+from app.core.client import (
+    GrpcChannelPool,
+    GrpcClientSettings,
+    GrpcInternalClient,
+    pb_to_value,
+)
+from app.core.errors import BusinessException
 
 from app.internal.clients import springClient as module
 
@@ -868,3 +880,621 @@ async def test_untested_endpoints_propagate_downstream_errors(
     with pytest.raises(RuntimeError, match="spring service unavailable"):
         await getattr(client, method_name)(*args)
     remote.assert_awaited_once()
+
+
+_SPRING_GRPC_CASES: list[dict[str, Any]] = [
+    {
+        "method": "sync_warehouse_data",
+        "args": ("articles", "2024-01-01", 2, 50),
+        "rpc": "/spring.warehouse.WarehouseInternalService/SyncWarehouse",
+        "idempotent": True,
+        "data": {"list": [1]},
+        "expect": {"list": [1]},
+        "params": {
+            "resource": "articles",
+            "updated_after": "2024-01-01",
+            "page": 2,
+            "size": 50,
+        },
+    },
+    {
+        "method": "get_articles_by_ids",
+        "args": ([1, 2],),
+        "rpc": "/spring.article.ArticleInternalService/GetArticlesByIds",
+        "idempotent": True,
+        "data": [{"id": 1}],
+        "expect": [{"id": 1}],
+        "body": {"ids": [1, 2]},
+    },
+    {
+        "method": "get_users_by_ids",
+        "args": ([7],),
+        "rpc": "/spring.user.UserInternalService/GetUsersByIds",
+        "idempotent": True,
+        "data": [{"id": 7}],
+        "expect": [{"id": 7}],
+        "body": {"ids": [7]},
+    },
+    {
+        "method": "get_ai_users",
+        "args": (),
+        "rpc": "/spring.user.UserInternalService/GetAllAiUsers",
+        "idempotent": True,
+        "data": {"list": [{"id": 5}]},
+        "expect": [{"id": 5}],
+    },
+    {
+        "method": "create_ai_user",
+        "args": ({"name": "ai"},),
+        "rpc": "/spring.user.UserInternalService/CreateAiUser",
+        "idempotent": False,
+        "data": {"id": 10},
+        "expect": {"id": 10},
+        "body": {"name": "ai"},
+    },
+    {
+        "method": "update_ai_user",
+        "args": (9, {"name": "x"}),
+        "rpc": "/spring.user.UserInternalService/UpdateAiUser",
+        "idempotent": False,
+        "data": None,
+        "expect": None,
+        "params": {"id": 9},
+        "body": {"name": "x"},
+    },
+    {
+        "method": "replace_ai_comments",
+        "args": (3, [{"content": "c"}]),
+        "rpc": "/spring.comment.CommentInternalService/ReplaceAiComments",
+        "idempotent": False,
+        "data": None,
+        "expect": None,
+        "params": {"article_id": 3},
+        "body": {"comments": [{"content": "c"}]},
+    },
+    {
+        "method": "is_admin_user",
+        "args": (4,),
+        "rpc": "/spring.user.UserInternalService/IsAdminUser",
+        "idempotent": True,
+        "data": True,
+        "expect": True,
+        "params": {"id": 4},
+    },
+    {
+        "method": "get_categories_by_ids",
+        "args": ([2],),
+        "rpc": "/spring.category.CategoryInternalService/GetCategoriesByIds",
+        "idempotent": True,
+        "data": [{"id": 2}],
+        "expect": [{"id": 2}],
+        "body": {"ids": [2]},
+    },
+    {
+        "method": "get_sub_categories_by_ids",
+        "args": ([3],),
+        "rpc": "/spring.category.CategoryInternalService/GetSubCategoriesByIds",
+        "idempotent": True,
+        "data": [{"id": 3}],
+        "expect": [{"id": 3}],
+        "body": {"ids": [3]},
+    },
+    {
+        "method": "get_all_categories",
+        "args": (),
+        "rpc": "/spring.category.CategoryInternalService/GetAllCategories",
+        "idempotent": True,
+        "data": [{"id": 1}],
+        "expect": [{"id": 1}],
+    },
+    {
+        "method": "get_subcategories_with_parent",
+        "args": (),
+        "rpc": "/spring.category.CategoryInternalService/GetSubCategoriesWithParent",
+        "idempotent": True,
+        "data": [{"id": 1}],
+        "expect": [{"id": 1}],
+    },
+    {
+        "method": "get_category_reference_by_sub_category_id",
+        "args": (6,),
+        "rpc": "/spring.category.CategoryInternalService/GetCategoryReferenceBySubCategoryId",
+        "idempotent": True,
+        "data": {"ref": "t"},
+        "expect": {"ref": "t"},
+        "params": {"sub_category_id": 6},
+    },
+    {
+        "method": "get_published_articles",
+        "args": (2, 20, 45),
+        "rpc": "/spring.article.ArticleInternalService/GetPublishedArticles",
+        "idempotent": True,
+        "data": {"total": 30, "list": [{"id": 1}]},
+        "expect": {"total": 30, "records": [{"id": 1}]},
+        "params": {"page": 2, "size": 20},
+        "timeout": 45,
+    },
+    {
+        "method": "get_total_views",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetTotalViews",
+        "idempotent": True,
+        "data": 123,
+        "expect": 123,
+    },
+    {
+        "method": "get_total_articles",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetTotalArticles",
+        "idempotent": True,
+        "data": 55,
+        "expect": 55,
+    },
+    {
+        "method": "get_active_authors",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetActiveAuthors",
+        "idempotent": True,
+        "data": 9,
+        "expect": 9,
+    },
+    {
+        "method": "get_average_views",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetAverageViews",
+        "idempotent": True,
+        "data": 2.5,
+        "expect": 2.5,
+    },
+    {
+        "method": "get_articles_for_excel_export",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetArticlesForExcelExport",
+        "idempotent": True,
+        "data": [{"id": 1}],
+        "expect": [{"id": 1}],
+    },
+    {
+        "method": "get_top10_articles",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetTop10Articles",
+        "idempotent": True,
+        "data": [{"id": 1}],
+        "expect": [{"id": 1}],
+    },
+    {
+        "method": "get_category_article_count",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetCategoryArticleCount",
+        "idempotent": True,
+        "data": [{"category": "a"}],
+        "expect": [{"category": "a"}],
+    },
+    {
+        "method": "get_monthly_publish_count",
+        "args": (),
+        "rpc": "/spring.article.ArticleInternalService/GetMonthlyPublishCount",
+        "idempotent": True,
+        "data": [{"m": "2024-01"}],
+        "expect": [{"m": "2024-01"}],
+    },
+    {
+        "method": "get_total_likes",
+        "args": (),
+        "rpc": "/spring.like.ArticleLikeInternalService/GetTotalLikes",
+        "idempotent": True,
+        "data": 88,
+        "expect": 88,
+    },
+    {
+        "method": "get_average_likes",
+        "args": (),
+        "rpc": "/spring.like.ArticleLikeInternalService/GetAverageLikes",
+        "idempotent": True,
+        "data": 1.5,
+        "expect": 1.5,
+    },
+    {
+        "method": "get_monthly_like_trend",
+        "args": (8,),
+        "rpc": "/spring.like.ArticleLikeInternalService/GetMonthlyLikeTrend",
+        "idempotent": True,
+        "data": {"total": 2, "daily_trends": [1]},
+        "expect": {"total": 2, "daily_trends": [1]},
+        "params": {"user_id": 8},
+    },
+    {
+        "method": "get_total_collects",
+        "args": (),
+        "rpc": "/spring.collect.ArticleCollectInternalService/GetTotalCollects",
+        "idempotent": True,
+        "data": 66,
+        "expect": 66,
+    },
+    {
+        "method": "get_average_collects",
+        "args": (),
+        "rpc": "/spring.collect.ArticleCollectInternalService/GetAverageCollects",
+        "idempotent": True,
+        "data": 0.5,
+        "expect": 0.5,
+    },
+    {
+        "method": "get_monthly_collect_trend",
+        "args": (8,),
+        "rpc": "/spring.collect.ArticleCollectInternalService/GetMonthlyCollectTrend",
+        "idempotent": True,
+        "data": {"total": 4},
+        "expect": {"total": 4},
+        "params": {"user_id": 8},
+    },
+    {
+        "method": "get_followers_in_period",
+        "args": (5, "2024-01-01", "2024-02-01"),
+        "rpc": "/spring.focus.FocusInternalService/GetFollowersInPeriod",
+        "idempotent": True,
+        "data": 12,
+        "expect": 12,
+        "params": {"user_id": 5, "start_date": "2024-01-01", "end_date": "2024-02-01"},
+    },
+    {
+        "method": "get_author_follow_statistics",
+        "args": (5, "2024-02-01"),
+        "rpc": "/spring.focus.FocusInternalService/GetAuthorFollowStatistics",
+        "idempotent": True,
+        "data": {"weeks": []},
+        "expect": {"weeks": []},
+        "params": {"user_id": 5, "as_of": "2024-02-01"},
+    },
+    {
+        "method": "get_user_article_stats",
+        "args": (5,),
+        "rpc": "/spring.article.ArticleInternalService/GetUserArticleStats",
+        "idempotent": True,
+        "data": {"total": 3, "total_views": 99},
+        "expect": {"total": 3, "total_views": 99},
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_user_total_likes",
+        "args": (5,),
+        "rpc": "/spring.like.ArticleLikeInternalService/GetUserTotalLikes",
+        "idempotent": True,
+        "data": 7,
+        "expect": 7,
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_user_received_likes",
+        "args": (5,),
+        "rpc": "/spring.like.ArticleLikeInternalService/GetAuthorReceivedLikes",
+        "idempotent": True,
+        "data": 8,
+        "expect": 8,
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_user_total_collects",
+        "args": (5,),
+        "rpc": "/spring.collect.ArticleCollectInternalService/GetUserTotalCollects",
+        "idempotent": True,
+        "data": 9,
+        "expect": 9,
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_user_received_collects",
+        "args": (5,),
+        "rpc": "/spring.collect.ArticleCollectInternalService/GetAuthorReceivedCollects",
+        "idempotent": True,
+        "data": 10,
+        "expect": 10,
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_user_total_comments",
+        "args": (5,),
+        "rpc": "/spring.comment.CommentInternalService/GetUserTotalComments",
+        "idempotent": True,
+        "data": 11,
+        "expect": 11,
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_user_total_followers",
+        "args": (5,),
+        "rpc": "/spring.focus.FocusInternalService/GetUserFollowerCount",
+        "idempotent": True,
+        "data": 12,
+        "expect": 12,
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "get_ai_comments_num_by_article_id",
+        "args": (44,),
+        "rpc": "/spring.comment.CommentInternalService/GetAiCommentCount",
+        "idempotent": True,
+        "data": 6,
+        "expect": 6,
+        "params": {"article_id": 44},
+    },
+    {
+        "method": "delete_ai_comments_by_article_id",
+        "args": (44,),
+        "rpc": "/spring.comment.CommentInternalService/DeleteAiComments",
+        "idempotent": False,
+        "data": None,
+        "expect": None,
+        "params": {"article_id": 44},
+    },
+    {
+        "method": "get_monthly_comment_trend",
+        "args": (5,),
+        "rpc": "/spring.comment.CommentInternalService/GetMonthlyCommentTrend",
+        "idempotent": True,
+        "data": {"total": 1},
+        "expect": {"total": 1},
+        "params": {"user_id": 5},
+    },
+    {
+        "method": "create_comment",
+        "args": ({"content": "hi"},),
+        "rpc": "/spring.comment.CommentInternalService/CreateComment",
+        "idempotent": False,
+        "data": {"id": 99},
+        "expect": {"id": 99},
+        "body": {"content": "hi"},
+    },
+    {
+        "method": "get_comments_by_ids",
+        "args": ([10],),
+        "rpc": "/spring.comment.CommentInternalService/GetCommentsByIds",
+        "idempotent": True,
+        "data": [{"id": 10}],
+        "expect": [{"id": 10}],
+        "body": {"ids": [10]},
+    },
+    {
+        "method": "get_neo4j_sync_users",
+        "args": ("2024-01-01", 60),
+        "rpc": "/spring.user.UserInternalService/GetNeo4jSyncUsers",
+        "idempotent": True,
+        "data": [{"id": 1}],
+        "expect": [{"id": 1}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 60,
+    },
+    {
+        "method": "get_neo4j_sync_categories",
+        "args": (None, None),
+        "rpc": "/spring.category.CategoryInternalService/GetNeo4jSyncCategories",
+        "idempotent": True,
+        "data": [{"id": 2}],
+        "expect": [{"id": 2}],
+        "timeout": None,
+    },
+    {
+        "method": "get_neo4j_sync_sub_categories",
+        "args": ("2024-01-01", 30),
+        "rpc": "/spring.category.CategoryInternalService/GetNeo4jSyncSubCategories",
+        "idempotent": True,
+        "data": [{"id": 3}],
+        "expect": [{"id": 3}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 30,
+    },
+    {
+        "method": "get_neo4j_sync_articles",
+        "args": ("2024-01-01", 40),
+        "rpc": "/spring.article.ArticleInternalService/GetNeo4jSyncArticles",
+        "idempotent": True,
+        "data": [{"id": 4}],
+        "expect": [{"id": 4}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 40,
+    },
+    {
+        "method": "get_neo4j_sync_likes",
+        "args": ("2024-01-01", 41),
+        "rpc": "/spring.like.ArticleLikeInternalService/GetNeo4jSyncLikes",
+        "idempotent": True,
+        "data": [{"id": 5}],
+        "expect": [{"id": 5}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 41,
+    },
+    {
+        "method": "get_neo4j_sync_collects",
+        "args": ("2024-01-01", 42),
+        "rpc": "/spring.collect.ArticleCollectInternalService/GetNeo4jSyncCollects",
+        "idempotent": True,
+        "data": [{"id": 6}],
+        "expect": [{"id": 6}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 42,
+    },
+    {
+        "method": "get_neo4j_sync_comments",
+        "args": ("2024-01-01", 43),
+        "rpc": "/spring.comment.CommentInternalService/GetNeo4jSyncComments",
+        "idempotent": True,
+        "data": [{"id": 7}],
+        "expect": [{"id": 7}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 43,
+    },
+    {
+        "method": "get_neo4j_sync_focus",
+        "args": ("2024-01-01", 44),
+        "rpc": "/spring.focus.FocusInternalService/GetNeo4jSyncFocus",
+        "idempotent": True,
+        "data": [{"id": 8}],
+        "expect": [{"id": 8}],
+        "params": {"updated_after": "2024-01-01"},
+        "timeout": 44,
+    },
+    {
+        "method": "get_tables",
+        "args": ("user",),
+        "rpc": "/spring.sqltools.SqlToolsInternalService/GetTables",
+        "idempotent": True,
+        "data": [{"name": "user"}],
+        "expect": [{"name": "user"}],
+        "params": {"table": "user"},
+    },
+    {
+        "method": "execute_query",
+        "args": ("SELECT 1", {"a": 1}),
+        "rpc": "/spring.sqltools.SqlToolsInternalService/ExecuteQuery",
+        "idempotent": True,
+        "data": {"rows": []},
+        "expect": {"rows": []},
+        "body": {"query": "SELECT 1", "params": {"a": 1}},
+    },
+]
+
+
+def test_spring_grpc_cases_cover_all_52_public_methods() -> None:
+    """验证映射表恰好覆盖 SpringClient 全部 52 个公开业务方法且无遗漏或多余"""
+    public = {
+        name
+        for name, member in inspect.getmembers(module.SpringClient)
+        if not name.startswith("_") and inspect.iscoroutinefunction(member)
+    }
+    table = {case["method"] for case in _SPRING_GRPC_CASES}
+    assert len(public) == 52
+    assert len(table) == 52
+    assert public == table
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "spec", _SPRING_GRPC_CASES, ids=[c["method"] for c in _SPRING_GRPC_CASES]
+)
+async def test_spring_methods_prefer_grpc_and_map_params_and_data(
+    spec: dict[str, Any],
+) -> None:
+    """逐项验证 52 个 SpringClient 方法的 gRPC 全路径、参数/请求体、幂等标记与返回后处理"""
+    grpc_client = SimpleNamespace(
+        enabled=True, call=AsyncMock(return_value=spec["data"])
+    )
+    client = module.SpringClient(grpc_client=grpc_client)
+    args = spec["args"]
+    kwargs = spec.get("kwargs", {})
+
+    result = await getattr(client, spec["method"])(*args, **kwargs)
+
+    assert result == spec["expect"]
+    grpc_client.call.assert_awaited_once()
+    call = grpc_client.call.await_args
+    assert call.args[0] == "spring"
+    assert call.args[1] == spec["rpc"]
+    _assert_typed_request(call.args[2], spec)
+    assert call.kwargs["idempotent"] is spec["idempotent"]
+    if "timeout" in spec:
+        assert call.kwargs["timeout_seconds"] == spec["timeout"]
+
+
+@pytest.mark.anyio
+async def test_spring_empty_ids_short_circuit_without_grpc_or_http() -> None:
+    """验证空 ids 批量查询在 gRPC 启用时依然直接短路返回空列表不发请求"""
+    grpc_client = SimpleNamespace(enabled=True, call=AsyncMock())
+    client = module.SpringClient(grpc_client=grpc_client)
+    assert await client.get_articles_by_ids([]) == []
+    assert await client.get_users_by_ids([]) == []
+    assert await client.get_categories_by_ids([]) == []
+    assert await client.get_sub_categories_by_ids([]) == []
+    assert await client.get_comments_by_ids([]) == []
+    grpc_client.call.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_spring_grpc_manager_unavailable_falls_back_http_for_read_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """使用真实 GrpcInternalClient 验证只读接口 UNAVAILABLE 时回退原 HTTP 并保留契约路径"""
+    remote = AsyncMock(return_value={"code": 200, "data": [{"id": 101}]})
+    monkeypatch.setattr(module, "call_remote_service", remote)
+    monkeypatch.setattr(Logger, "warning", Mock())
+    monkeypatch.setattr(Logger, "info", Mock())
+
+    class _Channel:
+        """抛出 UNAVAILABLE 的假 Channel"""
+
+        def unary_unary(
+            self,
+            method: str,
+            request_serializer: Any = None,
+            response_deserializer: Any = None,
+        ) -> Any:
+            """返回抛错的异步调用"""
+
+            async def call(req: Any, timeout: Any = None, metadata: Any = None) -> Any:
+                """抛出 UNAVAILABLE 状态错误"""
+                raise grpc.aio.AioRpcError(
+                    grpc.StatusCode.UNAVAILABLE,
+                    grpc.aio.Metadata(),
+                    grpc.aio.Metadata(),
+                    "unavailable",
+                    "",
+                )
+
+            return call
+
+    pool = GrpcChannelPool(
+        nacos_client=SimpleNamespace(), channel_factory=lambda t: _Channel()
+    )  # type: ignore[arg-type]
+    pool.resolve_target = AsyncMock(return_value="127.0.0.1:18081")  # type: ignore[method-assign]
+    token_util = SimpleNamespace(generate_internal_token=lambda u, s: "fake-jwt")
+    grpc_manager = GrpcInternalClient(
+        pool=pool,
+        settings=GrpcClientSettings(enabled=True, fallback_http=True, access_log=False),
+        token_util=token_util,  # type: ignore[arg-type]
+    )
+    client = module.SpringClient(grpc_client=grpc_manager)
+
+    result = await client.get_articles_by_ids([101])
+    assert result == [{"id": 101}]
+    remote.assert_awaited_once_with(
+        service_name="spring",
+        path="/articles/internal/batch",
+        method="POST",
+        json={"ids": [101]},
+    )
+
+    remote.reset_mock()
+    remote.side_effect = BusinessException("x", 400)
+    with pytest.raises(BusinessException):
+        await client.get_articles_by_ids([101])
+
+
+def _assert_subset(actual: Any, expected: Any) -> None:
+    """递归断言实际字典或列表包含期望值子集，忽略强类型消息额外的默认值字段"""
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict)
+        for key, val in expected.items():
+            assert key in actual
+            _assert_subset(actual[key], val)
+    elif isinstance(expected, list):
+        assert isinstance(actual, list)
+        assert len(actual) == len(expected)
+        for actual_item, expected_item in zip(actual, expected, strict=True):
+            _assert_subset(actual_item, expected_item)
+    else:
+        assert actual == expected
+
+
+def _assert_typed_request(req: Any, spec: dict[str, Any]) -> None:
+    """按 protobuf 描述符校验强类型请求的顶层参数与 body 子消息字段"""
+    converted = pb_to_value(req)
+    fields: dict[str, Any] = {f.name: f for f in req.DESCRIPTOR.fields}
+    fields.update({f.json_name: f for f in req.DESCRIPTOR.fields})
+    for key, val in spec.get("params", {}).items():
+        f = fields[key]
+        expected = str(val) if f.type == f.TYPE_STRING else val
+        _assert_subset(converted[f.json_name], expected)
+    if "body" in spec:
+        body_field = req.DESCRIPTOR.fields_by_name.get("body")
+        assert body_field is not None
+        assert req.HasField("body")
+        _assert_subset(converted[body_field.json_name], spec["body"])

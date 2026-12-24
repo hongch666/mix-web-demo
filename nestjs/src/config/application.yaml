@@ -10,6 +10,17 @@ task:
   enabled: ${TASK_ENABLED:true} # 定时任务开关，false 时不注册本地 @Cron 任务（改由 Dolphin 调度器触发 /task/* 接口）
   oss_cleanup_dry_run: ${OSS_CLEANUP_DRY_RUN:true} # OSS 清理默认只扫描不删除，确认无误后显式置 false 开启真实删除
 
+# gRPC 配置
+grpc:
+  enabled: ${GRPC_SERVER_ENABLED:true} # 是否启用 gRPC 服务端
+  port: ${GRPC_SERVER_PORT:18083} # gRPC 监听端口（HTTP 8083 加 10000）
+  accessLog: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 成功访问日志
+  client:
+    enabled: ${GRPC_CLIENT_ENABLED:true} # 客户端是否优先 gRPC 调用
+    fallbackHttp: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 只读幂等接口失败是否回退 HTTP
+    timeout: ${GRPC_CLIENT_TIMEOUT:3000} # 单次 gRPC 调用超时毫秒
+    accessLog: ${GRPC_CLIENT_ACCESS_LOG:true} # 客户端成功访问日志开关
+
 # Nacos 注册中心
 nacos:
   host: ${NACOS_SERVER:127.0.0.1}

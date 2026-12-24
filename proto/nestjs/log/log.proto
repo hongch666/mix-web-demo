@@ -1,0 +1,268 @@
+syntax = "proto3";
+
+package nestjs.log;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/nestjs/logpb;logpb";
+
+// LogInternalService 承载 nestjs 服务 log 域内部强类型接口契约
+service LogInternalService {
+  // SyncApiLogs 对应内部 HTTP 接口：GET /api-logs/internal/sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc SyncApiLogs(SyncApiLogsRequest) returns (SyncApiLogsResponse);
+  // GetApiAverageSpeed 对应内部 HTTP 接口：GET /api-logs/internal/average-speed（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetApiAverageSpeed(GetApiAverageSpeedRequest) returns (GetApiAverageSpeedResponse);
+  // GetCalledCount 对应内部 HTTP 接口：GET /api-logs/internal/called-count（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetCalledCount(GetCalledCountRequest) returns (GetCalledCountResponse);
+  // SyncArticleLogs 对应内部 HTTP 接口：GET /article-logs/internal/sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc SyncArticleLogs(SyncArticleLogsRequest) returns (SyncArticleLogsResponse);
+  // GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetSearchHistory(GetSearchHistoryRequest) returns (GetSearchHistoryResponse);
+  // GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetArticleViewDistribution(GetArticleViewDistributionRequest) returns (GetArticleViewDistributionResponse);
+  // GetSearchKeywords 对应内部 HTTP 接口：GET /article-logs/internal/search-keywords（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetSearchKeywords(GetSearchKeywordsRequest) returns (GetSearchKeywordsResponse);
+  // SyncLogDeletions 对应内部 HTTP 接口：GET /log-deletions/internal/sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc SyncLogDeletions(SyncLogDeletionsRequest) returns (SyncLogDeletionsResponse);
+}
+
+// SyncApiLogs 强类型请求参数（GET /api-logs/internal/sync）
+message SyncApiLogsRequest {
+  // query 参数 cursor
+  string cursor = 1 [json_name = "cursor"];
+  // query 参数 limit
+  string limit = 2 [json_name = "limit"];
+}
+
+// GetApiAverageSpeed 强类型请求参数（GET /api-logs/internal/average-speed）
+message GetApiAverageSpeedRequest {}
+
+// GetCalledCount 强类型请求参数（GET /api-logs/internal/called-count）
+message GetCalledCountRequest {}
+
+// SyncArticleLogs 强类型请求参数（GET /article-logs/internal/sync）
+message SyncArticleLogsRequest {
+  // query 参数 cursor
+  string cursor = 1 [json_name = "cursor"];
+  // query 参数 limit
+  string limit = 2 [json_name = "limit"];
+}
+
+// GetSearchHistory 强类型请求参数（GET /article-logs/internal/search-history/:user_id）
+message GetSearchHistoryRequest {
+  // path 参数 user_id
+  string user_id = 1 [json_name = "user_id"];
+}
+
+// GetArticleViewDistribution 强类型请求参数（GET /article-logs/internal/view-distribution/:user_id）
+message GetArticleViewDistributionRequest {
+  // path 参数 user_id
+  string user_id = 1 [json_name = "user_id"];
+}
+
+// GetSearchKeywords 强类型请求参数（GET /article-logs/internal/search-keywords）
+message GetSearchKeywordsRequest {}
+
+// SyncLogDeletions 强类型请求参数（GET /log-deletions/internal/sync）
+message SyncLogDeletionsRequest {
+  // query 参数 cursor
+  string cursor = 1 [json_name = "cursor"];
+  // query 参数 limit
+  string limit = 2 [json_name = "limit"];
+}
+
+// SyncApiLogs 强类型响应（GET /api-logs/internal/sync，成功直接返回 data）
+message SyncApiLogsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SyncApiLogsData data = 1 [json_name = "data"];
+}
+
+// GetApiAverageSpeed 强类型响应（GET /api-logs/internal/average-speed，成功直接返回 data）
+message GetApiAverageSpeedResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated GetApiAverageSpeedDataItem data = 1 [json_name = "data"];
+}
+
+// GetCalledCount 强类型响应（GET /api-logs/internal/called-count，成功直接返回 data）
+message GetCalledCountResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated GetCalledCountDataItem data = 1 [json_name = "data"];
+}
+
+// SyncArticleLogs 强类型响应（GET /article-logs/internal/sync，成功直接返回 data）
+message SyncArticleLogsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SyncArticleLogsData data = 1 [json_name = "data"];
+}
+
+// GetSearchHistory 强类型响应（GET /article-logs/internal/search-history/:user_id，成功直接返回 data）
+message GetSearchHistoryResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  GetSearchHistoryData data = 1 [json_name = "data"];
+}
+
+// GetArticleViewDistribution 强类型响应（GET /article-logs/internal/view-distribution/:user_id，成功直接返回 data）
+message GetArticleViewDistributionResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  GetArticleViewDistributionData data = 1 [json_name = "data"];
+}
+
+// GetSearchKeywords 强类型响应（GET /article-logs/internal/search-keywords，成功直接返回 data）
+message GetSearchKeywordsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated GetSearchKeywordsDataItem data = 1 [json_name = "data"];
+}
+
+// SyncLogDeletions 强类型响应（GET /log-deletions/internal/sync，成功直接返回 data）
+message SyncLogDeletionsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SyncLogDeletionsData data = 1 [json_name = "data"];
+}
+
+// 列表项
+message GetApiAverageSpeedDataItem {
+  // 接口描述
+  optional string api_description = 1 [json_name = "api_description"];
+  // 请求方法
+  optional string api_method = 2 [json_name = "api_method"];
+  // 接口路径
+  optional string api_path = 3 [json_name = "api_path"];
+  // 平均响应时间（毫秒）
+  optional double avg_response_time = 4 [json_name = "avg_response_time"];
+  // 调用次数
+  optional double count = 5 [json_name = "count"];
+}
+
+// 文章浏览次数分布
+message GetArticleViewDistributionData {
+  // 文章浏览统计列表
+  repeated GetArticleViewDistributionDataArticlesItem articles = 1 [json_name = "articles"];
+  // 总浏览次数
+  optional double total_views = 2 [json_name = "total_views"];
+}
+
+// 列表项
+message GetArticleViewDistributionDataArticlesItem {
+  // 文章 ID
+  optional double article_id = 1 [json_name = "article_id"];
+  // 文章标题
+  optional string title = 2 [json_name = "title"];
+  // 浏览次数
+  optional double views = 3 [json_name = "views"];
+}
+
+// 列表项
+message GetCalledCountDataItem {
+  // 接口描述
+  optional string api_description = 1 [json_name = "api_description"];
+  // 请求方法
+  optional string api_method = 2 [json_name = "api_method"];
+  // 接口路径
+  optional string api_path = 3 [json_name = "api_path"];
+  // 平均响应时间（毫秒）
+  optional double avg_response_time = 4 [json_name = "avg_response_time"];
+  // 调用次数
+  optional double call_count = 5 [json_name = "call_count"];
+}
+
+// 用户最近搜索关键词
+message GetSearchHistoryData {
+  // 去重后的搜索关键词列表
+  repeated string keywords = 1 [json_name = "keywords"];
+}
+
+// 列表项
+message GetSearchKeywordsDataItem {
+  // 该关键词的搜索次数
+  optional int64 count = 1 [json_name = "count"];
+  // 搜索关键词
+  optional string keyword = 2 [json_name = "keyword"];
+}
+
+// API 日志增量同步结果
+message SyncApiLogsData {
+  // 日志列表
+  repeated SyncApiLogsDataListItem list = 1 [json_name = "list"];
+  // 下一页游标
+  optional string next_cursor = 2 [json_name = "next_cursor"];
+}
+
+// API 日志记录
+message SyncApiLogsDataListItem {
+  // 接口描述
+  optional string api_description = 1 [json_name = "api_description"];
+  // 请求方法
+  optional string api_method = 2 [json_name = "api_method"];
+  // 接口路径
+  optional string api_path = 3 [json_name = "api_path"];
+  // 创建时间
+  optional string created_at = 4 [json_name = "created_at"];
+  // 日志 ID
+  optional string mongo_id = 5 [json_name = "_id"];
+  // 路径参数
+  map<string, google.protobuf.Value> path_params = 6 [json_name = "path_params"];
+  // 查询参数
+  map<string, google.protobuf.Value> query_params = 7 [json_name = "query_params"];
+  // 请求体
+  map<string, google.protobuf.Value> request_body = 8 [json_name = "request_body"];
+  // 响应耗时（毫秒）
+  optional double response_time = 9 [json_name = "response_time"];
+  // 更新时间
+  optional string updated_at = 10 [json_name = "updated_at"];
+  // 用户 ID
+  optional double user_id = 11 [json_name = "user_id"];
+  // 用户名
+  optional string username = 12 [json_name = "username"];
+}
+
+// 文章日志增量同步结果
+message SyncArticleLogsData {
+  // 日志列表
+  repeated SyncArticleLogsDataListItem list = 1 [json_name = "list"];
+  // 下一页游标
+  optional string next_cursor = 2 [json_name = "next_cursor"];
+}
+
+// 文章日志记录
+message SyncArticleLogsDataListItem {
+  // 操作类型
+  optional string action = 1 [json_name = "action"];
+  // 文章 ID
+  optional double article_id = 2 [json_name = "article_id"];
+  // 文章标题
+  optional string article_title = 3 [json_name = "article_title"];
+  // 操作内容
+  map<string, google.protobuf.Value> content = 4 [json_name = "content"];
+  // 创建时间
+  optional string created_at = 5 [json_name = "created_at"];
+  // 日志 ID
+  optional string mongo_id = 6 [json_name = "_id"];
+  // 操作说明
+  optional string msg = 7 [json_name = "msg"];
+  // 更新时间
+  optional string updated_at = 8 [json_name = "updated_at"];
+  // 用户 ID
+  optional double user_id = 9 [json_name = "user_id"];
+  // 用户名
+  optional string username = 10 [json_name = "username"];
+}
+
+// 日志删除墓碑增量同步结果
+message SyncLogDeletionsData {
+  // 墓碑列表
+  repeated SyncLogDeletionsDataListItem list = 1 [json_name = "list"];
+  // 下一页游标
+  optional string next_cursor = 2 [json_name = "next_cursor"];
+}
+
+// 日志删除墓碑记录
+message SyncLogDeletionsDataListItem {
+  // 被删除日志的 MongoDB 主键
+  optional string event_id = 1 [json_name = "event_id"];
+  // 原日志产生时间
+  optional string log_created_at = 2 [json_name = "log_created_at"];
+  // 日志类型，api 或 article
+  optional string log_type = 3 [json_name = "log_type"];
+  // 墓碑 ID
+  optional string mongo_id = 4 [json_name = "_id"];
+}

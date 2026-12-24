@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	goredis "github.com/redis/go-redis/v9"
+	"github.com/stretchr/testify/assert"
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"github.com/zeromicro/go-zero/rest"
 )
@@ -643,4 +645,77 @@ func TestGetLocalIPv4AddressRunsWithoutNetwork(t *testing.T) {
 func TestCloseWithoutNilSafety(t *testing.T) {
 	var infra *InfrastructureContext
 	infra.Close()
+}
+
+type grpcMetaNamingClient struct {
+	naming_client.INamingClient
+	mu       sync.Mutex
+	params   []vo.RegisterInstanceParam
+	errCount int
+}
+
+func (f *grpcMetaNamingClient) RegisterInstance(param vo.RegisterInstanceParam) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.params = append(f.params, param)
+	if f.errCount > 0 {
+		f.errCount--
+		return false, errors.New("register rpc failed")
+	}
+	return true, nil
+}
+
+func (f *grpcMetaNamingClient) lastParam() vo.RegisterInstanceParam {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.params[len(f.params)-1]
+}
+
+// TestMergeNacosGRPCMetadataKeepsIPPortAndSurvivesBackgroundRetry 校验补写 grpc_port 后 IP 与 HTTP 端口不变且后台补注册不覆盖元数据
+func TestMergeNacosGRPCMetadataKeepsIPPortAndSurvivesBackgroundRetry(t *testing.T) {
+	stubDetectLocalIP(t, "172.18.0.25")
+	stubNacosRetrySleep(t)
+	originalRunner := nacosBackgroundRunner
+	var backgroundTasks []func()
+	nacosBackgroundRunner = func(_ *utils.ZeroLogger, _ string, task func()) {
+		backgroundTasks = append(backgroundTasks, task)
+	}
+	t.Cleanup(func() { nacosBackgroundRunner = originalRunner })
+
+	fakeClient := &grpcMetaNamingClient{errCount: constants.NacosRegisterRetries + 1}
+	state := &nacosRegistrationState{}
+	cfg := newRegisterTestConfig()
+	cfg.Nacos.GroupName = "DEFAULT_GROUP"
+	registerNacosInstanceWithState(fakeClient, cfg, newTestLogger(t), state)
+
+	assert.Equal(t, 1, len(backgroundTasks))
+	state.mu.Lock()
+	_, hasPort := state.param.Metadata[constants.GRPCInstanceMetadataPortKey]
+	state.mu.Unlock()
+	assert.False(t, hasPort)
+
+	// 首次重注册接口报错返回 false，但共享参数已写入 grpc_port
+	ic := &InfrastructureContext{NamingClient: fakeClient, nacosReg: state}
+	logger := newTestLogger(t)
+	assert.False(t, ic.MergeNacosGRPCMetadata(18082, logger))
+	assert.True(t, ic.MergeNacosGRPCMetadata(18082, logger))
+
+	last := fakeClient.lastParam()
+	assert.Equal(t, "172.18.0.25", last.Ip)
+	assert.Equal(t, uint64(8082), last.Port)
+	assert.Equal(t, "18082", last.Metadata[constants.GRPCInstanceMetadataPortKey])
+
+	// 触发挂起的后台补注册，最终发出的参数仍带 grpc_port
+	countBefore := len(fakeClient.params)
+	backgroundTasks[0]()
+	assert.Greater(t, len(fakeClient.params), countBefore)
+	assert.Equal(t, "18082", fakeClient.lastParam().Metadata[constants.GRPCInstanceMetadataPortKey])
+
+	// 非法入参保护
+	assert.False(t, (*InfrastructureContext)(nil).MergeNacosGRPCMetadata(18082, logger))
+	assert.False(t, (&InfrastructureContext{}).MergeNacosGRPCMetadata(18082, logger))
+	assert.False(t, ic.MergeNacosGRPCMetadata(0, logger))
+	assert.False(t, ic.MergeNacosGRPCMetadata(70000, logger))
+	invalidState := &nacosRegistrationState{valid: false}
+	assert.False(t, (&InfrastructureContext{NamingClient: fakeClient, nacosReg: invalidState}).MergeNacosGRPCMetadata(18082, logger))
 }

@@ -4,20 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"app/common/cache"
 	"app/common/client"
 	"app/common/constants"
 	"app/common/redis"
+	"app/common/rpcclient"
 	"app/common/utils"
+	"app/internal/rpc/searchpb"
 	"app/model/search"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	goredis "github.com/redis/go-redis/v9"
-	"google.golang.org/grpc"
 )
 
 // FastapiClient FastAPI 服务客户端，提供图谱搜索和向量搜索增强功能
@@ -27,12 +25,8 @@ type FastapiClient struct {
 	serviceDisc  *client.ServiceDiscovery
 	logger       *utils.ZeroLogger
 	tokenUtil    *utils.InternalTokenUtil
+	rpcClient    *rpcclient.Client
 
-	grpcMu             sync.Mutex
-	grpcCfg            GRPCConfig
-	grpcConns          map[string]*grpc.ClientConn
-	grpcRR             atomic.Uint64
-	defaultGRPCTimeout time.Duration
 	// 搜索算法配置的两级缓存，权重、脚本模板与脚本参数名映射变更频率低，跨实例共享 Redis 副本
 	searchWeightsCache      *cache.MultiLevelCache[search.SearchWeights]
 	searchScriptCache       *cache.MultiLevelCache[search.SearchScript]
@@ -55,14 +49,24 @@ func NewFastapiClient(
 		Logger:   logger,
 	}
 
+	var tokenGen rpcclient.TokenGenerator
+	if tokenUtil != nil {
+		tokenGen = tokenUtil.GenerateInternalToken
+	}
 	return &FastapiClient{
-		serviceName:             constants.FastapiServiceName,
-		namingClient:            nc,
-		serviceDisc:             client.NewServiceDiscovery(nc, remoteCallConfig, logger, tokenUtil),
-		logger:                  logger,
-		tokenUtil:               tokenUtil,
-		grpcConns:               make(map[string]*grpc.ClientConn),
-		defaultGRPCTimeout:      remoteCallConfig.Timeout,
+		serviceName:  constants.FastapiServiceName,
+		namingClient: nc,
+		serviceDisc:  client.NewServiceDiscovery(nc, remoteCallConfig, logger, tokenUtil),
+		logger:       logger,
+		tokenUtil:    tokenUtil,
+		rpcClient: rpcclient.NewClient(rpcclient.Config{
+			Timeout:           remoteCallConfig.Timeout,
+			ServiceName:       constants.InternalTokenServiceName,
+			TargetServiceName: constants.FastapiServiceName,
+			Discovery:         nc,
+			Logger:            logger,
+			TokenGenerator:    tokenGen,
+		}),
 		searchWeightsCache:      cache.NewMultiLevelCache[search.SearchWeights](cacheOptions),
 		searchScriptCache:       cache.NewMultiLevelCache[search.SearchScript](cacheOptions),
 		searchScriptParamsCache: cache.NewMultiLevelCache[search.ScriptParamMapping](cacheOptions),
@@ -76,7 +80,9 @@ func (c *FastapiClient) Close() {
 	}
 
 	c.serviceDisc.Close()
-	c.closeGRPCConns()
+	if c.rpcClient != nil {
+		c.rpcClient.Close()
+	}
 }
 
 // EnhanceGraph 调用 FastAPI 图谱增强接口，返回完整响应结果
@@ -85,7 +91,11 @@ func (c *FastapiClient) EnhanceGraph(ctx context.Context, req *GraphEnhanceReque
 		return client.Result{}, fmt.Errorf(constants.GRAPH_ENHANCE_CALL_FAILED, errors.New(constants.FASTAPI_ARTICLE_IDS_EMPTY))
 	}
 
-	return callWithGRPCFallback(ctx, c.getGRPCSettings(), c.logger, "EnhanceGraph", func(callCtx context.Context) (client.Result, error) {
+	return rpcclient.CallWithFallback(ctx, c.rpcClient, searchpb.SearchInternalService_EnhanceGraph_FullMethodName, rpcclient.CallOptions{
+		Idempotent: true,
+		HTTPMethod: "POST",
+		HTTPPath:   "/graph-search/internal/enhance",
+	}, func(callCtx context.Context) (client.Result, error) {
 		return c.enhanceGraphGRPC(callCtx, req)
 	}, func(callCtx context.Context) (client.Result, error) {
 		return c.enhanceGraphHTTP(callCtx, req)
@@ -116,7 +126,11 @@ func (c *FastapiClient) EnhanceVector(ctx context.Context, req *VectorEnhanceReq
 		return client.Result{}, fmt.Errorf(constants.VECTOR_ENHANCE_CALL_FAILED, errors.New(constants.FASTAPI_ARTICLE_IDS_OR_KEYWORD_EMPTY))
 	}
 
-	return callWithGRPCFallback(ctx, c.getGRPCSettings(), c.logger, "EnhanceVector", func(callCtx context.Context) (client.Result, error) {
+	return rpcclient.CallWithFallback(ctx, c.rpcClient, searchpb.SearchInternalService_EnhanceVector_FullMethodName, rpcclient.CallOptions{
+		Idempotent: true,
+		HTTPMethod: "POST",
+		HTTPPath:   "/vector-search/internal/enhance",
+	}, func(callCtx context.Context) (client.Result, error) {
 		return c.enhanceVectorGRPC(callCtx, req)
 	}, func(callCtx context.Context) (client.Result, error) {
 		return c.enhanceVectorHTTP(callCtx, req)

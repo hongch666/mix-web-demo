@@ -1,0 +1,187 @@
+syntax = "proto3";
+
+package spring.category;
+
+option go_package = "app/internal/rpc/spring/categorypb;categorypb";
+
+// CategoryInternalService 承载 spring 服务 category 域内部强类型接口契约
+service CategoryInternalService {
+  // GetCategoriesByIds 对应内部 HTTP 接口：POST /category/internal/batch（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetCategoriesByIds(GetCategoriesByIdsRequest) returns (GetCategoriesByIdsResponse);
+  // GetSubCategoriesByIds 对应内部 HTTP 接口：POST /category/internal/sub/batch（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetSubCategoriesByIds(GetSubCategoriesByIdsRequest) returns (GetSubCategoriesByIdsResponse);
+  // GetAllCategories 对应内部 HTTP 接口：GET /category/internal/all（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetAllCategories(GetAllCategoriesRequest) returns (GetAllCategoriesResponse);
+  // GetSubCategoriesWithParent 对应内部 HTTP 接口：GET /category/internal/sub/with-parent（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetSubCategoriesWithParent(GetSubCategoriesWithParentRequest) returns (GetSubCategoriesWithParentResponse);
+  // GetNeo4jSyncCategories 对应内部 HTTP 接口：GET /category/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetNeo4jSyncCategories(GetNeo4jSyncCategoriesRequest) returns (GetNeo4jSyncCategoriesResponse);
+  // GetNeo4jSyncSubCategories 对应内部 HTTP 接口：GET /category/internal/sub/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetNeo4jSyncSubCategories(GetNeo4jSyncSubCategoriesRequest) returns (GetNeo4jSyncSubCategoriesResponse);
+  // GetCategoryReferenceBySubCategoryId 对应内部 HTTP 接口：GET /category/internal/reference/sub/{sub_category_id}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetCategoryReferenceBySubCategoryId(GetCategoryReferenceBySubCategoryIdRequest) returns (GetCategoryReferenceBySubCategoryIdResponse);
+}
+
+// GetCategoriesByIds 强类型请求参数（POST /category/internal/batch）
+message GetCategoriesByIdsRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  BatchIdsDTO body = 1 [json_name = "body"];
+}
+
+// GetSubCategoriesByIds 强类型请求参数（POST /category/internal/sub/batch）
+message GetSubCategoriesByIdsRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  BatchIdsDTO body = 1 [json_name = "body"];
+}
+
+// GetAllCategories 强类型请求参数（GET /category/internal/all）
+message GetAllCategoriesRequest {}
+
+// GetSubCategoriesWithParent 强类型请求参数（GET /category/internal/sub/with-parent）
+message GetSubCategoriesWithParentRequest {}
+
+// GetNeo4jSyncCategories 强类型请求参数（GET /category/internal/neo4j-sync）
+message GetNeo4jSyncCategoriesRequest {
+  // query 参数 updated_after
+  optional string updated_after = 1 [json_name = "updated_after"];
+}
+
+// GetNeo4jSyncSubCategories 强类型请求参数（GET /category/internal/sub/neo4j-sync）
+message GetNeo4jSyncSubCategoriesRequest {
+  // query 参数 updated_after
+  optional string updated_after = 1 [json_name = "updated_after"];
+}
+
+// GetCategoryReferenceBySubCategoryId 强类型请求参数（GET /category/internal/reference/sub/{sub_category_id}）
+message GetCategoryReferenceBySubCategoryIdRequest {
+  // path 参数 sub_category_id
+  int64 sub_category_id = 1 [json_name = "sub_category_id"];
+}
+
+// GetCategoriesByIds 强类型响应（POST /category/internal/batch，成功直接返回 data）
+message GetCategoriesByIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated CategoryVO data = 1 [json_name = "data"];
+}
+
+// GetSubCategoriesByIds 强类型响应（POST /category/internal/sub/batch，成功直接返回 data）
+message GetSubCategoriesByIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated SubCategoryVO data = 1 [json_name = "data"];
+}
+
+// GetAllCategories 强类型响应（GET /category/internal/all，成功直接返回 data）
+message GetAllCategoriesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated CategoryVO data = 1 [json_name = "data"];
+}
+
+// GetSubCategoriesWithParent 强类型响应（GET /category/internal/sub/with-parent，成功直接返回 data）
+message GetSubCategoriesWithParentResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated SubCategoryWithParentVO data = 1 [json_name = "data"];
+}
+
+// GetNeo4jSyncCategories 强类型响应（GET /category/internal/neo4j-sync，成功直接返回 data）
+message GetNeo4jSyncCategoriesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated CategorySyncVO data = 1 [json_name = "data"];
+}
+
+// GetNeo4jSyncSubCategories 强类型响应（GET /category/internal/sub/neo4j-sync，成功直接返回 data）
+message GetNeo4jSyncSubCategoriesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated SubCategorySyncVO data = 1 [json_name = "data"];
+}
+
+// GetCategoryReferenceBySubCategoryId 强类型响应（GET /category/internal/reference/sub/{sub_category_id}，成功直接返回 data）
+message GetCategoryReferenceBySubCategoryIdResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  CategoryReferenceVO data = 1 [json_name = "data"];
+}
+
+// 批量ID请求
+message BatchIdsDTO {
+  // ID列表
+  repeated int64 ids = 1 [json_name = "ids"];
+}
+
+// 权威参考文本
+message CategoryReferenceVO {
+  // 参考ID
+  optional int64 id = 1 [json_name = "id"];
+  // 官网链接
+  optional string link = 2 [json_name = "link"];
+  // PDF 链接
+  optional string pdf = 3 [json_name = "pdf"];
+  // 子分类ID
+  optional int64 sub_category_id = 4 [json_name = "sub_category_id"];
+  // 类型，link 或 pdf
+  optional string type = 5 [json_name = "type"];
+}
+
+// 分类同步数据
+message CategorySyncVO {
+  // 分类ID
+  optional int64 id = 1 [json_name = "id"];
+  // 分类名称
+  optional string name = 2 [json_name = "name"];
+  // 更新时间
+  optional string update_time = 3 [json_name = "update_time"];
+}
+
+// 分类
+message CategoryVO {
+  // 创建时间
+  optional string create_time = 1 [json_name = "create_time"];
+  // 分类ID
+  optional int64 id = 2 [json_name = "id"];
+  // 分类名称
+  optional string name = 3 [json_name = "name"];
+  // 子分类列表
+  repeated SubCategoryVO sub_categories = 4 [json_name = "sub_categories"];
+  // 更新时间
+  optional string update_time = 5 [json_name = "update_time"];
+}
+
+// 子分类同步数据
+message SubCategorySyncVO {
+  // 所属分类ID
+  optional int64 category_id = 1 [json_name = "category_id"];
+  // 子分类ID
+  optional int64 id = 2 [json_name = "id"];
+  // 子分类名称
+  optional string name = 3 [json_name = "name"];
+  // 更新时间
+  optional string update_time = 4 [json_name = "update_time"];
+}
+
+// 子分类
+message SubCategoryVO {
+  // 父分类ID
+  optional int64 category_id = 1 [json_name = "category_id"];
+  // 创建时间
+  optional string create_time = 2 [json_name = "create_time"];
+  // 子分类ID
+  optional int64 id = 3 [json_name = "id"];
+  // 子分类名称
+  optional string name = 4 [json_name = "name"];
+  // 更新时间
+  optional string update_time = 5 [json_name = "update_time"];
+}
+
+// 子分类及父分类信息
+message SubCategoryWithParentVO {
+  // 所属分类ID
+  optional int64 category_id = 1 [json_name = "category_id"];
+  // 所属分类名称
+  optional string category_name = 2 [json_name = "category_name"];
+  // 创建时间
+  optional string create_time = 3 [json_name = "create_time"];
+  // 子分类ID
+  optional int64 id = 4 [json_name = "id"];
+  // 子分类名称
+  optional string name = 5 [json_name = "name"];
+  // 更新时间
+  optional string update_time = 6 [json_name = "update_time"];
+}

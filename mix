@@ -97,6 +97,7 @@ show_help() {
     echo "  check-error-codes [services...] - Report source error codes missing from OpenAPI docs"
     echo "  client-contracts        - Verify internal Client routes against downstream OpenAPI docs"
     echo "  apifox [services...]     - Sync service docs + README to Apifox (offline, needs .env)"
+    echo "  apifox --grpc [services] - Sync root proto/ contracts as native gRPC interfaces (needs .env)"
     echo "  apifox-check             - Check Apifox endpoint/model reference integrity (read-only, needs .env)"
     echo "  apifox-readme            - Sync README.md into an Apifox Markdown doc (needs .env)"
     echo "  goctl-api [args...]      - Generate GoZero API code"
@@ -160,6 +161,7 @@ show_help() {
     echo "  ./mix apifox --no-readme       # Sync service docs only, skip README"
     echo "  ./mix apifox --no-maintainer   # Sync endpoint docs without filling the responsible person"
     echo "  ./mix apifox --create-readme   # Create the README doc when no doc ID is configured"
+    echo "  ./mix apifox --grpc --dry-run  # Validate root proto/ gRPC CustomSpec without uploading"
     echo "  ./mix apifox-check             # Check endpoint/model reference integrity (read-only)"
     echo "  ./mix apifox-check --keep /tmp/apifox # Check and keep the exported snapshot for triage"
     echo "  ./mix apifox-readme            # Sync README.md into the configured Apifox doc"
@@ -362,8 +364,22 @@ case $COMMAND in
         fi
         ;;
     apifox)
-        echo "Syncing OpenAPI documentation to Apifox..."
-        bash "$SCRIPTS_DIR/docs/apifox-sync.sh" "${@:2}"
+        apifox_grpc="false"
+        apifox_args=()
+        for apifox_arg in "${@:2}"; do
+            if [ "$apifox_arg" = "--grpc" ]; then
+                apifox_grpc="true"
+            else
+                apifox_args+=("$apifox_arg")
+            fi
+        done
+        if [ "$apifox_grpc" = "true" ]; then
+            echo "Syncing gRPC proto contracts to Apifox..."
+            bash "$SCRIPTS_DIR/docs/apifox-grpc-sync.sh" "${apifox_args[@]}"
+        else
+            echo "Syncing OpenAPI documentation to Apifox..."
+            bash "$SCRIPTS_DIR/docs/apifox-sync.sh" "${apifox_args[@]}"
+        fi
         ;;
     apifox-check)
         echo "Checking Apifox endpoint/model references..."

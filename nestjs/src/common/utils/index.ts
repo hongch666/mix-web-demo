@@ -12,6 +12,7 @@ export { success } from "./response";
 export { error } from "./response";
 export type { ApiResponse } from "./response";
 export { toSnakeCase } from "./snakeCase";
+export { transformResponseKeys } from "./snakeCase";
 export { ExposeName } from "./snakeCase";
 export { ApiResponseModel } from "./swaggerResponse";
 export { ApiRedirectResponse } from "./swaggerResponse";

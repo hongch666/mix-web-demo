@@ -2,11 +2,13 @@ package fastapiClient
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -15,6 +17,7 @@ import (
 
 	"app/common/cache"
 	"app/common/client"
+	"app/common/keys"
 	commontestkit "app/common/testkit"
 	"app/common/utils"
 	"app/internal/rpc/searchpb"
@@ -23,7 +26,9 @@ import (
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 type fakeSearchNamingClient struct {
@@ -42,12 +47,13 @@ func (f *fakeSearchNamingClient) SelectInstances(param vo.SelectInstancesParam) 
 type fakeSearchGRPServer struct {
 	searchpb.UnimplementedSearchInternalServiceServer
 
-	vectorCalls atomic.Int32
-	graphCalls  atomic.Int32
-	weightCalls atomic.Int32
-	forceErr    atomic.Bool
-	tokenSeen   atomic.Bool
-	lastVector  atomic.Value
+	vectorCalls  atomic.Int32
+	graphCalls   atomic.Int32
+	weightCalls  atomic.Int32
+	forceErr     atomic.Bool
+	tokenSeen    atomic.Bool
+	lastVector   atomic.Value
+	notFoundCode atomic.Bool
 }
 
 func (s *fakeSearchGRPServer) recordMeta(ctx context.Context) {
@@ -66,7 +72,7 @@ func (s *fakeSearchGRPServer) EnhanceVector(ctx context.Context, req *searchpb.E
 	s.recordMeta(ctx)
 	s.lastVector.Store(req.Keyword)
 	if s.forceErr.Load() {
-		return nil, errors.New("forced vector failure")
+		return nil, status.Error(codes.Unavailable, "forced vector failure")
 	}
 	return &searchpb.EnhanceVectorResponse{
 		Items: []*searchpb.VectorEnhanceItem{
@@ -86,7 +92,7 @@ func (s *fakeSearchGRPServer) EnhanceGraph(ctx context.Context, req *searchpb.En
 	s.graphCalls.Add(1)
 	s.recordMeta(ctx)
 	if s.forceErr.Load() {
-		return nil, errors.New("forced graph failure")
+		return nil, status.Error(codes.Unavailable, "forced graph failure")
 	}
 	return &searchpb.EnhanceGraphResponse{
 		Items: []*searchpb.GraphEnhanceItem{
@@ -106,7 +112,7 @@ func (s *fakeSearchGRPServer) GetSearchWeights(ctx context.Context, req *searchp
 	s.weightCalls.Add(1)
 	s.recordMeta(ctx)
 	if s.forceErr.Load() {
-		return nil, errors.New("forced search config failure")
+		return nil, status.Error(codes.Unavailable, "forced search config failure")
 	}
 	return &searchpb.GetSearchWeightsResponse{
 		Weights: []*searchpb.ScoreWeightItem{
@@ -117,15 +123,18 @@ func (s *fakeSearchGRPServer) GetSearchWeights(ctx context.Context, req *searchp
 }
 
 func (s *fakeSearchGRPServer) GetSearchScript(ctx context.Context, req *searchpb.GetSearchScriptRequest) (*searchpb.GetSearchScriptResponse, error) {
+	if s.notFoundCode.Load() {
+		return nil, status.Error(codes.NotFound, "script not found")
+	}
 	if s.forceErr.Load() {
-		return nil, errors.New("forced search config failure")
+		return nil, status.Error(codes.Unavailable, "forced search config failure")
 	}
 	return &searchpb.GetSearchScriptResponse{EsScript: "return doc['score'].value"}, nil
 }
 
 func (s *fakeSearchGRPServer) GetSearchScriptParams(ctx context.Context, req *searchpb.GetSearchScriptParamsRequest) (*searchpb.GetSearchScriptParamsResponse, error) {
 	if s.forceErr.Load() {
-		return nil, errors.New("forced search config failure")
+		return nil, status.Error(codes.Unavailable, "forced search config failure")
 	}
 	return &searchpb.GetSearchScriptParamsResponse{
 		ScriptParams: []*searchpb.ScriptParamItem{{WeightKey: "es_score_weight", ParamName: "esW", Description: "参数"}},
@@ -354,16 +363,12 @@ func TestGRPCConnectionReuseAndClose(t *testing.T) {
 			t.Fatalf("第 %d 次调用失败: %v", i+1, err)
 		}
 	}
-	c.grpcMu.Lock()
-	connCount := len(c.grpcConns)
-	c.grpcMu.Unlock()
+	connCount := c.rpcClient.ConnCount()
 	if connCount != 1 {
 		t.Fatalf("期望复用 1 条连接，实际 %d", connCount)
 	}
 	c.Close()
-	c.grpcMu.Lock()
-	afterClose := len(c.grpcConns)
-	c.grpcMu.Unlock()
+	afterClose := c.rpcClient.ConnCount()
 	if afterClose != 0 {
 		t.Fatalf("Close 后连接应清空，剩余 %d", afterClose)
 	}
@@ -380,4 +385,84 @@ func mustServerPort(t *testing.T, rawURL string) int {
 		t.Fatalf("解析测试 HTTP 端口失败: %v", err)
 	}
 	return port
+}
+
+// 业务 NOT_FOUND 状态码不触发 HTTP 回退，避免对确定性业务错误重复重发
+func TestGRPCNotFoundDoesNotFallbackToHTTP(t *testing.T) {
+	srv, grpcPort := startFakeSearchGRPCServer(t)
+	srv.notFoundCode.Store(true)
+	var httpHits atomic.Int32
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":{"es_script":"http script"}}`))
+	}))
+	defer httpSrv.Close()
+	httpPort := mustServerPort(t, httpSrv.URL)
+
+	nc := &fakeSearchNamingClient{instances: []model.Instance{instanceWithGRPC("127.0.0.1", httpPort, strconv.Itoa(grpcPort))}}
+	c := newTestFastapiClient(t, nc, GRPCConfig{Enabled: true, FallbackHTTP: true, AccessLog: true})
+
+	_, err := c.GetSearchScript(context.Background())
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("期望返回 NOT_FOUND 原错误，实际 %v", err)
+	}
+	if httpHits.Load() != 0 {
+		t.Fatalf("NOT_FOUND 不应触发 HTTP 回退，实际 HTTP 调用 %d 次", httpHits.Load())
+	}
+}
+
+// accessLog 开关控制成功访问日志，失败 WARNING 日志不受开关影响且不含令牌原文
+func TestGRPCAccessLogSwitchAndNoTokenLeak(t *testing.T) {
+	srv, grpcPort := startFakeSearchGRPCServer(t)
+	nc := &fakeSearchNamingClient{instances: []model.Instance{instanceWithGRPC("127.0.0.1", 1, strconv.Itoa(grpcPort))}}
+	logDir := t.TempDir()
+	logger, err := utils.NewZeroLogger(logDir, true)
+	if err != nil {
+		t.Fatalf("创建测试日志器失败: %v", err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	tokenUtil, err := utils.NewInternalTokenUtil("unit-test-secret-unit-test-secret", 60000)
+	if err != nil {
+		t.Fatalf("创建内部令牌工具失败: %v", err)
+	}
+	c := NewFastapiClient(nc, client.RemoteCallConfig{Timeout: 3 * time.Second, MaxRetries: 1}, logger, tokenUtil, nil, cache.TTL{Local: time.Minute})
+	c.ConfigureGRPC(GRPCConfig{Enabled: true, FallbackHTTP: false, AccessLog: true})
+	t.Cleanup(c.Close)
+
+	ctx := context.WithValue(context.Background(), keys.UserIDKey, int64(42))
+	if _, callErr := c.EnhanceVector(ctx, &VectorEnhanceRequest{Keyword: "k", ArticleIDs: []int64{101}}); callErr != nil {
+		t.Fatalf("开启 accessLog 时 gRPC 调用失败: %v", callErr)
+	}
+	logFile := filepath.Join(logDir, fmt.Sprintf("app_%s.log", time.Now().Format("2006-01-02")))
+	contentOn := readTestLog(t, logFile)
+	rpcPath := searchpb.SearchInternalService_EnhanceVector_FullMethodName
+	if !strings.Contains(contentOn, rpcPath) || !strings.Contains(contentOn, "status=OK") {
+		t.Fatalf("accessLog=true 时日志应包含完整路径与成功标记，实际内容: %s", contentOn)
+	}
+	if strings.Contains(contentOn, "unit-test-secret") || strings.Contains(contentOn, "eyJ") {
+		t.Fatal("日志中不得出现令牌原文或片段")
+	}
+
+	c.ConfigureGRPC(GRPCConfig{Enabled: true, FallbackHTTP: false, AccessLog: false})
+	srv.forceErr.Store(true)
+	_, err = c.EnhanceGraph(ctx, &GraphEnhanceRequest{Keyword: "g", ArticleIDs: []int64{201}})
+	if err == nil {
+		t.Fatal("强制失败场景应返回错误")
+	}
+	contentOff := readTestLog(t, logFile)
+	if strings.Count(contentOff, "status=OK") != strings.Count(contentOn, "status=OK") {
+		t.Fatal("accessLog=false 时不应再打印新的成功日志")
+	}
+	if !strings.Contains(contentOff, searchpb.SearchInternalService_EnhanceGraph_FullMethodName) {
+		t.Fatalf("accessLog=false 时失败 WARNING 日志仍应输出完整路径，内容: %s", contentOff)
+	}
+}
+
+func readTestLog(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("读取测试日志失败: %v", err)
+	}
+	return string(b)
 }

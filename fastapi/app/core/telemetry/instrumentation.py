@@ -5,6 +5,10 @@ from opentelemetry import metrics, trace
 from opentelemetry.exporter.prometheus import PrometheusMetricReader
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.grpc import (
+    GrpcAioInstrumentorClient,
+    GrpcAioInstrumentorServer,
+)
 from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
@@ -93,6 +97,8 @@ def setup_telemetry() -> Optional[TracerProvider]:
     HTTPXClientInstrumentor().instrument(tracer_provider=provider)
     SQLAlchemyInstrumentor().instrument(tracer_provider=provider)
     RedisInstrumentor().instrument(tracer_provider=provider)
+    GrpcAioInstrumentorServer().instrument(tracer_provider=provider)
+    GrpcAioInstrumentorClient().instrument(tracer_provider=provider)
     _provider = provider
     return provider
 

@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+package nestjs.tool;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/nestjs/toolpb;toolpb";
+
+// ToolInternalService 承载 nestjs 服务 tool 域内部强类型接口契约
+service ToolInternalService {
+  // ListMongodbCollections 对应内部 HTTP 接口：GET /mongo-tools/internal/collections（只读幂等，允许瞬时故障回退 HTTP）
+  rpc ListMongodbCollections(ListMongodbCollectionsRequest) returns (ListMongodbCollectionsResponse);
+  // QueryMongodb 对应内部 HTTP 接口：POST /mongo-tools/internal/query（只读幂等，允许瞬时故障回退 HTTP）
+  rpc QueryMongodb(QueryMongodbRequest) returns (QueryMongodbResponse);
+  // AggregateMongodb 对应内部 HTTP 接口：POST /mongo-tools/internal/aggregate（只读幂等，允许瞬时故障回退 HTTP）
+  rpc AggregateMongodb(AggregateMongodbRequest) returns (AggregateMongodbResponse);
+  // GetSqlTables 对应内部 HTTP 接口：GET /sql-tools/internal/tables（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetSqlTables(GetSqlTablesRequest) returns (GetSqlTablesResponse);
+  // ExecuteSqlQuery 对应内部 HTTP 接口：POST /sql-tools/internal/query（只读幂等，允许瞬时故障回退 HTTP）
+  rpc ExecuteSqlQuery(ExecuteSqlQueryRequest) returns (ExecuteSqlQueryResponse);
+}
+
+// ListMongodbCollections 强类型请求参数（GET /mongo-tools/internal/collections）
+message ListMongodbCollectionsRequest {}
+
+// QueryMongodb 强类型请求参数（POST /mongo-tools/internal/query）
+message QueryMongodbRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  QueryMongoDto body = 1 [json_name = "body"];
+}
+
+// AggregateMongodb 强类型请求参数（POST /mongo-tools/internal/aggregate）
+message AggregateMongodbRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  AggregateMongoDto body = 1 [json_name = "body"];
+}
+
+// GetSqlTables 强类型请求参数（GET /sql-tools/internal/tables）
+message GetSqlTablesRequest {
+  // 表名，为空则返回所有白名单表
+  optional string table = 1 [json_name = "table"];
+}
+
+// ExecuteSqlQuery 强类型请求参数（POST /sql-tools/internal/query）
+message ExecuteSqlQueryRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  SqlQueryDto body = 1 [json_name = "body"];
+}
+
+// ListMongodbCollections 强类型响应（GET /mongo-tools/internal/collections，成功直接返回 data）
+message ListMongodbCollectionsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated ListMongodbCollectionsDataItem data = 1 [json_name = "data"];
+}
+
+// QueryMongodb 强类型响应（POST /mongo-tools/internal/query，成功直接返回 data）
+message QueryMongodbResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated google.protobuf.Value data = 1 [json_name = "data"];
+}
+
+// AggregateMongodb 强类型响应（POST /mongo-tools/internal/aggregate，成功直接返回 data）
+message AggregateMongodbResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated google.protobuf.Value data = 1 [json_name = "data"];
+}
+
+// GetSqlTables 强类型响应（GET /sql-tools/internal/tables，成功直接返回 data）
+message GetSqlTablesResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated GetSqlTablesDataItem data = 1 [json_name = "data"];
+}
+
+// ExecuteSqlQuery 强类型响应（POST /sql-tools/internal/query，成功直接返回 data）
+message ExecuteSqlQueryResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  ExecuteSqlQueryData data = 1 [json_name = "data"];
+}
+
+// AggregateMongoDto 契约结构
+message AggregateMongoDto {
+  // 集合名称（仅限白名单内的日志集合）
+  string collection_name = 1 [json_name = "collection_name"];
+  // 聚合结果返回条数上限
+  optional double limit = 2 [json_name = "limit"];
+  // 字段 pipeline
+  repeated google.protobuf.Value pipeline = 3 [json_name = "pipeline"];
+}
+
+// SQL 查询结果
+message ExecuteSqlQueryData {
+  // 列名
+  repeated string columns = 1 [json_name = "columns"];
+  // 行数
+  optional double row_count = 2 [json_name = "row_count"];
+  // 行数据
+  repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
+}
+
+// 列表项
+message GetSqlTablesDataItem {
+  // 列定义
+  repeated google.protobuf.Value columns = 1 [json_name = "columns"];
+  // 数据行数
+  optional double row_count = 2 [json_name = "row_count"];
+  // 表名
+  optional string table = 3 [json_name = "table"];
+}
+
+// 列表项
+message ListMongodbCollectionsDataItem {
+  // 文档数量
+  optional double document_count = 1 [json_name = "document_count"];
+  // 集合名称
+  optional string name = 2 [json_name = "name"];
+  // 示例字段名
+  repeated string sample_fields = 3 [json_name = "sample_fields"];
+}
+
+// QueryMongoDto 契约结构
+message QueryMongoDto {
+  // 集合名称（仅限白名单内的日志集合）
+  string collection_name = 1 [json_name = "collection_name"];
+  // 查询过滤条件（MongoDB 查询对象）
+  map<string, google.protobuf.Value> filter = 2 [json_name = "filter"];
+  // 返回条数上限
+  optional double limit = 3 [json_name = "limit"];
+}
+
+// SqlQueryDto 契约结构
+message SqlQueryDto {
+  // 参数键值对
+  map<string, google.protobuf.Value> params = 1 [json_name = "params"];
+  // 参数化SQL（使用 :paramName 占位符）
+  string query = 2 [json_name = "query"];
+}

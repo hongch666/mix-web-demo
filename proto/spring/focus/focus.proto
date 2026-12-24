@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package spring.focus;
+
+option go_package = "app/internal/rpc/spring/focuspb;focuspb";
+
+// FocusInternalService 承载 spring 服务 focus 域内部强类型接口契约
+service FocusInternalService {
+  // GetFollowerIds 对应内部 HTTP 接口：GET /focus/internal/follower-ids/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetFollowerIds(GetFollowerIdsRequest) returns (GetFollowerIdsResponse);
+  // GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetUserFollowerCount(GetUserFollowerCountRequest) returns (GetUserFollowerCountResponse);
+  // GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetFollowersInPeriod(GetFollowersInPeriodRequest) returns (GetFollowersInPeriodResponse);
+  // GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetAuthorFollowStatistics(GetAuthorFollowStatisticsRequest) returns (GetAuthorFollowStatisticsResponse);
+  // GetNeo4jSyncFocus 对应内部 HTTP 接口：GET /focus/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetNeo4jSyncFocus(GetNeo4jSyncFocusRequest) returns (GetNeo4jSyncFocusResponse);
+}
+
+// GetFollowerIds 强类型请求参数（GET /focus/internal/follower-ids/{user_id}）
+message GetFollowerIdsRequest {
+  // query 参数 after_id
+  optional int64 after_id = 1 [json_name = "after_id"];
+  // query 参数 limit
+  optional int64 limit = 2 [json_name = "limit"];
+  // path 参数 user_id
+  int64 user_id = 3 [json_name = "user_id"];
+}
+
+// GetUserFollowerCount 强类型请求参数（GET /focus/internal/statistics/follower/{userId}）
+message GetUserFollowerCountRequest {
+  // path 参数 user_id
+  int64 user_id = 1 [json_name = "user_id"];
+}
+
+// GetFollowersInPeriod 强类型请求参数（GET /focus/internal/statistics/followers-in-period/{userId}）
+message GetFollowersInPeriodRequest {
+  // query 参数 end_date
+  string end_date = 1 [json_name = "end_date"];
+  // query 参数 start_date
+  string start_date = 2 [json_name = "start_date"];
+  // path 参数 user_id
+  int64 user_id = 3 [json_name = "user_id"];
+}
+
+// GetAuthorFollowStatistics 强类型请求参数（GET /focus/internal/statistics/author-follows/{userId}）
+message GetAuthorFollowStatisticsRequest {
+  // query 参数 as_of
+  string as_of = 1 [json_name = "as_of"];
+  // path 参数 user_id
+  int64 user_id = 2 [json_name = "user_id"];
+}
+
+// GetNeo4jSyncFocus 强类型请求参数（GET /focus/internal/neo4j-sync）
+message GetNeo4jSyncFocusRequest {
+  // query 参数 updated_after
+  optional string updated_after = 1 [json_name = "updated_after"];
+}
+
+// GetFollowerIds 强类型响应（GET /focus/internal/follower-ids/{user_id}，成功直接返回 data）
+message GetFollowerIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  FocusFollowerIdsVO data = 1 [json_name = "data"];
+}
+
+// GetUserFollowerCount 强类型响应（GET /focus/internal/statistics/follower/{userId}，成功直接返回 data）
+message GetUserFollowerCountResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// GetFollowersInPeriod 强类型响应（GET /focus/internal/statistics/followers-in-period/{userId}，成功直接返回 data）
+message GetFollowersInPeriodResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// GetAuthorFollowStatistics 强类型响应（GET /focus/internal/statistics/author-follows/{userId}，成功直接返回 data）
+message GetAuthorFollowStatisticsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  AuthorFollowStatisticsVO data = 1 [json_name = "data"];
+}
+
+// GetNeo4jSyncFocus 强类型响应（GET /focus/internal/neo4j-sync，成功直接返回 data）
+message GetNeo4jSyncFocusResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated FocusSyncVO data = 1 [json_name = "data"];
+}
+
+// AuthorFollowStatisticsVO 契约结构
+message AuthorFollowStatisticsVO {
+  // 近 28 天新增且目前仍在关注的作者数
+  optional int64 new_active_follows = 1 [json_name = "new_active_follows"];
+  // 当前关注作者总数
+  optional int64 total_authors = 2 [json_name = "total_authors"];
+  // 按日期升序排列的四个七天区间
+  repeated Week weekly_new_active_follows = 3 [json_name = "weekly_new_active_follows"];
+}
+
+// 作者粉丝ID游标分页结果
+message FocusFollowerIdsVO {
+  // 是否还有后续粉丝
+  optional bool has_more = 1 [json_name = "has_more"];
+  // 粉丝用户ID列表
+  repeated int64 ids = 2 [json_name = "ids"];
+  // 下一页关注记录游标
+  optional int64 next_cursor = 3 [json_name = "next_cursor"];
+}
+
+// 用户关注关系同步数据
+message FocusSyncVO {
+  // 关注时间
+  optional string created_time = 1 [json_name = "created_time"];
+  // 被关注用户ID
+  optional int64 focus_id = 2 [json_name = "focus_id"];
+  // 关注发起用户ID
+  optional int64 user_id = 3 [json_name = "user_id"];
+}
+
+// Week 契约结构
+message Week {
+  // 区间内新增且目前仍在关注的作者数
+  optional int64 count = 1 [json_name = "count"];
+  // 区间结束日期，包含当天
+  optional string end_date = 2 [json_name = "end_date"];
+  // 区间起始日期，包含当天
+  optional string start_date = 3 [json_name = "start_date"];
+}

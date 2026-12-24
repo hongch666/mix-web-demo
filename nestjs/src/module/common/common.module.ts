@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { CacheModule } from "src/module/common/cache";
 import { ClientModule } from "src/module/common/client";
 import { DatabaseModule } from "src/module/common/database";
+import { GrpcModule } from "src/module/common/grpc";
 import { LoggerModule } from "src/module/common/logger";
 import { NacosModule } from "src/module/common/nacos";
 import { RedisModule } from "src/module/common/redis";
@@ -18,8 +19,9 @@ import { TelemetryModule } from "src/module/common/telemetry";
     CacheModule,
     NacosModule,
     ClientModule,
+    GrpcModule,
     DatabaseModule,
   ],
-  exports: [ClientModule, NacosModule],
+  exports: [ClientModule, NacosModule, GrpcModule],
 })
 export class CommonModule {}

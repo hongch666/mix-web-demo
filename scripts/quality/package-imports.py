@@ -17,6 +17,7 @@
   - 同一目标（相同相对层级与模块）的多条语句合并为一条
   - 导入的名字按字典序排列（ASCII 序，与 isort 的大小写敏感默认一致）
   - 通配导入 from x import * 所在的组不参与合并与排序
+  - 前 3 行带 DO NOT EDIT 的生成文件不参与检查与自动改写（但会正常建立包导出索引）
 
 用法：
   python scripts/quality/package-imports.py --check <路径...>
@@ -149,6 +150,21 @@ def parse_file(path: Path) -> ast.Module | None:
         return parse_source(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
         return None
+
+
+def is_generated_file(path: Path) -> bool:
+    """判断文件是否带标准生成代码头（DO NOT EDIT），生成文件不按手写包导入规则检查与改写"""
+    try:
+        with path.open(encoding="utf-8") as fh:
+            for _ in range(3):
+                line = fh.readline()
+                if not line:
+                    break
+                if "DO NOT EDIT" in line:
+                    return True
+    except OSError:
+        return False
+    return False
 
 
 def resolve_module(
@@ -481,6 +497,8 @@ def main() -> int:
 
     if args.fix:
         for path in files:
+            if is_generated_file(path):
+                continue
             try:
                 source = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
@@ -496,6 +514,8 @@ def main() -> int:
 
     failed = False
     for path in files:
+        if is_generated_file(path):
+            continue
         try:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):

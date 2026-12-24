@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+package spring.comment;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "app/internal/rpc/spring/commentpb;commentpb";
+
+// CommentInternalService 承载 spring 服务 comment 域内部强类型接口契约
+service CommentInternalService {
+  // GetCommentsByIds 对应内部 HTTP 接口：POST /comments/internal/batch（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetCommentsByIds(GetCommentsByIdsRequest) returns (GetCommentsByIdsResponse);
+  // GetNeo4jSyncComments 对应内部 HTTP 接口：GET /comments/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetNeo4jSyncComments(GetNeo4jSyncCommentsRequest) returns (GetNeo4jSyncCommentsResponse);
+  // CreateComment 对应内部 HTTP 接口：POST /comments/internal/create（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc CreateComment(CreateCommentRequest) returns (CreateCommentResponse);
+  // ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc ReplaceAiComments(ReplaceAiCommentsRequest) returns (ReplaceAiCommentsResponse);
+  // GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{articleId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetAiCommentCount(GetAiCommentCountRequest) returns (GetAiCommentCountResponse);
+  // DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc DeleteAiComments(DeleteAiCommentsRequest) returns (DeleteAiCommentsResponse);
+  // GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetMonthlyCommentTrend(GetMonthlyCommentTrendRequest) returns (GetMonthlyCommentTrendResponse);
+  // GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetUserTotalComments(GetUserTotalCommentsRequest) returns (GetUserTotalCommentsResponse);
+}
+
+// GetCommentsByIds 强类型请求参数（POST /comments/internal/batch）
+message GetCommentsByIdsRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  BatchIdsDTO body = 1 [json_name = "body"];
+}
+
+// GetNeo4jSyncComments 强类型请求参数（GET /comments/internal/neo4j-sync）
+message GetNeo4jSyncCommentsRequest {
+  // query 参数 updated_after
+  optional string updated_after = 1 [json_name = "updated_after"];
+}
+
+// CreateComment 强类型请求参数（POST /comments/internal/create）
+message CreateCommentRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  Comments body = 1 [json_name = "body"];
+}
+
+// ReplaceAiComments 强类型请求参数（POST /comments/internal/ai/replace/{articleId}）
+message ReplaceAiCommentsRequest {
+  // path 参数 article_id
+  int64 article_id = 1 [json_name = "article_id"];
+  // 原 HTTP JSON 请求体对应的强类型消息
+  AiCommentsReplaceDTO body = 2 [json_name = "body"];
+}
+
+// GetAiCommentCount 强类型请求参数（GET /comments/internal/statistics/ai-count/{articleId}）
+message GetAiCommentCountRequest {
+  // path 参数 article_id
+  int64 article_id = 1 [json_name = "article_id"];
+}
+
+// DeleteAiComments 强类型请求参数（POST /comments/internal/statistics/delete-ai/{articleId}）
+message DeleteAiCommentsRequest {
+  // path 参数 article_id
+  int64 article_id = 1 [json_name = "article_id"];
+}
+
+// GetMonthlyCommentTrend 强类型请求参数（GET /comments/internal/statistics/monthly-trend/{userId}）
+message GetMonthlyCommentTrendRequest {
+  // path 参数 user_id
+  int64 user_id = 1 [json_name = "user_id"];
+}
+
+// GetUserTotalComments 强类型请求参数（GET /comments/internal/statistics/user/{userId}）
+message GetUserTotalCommentsRequest {
+  // path 参数 user_id
+  int64 user_id = 1 [json_name = "user_id"];
+}
+
+// GetCommentsByIds 强类型响应（POST /comments/internal/batch，成功直接返回 data）
+message GetCommentsByIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated CommentSyncVO data = 1 [json_name = "data"];
+}
+
+// GetNeo4jSyncComments 强类型响应（GET /comments/internal/neo4j-sync，成功直接返回 data）
+message GetNeo4jSyncCommentsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated CommentSyncVO data = 1 [json_name = "data"];
+}
+
+// CreateComment 强类型响应（POST /comments/internal/create，成功直接返回 data）
+message CreateCommentResponse {}
+
+// ReplaceAiComments 强类型响应（POST /comments/internal/ai/replace/{articleId}，成功直接返回 data）
+message ReplaceAiCommentsResponse {}
+
+// GetAiCommentCount 强类型响应（GET /comments/internal/statistics/ai-count/{articleId}，成功直接返回 data）
+message GetAiCommentCountResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// DeleteAiComments 强类型响应（POST /comments/internal/statistics/delete-ai/{articleId}，成功直接返回 data）
+message DeleteAiCommentsResponse {}
+
+// GetMonthlyCommentTrend 强类型响应（GET /comments/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+message GetMonthlyCommentTrendResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  MapDataVO data = 1 [json_name = "data"];
+}
+
+// GetUserTotalComments 强类型响应（GET /comments/internal/statistics/user/{userId}，成功直接返回 data）
+message GetUserTotalCommentsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional int64 data = 1 [json_name = "data"];
+}
+
+// AiCommentsReplaceDTO 契约结构
+message AiCommentsReplaceDTO {
+  // 本次成功生成的评论
+  repeated Item comments = 1 [json_name = "comments"];
+}
+
+// 批量ID请求
+message BatchIdsDTO {
+  // ID列表
+  repeated int64 ids = 1 [json_name = "ids"];
+}
+
+// 评论同步数据
+message CommentSyncVO {
+  // 所属文章ID
+  optional int64 article_id = 1 [json_name = "article_id"];
+  // 创建时间
+  optional string create_time = 2 [json_name = "create_time"];
+  // 评论ID
+  optional int64 id = 3 [json_name = "id"];
+  // 评论评分，未评分时为空
+  optional double star = 4 [json_name = "star"];
+  // 更新时间
+  optional string update_time = 5 [json_name = "update_time"];
+  // 评论作者用户ID
+  optional int64 user_id = 6 [json_name = "user_id"];
+}
+
+// 评论
+message Comments {
+  // 文章ID
+  optional int64 article_id = 1 [json_name = "article_id"];
+  // 评论内容
+  optional string content = 2 [json_name = "content"];
+  // 创建时间
+  optional string create_time = 3 [json_name = "create_time"];
+  // 评论ID
+  optional int64 id = 4 [json_name = "id"];
+  // 星级评分，1到10
+  optional double star = 5 [json_name = "star"];
+  // 更新时间
+  optional string update_time = 6 [json_name = "update_time"];
+  // 用户ID
+  optional int64 user_id = 7 [json_name = "user_id"];
+}
+
+// Item 契约结构
+message Item {
+  // 评论正文
+  string content = 1 [json_name = "content"];
+  // 评分
+  double star = 2 [json_name = "star"];
+  // AI 作者 ID
+  int64 user_id = 3 [json_name = "user_id"];
+}
+
+// 键值数据
+message MapDataVO {
+  // 动态键值对
+  map<string, google.protobuf.Value> data = 1 [json_name = "data"];
+}

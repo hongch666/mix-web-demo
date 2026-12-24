@@ -2,7 +2,9 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { Module, Provider } from "@nestjs/common";
 import * as nodemailer from "nodemailer";
 import { VerificationCodeModule } from "src/module/system/verificationCode";
+import { GrpcModule } from "src/module/common/grpc";
 import { MailController } from "./mail.controller";
+import { MailGrpcRegistrar } from "./mail.grpc";
 import { MailService } from "./mail.service";
 import { MAIL_TRANSPORTER } from "./mail.tokens";
 
@@ -40,8 +42,8 @@ const mailTransporterProvider: Provider = {
  * 邮件模块，基于配置创建 SMTP 传输器并注册邮件控制器与服务
  */
 @Module({
-  imports: [ConfigModule, VerificationCodeModule],
+  imports: [ConfigModule, VerificationCodeModule, GrpcModule],
   controllers: [MailController],
-  providers: [mailTransporterProvider, MailService],
+  providers: [mailTransporterProvider, MailService, MailGrpcRegistrar],
 })
 export class MailModule {}

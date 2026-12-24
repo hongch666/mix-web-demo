@@ -62,6 +62,7 @@ const telemetrySdk: NodeSDK | undefined = telemetryConfig.enabled
       instrumentations: [
         getNodeAutoInstrumentations({
           "@opentelemetry/instrumentation-fs": { enabled: false },
+          "@opentelemetry/instrumentation-grpc": { enabled: true },
         }),
       ],
     })

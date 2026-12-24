@@ -1,10 +1,23 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { GrpcClientService } from "src/module/common/grpc";
 import { SpringClientService } from "./springClient.service";
 
-// 用假的 NacosService 构造被测服务：本类只负责构造请求，远程调用、重试与内部令牌注入由 NacosService.call 承担（那边已有覆盖）
-function createService(call: jest.Mock = jest.fn().mockResolvedValue({})) {
-  const service = new SpringClientService({ call } as any);
-  return { service, call };
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// 用假的 NacosService 与 gRPC 客户端构造被测服务：默认 gRPC 开关关闭，保持纯 HTTP 分支断言
+function createService(
+  call: jest.Mock = jest.fn().mockResolvedValue({}),
+  grpcOverrides: Record<string, unknown> = {},
+) {
+  const grpcClient = {
+    isClientEnabled: jest.fn().mockReturnValue(false),
+    callJson: jest.fn(),
+    ...grpcOverrides,
+  };
+  const service = new SpringClientService(
+    { call } as any,
+    grpcClient as unknown as GrpcClientService,
+  );
+  return { service, call, grpcClient };
 }
 
 describe("SpringClientService", () => {
@@ -183,6 +196,189 @@ describe("SpringClientService", () => {
       await expect(service.getUserById(7)).rejects.toThrow(
         "spring unavailable",
       );
+    });
+  });
+
+  describe("gRPC 优先分支映射", () => {
+    const grpcCases: {
+      rpcName: string;
+      params?: Record<string, unknown>;
+      body?: unknown;
+      idempotent: boolean;
+      acceptedHttpStatuses?: number[];
+      headers?: Record<string, string>;
+      invoke: (service: SpringClientService) => Promise<unknown>;
+    }[] = [
+      {
+        rpcName: "GetUserById",
+        params: { id: 7 },
+        idempotent: true,
+        invoke: (s) => s.getUserById(7),
+      },
+      {
+        rpcName: "GetUsersByIds",
+        body: { ids: [1, 2] },
+        idempotent: true,
+        invoke: (s) => s.getUserByIds([1, 2]),
+      },
+      {
+        rpcName: "GetUsersByName",
+        params: { name: "alice" },
+        idempotent: true,
+        invoke: (s) => s.getUsersByName("alice"),
+      },
+      {
+        rpcName: "FindOrCreateGithubUser",
+        body: { login: "alice" },
+        idempotent: false,
+        acceptedHttpStatuses: [409],
+        invoke: (s) => s.findOrCreateGithubUser({ login: "alice" }),
+      },
+      {
+        rpcName: "FindOrCreateGoogleUser",
+        body: { sub: "g-1" },
+        idempotent: false,
+        acceptedHttpStatuses: [409],
+        invoke: (s) => s.findOrCreateGoogleUser({ sub: "g-1" }),
+      },
+      {
+        rpcName: "BindGithubAccount",
+        body: { user_id: 7, identity: { sub: "gh" } },
+        idempotent: false,
+        acceptedHttpStatuses: [409],
+        invoke: (s) => s.bindOAuthAccount("github", 7, { sub: "gh" }),
+      },
+      {
+        rpcName: "BindGoogleAccount",
+        body: { user_id: 7, identity: { sub: "gg" } },
+        idempotent: false,
+        acceptedHttpStatuses: [409],
+        invoke: (s) => s.bindOAuthAccount("google", 7, { sub: "gg" }),
+      },
+      {
+        rpcName: "BindWechatAccount",
+        body: { user_id: 7, identity: { openid: "wx" } },
+        idempotent: false,
+        acceptedHttpStatuses: [409],
+        invoke: (s) => s.bindWechatAccount(7, { openid: "wx" }),
+      },
+      {
+        rpcName: "FindOrCreateWechatUser",
+        body: { openid: "wx" },
+        idempotent: false,
+        invoke: (s) => s.findOrCreateWechatUser({ openid: "wx" }),
+      },
+      {
+        rpcName: "CreateWechatTokenTicket",
+        body: { user_id: 7, username: "alice" },
+        idempotent: false,
+        invoke: (s) => s.createWechatTokenTicket(7, "alice"),
+      },
+      {
+        rpcName: "ExchangeWechatToken",
+        body: { ticket: "tk" },
+        idempotent: false,
+        invoke: (s) => s.exchangeWechatToken("tk"),
+      },
+      {
+        rpcName: "CreateGoogleTokenTicket",
+        body: { user_id: 7, username: "alice" },
+        idempotent: false,
+        invoke: (s) => s.createGoogleTokenTicket(7, "alice"),
+      },
+      {
+        rpcName: "IsAdminUser",
+        params: { id: 7 },
+        idempotent: true,
+        invoke: (s) => s.isAdminUser(7),
+      },
+      {
+        rpcName: "ListOssReferenceUrls",
+        idempotent: true,
+        invoke: (s) => s.listOssReferenceUrls(),
+      },
+      {
+        rpcName: "CreateGithubTokenTicket",
+        body: { user_id: 7, username: "张三 alice" },
+        idempotent: false,
+        headers: { "X-Username": "alice" },
+        invoke: (s) => s.createTokenTicket(7, "张三 alice"),
+      },
+      {
+        rpcName: "GetArticleById",
+        params: { id: 3 },
+        idempotent: true,
+        invoke: (s) => s.getArticleById(3),
+      },
+      {
+        rpcName: "GetArticlesByIds",
+        body: { ids: [3, 4] },
+        idempotent: true,
+        invoke: (s) => s.getArticleByIds([3, 4]),
+      },
+      {
+        rpcName: "GetArticlesByTitle",
+        params: { title: "Go" },
+        idempotent: true,
+        invoke: (s) => s.getArticlesByTitle("Go"),
+      },
+    ];
+
+    for (const item of grpcCases) {
+      it(`验证 ${item.rpcName} 走 gRPC 并透传正确参数与幂等标记`, async () => {
+        const callJson = jest
+          .fn()
+          .mockResolvedValue({ code: 200, msg: "success", data: { ok: 1 } });
+        const { service, call } = createService(undefined, {
+          isClientEnabled: jest.fn().mockReturnValue(true),
+          callJson,
+        });
+
+        const result = await item.invoke(service);
+
+        expect(result).toEqual({
+          code: 200,
+          msg: "success",
+          data: { ok: 1 },
+        });
+        expect(callJson).toHaveBeenCalledTimes(1);
+        const firstCall = callJson.mock.calls[0];
+        const grpcOptions = firstCall?.[0] as Record<string, unknown>;
+        const fallbackFn = firstCall?.[1] as () => Promise<unknown>;
+        expect(grpcOptions.serviceName).toBe("spring");
+        expect(grpcOptions.rpcName).toBe(item.rpcName);
+        expect(grpcOptions.idempotent).toBe(item.idempotent);
+        expect(grpcOptions.params).toEqual(item.params);
+        expect(grpcOptions.body).toEqual(item.body);
+        if (item.acceptedHttpStatuses) {
+          expect(grpcOptions.acceptedHttpStatuses).toEqual(
+            item.acceptedHttpStatuses,
+          );
+        }
+        if (item.headers) {
+          expect(grpcOptions.headers).toEqual(item.headers);
+        }
+        expect(typeof grpcOptions.httpFallbackPath).toBe("string");
+        expect(String(grpcOptions.httpFallbackPath)).toMatch(/^(GET|POST) \//);
+
+        // 验证闭包内保存的 HTTP 兜底分支仍能调用原 Nacos 路径
+        await fallbackFn();
+        expect(call).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it("gRPC 关闭时不调用 gRPC 而直接走 Nacos HTTP", async () => {
+      const call = jest.fn().mockResolvedValue({ code: 200, data: 1 });
+      const callJson = jest.fn();
+      const { service } = createService(call, {
+        isClientEnabled: jest.fn().mockReturnValue(false),
+        callJson,
+      });
+      await expect(service.getUserById(1)).resolves.toEqual({
+        code: 200,
+        data: 1,
+      });
+      expect(callJson).not.toHaveBeenCalled();
     });
   });
 });

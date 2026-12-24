@@ -1,9 +1,11 @@
 import { Module } from "@nestjs/common";
 import { MongooseModule } from "@nestjs/mongoose";
+import { GrpcModule } from "src/module/common/grpc";
 import { NacosModule } from "src/module/common/nacos";
 import { LogDeletionModule } from "src/module/system/logDeletion";
 import { ApiLogConsumerService } from "./apiLog.consume.service";
 import { ApiLogController } from "./apiLog.controller";
+import { ApiLogGrpcRegistrar } from "./apiLog.grpc";
 import { ApiLogService } from "./apiLog.service";
 import { ApiLog, ApiLogSchema } from "./schema/apiLog.schema";
 
@@ -15,8 +17,9 @@ import { ApiLog, ApiLogSchema } from "./schema/apiLog.schema";
     MongooseModule.forFeature([{ name: ApiLog.name, schema: ApiLogSchema }]),
     LogDeletionModule,
     NacosModule,
+    GrpcModule,
   ],
-  providers: [ApiLogService, ApiLogConsumerService],
+  providers: [ApiLogService, ApiLogConsumerService, ApiLogGrpcRegistrar],
   controllers: [ApiLogController],
   exports: [ApiLogService],
 })

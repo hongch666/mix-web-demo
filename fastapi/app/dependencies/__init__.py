@@ -12,7 +12,7 @@ from .database import (
     DbSession,
     DbSessionFactoryDep,
 )
-from .llm import AiServiceRegistryDep
+from .llm import AiServiceRegistryDep, resolve_ai_service_registry
 from .mappers import (
     AiHistoryMapperDep,
     ApiLogMapperDep,
@@ -38,6 +38,7 @@ from .services import (
     resolve_algorithm_service,
     resolve_analyze_service,
     resolve_graph_search_service,
+    resolve_task_service,
     resolve_vector_search_service,
 )
 from .tools import AgentToolFactoriesDep
@@ -80,4 +81,6 @@ __all__: list[str] = [
     "resolve_analyze_service",
     "resolve_graph_search_service",
     "resolve_vector_search_service",
+    "resolve_ai_service_registry",
+    "resolve_task_service",
 ]

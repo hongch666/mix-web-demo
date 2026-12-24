@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package nestjs.file;
+
+option go_package = "app/internal/rpc/nestjs/filepb;filepb";
+
+// FileInternalService 承载 nestjs 服务 file 域内部强类型接口契约
+service FileInternalService {
+  // UploadFile 对应内部 HTTP 接口：POST /upload/internal（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc UploadFile(UploadFileRequest) returns (UploadFileResponse);
+}
+
+// UploadFile 强类型请求参数（POST /upload/internal）
+message UploadFileRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  UploadDto body = 1 [json_name = "body"];
+}
+
+// UploadFile 强类型响应（POST /upload/internal，成功直接返回 data）
+message UploadFileResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  string data = 1 [json_name = "data"];
+}
+
+// UploadDto 契约结构
+message UploadDto {
+  // 本地文件路径（必须是服务本地存在的文件）
+  string local_file = 1 [json_name = "local_file"];
+  // 上传到 OSS 的目标路径（如 articles/test.docx）
+  string oss_file = 2 [json_name = "oss_file"];
+}

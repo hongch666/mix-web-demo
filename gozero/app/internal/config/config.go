@@ -21,6 +21,7 @@ type Config struct {
 	InternalToken InternalTokenConfig `json:"internal-token"`
 	RemoteCall    RemoteCallConfig    `json:"remote-call"`
 	GrpcClient    GrpcClientConfig    `json:"grpc-client"`
+	GrpcServer    GrpcServerConfig    `json:"grpc-server"`
 	Realtime      RealtimeConfig      `json:"realtime"`
 }
 
@@ -38,9 +39,17 @@ type TaskConfig struct {
 
 // GrpcClientConfig gRPC 客户端开关、超时与失败回退 HTTP 参数
 type GrpcClientConfig struct {
-	Enabled      bool `json:"enabled"`      // 是否优先使用 gRPC 调用 FastAPI 内部搜索接口
+	Enabled      bool `json:"enabled"`      // 是否优先使用 gRPC 调用下游内部接口
 	FallbackHTTP bool `json:"fallbackHttp"` // gRPC 失败时是否回退原 HTTP 接口（仅只读幂等接口开启）
 	Timeout      int  `json:"timeout"`      // 单次 gRPC 调用超时毫秒，<=0 时取默认 3 秒
+	AccessLog    bool `json:"accessLog"`    // 是否打印 gRPC 客户端成功访问日志
+}
+
+// GrpcServerConfig gRPC 服务端开关、监听端口与访问日志开关参数
+type GrpcServerConfig struct {
+	Enabled   bool `json:"enabled"`   // 是否启动 gRPC 服务端
+	Port      int  `json:"port"`      // gRPC 监听端口，默认 18082
+	AccessLog bool `json:"accessLog"` // 是否打印 gRPC 服务端成功访问日志
 }
 
 // Nacos 注册中心连接参数与命名空间配置

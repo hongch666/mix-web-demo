@@ -5,6 +5,8 @@ name: Apifox Sync
 #                   → 只同步「文档真正变了的服务」的接口（脚本/工作流本身改动时全量四服务）
 #   push prod 且 README.md 变更
 #                   → 只同步 README 文档，与接口同步分别判断、互不牵连
+#   push prod 且 proto/** 变更
+#                   → 只同步 gRPC proto 契约到 Apifox 原生 gRPC 模块（与 HTTP 接口通道互不牵连）
 #   workflow_dispatch → 手工指定服务、只校验不写入（dry-run）、或强制同步 README
 #   main 为开发分支，不触发（中间态文档不推送，只在合并到 prod 后同步一次）
 #
@@ -35,6 +37,9 @@ on:
       - 'fastapi/docs/openapi.json'
       - 'fastapi/docs/openapi.yaml'
       - 'README.md'
+      - 'proto/**'
+      - 'scripts/docs/apifox-grpc-sync.sh'
+      - 'scripts/docs/apifox-grpc-sync.mjs'
       # 同步脚本或工作流自身改动时，重新跑一次，避免改动只在本地生效
       - 'scripts/docs/apifox-sync.sh'
       - 'scripts/docs/apifox-readme-sync.sh'
@@ -53,6 +58,11 @@ on:
         default: false
       sync_readme:
         description: 强制同步 README 文档（平时由 README.md 变更自动判断）
+        required: false
+        type: boolean
+        default: false
+      sync_grpc:
+        description: 强制同步 gRPC proto 契约（平时由 proto/** 或 gRPC 同步脚本变更自动判断）
         required: false
         type: boolean
         default: false
@@ -103,6 +113,7 @@ jobs:
       services: ${{ steps.plan.outputs.services }}
       count: ${{ steps.plan.outputs.count }}
       readme: ${{ steps.plan.outputs.readme }}
+      grpc: ${{ steps.plan.outputs.grpc }}
       dry_run: ${{ steps.plan.outputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
@@ -135,12 +146,18 @@ jobs:
             readme:
               - 'README.md'
               - 'scripts/docs/apifox-readme-sync.sh'
+            grpc:
+              - 'proto/**'
+              - 'scripts/docs/apifox-grpc-sync.sh'
+              - 'scripts/docs/apifox-grpc-sync.mjs'
 
       - id: plan
         name: 计算本次需要同步的内容
         env:
           MANUAL: ${{ inputs.services }}
           FORCE_README: ${{ inputs.sync_readme }}
+          FORCE_GRPC: ${{ inputs.sync_grpc }}
+          CHANGED_GRPC: ${{ steps.filter.outputs.grpc }}
           DRY_RUN: ${{ inputs.dry_run }}
           SHARED: ${{ steps.filter.outputs.shared }}
           CHANGED_README: ${{ steps.filter.outputs.readme }}
@@ -175,12 +192,18 @@ jobs:
             readme="true"
           fi
 
+          grpc="false"
+          if [ "${CHANGED_GRPC:-false}" = "true" ] || [ "${FORCE_GRPC:-false}" = "true" ]; then
+            grpc="true"
+          fi
+
           dry_run="false"
           if [ "${DRY_RUN:-false}" = "true" ]; then dry_run="true"; fi
 
           echo "services=${list[*]:-}" >> "$GITHUB_OUTPUT"
           echo "count=${#list[@]}" >> "$GITHUB_OUTPUT"
           echo "readme=$readme" >> "$GITHUB_OUTPUT"
+          echo "grpc=$grpc" >> "$GITHUB_OUTPUT"
           echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
 
           {
@@ -191,13 +214,14 @@ jobs:
             echo "| 触发 | \`${{ github.event_name }}\`（\`${{ github.ref_name }}\`）|"
             echo "| 接口服务 | \`${list[*]:-无}\` |"
             echo "| 同步 README | $readme |"
+            echo "| 同步 gRPC proto | $grpc |"
             echo "| dry-run | $dry_run |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "${#list[@]}" -eq 0 ] && [ "$readme" != "true" ]; then
-            echo "::notice::OpenAPI 产物与 README 都没有变更，跳过同步"
+          if [ "${#list[@]}" -eq 0 ] && [ "$readme" != "true" ] && [ "$grpc" != "true" ]; then
+            echo "::notice::OpenAPI 产物、README 与 proto 都没有变更，跳过同步"
           else
-            echo "::notice::本次同步：接口 [${list[*]:-无}]，README $readme"
+            echo "::notice::本次同步：接口 [${list[*]:-无}]，README $readme，gRPC proto $grpc"
           fi
 
   # ---------------------------------------------------------------------------
@@ -207,7 +231,7 @@ jobs:
   sync:
     name: 同步到 Apifox
     needs: changes
-    if: needs.changes.result == 'success' && (needs.changes.outputs.count != '0' || needs.changes.outputs.readme == 'true')
+    if: needs.changes.result == 'success' && (needs.changes.outputs.count != '0' || needs.changes.outputs.readme == 'true' || needs.changes.outputs.grpc == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 回写 .apifox/ 的数据模型指纹基线需要写权限；
@@ -289,6 +313,25 @@ jobs:
           fi
           echo "执行: bash scripts/docs/apifox-readme-sync.sh ${args[*]}"
           bash scripts/docs/apifox-readme-sync.sh "${args[@]}"
+
+      # gRPC proto：独立通道，走 Apifox 原生 project-data-sources 导入到 rpc-modules，不碰 HTTP 接口
+      - name: 同步 gRPC proto 契约
+        if: needs.changes.outputs.grpc == 'true'
+        env:
+          DRY_RUN: ${{ needs.changes.outputs.dry_run }}
+          # gRPC 独立项目 ID 不配时会回退到 APIFOX_PROJECT_ID（若它是 HTTP 项目只会产生不可见数据），生产配置请务必设置该 Variable
+          APIFOX_GRPC_PROJECT_ID: ${{ vars.APIFOX_GRPC_PROJECT_ID }}
+          APIFOX_GRPC_BRANCH_ID: ${{ vars.APIFOX_GRPC_BRANCH_ID }}
+        run: |
+          set -euo pipefail
+          # 脚本用 protobufjs 解析根目录 proto/ 构造 CustomSpec，按 lockfile 安装 nestjs 依赖（含 @grpc/proto-loader 带入的 protobufjs）
+          npm ci --prefix nestjs --ignore-scripts --no-audit --no-fund
+          args=()
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=( --dry-run )
+          fi
+          echo "执行: bash scripts/docs/apifox-grpc-sync.sh ${args[*]}"
+          bash scripts/docs/apifox-grpc-sync.sh "${args[@]}"
 
       # 数据模型指纹是「Apifox 项目已同步到哪个模型版本」的共享基线，
       # 不回写的话下次 CI 会一直误判为「模型有变」而按覆盖模式同步（冲掉手工 Mock 与示例）

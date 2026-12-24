@@ -64,6 +64,17 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 - 此检查验证路由与方法，不验证请求/响应字段 schema；字段结构仍需具名 DTO、OpenAPI 文档一致性和对应业务测试共同保证
 - 新增或修改动态路径写法时，扩展检查器的解析规则并为该写法补测试，不要添加绕过规则的忽略清单
 
+### 内部 gRPC / Proto 契约变更收尾清单
+
+凡是新增、修改、删除内部接口的 proto 契约、内部 HTTP DTO/VO 字段或 gRPC 路由映射，除各服务常规代码校验外必须按序走完：
+
+1. 先 `./mix swag <service>` 更新对应服务的 `docs/openapi.json`（`gen-proto.py` 从它读取组件 schema），路由或幂等属性有变时同步更新 `scripts/codegen/grpc-rpc-routes.json`；若 `proto/fastapi/search/search.proto` 手写契约改动则直接编辑
+2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移
+3. 有 `buf` 时跑 `buf lint` 与 `buf breaking --against origin/prod`（`FILE_NO_DELETE` 豁免只放行文件名调整；字段编号、类型或删减字段变更必须按兼容规则处理，不可强推）
+4. 按受影响服务执行 `./mix format <service>` → `./mix lint <service>` → `./mix compile <service>` → `./mix test <service>`，并做一次连续两次 `gen-grpc.sh` 零 diff 检查（CI `docs-consistency` 也会做同样检查）
+5. 文档同步两条通道都要执行：HTTP 侧照常 `./mix swag-check` 与 `./mix apifox <service>`；gRPC 侧额外执行 `./mix apifox --grpc`（要求 `APIFOX_GRPC_PROJECT_ID` 指向 `GRPC` 类型项目，自动按服务目录分组并回读自检）
+6. gRPC 流量直连各服务 `18081~18084` 端口，不经网关；确认 `gateway/` 无多余改动，且四服务 `.env.example` 的 gRPC 环境变量保持无服务名前缀的 `GRPC_SERVER_*` / `GRPC_CLIENT_*` 统一命名
+
 ### 第一步：生成静态 OpenAPI 文档（必做）
 
 ```bash
@@ -144,6 +155,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 - **责任人只补新增接口**：脚本先用一次 `apifox endpoint list` 取现有接口清单（`method path`），与产物求差集后只给新增接口注入扩展。原因是 Apifox 对「无差异导入」按不变处理（本地实测 `新增 0 / 更新 0 / 忽略 0 / 失败 0`），而每轮给全部接口重写扩展会让所有接口都被判定为已修改（修改时间与变更历史被刷新）；稳态下导入的就是原文档，计数全 0。要整体重写责任人时置 `APIFOX_MAINTAINER_FORCE=true`（此时退回逐接口全量注入）
 - 该扩展会被 Apifox 保留在接口 `oasExtensions` 里并在文档页多渲染一行 `x-apifox-maintainer`，**只有真的注入过**才会再导入一次不带扩展的原文档把它清掉（`APIFOX_MAINTAINER_CLEAN_EXTENSION=false` 可保留，此时按全量注入以保证每轮导入内容与 Apifox 现存一致），责任人字段不受影响
 - 令牌等同账号密码，脚本输出不回显令牌，根目录 `.env` 已被 `.gitignore` 忽略
+- **gRPC proto 契约同步走独立原生通道**：`./mix apifox --grpc [service...]`（`scripts/docs/apifox-grpc-sync.sh` → `apifox-grpc-sync.mjs`）用 `protobufjs` 把根 `proto/` 构造为 CustomSpec，经 Apifox 原生 `project-data-sources` 接口导入为 `rpc-modules`（不碰 HTTP 接口/模型），按 `location` 幂等 PUT/POST，自动建/复用 `fastapi`/`gozero`/`nestjs`/`spring` 四个服务目录（`rpcFolder`）并把 proto 模块归入对应目录，再回读校验方法数、模型引用与目录树分组可见性（目标项目优先取 `APIFOX_GRPC_PROJECT_ID`，须为 `GRPC` 类型项目，HTTP 类型项目的左侧目录树不展示 `rpcModule`）；改了 `proto/` 或 DTO 字段重生成后，除 `./mix apifox` 外按需执行 `./mix apifox --grpc`（CI `apifox-sync.yml` 在 prod 的 `proto/**` 变更时也会自动同步）
 - `./mix apifox` 现在一次做完两件事：接口走开放 API 导入，README 走 Apifox CLI（`doc create` / `doc update`）写入 `APIFOX_README_DOC_ID` 指定的项目 Markdown 文档；README 目标未配置或未装 CLI 时该步骤跳过并提示，不影响接口导入。`--no-readme` 只同步接口，`--create-readme` 首次创建 README 文档，单独同步用 `./mix apifox-readme`
 - **WebSocket 接口走独立通道**：Apifox CLI 有 `websocket list/get/create/update/delete` 命令族（顶层 `--help` 不列出，由 `cli-schema list` 的 `websocket-create` / `websocket-update` 暴露），与 HTTP 接口的 `import-openapi` 互不影响。`apifox-sync.sh` 对 gozero 额外执行一步：读 `gozero/app/docs/websocket.json` → `websocket list` 按 `path` 匹配接口 ID → `websocket get` 取完整资源 → **先比对现有 `description`/`tags` 与产物是否一致，一致则跳过 update（不刷新修改时间与变更历史）** → 不一致才只覆盖这两个字段 → `cli-schema validate websocket-update` 校验 → `websocket update`；日志中的「未变跳过」即比对后无需更新的数量，不代表同步失败
 - WebSocket 同步**不碰** `name`、`parameters`、`commonParameters`、`folderId`、`moduleId`：这些由 Apifox 侧手工维护（浏览器 WebSocket 无法自定义请求头，`token` 是以 query 参数手工补的）。`websocket-update` 的 `additionalProperties` 为 false 且不是 JSON Patch，必须提交完整结构，所以脚本先 `get` 再在完整结构上替换，并剔除 `id` / `projectId` / `createdAt` 等只读字段，否则结构校验失败

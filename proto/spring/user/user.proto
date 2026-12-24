@@ -1,0 +1,428 @@
+syntax = "proto3";
+
+package spring.user;
+
+option go_package = "app/internal/rpc/spring/userpb;userpb";
+
+// UserInternalService 承载 spring 服务 user 域内部强类型接口契约
+service UserInternalService {
+  // GetAllAiUsers 对应内部 HTTP 接口：GET /users/internal/ai（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetAllAiUsers(GetAllAiUsersRequest) returns (GetAllAiUsersResponse);
+  // CreateAiUser 对应内部 HTTP 接口：POST /users/internal/ai（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc CreateAiUser(CreateAiUserRequest) returns (CreateAiUserResponse);
+  // UpdateAiUser 对应内部 HTTP 接口：PUT /users/internal/ai/{id}（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc UpdateAiUser(UpdateAiUserRequest) returns (UpdateAiUserResponse);
+  // GetUserById 对应内部 HTTP 接口：GET /users/internal/{id}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetUserById(GetUserByIdRequest) returns (GetUserByIdResponse);
+  // CreateGithubTokenTicket 对应内部 HTTP 接口：POST /users/internal/github/token-ticket（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc CreateGithubTokenTicket(CreateGithubTokenTicketRequest) returns (CreateGithubTokenTicketResponse);
+  // GetUsersByIds 对应内部 HTTP 接口：POST /users/internal/batch（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetUsersByIds(GetUsersByIdsRequest) returns (GetUsersByIdsResponse);
+  // GetUsersByName 对应内部 HTTP 接口：GET /users/internal/by-name（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetUsersByName(GetUsersByNameRequest) returns (GetUsersByNameResponse);
+  // FindOrCreateGithubUser 对应内部 HTTP 接口：POST /users/internal/github-user（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc FindOrCreateGithubUser(FindOrCreateGithubUserRequest) returns (FindOrCreateGithubUserResponse);
+  // BindGithubAccount 对应内部 HTTP 接口：POST /users/internal/github/bind（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc BindGithubAccount(BindGithubAccountRequest) returns (BindGithubAccountResponse);
+  // BindGoogleAccount 对应内部 HTTP 接口：POST /users/internal/google/bind（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc BindGoogleAccount(BindGoogleAccountRequest) returns (BindGoogleAccountResponse);
+  // FindOrCreateGoogleUser 对应内部 HTTP 接口：POST /users/internal/google-user（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc FindOrCreateGoogleUser(FindOrCreateGoogleUserRequest) returns (FindOrCreateGoogleUserResponse);
+  // CreateGoogleTokenTicket 对应内部 HTTP 接口：POST /users/internal/google/token-ticket（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc CreateGoogleTokenTicket(CreateGoogleTokenTicketRequest) returns (CreateGoogleTokenTicketResponse);
+  // FindOrCreateWechatUser 对应内部 HTTP 接口：POST /users/internal/wechat-miniprogram-user（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc FindOrCreateWechatUser(FindOrCreateWechatUserRequest) returns (FindOrCreateWechatUserResponse);
+  // CreateWechatTokenTicket 对应内部 HTTP 接口：POST /users/internal/wechat-miniprogram/token-ticket（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc CreateWechatTokenTicket(CreateWechatTokenTicketRequest) returns (CreateWechatTokenTicketResponse);
+  // ExchangeWechatToken 对应内部 HTTP 接口：POST /users/internal/wechat-miniprogram/token（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc ExchangeWechatToken(ExchangeWechatTokenRequest) returns (ExchangeWechatTokenResponse);
+  // BindWechatAccount 对应内部 HTTP 接口：POST /users/internal/wechat-miniprogram/bind（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc BindWechatAccount(BindWechatAccountRequest) returns (BindWechatAccountResponse);
+  // IsAdminUser 对应内部 HTTP 接口：GET /users/internal/is-admin/{id}（只读幂等，允许瞬时故障回退 HTTP）
+  rpc IsAdminUser(IsAdminUserRequest) returns (IsAdminUserResponse);
+  // GetNeo4jSyncUsers 对应内部 HTTP 接口：GET /users/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
+  rpc GetNeo4jSyncUsers(GetNeo4jSyncUsersRequest) returns (GetNeo4jSyncUsersResponse);
+}
+
+// GetAllAiUsers 强类型请求参数（GET /users/internal/ai）
+message GetAllAiUsersRequest {}
+
+// CreateAiUser 强类型请求参数（POST /users/internal/ai）
+message CreateAiUserRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  AiUserProfileDTO body = 1 [json_name = "body"];
+}
+
+// UpdateAiUser 强类型请求参数（PUT /users/internal/ai/{id}）
+message UpdateAiUserRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  AiUserProfileDTO body = 1 [json_name = "body"];
+  // path 参数 id
+  int64 id = 2 [json_name = "id"];
+}
+
+// GetUserById 强类型请求参数（GET /users/internal/{id}）
+message GetUserByIdRequest {
+  // path 参数 id
+  int64 id = 1 [json_name = "id"];
+}
+
+// CreateGithubTokenTicket 强类型请求参数（POST /users/internal/github/token-ticket）
+message CreateGithubTokenTicketRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GithubTokenTicketCreateDTO body = 1 [json_name = "body"];
+}
+
+// GetUsersByIds 强类型请求参数（POST /users/internal/batch）
+message GetUsersByIdsRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  BatchIdsDTO body = 1 [json_name = "body"];
+}
+
+// GetUsersByName 强类型请求参数（GET /users/internal/by-name）
+message GetUsersByNameRequest {
+  // query 参数 name
+  string name = 1 [json_name = "name"];
+}
+
+// FindOrCreateGithubUser 强类型请求参数（POST /users/internal/github-user）
+message FindOrCreateGithubUserRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GithubUserInternalDTO body = 1 [json_name = "body"];
+}
+
+// BindGithubAccount 强类型请求参数（POST /users/internal/github/bind）
+message BindGithubAccountRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  OAuthBindDTO body = 1 [json_name = "body"];
+}
+
+// BindGoogleAccount 强类型请求参数（POST /users/internal/google/bind）
+message BindGoogleAccountRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  OAuthBindDTO body = 1 [json_name = "body"];
+}
+
+// FindOrCreateGoogleUser 强类型请求参数（POST /users/internal/google-user）
+message FindOrCreateGoogleUserRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  OAuthIdentityDTO body = 1 [json_name = "body"];
+}
+
+// CreateGoogleTokenTicket 强类型请求参数（POST /users/internal/google/token-ticket）
+message CreateGoogleTokenTicketRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GithubTokenTicketCreateDTO body = 1 [json_name = "body"];
+}
+
+// FindOrCreateWechatUser 强类型请求参数（POST /users/internal/wechat-miniprogram-user）
+message FindOrCreateWechatUserRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  OAuthIdentityDTO body = 1 [json_name = "body"];
+}
+
+// CreateWechatTokenTicket 强类型请求参数（POST /users/internal/wechat-miniprogram/token-ticket）
+message CreateWechatTokenTicketRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GithubTokenTicketCreateDTO body = 1 [json_name = "body"];
+}
+
+// ExchangeWechatToken 强类型请求参数（POST /users/internal/wechat-miniprogram/token）
+message ExchangeWechatTokenRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GithubTokenExchangeDTO body = 1 [json_name = "body"];
+}
+
+// BindWechatAccount 强类型请求参数（POST /users/internal/wechat-miniprogram/bind）
+message BindWechatAccountRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  OAuthBindDTO body = 1 [json_name = "body"];
+}
+
+// IsAdminUser 强类型请求参数（GET /users/internal/is-admin/{id}）
+message IsAdminUserRequest {
+  // path 参数 id
+  int64 id = 1 [json_name = "id"];
+}
+
+// GetNeo4jSyncUsers 强类型请求参数（GET /users/internal/neo4j-sync）
+message GetNeo4jSyncUsersRequest {
+  // query 参数 updated_after
+  optional string updated_after = 1 [json_name = "updated_after"];
+}
+
+// GetAllAiUsers 强类型响应（GET /users/internal/ai，成功直接返回 data）
+message GetAllAiUsersResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserListVO data = 1 [json_name = "data"];
+}
+
+// CreateAiUser 强类型响应（POST /users/internal/ai，成功直接返回 data）
+message CreateAiUserResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserVO data = 1 [json_name = "data"];
+}
+
+// UpdateAiUser 强类型响应（PUT /users/internal/ai/{id}，成功直接返回 data）
+message UpdateAiUserResponse {}
+
+// GetUserById 强类型响应（GET /users/internal/{id}，成功直接返回 data）
+message GetUserByIdResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserVO data = 1 [json_name = "data"];
+}
+
+// CreateGithubTokenTicket 强类型响应（POST /users/internal/github/token-ticket，成功直接返回 data）
+message CreateGithubTokenTicketResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  GithubTokenTicketVO data = 1 [json_name = "data"];
+}
+
+// GetUsersByIds 强类型响应（POST /users/internal/batch，成功直接返回 data）
+message GetUsersByIdsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated UserVO data = 1 [json_name = "data"];
+}
+
+// GetUsersByName 强类型响应（GET /users/internal/by-name，成功直接返回 data）
+message GetUsersByNameResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated UserVO data = 1 [json_name = "data"];
+}
+
+// FindOrCreateGithubUser 强类型响应（POST /users/internal/github-user，成功直接返回 data）
+message FindOrCreateGithubUserResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserVO data = 1 [json_name = "data"];
+}
+
+// BindGithubAccount 强类型响应（POST /users/internal/github/bind，成功直接返回 data）
+message BindGithubAccountResponse {}
+
+// BindGoogleAccount 强类型响应（POST /users/internal/google/bind，成功直接返回 data）
+message BindGoogleAccountResponse {}
+
+// FindOrCreateGoogleUser 强类型响应（POST /users/internal/google-user，成功直接返回 data）
+message FindOrCreateGoogleUserResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserVO data = 1 [json_name = "data"];
+}
+
+// CreateGoogleTokenTicket 强类型响应（POST /users/internal/google/token-ticket，成功直接返回 data）
+message CreateGoogleTokenTicketResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  GithubTokenTicketVO data = 1 [json_name = "data"];
+}
+
+// FindOrCreateWechatUser 强类型响应（POST /users/internal/wechat-miniprogram-user，成功直接返回 data）
+message FindOrCreateWechatUserResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserVO data = 1 [json_name = "data"];
+}
+
+// CreateWechatTokenTicket 强类型响应（POST /users/internal/wechat-miniprogram/token-ticket，成功直接返回 data）
+message CreateWechatTokenTicketResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  GithubTokenTicketVO data = 1 [json_name = "data"];
+}
+
+// ExchangeWechatToken 强类型响应（POST /users/internal/wechat-miniprogram/token，成功直接返回 data）
+message ExchangeWechatTokenResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  UserLoginVO data = 1 [json_name = "data"];
+}
+
+// BindWechatAccount 强类型响应（POST /users/internal/wechat-miniprogram/bind，成功直接返回 data）
+message BindWechatAccountResponse {}
+
+// IsAdminUser 强类型响应（GET /users/internal/is-admin/{id}，成功直接返回 data）
+message IsAdminUserResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  optional bool data = 1 [json_name = "data"];
+}
+
+// GetNeo4jSyncUsers 强类型响应（GET /users/internal/neo4j-sync，成功直接返回 data）
+message GetNeo4jSyncUsersResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  repeated UserSyncVO data = 1 [json_name = "data"];
+}
+
+// AiUserProfileDTO 契约结构
+message AiUserProfileDTO {
+  // 邮箱
+  optional string email = 1 [json_name = "email"];
+  // 头像
+  optional string img = 2 [json_name = "img"];
+  // AI 用户名，新建时必填
+  optional string name = 3 [json_name = "name"];
+  // 签名
+  optional string signature = 4 [json_name = "signature"];
+}
+
+// AuthorizationVO 契约结构
+message AuthorizationVO {
+  // 绑定时间
+  optional string bound_at = 1 [json_name = "bound_at"];
+  // 第三方平台
+  optional string provider = 2 [json_name = "provider"];
+  // 第三方登录名
+  optional string provider_login = 3 [json_name = "provider_login"];
+  // 第三方主页
+  optional string provider_url = 4 [json_name = "provider_url"];
+}
+
+// 批量ID请求
+message BatchIdsDTO {
+  // ID列表
+  repeated int64 ids = 1 [json_name = "ids"];
+}
+
+// GitHub 登录票据换取令牌请求
+message GithubTokenExchangeDTO {
+  // 一次性登录票据
+  string ticket = 1 [json_name = "ticket"];
+}
+
+// 创建 GitHub 登录票据请求
+message GithubTokenTicketCreateDTO {
+  // 用户ID
+  int64 user_id = 1 [json_name = "user_id"];
+  // 用户名
+  string username = 2 [json_name = "username"];
+}
+
+// GitHub 登录票据
+message GithubTokenTicketVO {
+  // 有效期，单位秒
+  optional int64 expires_in = 1 [json_name = "expires_in"];
+  // 一次性登录票据
+  optional string ticket = 2 [json_name = "ticket"];
+}
+
+// GitHub 用户内部同步请求
+message GithubUserInternalDTO {
+  // 头像地址
+  optional string avatar_url = 1 [json_name = "avatar_url"];
+  // 邮箱
+  optional string email = 2 [json_name = "email"];
+  // GitHub 用户ID
+  string github_id = 3 [json_name = "github_id"];
+  // GitHub 登录名
+  string github_login = 4 [json_name = "github_login"];
+  // GitHub 显示名
+  optional string github_name = 5 [json_name = "github_name"];
+  // GitHub 主页地址
+  optional string github_url = 6 [json_name = "github_url"];
+}
+
+// OAuthBindDTO 契约结构
+message OAuthBindDTO {
+  // 已确认的第三方身份
+  OAuthIdentityDTO identity = 1 [json_name = "identity"];
+  // 本站用户 ID
+  int64 user_id = 2 [json_name = "user_id"];
+}
+
+// OAuthIdentityDTO 契约结构
+message OAuthIdentityDTO {
+  // 第三方头像
+  optional string avatar_url = 1 [json_name = "avatar_url"];
+  // 第三方邮箱
+  optional string email = 2 [json_name = "email"];
+  // 第三方扩展资料 JSON
+  optional string provider_data = 3 [json_name = "provider_data"];
+  // 第三方登录名
+  optional string provider_login = 4 [json_name = "provider_login"];
+  // 第三方展示名
+  optional string provider_name = 5 [json_name = "provider_name"];
+  // 第三方主页
+  optional string provider_url = 6 [json_name = "provider_url"];
+  // 第三方身份 ID
+  string provider_user_id = 7 [json_name = "provider_user_id"];
+}
+
+// 用户分页结果
+message UserListVO {
+  // 用户列表
+  repeated UserVO list = 1 [json_name = "list"];
+  // 总记录数
+  optional int64 total = 2 [json_name = "total"];
+}
+
+// 登录结果
+message UserLoginVO {
+  // 访问令牌
+  optional string access_token = 1 [json_name = "access_token"];
+  // 访问令牌有效期，单位秒
+  optional int64 expires_in = 2 [json_name = "expires_in"];
+  // 在线设备数
+  optional int64 online_device_count = 3 [json_name = "online_device_count"];
+  // 刷新令牌有效期，单位秒
+  optional int64 refresh_expires_in = 4 [json_name = "refresh_expires_in"];
+  // 刷新令牌
+  optional string refresh_token = 5 [json_name = "refresh_token"];
+  // 会话ID
+  optional string session_id = 6 [json_name = "session_id"];
+  // 令牌类型
+  optional string token_type = 7 [json_name = "token_type"];
+  // 用户ID
+  optional int64 user_id = 8 [json_name = "user_id"];
+  // 用户名
+  optional string username = 9 [json_name = "username"];
+}
+
+// 用户同步数据
+message UserSyncVO {
+  // 年龄
+  optional int64 age = 1 [json_name = "age"];
+  // 创建时间
+  optional string created_at = 2 [json_name = "created_at"];
+  // 邮箱
+  optional string email = 3 [json_name = "email"];
+  // 用户ID
+  optional int64 id = 4 [json_name = "id"];
+  // 头像地址
+  optional string img = 5 [json_name = "img"];
+  // 用户名
+  optional string name = 6 [json_name = "name"];
+  // 手机号
+  optional string phone = 7 [json_name = "phone"];
+  // 角色，如 user、admin、ai
+  optional string role = 8 [json_name = "role"];
+  // 个性签名
+  optional string signature = 9 [json_name = "signature"];
+  // 更新时间
+  optional string updated_at = 10 [json_name = "updated_at"];
+}
+
+// 用户视图
+message UserVO {
+  // 年龄
+  optional int64 age = 1 [json_name = "age"];
+  // 认证来源
+  optional string auth_provider = 2 [json_name = "auth_provider"];
+  // 第三方绑定列表
+  repeated AuthorizationVO authorizations = 3 [json_name = "authorizations"];
+  // 邮箱
+  optional string email = 4 [json_name = "email"];
+  // 用户ID
+  optional int64 id = 5 [json_name = "id"];
+  // 头像地址
+  optional string img = 6 [json_name = "img"];
+  // 最近登录时间
+  optional string last_login_at = 7 [json_name = "last_login_at"];
+  // 登录状态，1在线 0离线
+  optional int64 login_status = 8 [json_name = "login_status"];
+  // 用户名
+  optional string name = 9 [json_name = "name"];
+  // 在线设备数
+  optional int64 online_device_count = 10 [json_name = "online_device_count"];
+  // 密码
+  optional string password = 11 [json_name = "password"];
+  // 手机号
+  optional string phone = 12 [json_name = "phone"];
+  // 角色
+  optional string role = 13 [json_name = "role"];
+  // 个性签名
+  optional string signature = 14 [json_name = "signature"];
+}

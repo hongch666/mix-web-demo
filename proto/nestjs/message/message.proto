@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package nestjs.message;
+
+option go_package = "app/internal/rpc/nestjs/messagepb;messagepb";
+
+// MessageInternalService 承载 nestjs 服务 message 域内部强类型接口契约
+service MessageInternalService {
+  // SendEmailCode 对应内部 HTTP 接口：POST /email/internal/send-code（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc SendEmailCode(SendEmailCodeRequest) returns (SendEmailCodeResponse);
+  // SendSmsCode 对应内部 HTTP 接口：POST /sms/internal/send-code（非幂等写/操作，禁止运行时自动回退 HTTP）
+  rpc SendSmsCode(SendSmsCodeRequest) returns (SendSmsCodeResponse);
+}
+
+// SendEmailCode 强类型请求参数（POST /email/internal/send-code）
+message SendEmailCodeRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  InternalEmailCodeSendDto body = 1 [json_name = "body"];
+}
+
+// SendSmsCode 强类型请求参数（POST /sms/internal/send-code）
+message SendSmsCodeRequest {
+  // 原 HTTP JSON 请求体对应的强类型消息
+  InternalSmsCodeSendDto body = 1 [json_name = "body"];
+}
+
+// SendEmailCode 强类型响应（POST /email/internal/send-code，成功直接返回 data）
+message SendEmailCodeResponse {}
+
+// SendSmsCode 强类型响应（POST /sms/internal/send-code，成功直接返回 data）
+message SendSmsCodeResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SendSmsCodeData data = 1 [json_name = "data"];
+}
+
+// InternalEmailCodeSendDto 契约结构
+message InternalEmailCodeSendDto {
+  // 验证码
+  string code = 1 [json_name = "code"];
+  // 收件邮箱
+  string email = 2 [json_name = "email"];
+  // 过期时间（分钟）
+  optional double expire_minutes = 3 [json_name = "expire_minutes"];
+  // 验证码场景
+  string type = 4 [json_name = "type"];
+}
+
+// InternalSmsCodeSendDto 契约结构
+message InternalSmsCodeSendDto {
+  // 接收手机号
+  string phone = 1 [json_name = "phone"];
+  // 验证码场景
+  string type = 2 [json_name = "type"];
+}
+
+// 阿里云短信认证返回的验证码信息
+message SendSmsCodeData {
+  // 平台生成的验证码，由调用方写入缓存并负责校验
+  string code = 1 [json_name = "code"];
+}

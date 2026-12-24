@@ -7,6 +7,8 @@ import (
 
 	"app/common/client"
 	"app/common/constants"
+	"app/common/rpcclient"
+	"app/internal/rpc/searchpb"
 	"app/model/search"
 )
 
@@ -143,7 +145,11 @@ func parseSearchScriptParams(data any) (search.ScriptParamMapping, error) {
 // GetSearchWeights 从 FastAPI 获取搜索权重，走本地加 Redis 两级缓存，回源失败时降级返回本地旧值
 func (c *FastapiClient) GetSearchWeights(ctx context.Context) (search.SearchWeights, error) {
 	return c.searchWeightsCache.Get(ctx, constants.SEARCH_CONFIG_WEIGHTS_CACHE_KEY, func(loadCtx context.Context) (search.SearchWeights, error) {
-		return callWithGRPCFallback(loadCtx, c.getGRPCSettings(), c.logger, "GetSearchWeights", c.searchWeightsGRPC, c.loadSearchWeightsHTTP)
+		return rpcclient.CallWithFallback(loadCtx, c.rpcClient, searchpb.SearchInternalService_GetSearchWeights_FullMethodName, rpcclient.CallOptions{
+			Idempotent: true,
+			HTTPMethod: "GET",
+			HTTPPath:   "/algorithm/internal/search/weights",
+		}, c.searchWeightsGRPC, c.loadSearchWeightsHTTP)
 	})
 }
 
@@ -151,7 +157,11 @@ func (c *FastapiClient) GetSearchWeights(ctx context.Context) (search.SearchWeig
 // 返回使用 params.xxx 占位符的 Painless 脚本，由调用方通过 elastic.NewScript(script).Param(...) 传入权重后使用
 func (c *FastapiClient) GetSearchScript(ctx context.Context) (search.SearchScript, error) {
 	return c.searchScriptCache.Get(ctx, constants.SEARCH_CONFIG_SCRIPT_CACHE_KEY, func(loadCtx context.Context) (search.SearchScript, error) {
-		return callWithGRPCFallback(loadCtx, c.getGRPCSettings(), c.logger, "GetSearchScript", c.searchScriptGRPC, c.loadSearchScriptHTTP)
+		return rpcclient.CallWithFallback(loadCtx, c.rpcClient, searchpb.SearchInternalService_GetSearchScript_FullMethodName, rpcclient.CallOptions{
+			Idempotent: true,
+			HTTPMethod: "GET",
+			HTTPPath:   "/algorithm/internal/search/script",
+		}, c.searchScriptGRPC, c.loadSearchScriptHTTP)
 	})
 }
 
@@ -159,7 +169,11 @@ func (c *FastapiClient) GetSearchScript(ctx context.Context) (search.SearchScrip
 // 返回 weight_key → script_param_name 的映射关系，告诉 GoZero 每个权重值在 Painless 脚本中对应的 params.xxx 参数名
 func (c *FastapiClient) GetSearchScriptParams(ctx context.Context) (search.ScriptParamMapping, error) {
 	return c.searchScriptParamsCache.Get(ctx, constants.SEARCH_CONFIG_SCRIPT_PARAMS_CACHE_KEY, func(loadCtx context.Context) (search.ScriptParamMapping, error) {
-		return callWithGRPCFallback(loadCtx, c.getGRPCSettings(), c.logger, "GetSearchScriptParams", c.searchScriptParamsGRPC, c.loadSearchScriptParamsHTTP)
+		return rpcclient.CallWithFallback(loadCtx, c.rpcClient, searchpb.SearchInternalService_GetSearchScriptParams_FullMethodName, rpcclient.CallOptions{
+			Idempotent: true,
+			HTTPMethod: "GET",
+			HTTPPath:   "/algorithm/internal/search/script-params",
+		}, c.searchScriptParamsGRPC, c.loadSearchScriptParamsHTTP)
 	})
 }
 
