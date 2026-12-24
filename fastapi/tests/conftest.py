@@ -1,8 +1,29 @@
+import importlib
 import inspect
+import logging
 import os
-from collections.abc import Generator
+import pkgutil
+from collections.abc import Callable, Generator
+from typing import Any
 
+import dotenv
 import pytest
+
+
+def _disable_real_dotenv_loading() -> None:
+    """单元测试不读取开发者本机 .env，避免本地私有配置影响测试判定
+
+    config.py 通过 from dotenv import load_dotenv 绑定函数，必须在导入任何 app 模块之前
+    替换 dotenv.load_dotenv；CI 无 .env 同样跑全量测试，默认值以 application.yaml 与测试显式桩为准
+    """
+
+    def no_dotenv(*args: Any, **kwargs: Any) -> bool:
+        return False
+
+    dotenv.load_dotenv = no_dotenv
+
+
+_disable_real_dotenv_loading()
 
 
 def _disable_langsmith_tracing() -> None:
@@ -33,6 +54,8 @@ def _disable_langsmith_tracing() -> None:
 
 _disable_langsmith_tracing()
 
+_logger = logging.getLogger(__name__)
+
 
 @pytest.fixture(autouse=True)
 def block_real_redis(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
@@ -54,29 +77,74 @@ def block_real_redis(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, N
     yield
 
 
+def _iter_stateful_cache_clearable_factories() -> list[Callable[..., Any]]:
+    """收集持有可变状态且重建成本低的 lru_cache 工厂函数
+
+    范围：services 顶层工厂、cache.extend 下所有缓存单例工厂、用户权限管理器单例。
+    刻意不纳入 text splitter / LLM / SQL 工具等重初始化工厂，避免每条用例重建分词器拖慢测试
+    """
+    factories: dict[Any, None] = {}
+
+    def collect_from_module(module: Any) -> None:
+        if module is None:
+            return
+        for name in dir(module):
+            if name.startswith("_"):
+                continue
+            member = getattr(module, name, None)
+            if inspect.isfunction(member) and hasattr(member, "cache_clear"):
+                factories[member] = None
+
+    try:
+        services_module = importlib.import_module("app.internal.services")
+        collect_from_module(services_module)
+    except ImportError:
+        _logger.debug("跳过不可导入模块的缓存清理")
+
+    try:
+        extend_pkg = importlib.import_module("app.internal.cache.extend")
+        for info in pkgutil.iter_modules(getattr(extend_pkg, "__path__", [])):
+            module = importlib.import_module(f"app.internal.cache.extend.{info.name}")
+            collect_from_module(module)
+    except ImportError:
+        _logger.debug("跳过不可导入模块的缓存清理")
+
+    try:
+        permission_module = importlib.import_module(
+            "app.internal.agents.permissions.userPermissionManager"
+        )
+        collect_from_module(permission_module)
+    except ImportError:
+        _logger.debug("跳过不可导入模块的缓存清理")
+
+    return list(factories.keys())
+
+
+def _clear_factories(factories: list[Callable[..., Any]]) -> None:
+    for factory in factories:
+        cache_clear = getattr(factory, "cache_clear", None)
+        if cache_clear is not None:
+            cache_clear()
+
+
 @pytest.fixture(autouse=True)
 def clear_service_caches() -> Generator[None, None, None]:
-    """每个测试执行前后清空所有 lru_cache 服务工厂的单例缓存
-
-    自动扫描 services 包导出的成员，凡带有 cache_clear 属性的工厂函数一律重置，避免测试之间共享带状态的缓存实例
-    """
-    try:
-        import app.internal.services as services_module
-    except Exception:
-        services_module = None
-
-    if services_module is not None:
-        for name in dir(services_module):
-            if name.startswith("_"):
-                continue
-            member = getattr(services_module, name)
-            if inspect.isfunction(member) and hasattr(member, "cache_clear"):
-                member.cache_clear()
+    """每个测试执行前后清空有状态服务的 lru_cache 单例缓存，避免跨用例共享内存缓存与旧依赖引用"""
+    factories = _iter_stateful_cache_clearable_factories()
+    _clear_factories(factories)
     yield
-    if services_module is not None:
-        for name in dir(services_module):
-            if name.startswith("_"):
-                continue
-            member = getattr(services_module, name)
-            if inspect.isfunction(member) and hasattr(member, "cache_clear"):
-                member.cache_clear()
+    _clear_factories(factories)
+
+
+@pytest.fixture
+def router_auth(monkeypatch: pytest.MonkeyPatch) -> Generator[Any, None, None]:
+    """路由测试专用鉴权上下文：固定内部令牌假密钥，并禁止日志装饰器投递真实 RabbitMQ"""
+    from tests.internal.api.router_test_support import RouterAuth
+
+    api_log_module = importlib.import_module("app.core.decorators.apiLog")
+
+    async def noop_publish(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(api_log_module, "_send_api_log_to_queue_async", noop_publish)
+    yield RouterAuth(monkeypatch)
