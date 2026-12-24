@@ -2,8 +2,7 @@
 import { applySwaggerSnakeCase } from "./swaggerSnakeCase";
 
 describe("applySwaggerSnakeCase", () => {
-  // Verify the expected behavior of this unit test，验证该测试场景的预期行为
-  it("验证该测试场景的预期行为", () => {
+  it("递归转换 schema、参数、响应与示例为下划线命名", () => {
     const document = {
       components: {
         schemas: {
@@ -59,8 +58,7 @@ describe("applySwaggerSnakeCase", () => {
     ).toBeDefined();
   });
 
-  // 验证该测试场景的预期行为
-  it("验证该测试场景的预期行为", () => {
+  it("$ref 引用对象保持原引用不被替换", () => {
     const reference = { $ref: "#/components/schemas/User" };
     const document = {
       components: { schemas: { User: reference } },

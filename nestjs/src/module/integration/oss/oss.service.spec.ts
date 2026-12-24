@@ -27,8 +27,7 @@ describe("OssService", () => {
     jest.restoreAllMocks();
   });
 
-  // 验证该测试场景的预期行为
-  it("验证该测试场景的预期行为", async () => {
+  it("getFileUrl 按 bucket 与 endpoint 拼接文件访问地址", async () => {
     const service = createConfiguredService();
 
     expect(service.getFileUrl("articles/test.docx")).toBe(
@@ -36,8 +35,7 @@ describe("OssService", () => {
     );
   });
 
-  // 验证该测试场景的预期行为
-  it("验证该测试场景的预期行为", async () => {
+  it("onModuleInit 缺少 OSS 配置时抛出 BusinessException", async () => {
     const service = createService({}, logger);
 
     await expect(service.onModuleInit()).rejects.toBeInstanceOf(
@@ -45,8 +43,7 @@ describe("OssService", () => {
     );
   });
 
-  // 验证该测试场景的预期行为
-  it("验证该测试场景的预期行为", async () => {
+  it("uploadFile 默认按 ali-oss 策略上传并返回访问地址", async () => {
     const service = createConfiguredService();
     const uploadCalls: Array<[string, string]> = [];
     (
@@ -86,6 +83,30 @@ describe("OssService", () => {
       expect(uploadCalls).toEqual([[localFile, "test/upload.txt"]]);
     } finally {
       tCleanup(tempDir);
+    }
+  });
+
+  it("ali-oss 上传完成后立即清理超时定时器", async () => {
+    const service = createConfiguredService();
+    Object.assign(service as unknown as Record<string, unknown>, {
+      client: { put: jest.fn().mockResolvedValue({ url: "ok" }) },
+    });
+    const clearSpy = jest.spyOn(global, "clearTimeout");
+
+    try {
+      const upload = (
+        service as unknown as {
+          uploadFileWithAliOss: (
+            localFile: string,
+            ossFile: string,
+          ) => Promise<unknown>;
+        }
+      ).uploadFileWithAliOss("local.txt", "key.txt");
+
+      await expect(upload).resolves.toEqual({ url: "ok" });
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      clearSpy.mockRestore();
     }
   });
 
