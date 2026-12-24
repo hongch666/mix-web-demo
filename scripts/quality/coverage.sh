@@ -6,7 +6,8 @@
 #   service 可选值：spring、gozero、nestjs、fastapi，不指定时统计全部服务
 # 门禁阈值：默认行/语句覆盖率 >= 80%、分支覆盖率 >= 70%，可通过 COVERAGE_MIN_LINE / COVERAGE_MIN_BRANCH 调整
 # GoZero 语句覆盖率来自 go cover，分支覆盖率来自第三方工具 go-bcov（需 go install github.com/alx99/go-bcov@v1.0.4）
-# 返回码约定：0 表示通过，2 表示跳过（工具未安装），其它表示失败
+# 可选增量门禁：设置 COVERAGE_DIFF_BASE（如 origin/prod）时在全仓门禁通过后额外运行 diff-cover（需本地已安装）
+# 脚本整体返回码：0 全部通过，1 测试失败或覆盖率未达标，2 部分或全部服务因工具缺失跳过（CI_STRICT=1 时跳过按 1 处理）
 
 WORKDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -52,17 +53,17 @@ run_gozero_coverage() {
     (
         cd "$WORKDIR/gozero/app" &&
             go test ./... -count=1 -coverpkg=./... -coverprofile=coverage.out -covermode=atomic &&
-            go tool cover -func=coverage.out | tail -n 1 &&
             go tool cover -html=coverage.out -o coverage.html
     ) || return $?
-    echo "统计 GoZero 分支覆盖率（go-bcov）..."
+    echo "统计 GoZero 分支覆盖率（go-bcov）与 Cobertura 行覆盖报告..."
     (
         cd "$WORKDIR/gozero/app" &&
             "$PYTHON_BIN" "$WORKDIR/scripts/quality/coverage-gate.py" --filter-go-profile coverage.out coverage-branch.out &&
-            GOMAXPROCS=2 go-bcov -format sonar-cover-report < coverage-branch.out > coverage-branch.xml
+            GOMAXPROCS=2 go-bcov -format sonar-cover-report < coverage-branch.out > coverage-branch.xml &&
+            "$PYTHON_BIN" "$WORKDIR/scripts/quality/coverage-gate.py" --go-cobertura coverage.out coverage.xml
     ) || return $?
     rm -f "$WORKDIR/gozero/app/coverage-branch.out"
-    echo "GoZero 覆盖率报告: gozero/app/coverage.html（数据: gozero/app/coverage.out，分支: gozero/app/coverage-branch.xml）"
+    echo "GoZero 覆盖率报告: gozero/app/coverage.html（数据: gozero/app/coverage.out，分支: gozero/app/coverage-branch.xml，diff-cover 用: gozero/app/coverage.xml）"
 }
 
 run_nestjs_coverage() {
@@ -127,6 +128,7 @@ run_fastapi_coverage() {
 }
 
 FAILED_SERVICES=""
+SKIPPED_SERVICES=""
 
 for SERVICE in $SERVICES; do
     echo ""
@@ -165,6 +167,7 @@ for SERVICE in $SERVICES; do
                 FAILED_SERVICES="$FAILED_SERVICES $SERVICE"
             else
                 echo "Coverage skipped: $SERVICE (required tool not installed)"
+                SKIPPED_SERVICES="$SKIPPED_SERVICES $SERVICE"
             fi
             ;;
         *)
@@ -178,3 +181,10 @@ if [ -n "$FAILED_SERVICES" ]; then
     echo "Failed services:$FAILED_SERVICES"
     exit 1
 fi
+
+if [ -n "$SKIPPED_SERVICES" ]; then
+    echo "Skipped services (coverage not verified):$SKIPPED_SERVICES"
+    exit 2
+fi
+
+exit 0

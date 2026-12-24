@@ -4,19 +4,24 @@
 用法：
   python scripts/quality/coverage-gate.py <service> [service...]
   python scripts/quality/coverage-gate.py --filter-go-profile <input> <output>
+  python scripts/quality/coverage-gate.py --go-cobertura <input> <output>
 
 默认阈值：行/语句覆盖率 >= 80%，分支覆盖率 >= 70%，可通过环境变量
 COVERAGE_MIN_LINE 与 COVERAGE_MIN_BRANCH 调整。
+设置 COVERAGE_DIFF_BASE（如 origin/prod）时，在全仓门禁通过后额外调用本地
+diff-cover 校验相对目标分支的增量行覆盖率（阈值取 COVERAGE_MIN_LINE）。
 
 GoZero 的语句覆盖率来自 go cover 的 coverage.out，分支覆盖率来自第三方工具
-go-bcov 生成的 SonarQube 通用覆盖率报告（coverage-branch.xml，仅 if/switch 分支）。
-返回码：0 通过，1 未达标或报告缺失，2 无法识别的服务。
+go-bcov 生成的 SonarQube 通用覆盖率报告（coverage-branch.xml，仅 if/基础 switch 分支）。
+返回码：0 通过，1 未达标、报告缺失或报告无有效代码行，2 无法识别的服务。
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -24,6 +29,7 @@ from pathlib import Path
 WORKDIR = Path(__file__).resolve().parents[2]
 MIN_LINE = float(os.environ.get("COVERAGE_MIN_LINE", "80"))
 MIN_BRANCH = float(os.environ.get("COVERAGE_MIN_BRANCH", "70"))
+DIFF_COVER_BASE = os.environ.get("COVERAGE_DIFF_BASE", "").strip()
 
 
 def parse_jacoco(path: Path) -> tuple[float, float]:
@@ -37,6 +43,8 @@ def parse_jacoco(path: Path) -> tuple[float, float]:
             counters[kind] = (covered, missed + covered)
     line_covered, line_total = counters.get("LINE", (0, 0))
     branch_covered, branch_total = counters.get("BRANCH", (0, 0))
+    if line_total <= 0:
+        raise ValueError("JaCoCo 报告未包含可统计代码行，拒绝按满分放行")
     return percent(line_covered, line_total), percent(branch_covered, branch_total)
 
 
@@ -46,6 +54,8 @@ def parse_cobertura(path: Path) -> tuple[float, float]:
     line_total = int(root.attrib.get("lines-valid", "0"))
     branch_covered = int(root.attrib.get("branches-covered", "0"))
     branch_total = int(root.attrib.get("branches-valid", "0"))
+    if line_total <= 0:
+        raise ValueError("Cobertura 报告未包含可统计代码行，拒绝按满分放行")
     return percent(line_covered, line_total), percent(branch_covered, branch_total)
 
 
@@ -72,6 +82,10 @@ def is_go_generated(source: Path, cache: dict[Path, bool]) -> bool:
         generated = False
     cache[source] = generated
     return generated
+
+
+def go_rel_path(file_part: str) -> str:
+    return file_part.removeprefix("app/")
 
 
 def go_excluded(rel: str) -> bool:
@@ -103,12 +117,14 @@ def parse_go_profile(path: Path) -> tuple[float, float]:
     total = 0
     for loc, (stmts, count) in blocks.items():
         file_part = loc.split(":", 1)[0]
-        rel = file_part.removeprefix("app/")
+        rel = go_rel_path(file_part)
         if go_excluded(rel) or is_go_generated(WORKDIR / "gozero" / "app" / rel, cache):
             continue
         total += stmts
         if count > 0:
             covered += stmts
+    if total <= 0:
+        raise ValueError("GoZero 覆盖率报告过滤后可统计语句数为 0，拒绝按满分放行")
     branch_path = WORKDIR / "gozero" / "app" / "coverage-branch.xml"
     if not branch_path.is_file():
         raise FileNotFoundError(f"GoZero branch coverage report missing: {branch_path}")
@@ -126,6 +142,12 @@ def parse_sonar_branches(path: Path) -> float:
     return percent(covered, total)
 
 
+def keep_go_line(line: str, cache: dict[Path, bool]) -> bool:
+    file_part = line.split(":", 1)[0]
+    rel = go_rel_path(file_part)
+    return not (go_excluded(rel) or is_go_generated(WORKDIR / "gozero" / "app" / rel, cache))
+
+
 def write_filtered_go_profile(input_path: Path, output_path: Path) -> None:
     cache: dict[Path, bool] = {}
     kept: list[str] = ["mode: atomic"]
@@ -134,12 +156,115 @@ def write_filtered_go_profile(input_path: Path, output_path: Path) -> None:
             line = raw.strip()
             if not line or line.startswith("mode:"):
                 continue
-            file_part = line.split(":", 1)[0]
-            rel = file_part.removeprefix("app/")
-            if go_excluded(rel) or is_go_generated(WORKDIR / "gozero" / "app" / rel, cache):
-                continue
-            kept.append(line)
+            if keep_go_line(line, cache):
+                kept.append(line)
     output_path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
+def write_go_cobertura(input_path: Path, output_path: Path) -> None:
+    """把过滤后的 Go profile 转成 Cobertura 行覆盖 XML，供 diff-cover 消费"""
+    cache: dict[Path, bool] = {}
+    file_lines: dict[str, dict[int, int]] = {}
+    with input_path.open(encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("mode:"):
+                continue
+            if not keep_go_line(line, cache):
+                continue
+            loc, _, count = line.rsplit(" ", 2)
+            file_part, span = loc.split(":", 1)
+            start_text, end_text = span.split(",", 1)
+            start_line = int(start_text.split(".", 1)[0])
+            end_line = int(end_text.split(".", 1)[0])
+            hits = int(count)
+            rel = go_rel_path(file_part)
+            line_map = file_lines.setdefault(rel, {})
+            for line_no in range(start_line, end_line + 1):
+                line_map[line_no] = max(line_map.get(line_no, 0), hits)
+
+    packages: dict[str, list[str]] = {}
+    for rel in sorted(file_lines):
+        pkg = rel.rsplit("/", 1)[0] if "/" in rel else "."
+        packages.setdefault(pkg, []).append(rel)
+
+    all_covered = 0
+    all_total = 0
+    root = ET.Element("coverage", {"version": "1", "complexity": "0"})
+    sources = ET.SubElement(root, "sources")
+    ET.SubElement(sources, "source").text = (WORKDIR / "gozero" / "app").resolve().as_posix()
+    packages_node = ET.SubElement(root, "packages")
+
+    for pkg, files in packages.items():
+        pkg_covered = 0
+        pkg_total = 0
+        class_nodes: list[ET.Element] = []
+        for rel in files:
+            line_map = file_lines[rel]
+            covered = sum(1 for hits in line_map.values() if hits > 0)
+            total = len(line_map)
+            pkg_covered += covered
+            pkg_total += total
+            line_rate = covered / total if total else 1.0
+            class_node = ET.Element("class", {
+                "name": rel.rsplit("/", 1)[-1],
+                "filename": rel,
+                "line-rate": f"{line_rate:.4f}",
+                "branch-rate": "0",
+                "complexity": "0",
+            })
+            ET.SubElement(class_node, "methods")
+            lines_node = ET.SubElement(class_node, "lines")
+            for line_no in sorted(line_map):
+                ET.SubElement(lines_node, "line", {
+                    "number": str(line_no),
+                    "hits": str(line_map[line_no]),
+                })
+            class_nodes.append(class_node)
+        all_covered += pkg_covered
+        all_total += pkg_total
+        pkg_node = ET.Element("package", {
+            "name": pkg.replace("/", "."),
+            "line-rate": f"{pkg_covered / pkg_total if pkg_total else 1.0:.4f}",
+            "branch-rate": "0",
+            "complexity": "0",
+        })
+        classes_node = ET.SubElement(pkg_node, "classes")
+        for class_node in class_nodes:
+            classes_node.append(class_node)
+        packages_node.append(pkg_node)
+
+    root.attrib["lines-valid"] = str(all_total)
+    root.attrib["lines-covered"] = str(all_covered)
+    root.attrib["branches-valid"] = "0"
+    root.attrib["branches-covered"] = "0"
+    ET.indent(root, space="  ")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(root).write(output_path, encoding="utf-8", xml_declaration=True)
+
+
+def check_diff_coverage(service: str, report: Path) -> bool:
+    """调用本地 diff-cover 校验新增行覆盖率；显式开启时缺工具或执行异常一律失败。"""
+    exe = shutil.which("diff-cover")
+    if not exe:
+        print(
+            f"Coverage diff gate error ({service}): 已设置 COVERAGE_DIFF_BASE={DIFF_COVER_BASE}，"
+            "但未找到 diff-cover，请先执行 uv tool install diff-cover 或 pipx install diff-cover"
+        )
+        return False
+    cmd = [
+        exe,
+        str(report),
+        f"--compare-branch={DIFF_COVER_BASE}",
+        f"--fail-under={MIN_LINE:.2f}",
+    ]
+    print(f"[{service}] 增量行覆盖率门禁：对比 {DIFF_COVER_BASE}，阈值 >= {MIN_LINE:.1f}%（diff-cover 仅按行统计）")
+    try:
+        completed = subprocess.run(cmd, cwd=WORKDIR, check=False)
+    except OSError as exc:
+        print(f"Coverage diff gate error ({service}): 执行 diff-cover 失败：{exc}")
+        return False
+    return completed.returncode == 0
 
 
 def check_service(service: str) -> bool:
@@ -158,7 +283,7 @@ def check_service(service: str) -> bool:
     else:
         print(f"Unknown service: {service}")
         print("Available services: spring gozero nestjs fastapi")
-        return False if service else False
+        return False
 
     if not report.is_file():
         print(f"Coverage report missing for {service}: {report}")
@@ -166,8 +291,8 @@ def check_service(service: str) -> bool:
 
     try:
         line_rate, branch_rate = parser(report)
-    except FileNotFoundError as exc:
-        print(f"Coverage gate error: {exc}")
+    except (FileNotFoundError, ValueError, ET.ParseError) as exc:
+        print(f"Coverage gate error ({service}): {exc}")
         return False
 
     line_ok = line_rate >= MIN_LINE
@@ -177,7 +302,11 @@ def check_service(service: str) -> bool:
     branch_ok = branch_rate >= MIN_BRANCH
     branch_flag = "PASS" if branch_ok else "FAIL"
     print(f"[{service}] 分支覆盖率: {branch_rate:.1f}%（要求 >= {MIN_BRANCH:.1f}%）[{branch_flag}]")
-    return line_ok and branch_ok
+    if not (line_ok and branch_ok):
+        return False
+    if DIFF_COVER_BASE:
+        return check_diff_coverage(service, report)
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -188,12 +317,22 @@ def main(argv: list[str]) -> int:
         metavar=("INPUT", "OUTPUT"),
         help="按 GoZero 排除规则过滤 coverage.out 后写入 OUTPUT",
     )
+    parser.add_argument(
+        "--go-cobertura",
+        nargs=2,
+        metavar=("INPUT", "OUTPUT"),
+        help="把过滤后的 GoZero coverage.out 写成 Cobertura XML（供 diff-cover 使用）",
+    )
     parser.add_argument("services", nargs="*")
     args = parser.parse_args(argv)
 
     if args.filter_go_profile:
         input_path, output_path = (Path(p) for p in args.filter_go_profile)
         write_filtered_go_profile(input_path, output_path)
+        return 0
+    if args.go_cobertura:
+        input_path, output_path = (Path(p) for p in args.go_cobertura)
+        write_go_cobertura(input_path, output_path)
         return 0
 
     services = args.services or ["spring", "gozero", "nestjs", "fastapi"]

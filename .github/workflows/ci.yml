@@ -121,7 +121,7 @@ jobs:
           echo "::notice::受影响情况: $affected"
 
   # ---------------------------------------------------------------------------
-  # 质量门禁：复用本地同一套脚本（lint.sh / compile.sh / test.sh），判据完全一致
+  # 质量门禁：复用本地同一套脚本（lint.sh / compile.sh / coverage.sh），判据完全一致
   # 固定产出 4 个检查结果——未变更的服务快速通过（秒级 no-op），
   # 否则分支保护的 required checks 会永远停留在 Expected，PR 无法合并
   # ---------------------------------------------------------------------------
@@ -180,12 +180,12 @@ jobs:
             "$(go env GOPATH)/bin/golangci-lint"
           golangci-lint version
           # GOWORK=off：仓库根目录有 go.work，workspace 模式下 go install pkg@version 会报错
-          # 固定版本拉取失败时回退 latest，避免上游仓库抖动阻断门禁
+          # goctl 固定版本拉取失败时回退 latest，避免上游仓库抖动阻断门禁
           GOWORK=off go install "github.com/zeromicro/go-zero/tools/goctl@${GOCTL_VERSION}" \
             || GOWORK=off go install github.com/zeromicro/go-zero/tools/goctl@latest
           goctl --version
-          GOWORK=off go install "github.com/alx99/go-bcov@${GO_BCOV_VERSION}" \
-            || GOWORK=off go install github.com/alx99/go-bcov@latest
+          # go-bcov 决定分支覆盖率口径，不做 @latest 回退：拉不到固定版本直接失败，重跑 CI 而非静默换版本
+          GOWORK=off go install "github.com/alx99/go-bcov@${GO_BCOV_VERSION}"
           command -v "$(go env GOPATH)/bin/go-bcov"
 
       # ---------- nestjs：Node 20 + npm（脚本走 npm run lint / tsc，不用 bun） ----------
@@ -219,16 +219,16 @@ jobs:
         run: echo "$PWD/fastapi/.venv/bin" >> "$GITHUB_PATH"
 
       # ---------- 统一门禁 ----------
-      - name: lint → compile → test
+      - name: lint → compile
         if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           SVC="${{ matrix.service }}"
           bash scripts/quality/lint.sh "$SVC"
           bash scripts/quality/compile.sh "$SVC"
-          bash scripts/quality/test.sh "$SVC"
 
-      # 覆盖率门禁：默认行/语句覆盖率不低于 80%、分支覆盖率不低于 70%（GoZero 分支由 go-bcov 统计 if/switch）
+      # 全量单元测试与覆盖率门禁合一：coverage.sh 内部已完整跑单测并在失败时非零退出，不再重复执行 test.sh
+      # 默认行/语句覆盖率不低于 80%、分支覆盖率不低于 70%（GoZero 分支由 go-bcov 统计 if/switch）
       - name: coverage
         if: steps.gate.outputs.run == 'true'
         run: |
@@ -246,6 +246,7 @@ jobs:
             gozero/app/coverage.out
             gozero/app/coverage.html
             gozero/app/coverage-branch.xml
+            gozero/app/coverage.xml
             nestjs/coverage/**
             fastapi/htmlcov/**
             fastapi/coverage.xml
@@ -433,5 +434,5 @@ jobs:
         PR=${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || '非 PR 触发' }}
       note: |
         常见原因：lint / 编译 / 单测未通过，或改了接口没重新生成 OpenAPI 产物
-        本地复现：./mix lint <service>、./mix compile <service>、./mix test <service>、./mix coverage <service>
+        本地复现（与 CI 顺序一致）：./mix lint <service> && ./mix compile <service> && ./mix coverage <service>（coverage 已含全量单测）
         文档类失败：./mix swag <service> 后把产物与服务代码一起提交

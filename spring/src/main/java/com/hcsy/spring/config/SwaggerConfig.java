@@ -265,7 +265,6 @@ public class SwaggerConfig {
     }
 
     /** 递归处理组合模式中的可空属性 */
-    @SuppressWarnings("rawtypes")
     private void transformSchemaListNullable(List<Schema> schemas) {
         if (schemas == null) {
             return;
@@ -392,8 +391,8 @@ public class SwaggerConfig {
         return List.of();
     }
 
-    /** 黑名单 JSON 候选路径：环境变量（swag-init.sh 注入）优先，再试常见工作目录 */
-    private List<Path> gatewayBlocklistCandidates() {
+    /** 黑名单 JSON 候选路径：环境变量（swag-init.sh 注入）优先，再试常见工作目录；包私有便于测试覆写为临时目录 */
+    List<Path> gatewayBlocklistCandidates() {
         List<Path> candidates = new ArrayList<>();
         String configured = System.getenv("GATEWAY_BLOCKLIST_JSON");
         if (configured != null && !configured.isBlank()) {
@@ -450,7 +449,6 @@ public class SwaggerConfig {
     }
 
     /** 注册统一错误响应的 schema，结构与 Result.error(code, msg) 的实际输出一致 */
-    @SuppressWarnings({ "rawtypes" })
     private void registerErrorSchema(OpenAPI openApi) {
         if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
             return;
@@ -479,7 +477,6 @@ public class SwaggerConfig {
      * swagger-models 的 type 与 types 分别标注 @OpenAPI30 与 @OpenAPI31，
      * springdoc 以 openapi_3_1 输出时只认 types 集合，两个字段必须同时写入
      */
-    @SuppressWarnings({ "rawtypes" })
     private Schema typedSchema(String type, String description) {
         Schema schema = new Schema();
         schema.setType(type);
@@ -524,7 +521,6 @@ public class SwaggerConfig {
     /**
      * 递归将 schema 的属性、必填项与默认值转换为下划线命名
      */
-    @SuppressWarnings({ "rawtypes" })
     private void transformSchema(Schema<?> schema) {
         if (schema == null) {
             return;
@@ -572,7 +568,6 @@ public class SwaggerConfig {
     /**
      * 批量转换 allOf/anyOf/oneOf 组合 schema 列表
      */
-    @SuppressWarnings("rawtypes")
     private void transformSchemaList(List<Schema> schemas) {
         if (schemas == null) {
             return;
