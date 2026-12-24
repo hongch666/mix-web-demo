@@ -94,11 +94,7 @@ gozero/app/nacos/
 gozero/app/*.test
 
 # Coverage and profiling
-gozero/app/coverage.out
-gozero/app/coverage.html
-gozero/app/coverage-branch.out
-gozero/app/coverage-branch.xml
-gozero/app/coverage.xml
+gozero/app/coverage/
 gozero/app/profile.out
 
 # IDE/editor settings
@@ -167,9 +163,7 @@ fastapi/.env.docker
 fastapi/.python-version
 
 # FastAPI 覆盖率产物
-fastapi/.coverage
-fastapi/coverage.xml
-fastapi/htmlcov/
+fastapi/coverage/
 
 **/*.pyc
 
