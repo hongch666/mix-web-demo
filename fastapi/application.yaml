@@ -119,6 +119,11 @@ internal_token:
   secret: ${INTERNAL_TOKEN_SECRET:}
   expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 令牌有效期（毫秒）
 
+# gRPC 内部服务配置
+grpc:
+  enabled: ${FASTAPI_GRPC_ENABLED:true} # 是否启用 gRPC 服务端
+  port: ${FASTAPI_GRPC_PORT:18084} # gRPC 监听端口
+
 # 远程调用配置
 remote_call:
   timeout: 30 # 统一请求超时时间（秒）
