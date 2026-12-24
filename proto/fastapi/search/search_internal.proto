@@ -1,0 +1,127 @@
+syntax = "proto3";
+
+package fastapi.search;
+
+option go_package = "app/internal/rpc/searchpb;searchpb";
+
+// 内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
+service SearchInternalService {
+  // 图谱搜索增强召回
+  rpc EnhanceGraph(EnhanceGraphRequest) returns (EnhanceGraphResponse);
+  // 向量搜索增强召回
+  rpc EnhanceVector(EnhanceVectorRequest) returns (EnhanceVectorResponse);
+  // 获取搜索排序权重配置
+  rpc GetSearchWeights(GetSearchWeightsRequest) returns (GetSearchWeightsResponse);
+  // 获取 ES Painless 搜索脚本模板
+  rpc GetSearchScript(GetSearchScriptRequest) returns (GetSearchScriptResponse);
+  // 获取脚本参数名映射
+  rpc GetSearchScriptParams(GetSearchScriptParamsRequest) returns (GetSearchScriptParamsResponse);
+}
+
+// 图谱增强请求
+message EnhanceGraphRequest {
+  int64 user_id = 1;
+  string keyword = 2;
+  repeated int64 article_ids = 3;
+  string category_name = 4;
+  string sub_category_name = 5;
+  repeated string tags = 6;
+  int32 limit = 7;
+  string mode = 8;
+}
+
+// 图谱关系证据
+message GraphRelation {
+  string type = 1;
+  string name = 2;
+  double score = 3;
+  string reason = 4;
+}
+
+// 图谱增强条目
+message GraphEnhanceItem {
+  int64 article_id = 1;
+  double graph_score = 2;
+  string reason = 3;
+  repeated GraphRelation relations = 4;
+  repeated string matched_tags = 5;
+  repeated string matched_paths = 6;
+}
+
+// 图谱增强响应
+message EnhanceGraphResponse {
+  repeated GraphEnhanceItem items = 1;
+}
+
+// 向量增强请求
+message EnhanceVectorRequest {
+  int64 user_id = 1;
+  string keyword = 2;
+  repeated int64 article_ids = 3;
+  string category_name = 4;
+  string sub_category_name = 5;
+  repeated string tags = 6;
+  int32 limit = 7;
+  int32 top_k = 8;
+  string mode = 9;
+}
+
+// 向量匹配片段
+message VectorMatchedChunk {
+  int64 article_id = 1;
+  string title = 2;
+  int32 chunk_index = 3;
+  double score = 4;
+  string content = 5;
+}
+
+// 向量增强条目
+message VectorEnhanceItem {
+  int64 article_id = 1;
+  double vector_score = 2;
+  string reason = 3;
+  repeated VectorMatchedChunk matched_chunks = 4;
+}
+
+// 向量增强响应
+message EnhanceVectorResponse {
+  repeated VectorEnhanceItem items = 1;
+}
+
+// 获取搜索权重请求
+message GetSearchWeightsRequest {}
+
+// 单个权重项
+message ScoreWeightItem {
+  string key = 1;
+  double value = 2;
+  string description = 3;
+}
+
+// 搜索权重响应
+message GetSearchWeightsResponse {
+  repeated ScoreWeightItem weights = 1;
+}
+
+// 获取搜索脚本请求
+message GetSearchScriptRequest {}
+
+// 搜索脚本响应
+message GetSearchScriptResponse {
+  string es_script = 1;
+}
+
+// 获取脚本参数映射请求
+message GetSearchScriptParamsRequest {}
+
+// 脚本参数映射项
+message ScriptParamItem {
+  string weight_key = 1;
+  string param_name = 2;
+  string description = 3;
+}
+
+// 脚本参数映射响应
+message GetSearchScriptParamsResponse {
+  repeated ScriptParamItem script_params = 1;
+}
