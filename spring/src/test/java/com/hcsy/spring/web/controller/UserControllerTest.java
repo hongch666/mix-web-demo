@@ -1,7 +1,8 @@
 package com.hcsy.spring.web.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -9,10 +10,13 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.hcsy.spring.application.service.ImageCaptchaService;
 import com.hcsy.spring.application.service.TokenService;
@@ -20,30 +24,23 @@ import com.hcsy.spring.application.service.UserService;
 import com.hcsy.spring.application.service.UserService.EmailCodeSendOutcome;
 import com.hcsy.spring.application.service.UserService.SmsCodeSendOutcome;
 import com.hcsy.spring.common.constants.HeaderNames;
-import com.hcsy.spring.common.constants.HttpCode;
-import com.hcsy.spring.common.exceptions.BusinessException;
-import com.hcsy.spring.common.utils.UserContext;
-import com.hcsy.spring.entity.dto.AdminResetPasswordDTO;
+import com.hcsy.spring.common.utils.SimpleLogger;
+import com.hcsy.spring.config.JacksonConfig;
 import com.hcsy.spring.entity.dto.AiUserProfileDTO;
 import com.hcsy.spring.entity.dto.AuthIdentityDTO;
-import com.hcsy.spring.entity.dto.BatchIdsDTO;
 import com.hcsy.spring.entity.dto.BindEmailDTO;
 import com.hcsy.spring.entity.dto.BindPhoneDTO;
-import com.hcsy.spring.entity.dto.EmailCodeSendDTO;
 import com.hcsy.spring.entity.dto.EmailLoginDTO;
 import com.hcsy.spring.entity.dto.GithubTokenExchangeDTO;
 import com.hcsy.spring.entity.dto.GithubTokenTicketCreateDTO;
-import com.hcsy.spring.entity.dto.GithubUserInternalDTO;
 import com.hcsy.spring.entity.dto.LoginDTO;
 import com.hcsy.spring.entity.dto.OAuthBindDTO;
 import com.hcsy.spring.entity.dto.OAuthIdentityDTO;
 import com.hcsy.spring.entity.dto.RefreshTokenDTO;
 import com.hcsy.spring.entity.dto.ResetPasswordDTO;
-import com.hcsy.spring.entity.dto.SmsCodeSendDTO;
 import com.hcsy.spring.entity.dto.SmsLoginDTO;
 import com.hcsy.spring.entity.dto.SmsResetPasswordDTO;
 import com.hcsy.spring.entity.dto.UserCreateDTO;
-import com.hcsy.spring.entity.dto.UserQueryDTO;
 import com.hcsy.spring.entity.dto.UserRegisterDTO;
 import com.hcsy.spring.entity.dto.UserUpdateDTO;
 import com.hcsy.spring.entity.po.User;
@@ -59,507 +56,434 @@ import com.hcsy.spring.entity.vo.UserVO;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
-import reactor.util.context.Context;
 
-@ExtendWith(MockitoExtension.class)
+@WebFluxTest(controllers = UserController.class)
+@Import(JacksonConfig.class)
 class UserControllerTest {
 
-    @Mock
+    private static final String DIGEST = "a".repeat(64);
+
+    @Autowired
+    private WebTestClient client;
+
+    @MockBean
     private UserService userService;
-    @Mock
+    @MockBean
     private TokenService tokenService;
-    @Mock
+    @MockBean
     private ImageCaptchaService imageCaptchaService;
-    @InjectMocks
-    private UserController controller;
+    @MockBean
+    private SimpleLogger simpleLogger;
 
     @Test
-    @DisplayName("分页与全量用户查询返回对应结果")
+    @DisplayName("分页与全量用户查询通过 HTTP 查询参数与路由返回结果")
     void listUsersQueriesReturnResults() {
         UserListVO list = new UserListVO();
         when(userService.listUsersWithFilter(1, 10, "alice")).thenReturn(Mono.just(list));
         when(userService.getAllUsers(null)).thenReturn(Mono.just(list));
         when(userService.getAllAiUsers()).thenReturn(Mono.just(list));
-        UserQueryDTO query = new UserQueryDTO();
-        query.setUsername("alice");
 
-        StepVerifier.create(controller.listUsers(query))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(list))
-            .verifyComplete();
-        StepVerifier.create(controller.getAllUsers())
-            .assertNext(result -> assertThat(result.getData()).isSameAs(list))
-            .verifyComplete();
-        StepVerifier.create(controller.getAllAiUsers())
-            .assertNext(result -> assertThat(result.getData()).isSameAs(list))
-            .verifyComplete();
-        StepVerifier.create(controller.getAllAiUsersInternal())
-            .assertNext(result -> assertThat(result.getData()).isSameAs(list))
-            .verifyComplete();
+        client.get().uri("/users?username=alice").exchange()
+            .expectStatus().isOk().expectBody().jsonPath("$.code").value(equalTo(200));
+        client.get().uri("/users/all").exchange().expectStatus().isOk();
+        client.get().uri("/users/ai").exchange().expectStatus().isOk();
+        client.get().uri("/users/internal/ai").exchange().expectStatus().isOk();
     }
 
     @Test
-    @DisplayName("AI用户创建与更新返回对应成功结果")
-    void aiUserEndpointsReturnSuccess() {
+    @DisplayName("AI 用户创建与更新走 HTTP JSON 绑定，邮箱格式非法时返回 400")
+    void aiUserEndpointsBindJsonAndValidateEmail() {
         User user = new User();
         user.setId(3L);
         user.setName("ai-user");
         AiUserProfileDTO profile = new AiUserProfileDTO("ai-user", "a@b.com", null, null);
-        when(userService.createAiUser(profile)).thenReturn(Mono.just(user));
-        when(userService.updateAiUser(3L, profile)).thenReturn(Mono.empty());
+        when(userService.createAiUser(any(AiUserProfileDTO.class))).thenReturn(Mono.just(user));
+        when(userService.updateAiUser(eq(3L), any(AiUserProfileDTO.class))).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.createAiUser(profile))
-            .assertNext(result -> assertThat(result.getData().getName()).isEqualTo("ai-user"))
-            .verifyComplete();
-        StepVerifier.create(controller.updateAiUser(3L, profile))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        client.post().uri("/users/internal/ai").contentType(MediaType.APPLICATION_JSON).bodyValue(profile)
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.data.name").value(equalTo("ai-user"));
+        client.put().uri("/users/internal/ai/3").contentType(MediaType.APPLICATION_JSON).bodyValue(profile)
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/ai").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"name\":\"ai\",\"email\":\"not-an-email\"}")
+            .exchange().expectStatus().isBadRequest();
     }
 
     @Test
-    @DisplayName("创建与删除用户返回成功并正确解析批量ID")
-    void userWriteEndpointsReturnSuccess() {
+    @DisplayName("新增用户参数缺失返回 400，合法创建与批量删除解析正确")
+    void userWriteEndpointsValidateAndBind() {
         User user = new User();
         user.setId(9L);
         when(userService.createUser(any(UserCreateDTO.class))).thenReturn(Mono.just(user));
         when(userService.deleteUserAndStatusById(1L)).thenReturn(Mono.empty());
         when(userService.deleteUsersAndStatusByIds(List.of(1L, 2L))).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.addUser(new UserCreateDTO()))
-            .assertNext(result -> assertThat(result.getData()).isEqualTo(9L))
-            .verifyComplete();
-        StepVerifier.create(controller.deleteUser(1L))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.deleteUsers("1, 2,,"))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        UserCreateDTO createDto = new UserCreateDTO();
+        createDto.setName("bob");
+        client.post().uri("/users").contentType(MediaType.APPLICATION_JSON).bodyValue(createDto)
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.data").value(equalTo(9));
+        client.post().uri("/users").contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+            .exchange().expectStatus().isBadRequest();
+        client.delete().uri("/users/1").exchange().expectStatus().isOk();
+        client.delete().uri("/users/batch/1,2").exchange().expectStatus().isOk();
+
         verify(userService).deleteUsersAndStatusByIds(List.of(1L, 2L));
     }
 
     @Test
-    @DisplayName("查询用户详情存在时返回详情")
-    void getUserByIdReturnsDetail() {
+    @DisplayName("查询用户详情存在与缺失返回 200 与 HTTP 404")
+    void getUserByIdHandlesPresentAndMissing() {
         UserVO vo = new UserVO();
         vo.setId(1L);
         when(userService.getUserDetail(1L)).thenReturn(Mono.just(vo));
-
-        StepVerifier.create(controller.getUserById(1L))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(vo))
-            .verifyComplete();
-        StepVerifier.create(controller.getInternalUserById(1L))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("查询用户详情不存在时返回404")
-    void getUserByIdReturnsNotFoundWhenMissing() {
         when(userService.getUserDetail(2L)).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.getUserById(2L))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.NOT_FOUND))
-            .verify();
+        client.get().uri("/users/1").exchange().expectBody().jsonPath("$.data.id").value(equalTo(1));
+        client.get().uri("/users/internal/1").exchange().expectStatus().isOk();
+        client.get().uri("/users/2").exchange().expectStatus().isNotFound().expectBody().jsonPath("$.code")
+            .value(equalTo(404));
     }
 
     @Test
-    @DisplayName("更新用户信息与状态返回成功结果")
-    void updateUserEndpointsReturnSuccess() {
-        UserUpdateDTO dto = new UserUpdateDTO();
-        when(userService.updateUserInfo(dto, 1L)).thenReturn(Mono.empty());
+    @DisplayName("更新用户信息与状态通过请求头上下文传入当前用户")
+    void updateUserEndpointsUseContextAndQuery() {
+        when(userService.updateUserInfo(any(UserUpdateDTO.class), eq(1L))).thenReturn(Mono.empty());
         when(userService.updateUserStatus(1L, "online")).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.updateUser(dto)
-            .contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.updateUserStatus(1L, "online"))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        client.put().uri("/users").header(HeaderNames.USER_ID, "1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"id\":1,\"name\":\"alice\"}")
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.code").value(equalTo(200));
+
+        client.put().uri("/users/status/1?status=online")
+            .exchange().expectStatus().isOk();
+
+        verify(userService).updateUserInfo(any(UserUpdateDTO.class), eq(1L));
     }
 
     @Test
-    @DisplayName("获取图形验证码返回验证码信息")
+    @DisplayName("获取图形验证码返回下划线字段 JSON")
     void getImageCaptchaReturnsCaptcha() {
         ImageCaptchaVO vo = new ImageCaptchaVO();
         vo.setCaptchaId("captcha");
         when(imageCaptchaService.createCaptcha()).thenReturn(Mono.just(vo));
 
-        StepVerifier.create(controller.getImageCaptcha())
-            .assertNext(result -> assertThat(result.getData().getCaptchaId()).isEqualTo("captcha"))
-            .verifyComplete();
+        client.get().uri("/users/captcha").exchange()
+            .expectStatus().isOk().expectBody().jsonPath("$.data.captcha_id").value(equalTo("captcha"));
     }
 
     @Test
-    @DisplayName("登录、刷新与GitHub票据兑换接口透传服务结果")
-    void tokenEndpointsReturnServiceResults() {
+    @DisplayName("登录、刷新与 GitHub 票据接口完成 HTTP 反序列化并校验登录参数")
+    void tokenEndpointsBindBodiesAndValidate() {
         UserLoginVO login = new UserLoginVO();
         when(userService.login(any(LoginDTO.class))).thenReturn(Mono.just(login));
-        TokenRefreshVO refresh = new TokenRefreshVO();
-        when(tokenService.refreshToken("refresh")).thenReturn(Mono.just(refresh));
-        GithubTokenTicketVO ticket = new GithubTokenTicketVO();
-        when(userService.createGithubTokenTicket(any(GithubTokenTicketCreateDTO.class))).thenReturn(Mono.just(ticket));
+        when(tokenService.refreshToken("refresh")).thenReturn(Mono.just(new TokenRefreshVO()));
+        when(userService.createGithubTokenTicket(any(GithubTokenTicketCreateDTO.class)))
+            .thenReturn(Mono.just(new GithubTokenTicketVO()));
         when(userService.exchangeGithubTokenTicket(any(GithubTokenExchangeDTO.class))).thenReturn(Mono.just(login));
-        RefreshTokenDTO refreshDTO = new RefreshTokenDTO();
-        refreshDTO.setRefreshToken("refresh");
 
-        StepVerifier.create(controller.login(new LoginDTO()))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
-        StepVerifier.create(controller.refreshToken(refreshDTO))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(refresh))
-            .verifyComplete();
-        StepVerifier.create(controller.createGithubTokenTicket(new GithubTokenTicketCreateDTO()))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(ticket))
-            .verifyComplete();
-        StepVerifier.create(controller.exchangeGithubToken(new GithubTokenExchangeDTO()))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
+        LoginDTO loginDto = new LoginDTO();
+        loginDto.setName("alice");
+        loginDto.setPassword(DIGEST);
+        loginDto.setCaptchaId("c1");
+        loginDto.setCaptchaText("1234");
+        client.post().uri("/users/login").contentType(MediaType.APPLICATION_JSON).bodyValue(loginDto)
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.code").value(equalTo(200));
+        client.post().uri("/users/login").contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+            .exchange().expectStatus().isBadRequest();
+
+        RefreshTokenDTO refreshDto = new RefreshTokenDTO();
+        refreshDto.setRefreshToken("refresh");
+        client.post().uri("/users/token/refresh").contentType(MediaType.APPLICATION_JSON).bodyValue(refreshDto)
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/github/token-ticket").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(new GithubTokenTicketCreateDTO(1L, "alice"))
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/github/token").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(new GithubTokenExchangeDTO("ticket"))
+            .exchange().expectStatus().isOk();
     }
 
     @Test
     @DisplayName("网关令牌校验通过时返回身份响应头")
     void validateGatewayAccessTokenReturnsIdentityHeaders() {
-        AuthIdentityDTO identity = new AuthIdentityDTO(1L, "alice", "session-1");
-        when(tokenService.validateGatewayAccessToken("Bearer token", "access", "/articles")).thenReturn(
-            Mono.just(identity));
+        when(tokenService.validateGatewayAccessToken("Bearer token", "access", "/articles"))
+            .thenReturn(Mono.just(new AuthIdentityDTO(1L, "alice", "session-1")));
 
-        StepVerifier.create(controller.validateGatewayAccessToken("Bearer token", "access", "/articles"))
-            .assertNext(response -> {
-                assertThat(response.getStatusCode().value()).isEqualTo(200);
-                assertThat(response.getHeaders().getFirst(HeaderNames.USER_ID)).isEqualTo("1");
-                assertThat(response.getHeaders().getFirst(HeaderNames.USERNAME)).isEqualTo("alice");
-                assertThat(response.getHeaders().getFirst(HeaderNames.SESSION_ID)).isEqualTo("session-1");
-            })
-            .verifyComplete();
+        client.get().uri("/users/auth/validate")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .header(HeaderNames.ACCESS_TOKEN, "access")
+            .header(HeaderNames.FORWARDED_URI, "/articles")
+            .exchange()
+            .expectStatus().isOk()
+            .expectHeader().valueEquals(HeaderNames.USER_ID, "1")
+            .expectHeader().valueEquals(HeaderNames.USERNAME, "alice")
+            .expectHeader().valueEquals(HeaderNames.SESSION_ID, "session-1");
     }
 
     @Test
-    @DisplayName("登出缺少令牌返回401，存在令牌则清理会话")
-    void logoutHandlesMissingAndPresentToken() {
+    @DisplayName("登出缺少 Bearer 头返回 HTTP 401，携带头时经上下文解析令牌并清理会话")
+    void logoutUsesBearerHeaderFromContext() {
         when(tokenService.removeSessionByAccessToken("token")).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.logout())
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.UNAUTHORIZED))
-            .verify();
-        StepVerifier.create(controller.logout().contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        client.post().uri("/users/logout").exchange()
+            .expectStatus().isUnauthorized().expectBody().jsonPath("$.code").value(equalTo(401));
+        client.post().uri("/users/logout").header(HttpHeaders.AUTHORIZATION, "Bearer token").exchange()
+            .expectStatus().isOk().expectBody().jsonPath("$.code").value(equalTo(200));
     }
 
     @Test
-    @DisplayName("强制下线用户存在与不存在分别返回成功与404")
-    void forceLogoutUserHandlesExistsFlag() {
+    @DisplayName("强制下线用户存在与不存在分别返回 200 与 HTTP 404")
+    void forceLogoutUserMapsFlag() {
         when(userService.forceLogoutUser(1L)).thenReturn(Mono.just(true));
         when(userService.forceLogoutUser(2L)).thenReturn(Mono.just(false));
 
-        StepVerifier.create(controller.forceLogoutUser(1L))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.forceLogoutUser(2L))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.NOT_FOUND))
-            .verify();
+        client.post().uri("/users/force-logout/1").exchange().expectStatus().isOk();
+        client.post().uri("/users/force-logout/2").exchange().expectStatus().isNotFound();
     }
 
     @Test
-    @DisplayName("踢出其他设备缺少上下文返回401，正常返回设备信息")
-    void kickOtherDevicesHandlesContext() {
-        KickOtherDevicesVO vo = new KickOtherDevicesVO();
-        when(userService.kickOtherDevices(1L, "token")).thenReturn(Mono.just(vo));
+    @DisplayName("踢出其他设备缺上下文返回 HTTP 401，带用户与令牌头返回设备信息")
+    void kickOtherDevicesUsesHttpHeaders() {
+        when(userService.kickOtherDevices(1L, "token")).thenReturn(Mono.just(new KickOtherDevicesVO()));
 
-        StepVerifier.create(controller.kickOtherDevices())
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.UNAUTHORIZED))
-            .verify();
-        StepVerifier.create(controller.kickOtherDevices().contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(vo))
-            .verifyComplete();
+        client.post().uri("/users/kick-other-devices").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/users/kick-other-devices")
+            .header(HeaderNames.USER_ID, "1").header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.code").value(equalTo(200));
     }
 
     @Test
-    @DisplayName("注册成功返回新用户ID")
-    void registerUserReturnsId() {
+    @DisplayName("注册成功返回用户 ID，验证码缺失返回 400")
+    void registerUserValidatesAndReturnsId() {
         User user = new User();
         user.setId(12L);
         when(userService.registerUser(any(UserRegisterDTO.class))).thenReturn(Mono.just(user));
 
-        StepVerifier.create(controller.registerUser(new UserRegisterDTO()))
-            .assertNext(result -> assertThat(result.getData()).isEqualTo(12L))
-            .verifyComplete();
+        UserRegisterDTO dto = new UserRegisterDTO();
+        dto.setName("bob");
+        dto.setVerificationCode("123456");
+        client.post().uri("/users/register").contentType(MediaType.APPLICATION_JSON).bodyValue(dto)
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.data").value(equalTo(12));
+        client.post().uri("/users/register").contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+            .exchange().expectStatus().isBadRequest();
     }
 
     @Test
-    @DisplayName("邮箱验证码接口解析参数并映射全部发送结果")
-    void sendVerificationCodeResolvesParamsAndMapsOutcomes() {
-        when(userService.sendVerificationCode("body@example.com", "login")).thenReturn(
-            Mono.just(EmailCodeSendOutcome.SENT));
-        when(userService.sendVerificationCode("query@example.com", "register")).thenReturn(
-            Mono.just(EmailCodeSendOutcome.INVALID_EMAIL));
-        when(userService.sendVerificationCode("ignored@example.com", "reset")).thenReturn(
-            Mono.just(EmailCodeSendOutcome.INVALID_TYPE));
-        when(userService.sendVerificationCode("exists@example.com", "register")).thenReturn(
-            Mono.just(EmailCodeSendOutcome.EMAIL_EXISTS));
-        when(userService.sendVerificationCode("missing@example.com", "register")).thenReturn(
-            Mono.just(EmailCodeSendOutcome.EMAIL_NOT_FOUND));
+    @DisplayName("邮箱验证码接口解析 query 与 body 参数优先级并映射全部业务结果 HTTP 状态")
+    void sendVerificationCodeMapsOutcomes() {
+        when(userService.sendVerificationCode("body@example.com", "login"))
+            .thenReturn(Mono.just(EmailCodeSendOutcome.SENT));
+        when(userService.sendVerificationCode("query@example.com", "register"))
+            .thenReturn(Mono.just(EmailCodeSendOutcome.INVALID_EMAIL));
+        when(userService.sendVerificationCode("ignored@example.com", "reset"))
+            .thenReturn(Mono.just(EmailCodeSendOutcome.INVALID_TYPE));
+        when(userService.sendVerificationCode("exists@example.com", "register"))
+            .thenReturn(Mono.just(EmailCodeSendOutcome.EMAIL_EXISTS));
+        when(userService.sendVerificationCode("missing@example.com", "register"))
+            .thenReturn(Mono.just(EmailCodeSendOutcome.EMAIL_NOT_FOUND));
 
-        EmailCodeSendDTO body = new EmailCodeSendDTO();
-        body.setEmail("body@example.com");
-        body.setType("login");
-        StepVerifier.create(controller.sendVerificationCode(" ", " ", body))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.sendVerificationCode("query@example.com", "register", null))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.UNPROCESSABLE_ENTITY))
-            .verify();
-        EmailCodeSendDTO emptyBody = new EmailCodeSendDTO();
-        emptyBody.setEmail("ignored@example.com");
-        emptyBody.setType("reset");
-        StepVerifier.create(controller.sendVerificationCode(null, null, emptyBody))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.BAD_REQUEST))
-            .verify();
-        StepVerifier.create(controller.sendVerificationCode("exists@example.com", null, null))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.CONFLICT))
-            .verify();
-        StepVerifier.create(controller.sendVerificationCode("missing@example.com", "register", null))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.NOT_FOUND))
-            .verify();
+        client.post().uri("/users/email/send?email= &type= ")
+            .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"email\":\"body@example.com\",\"type\":\"login\"}")
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/email/send?email=query@example.com&type=register")
+            .exchange().expectStatus().isEqualTo(422);
+        client.post().uri("/users/email/send").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"email\":\"ignored@example.com\",\"type\":\"reset\"}")
+            .exchange().expectStatus().isBadRequest();
+        client.post().uri("/users/email/send?email=exists@example.com")
+            .exchange().expectStatus().isEqualTo(409);
+        client.post().uri("/users/email/send?email=missing@example.com&type=register")
+            .exchange().expectStatus().isNotFound();
     }
 
     @Test
-    @DisplayName("邮箱登录、绑定、重置密码与验证码登录返回成功结果")
-    void emailPasswordEndpointsReturnSuccess() {
-        UserLoginVO login = new UserLoginVO();
-        when(userService.emailLogin(any(EmailLoginDTO.class))).thenReturn(Mono.just(login));
-        when(userService.bindEmail(1L, "a@b.com", "code")).thenReturn(Mono.empty());
-        ResetPasswordDTO reset = new ResetPasswordDTO();
-        reset.setEmail("a@b.com");
-        reset.setVerificationCode("code");
-        when(userService.resetPassword(reset, 1L, "token")).thenReturn(Mono.empty());
+    @DisplayName("邮箱登录、绑定与重置密码走 HTTP 请求并绑定登录用户")
+    void emailEndpointsBindAndUseContext() {
+        when(userService.emailLogin(any(EmailLoginDTO.class))).thenReturn(Mono.just(new UserLoginVO()));
+        when(userService.bindEmail(1L, "a@b.com", "123456")).thenReturn(Mono.empty());
+        when(userService.resetPassword(any(ResetPasswordDTO.class), eq(1L), eq("token"))).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.emailLogin(new EmailLoginDTO()))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
+        EmailLoginDTO login = new EmailLoginDTO();
+        login.setEmail("a@b.com");
+        login.setVerificationCode("123456");
+        login.setCaptchaId("c1");
+        login.setCaptchaText("1234");
+        client.post().uri("/users/email-login").contentType(MediaType.APPLICATION_JSON).bodyValue(login)
+            .exchange().expectStatus().isOk();
+
         BindEmailDTO bind = new BindEmailDTO();
         bind.setEmail("a@b.com");
-        bind.setVerificationCode("code");
-        StepVerifier.create(controller.bindEmail(bind).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.resetPassword(reset).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        bind.setVerificationCode("123456");
+        client.post().uri("/users/email/bind").header(HeaderNames.USER_ID, "1")
+            .contentType(MediaType.APPLICATION_JSON).bodyValue(bind).exchange().expectStatus().isOk();
+
+        ResetPasswordDTO reset = new ResetPasswordDTO();
+        reset.setEmail("a@b.com");
+        reset.setVerificationCode("123456");
+        reset.setNewPassword(DIGEST);
+        client.post().uri("/users/email/reset-password").header(HeaderNames.USER_ID, "1")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .contentType(MediaType.APPLICATION_JSON).bodyValue(reset).exchange().expectStatus().isOk();
     }
 
     @Test
-    @DisplayName("短信验证码接口映射全部发送结果")
-    void sendSmsVerificationCodeMapsOutcomes() {
-        when(userService.sendSmsVerificationCode("1", "login")).thenReturn(Mono.just(SmsCodeSendOutcome.SENT));
-        when(userService.sendSmsVerificationCode("2", "login")).thenReturn(
-            Mono.just(SmsCodeSendOutcome.INVALID_PHONE));
-        when(userService.sendSmsVerificationCode("3", "login")).thenReturn(
-            Mono.just(SmsCodeSendOutcome.INVALID_TYPE));
-        when(userService.sendSmsVerificationCode("4", "login")).thenReturn(
-            Mono.just(SmsCodeSendOutcome.PHONE_NOT_FOUND));
+    @DisplayName("短信验证码接口同时覆盖 Bean Validation 400 与业务结果状态映射")
+    void sendSmsVerificationCodeValidatesAndMapsOutcomes() {
+        when(userService.sendSmsVerificationCode("13800000000", "login"))
+            .thenReturn(Mono.just(SmsCodeSendOutcome.SENT));
+        when(userService.sendSmsVerificationCode("13800000001", "login"))
+            .thenReturn(Mono.just(SmsCodeSendOutcome.INVALID_PHONE));
+        when(userService.sendSmsVerificationCode("13800000002", "login"))
+            .thenReturn(Mono.just(SmsCodeSendOutcome.INVALID_TYPE));
+        when(userService.sendSmsVerificationCode("13800000003", "login"))
+            .thenReturn(Mono.just(SmsCodeSendOutcome.PHONE_NOT_FOUND));
 
-        StepVerifier.create(controller.sendSmsVerificationCode(sms("1")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.sendSmsVerificationCode(sms("2")))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.UNPROCESSABLE_ENTITY))
-            .verify();
-        StepVerifier.create(controller.sendSmsVerificationCode(sms("3")))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.BAD_REQUEST))
-            .verify();
-        StepVerifier.create(controller.sendSmsVerificationCode(sms("4")))
-            .expectErrorSatisfies(error -> assertThat(((BusinessException) error).getHttpStatus())
-                .isEqualTo(HttpCode.NOT_FOUND))
-            .verify();
+        client.post().uri("/users/sms/send").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"phone\":\"123\",\"type\":\"login\"}").exchange().expectStatus().isBadRequest();
+        client.post().uri("/users/sms/send").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(smsJson("13800000000")).exchange().expectStatus().isOk();
+        client.post().uri("/users/sms/send").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(smsJson("13800000001")).exchange().expectStatus().isEqualTo(422);
+        client.post().uri("/users/sms/send").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(smsJson("13800000002")).exchange().expectStatus().isBadRequest();
+        client.post().uri("/users/sms/send").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(smsJson("13800000003")).exchange().expectStatus().isNotFound();
     }
 
     @Test
-    @DisplayName("短信登录、绑定与重置密码返回成功结果")
+    @DisplayName("短信登录、绑定与重置密码返回成功")
     void smsPasswordEndpointsReturnSuccess() {
-        UserLoginVO login = new UserLoginVO();
-        when(userService.smsLogin(any(SmsLoginDTO.class))).thenReturn(Mono.just(login));
-        when(userService.bindPhone(1L, "13800000000", "code")).thenReturn(Mono.empty());
-        SmsResetPasswordDTO reset = new SmsResetPasswordDTO();
-        reset.setPhone("13800000000");
-        reset.setVerificationCode("code");
-        when(userService.resetPasswordBySms(reset, 1L, "token")).thenReturn(Mono.empty());
+        when(userService.smsLogin(any(SmsLoginDTO.class))).thenReturn(Mono.just(new UserLoginVO()));
+        when(userService.bindPhone(1L, "13800000000", "123456")).thenReturn(Mono.empty());
+        when(userService.resetPasswordBySms(any(SmsResetPasswordDTO.class), eq(1L), eq("token")))
+            .thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.smsLogin(new SmsLoginDTO()))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
+        SmsLoginDTO login = new SmsLoginDTO();
+        login.setPhone("13800000000");
+        login.setVerificationCode("123456");
+        login.setCaptchaId("c1");
+        login.setCaptchaText("1234");
+        client.post().uri("/users/sms-login").contentType(MediaType.APPLICATION_JSON).bodyValue(login)
+            .exchange().expectStatus().isOk();
+
         BindPhoneDTO bind = new BindPhoneDTO();
         bind.setPhone("13800000000");
-        bind.setVerificationCode("code");
-        StepVerifier.create(controller.bindPhone(bind).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.resetPasswordBySms(reset).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        bind.setVerificationCode("123456");
+        client.post().uri("/users/sms/bind").header(HeaderNames.USER_ID, "1")
+            .contentType(MediaType.APPLICATION_JSON).bodyValue(bind).exchange().expectStatus().isOk();
+
+        SmsResetPasswordDTO reset = new SmsResetPasswordDTO();
+        reset.setPhone("13800000000");
+        reset.setVerificationCode("123456");
+        reset.setNewPassword(DIGEST);
+        client.post().uri("/users/sms/reset-password").header(HeaderNames.USER_ID, "1")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .contentType(MediaType.APPLICATION_JSON).bodyValue(reset).exchange().expectStatus().isOk();
     }
 
     @Test
-    @DisplayName("管理员重置全部用户密码与指定用户密码返回成功")
-    void resetPasswordAdminEndpointsReturnSuccess() {
-        AdminResetPasswordDTO dto = new AdminResetPasswordDTO();
-        dto.setPassword("digest");
-        when(userService.resetAllPasswords(1L, "token", "digest")).thenReturn(Mono.empty());
-        when(userService.resetUserPassword(2L, 1L, "token", "digest")).thenReturn(Mono.empty());
+    @DisplayName("管理员重置密码支持空请求体与摘要校验失败 400")
+    void resetPasswordAdminEndpointsValidateAndBindContext() {
+        when(userService.resetAllPasswords(eq(1L), eq("token"), any())).thenReturn(Mono.empty());
+        when(userService.resetUserPassword(eq(2L), eq(1L), eq("token"), any())).thenReturn(Mono.empty());
 
-        StepVerifier.create(controller.resetAllPasswords(dto).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.resetUserPassword(2L, dto).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        when(userService.resetAllPasswords(1L, "token", null)).thenReturn(Mono.empty());
-        when(userService.resetUserPassword(2L, 1L, "token", null)).thenReturn(Mono.empty());
-        StepVerifier.create(controller.resetAllPasswords(null).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.resetUserPassword(2L, null).contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        client.post().uri("/users/admin/reset-all-passwords")
+            .header(HeaderNames.USER_ID, "1").header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/admin/reset-password/2")
+            .header(HeaderNames.USER_ID, "1").header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/admin/reset-password/2")
+            .header(HeaderNames.USER_ID, "1").header(HttpHeaders.AUTHORIZATION, "Bearer token")
+            .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"password\":\"short\"}")
+            .exchange().expectStatus().isBadRequest();
     }
 
     @Test
-    @DisplayName("内部批量查询与按名称查询用户返回VO列表")
-    void internalUserQueriesReturnVoLists() {
+    @DisplayName("内部批量查询、按名查询与统计接口返回列表")
+    void internalUserQueriesReturnLists() {
         User user = new User();
         user.setId(1L);
         user.setName("alice");
         when(userService.listByIds(List.of(1L))).thenReturn(Flux.just(user));
         when(userService.listAllUserByUsername("ali")).thenReturn(Flux.just(user));
+        when(userService.isAdminUser(1L)).thenReturn(Mono.just(true));
+        when(userService.getNeo4jSyncUsers("2026-01-01")).thenReturn(Mono.just(List.of(new UserSyncVO())));
 
-        StepVerifier.create(controller.getUserByIds(new BatchIdsDTO(List.of(1L))))
-            .assertNext(result -> assertThat(result.getData()).extracting(UserVO::getId).containsExactly(1L))
-            .verifyComplete();
-        StepVerifier.create(controller.getUsersByName("ali"))
-            .assertNext(result -> assertThat(result.getData()).extracting(UserVO::getName).containsExactly("alice"))
-            .verifyComplete();
+        client.post().uri("/users/internal/batch").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"ids\":[1]}").exchange().expectBody().jsonPath("$.data[0].id").value(equalTo(1));
+        client.get().uri("/users/internal/by-name?name=ali")
+            .exchange().expectBody().jsonPath("$.data[0].name").value(equalTo("alice"));
+        client.get().uri("/users/internal/is-admin/1").exchange().expectBody().jsonPath("$.data").value(equalTo(true));
+        client.get().uri("/users/internal/neo4j-sync?updatedAfter=2026-01-01")
+            .exchange().expectBody().jsonPath("$.data.length()").value(equalTo(1));
     }
 
     @Test
-    @DisplayName("GitHub、Google与微信小程序登录绑定接口返回成功")
-    void oauthEndpointsReturnSuccess() {
-        User user = new User();
-        user.setId(1L);
+    @DisplayName("GitHub、Google 与微信绑定解绑接口使用请求上下文身份")
+    void oauthBindUnbindEndpointsUseContext() {
         OAuthIdentityDTO identity = new OAuthIdentityDTO("pid", "login", "name", null, null, null, null);
         OAuthBindDTO bind = new OAuthBindDTO(1L, identity);
-        when(userService.findOrCreateGithubUser(any(GithubUserInternalDTO.class))).thenReturn(Mono.just(user));
-        when(userService.bindOAuthAccount(1L, "github", identity)).thenReturn(Mono.empty());
+        when(userService.bindOAuthAccount(eq(1L), any(String.class), any(OAuthIdentityDTO.class)))
+            .thenReturn(Mono.empty());
         when(userService.unbindOAuthAccount(1L, "github")).thenReturn(Mono.empty());
-        when(userService.bindOAuthAccount(1L, "google", identity)).thenReturn(Mono.empty());
         when(userService.unbindOAuthAccount(1L, "google")).thenReturn(Mono.empty());
-        when(userService.findOrCreateOAuthUser("google", identity)).thenReturn(Mono.just(user));
-        when(userService.findOrCreateOAuthUser("wechat_miniprogram", identity)).thenReturn(Mono.just(user));
-        when(userService.bindOAuthAccount(1L, "wechat_miniprogram", identity)).thenReturn(Mono.empty());
         when(userService.unbindOAuthAccount(1L, "wechat_miniprogram")).thenReturn(Mono.empty());
+        when(userService.findOrCreateOAuthUser(eq("google"), any())).thenReturn(Mono.just(new User()));
+        when(userService.findOrCreateOAuthUser(eq("wechat_miniprogram"), any())).thenReturn(Mono.just(new User()));
 
-        StepVerifier.create(controller.findOrCreateGithubUser(new GithubUserInternalDTO()))
-            .assertNext(result -> assertThat(result.getData().getId()).isEqualTo(1L))
-            .verifyComplete();
-        StepVerifier.create(controller.bindGithubAccount(bind))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.unbindGithubAccount().contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.bindGoogleAccount(bind))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.unbindGoogleAccount().contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.findOrCreateGoogleUser(identity))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.findOrCreateWechatUser(identity))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.bindWechatAccount(bind))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
-        StepVerifier.create(controller.unbindWechatAccount().contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getCode()).isEqualTo(HttpCode.OK))
-            .verifyComplete();
+        client.post().uri("/users/internal/github/bind").contentType(MediaType.APPLICATION_JSON).bodyValue(bind)
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/github/unbind").header(HeaderNames.USER_ID, "1").exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/google/bind").contentType(MediaType.APPLICATION_JSON).bodyValue(bind)
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/google/unbind").header(HeaderNames.USER_ID, "1").exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/google-user").contentType(MediaType.APPLICATION_JSON).bodyValue(identity)
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/wechat-miniprogram-user").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(identity).exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/wechat-miniprogram/bind").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(bind).exchange().expectStatus().isOk();
+        client.post().uri("/users/wechat-miniprogram/unbind").header(HeaderNames.USER_ID, "1").exchange().expectStatus()
+            .isOk();
     }
 
     @Test
-    @DisplayName("OAuth票据、授权列表与内部统计接口返回对应数据")
-    void oauthTicketAndStatisticsEndpointsReturnData() {
+    @DisplayName("OAuth 票据、授权列表与异常 HTTP 映射返回对应状态")
+    void oauthTicketAndExceptionMapOverHttp() {
         GithubTokenTicketVO ticket = new GithubTokenTicketVO();
         UserLoginVO login = new UserLoginVO();
         AuthorizationListVO auth = new AuthorizationListVO(List.of(),
             new AuthorizationListVO.CanUnbind(true, true, true));
-        GithubTokenTicketCreateDTO ticketCreate = new GithubTokenTicketCreateDTO();
-        GithubTokenExchangeDTO ticketExchange = new GithubTokenExchangeDTO();
-        when(userService.createOAuthTokenTicket("google", ticketCreate)).thenReturn(Mono.just(ticket));
-        when(userService.exchangeOAuthTokenTicket("google", ticketExchange)).thenReturn(Mono.just(login));
-        when(userService.createOAuthTokenTicket("wechat_miniprogram", ticketCreate))
-            .thenReturn(Mono.just(ticket));
-        when(userService.exchangeOAuthTokenTicket("wechat_miniprogram", ticketExchange))
-            .thenReturn(Mono.just(login));
+        when(userService.createOAuthTokenTicket(eq("google"), any())).thenReturn(Mono.just(ticket));
+        when(userService.exchangeOAuthTokenTicket(eq("google"), any())).thenReturn(Mono.just(login));
+        when(userService.createOAuthTokenTicket(eq("wechat_miniprogram"), any())).thenReturn(Mono.just(ticket));
+        when(userService.exchangeOAuthTokenTicket(eq("wechat_miniprogram"), any())).thenReturn(Mono.just(login));
         when(userService.listAuthorizations(1L)).thenReturn(Mono.just(auth));
-        when(userService.isAdminUser(1L)).thenReturn(Mono.just(true));
-        when(userService.getNeo4jSyncUsers("2026-01-01")).thenReturn(Mono.just(List.of(new UserSyncVO())));
-
-        StepVerifier.create(controller.createGoogleTokenTicket(ticketCreate))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(ticket))
-            .verifyComplete();
-        StepVerifier.create(controller.exchangeGoogleToken(ticketExchange))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
-        StepVerifier.create(controller.createWechatTokenTicket(ticketCreate))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(ticket))
-            .verifyComplete();
-        StepVerifier.create(controller.exchangeWechatToken(ticketExchange))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
-        StepVerifier.create(controller.exchangeInternalWechatToken(ticketExchange))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(login))
-            .verifyComplete();
-        StepVerifier.create(controller.listAuthorizations().contextWrite(context(1L, "token")))
-            .assertNext(result -> assertThat(result.getData()).isSameAs(auth))
-            .verifyComplete();
-        StepVerifier.create(controller.isAdminUser(1L))
-            .assertNext(result -> assertThat(result.getData()).isTrue())
-            .verifyComplete();
-        StepVerifier.create(controller.getNeo4jSyncUsers("2026-01-01"))
-            .assertNext(result -> assertThat(result.getData()).hasSize(1))
-            .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("授权列表VO构造异常时错误透传")
-    void authorizationExceptionPropagates() {
         when(userService.listAuthorizations(2L)).thenReturn(Mono.error(new IllegalStateException("boom")));
 
-        StepVerifier.create(controller.listAuthorizations().contextWrite(context(2L, "token")))
-            .expectError(IllegalStateException.class)
-            .verify();
+        GithubTokenTicketCreateDTO create = new GithubTokenTicketCreateDTO(1L, "alice");
+        GithubTokenExchangeDTO exchange = new GithubTokenExchangeDTO("ticket");
+        client.post().uri("/users/internal/google/token-ticket").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(create).exchange().expectStatus().isOk();
+        client.post().uri("/users/google/token").contentType(MediaType.APPLICATION_JSON).bodyValue(exchange).exchange()
+            .expectStatus().isOk();
+        client.post().uri("/users/internal/wechat-miniprogram/token-ticket").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(create).exchange().expectStatus().isOk();
+        client.post().uri("/users/wechat-miniprogram/token").contentType(MediaType.APPLICATION_JSON).bodyValue(exchange)
+            .exchange().expectStatus().isOk();
+        client.post().uri("/users/internal/wechat-miniprogram/token").contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(exchange).exchange().expectStatus().isOk();
+        client.get().uri("/users/me/authorizations").header(HeaderNames.USER_ID, "1")
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.code").value(equalTo(200));
+
+        client.get().uri("/users/me/authorizations").header(HeaderNames.USER_ID, "2")
+            .exchange().expectStatus().isEqualTo(500).expectBody().jsonPath("$.code").value(equalTo(500));
     }
 
-    private static SmsCodeSendDTO sms(String phone) {
-        SmsCodeSendDTO dto = new SmsCodeSendDTO();
-        dto.setPhone(phone);
-        dto.setType("login");
-        return dto;
+    private static String smsJson(String phone) {
+        return "{\"phone\":\"" + phone + "\",\"type\":\"login\"}";
     }
 
-    private static Context context(Long userId, String token) {
-        return Context.of(UserContext.CONTEXT_KEY_USER_ID, userId, UserContext.CONTEXT_KEY_TOKEN, token);
-    }
 }
