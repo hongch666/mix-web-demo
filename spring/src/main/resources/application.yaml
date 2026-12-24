@@ -103,6 +103,17 @@ internal-token:
 service-client:
   timeout: 30s # 所有 client 共用
 
+# gRPC 配置
+grpc:
+  enabled: ${GRPC_SERVER_ENABLED:true} # 是否启动 gRPC 服务端并写入 Nacos grpc_port 元数据
+  port: ${GRPC_SERVER_PORT:18081} # gRPC 服务监听端口，仅容器内网开放
+  access-log: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 服务端成功访问日志
+  client:
+    enabled: ${GRPC_CLIENT_ENABLED:true} # 是否优先使用 gRPC 调用下游内部接口
+    fallback-http: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 只读幂等接口寻址失败或瞬时不可用时是否回退 HTTP
+    timeout: ${GRPC_CLIENT_TIMEOUT:3000} # gRPC 单次调用超时时间（毫秒）
+    access-log: ${GRPC_CLIENT_ACCESS_LOG:true} # 是否打印 gRPC 客户端成功访问日志
+
 # 用户默认密码
 user:
   default-password: ${USER_DEFAULT_PASSWORD:} # 创建用户或管理员重置未指定密码时使用

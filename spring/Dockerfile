@@ -67,6 +67,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 
 # 设置环境变量
 ENV JAVA_OPTS="-Xms512m -Xmx1024m -XX:+UseG1GC"
+# 禁用 Java Agent 默认 gRPC 自动插桩，避免与服务内手写 OTel 拦截器产生重复 Span
+ENV OTEL_INSTRUMENTATION_GRPC_ENABLED=false
 
 # 启动命令
 CMD ["sh", "-c", "if [ \"$OTEL_ENABLED\" = \"true\" ]; then OTEL_AGENT_OPTS=-javaagent:/app/opentelemetry-javaagent.jar; fi; exec java $OTEL_AGENT_OPTS $JAVA_OPTS -jar app.jar"]
