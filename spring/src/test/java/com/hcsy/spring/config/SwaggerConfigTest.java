@@ -26,12 +26,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.web.method.HandlerMethod;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.config.properties.ServerProperties;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
 import com.hcsy.spring.web.swagger.annotation.ApiErrorCode;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.core.converter.ModelConverterContext;
