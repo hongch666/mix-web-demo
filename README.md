@@ -115,6 +115,7 @@
   - [Apifox 文档同步](#apifox-文档同步)
     - [前置配置](#前置配置)
     - [使用方式](#使用方式)
+    - [gRPC proto 契约导入（./mix apifox --grpc）](#grpc-proto-契约导入mix-apifox---grpc)
     - [GitHub Actions 自动同步（OpenAPI 产物与 README 变更触发）](#github-actions-自动同步openapi-产物与-readme-变更触发)
     - [注意事项](#注意事项-3)
     - [引用完整性检查（./mix apifox-check）](#引用完整性检查mix-apifox-check)
@@ -1168,6 +1169,12 @@ pytest tests/core/auth/test_internal_token.py
 # 只校验产物与配置，不发起导入请求
 ./mix apifox --dry-run
 
+# 将根目录 proto/ 的 gRPC 契约作为原生 gRPC 接口同步到 Apifox（独立于 HTTP OpenAPI 通道）
+./mix apifox --grpc
+
+# 只离线解析校验 proto 的 CustomSpec，不访问 Apifox
+./mix apifox --grpc --dry-run
+
 # 将 README 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI，需先安装 apifox-cli）
 ./mix apifox-readme
 
@@ -1476,7 +1483,10 @@ Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 Powe
 | `apifox-check.sh`           | scripts/docs/          | 只读检查 Apifox 项目里接口与数据模型的引用完整性（导出项目快照后与现存模型比对）                  | Linux/macOS         |
 | `apifox-schema-refs.py`     | scripts/docs/          | `apifox-check.sh` 与 `apifox-sync.sh` 自检共用的比对实现，可单独 `--check <快照> --models <清单>` | 有 Python 的环境    |
 | `apifox-readme-sync.sh`     | scripts/docs/          | 将根目录 README.md 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI 的 doc create/update）         | Linux/macOS         |
-| `gen-grpc.sh`               | scripts/codegen/       | 按 `proto/` 下定义生成 Go/Python gRPC 代码并写入各服务源码目录（含 `.pyi` 类型存根，生成代码提交进仓库） | Linux/macOS/Windows |
+| `apifox-grpc-sync.sh`       | scripts/docs/          | `apifox-grpc-sync.mjs` 的 bash 包装，供 `./mix apifox --grpc` 与 CI 统一调用                      | Linux/macOS/Windows |
+| `apifox-grpc-sync.mjs`      | scripts/docs/          | 用 protobufjs 把根 `proto/` 构造为 CustomSpec，经 Apifox 原生 `project-data-sources` 导入为原生 gRPC 模块并回读自检（幂等 PUT/POST 与受控清理） | 有 Node >= 20 与 nestjs 依赖的环境 |
+| `gen-proto.py`              | scripts/codegen/       | 根据 `grpc-rpc-routes.json` 路由映射与四服务 `docs/openapi.json` 自动生成 21 个强类型非搜索 proto（原 5 个搜索强类型 proto 保持不变），支持 `--check` 只读校验 | 有 Python 的环境 |
+| `gen-grpc.sh`               | scripts/codegen/       | 先执行 `gen-proto.py` 更新强类型 proto，再生成 Go pb、Python 驼峰 pb/`.pyi`/grpc 桩、Spring 合并描述符集 `internal.protoset` 与 NestJS 单文件描述符模块 `grpcDescriptors.ts`（不复制 `.proto` 镜像，支持 `--service <provider>`），生成代码提交进仓库并由 CI `docs-consistency` 检查 | Linux/macOS/Windows |
 | `goctl-api-init.sh`         | scripts/codegen/       | 生成 GoZero API 代码，参数透传给`genApi.sh`                                                       | Linux/macOS         |
 | `goctl-orm-init.sh`         | scripts/codegen/       | 生成 GoZero ORM 代码，参数透传给`genOrm.sh`                                                       | Linux/macOS         |
 | `checkGenerated.sh`         | gozero/script/goctl/   | 校验 goctl 生成产物是否被人工改动（按`gozero/template`重新生成后比对）                            | Linux/macOS/Windows |
@@ -2130,6 +2140,10 @@ APIFOX_PROJECT_ID=你的项目ID
 | `APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR`                                                                                                 | 否             | `AUTO_MERGE`                      | 接口的覆盖策略，取值见下表                                                                                                                                                                            |
 | `APIFOX_SCHEMA_OVERWRITE_BEHAVIOR`                                                                                                   | 否             | `AUTO_MERGE`                      | 数据模型的覆盖策略，取值同上                                                                                                                                                                          |
 | `APIFOX_DELETE_UNMATCHED_RESOURCES`                                                                                                  | 否             | `true`                            | 是否以文档为准删除 Apifox 中多出的接口与数据模型（范围限于该服务的接口目录与数据模型目录，WebSocket 接口不受影响；置 `false` 回到只增量、不清理）                                                     |
+| `APIFOX_GRPC_PROJECT_ID`                                                                                                             | 否             | 回退 `APIFOX_PROJECT_ID`          | `./mix apifox --grpc` 的目标项目 ID，**强烈建议配置为独立的 gRPC（`GRPC`）类型项目**：HTTP 类型项目的左侧接口目录树只显示 HTTP 接口，不展示 `rpcModule` 节点 |
+| `APIFOX_GRPC_BRANCH_ID`                                                                                                              | 否             | 目标项目主分支                    | `./mix apifox --grpc` 的目标分支 ID；留空自动取目标项目主分支，若配置的分支不属于目标项目也会自动回退到主分支                                                 |
+| `APIFOX_GRPC_API_VERSION`                                                                                                            | 否             | `2026-05-28`                      | `./mix apifox --grpc` 调原生 gRPC 导入接口时的 `X-Apifox-Api-Version` 请求头取值                                                                        |
+| `APIFOX_GRPC_DELETE_UNMATCHED_RESOURCES`                                                                                             | 否             | `true`                            | `./mix apifox --grpc` 是否清理已删除 proto 对应的数据源与孤儿 `rpc-modules`（只作用于脚本管理的 proto 数据源；手工 gRPC 模块与 HTTP 接口不受影响）                  |
 | `APIFOX_UPDATE_FOLDER_OF_CHANGED_ENDPOINT`                                                                                           | 否             | `true`                            | 是否用文档中的目录信息更新已有接口的所属目录                                                                                                                                                          |
 | `APIFOX_README_DOC_ID`                                                                                                               | 否             | 空                                | `./mix apifox-readme` 的目标 Markdown 文档 ID，配置后为原地更新                                                                                                                                       |
 | `APIFOX_README_DOC_NAME`                                                                                                             | 否             | README 一级标题                   | 创建文档时的名称；更新时只有显式配置才会改名                                                                                                                                                          |
@@ -2185,9 +2199,42 @@ APIFOX_PROJECT_ID=你的项目ID
 
 执行时按服务逐个串行导入，并打印各服务的「新增 / 更新 / 忽略 / 失败」计数；任一服务产物缺失或导入失败都会以非零状态码退出。
 
+#### gRPC proto 契约导入（./mix apifox --grpc）
+
+`.proto` 契约不能直接走开放 API 的 `/v1/projects/<pid>/import-openapi`（该接口与 Apifox CLI 的 `import` 都只接受 OpenAPI/HTTP/Postman 等格式，Apifox 网页端把带 `google.api.http` 注解的 proto 转成 HTTP 接口，也不适合纯内部 gRPC 契约）。仓库改用 **Apifox 客户端自身的原生 gRPC 导入通道**（`POST/PUT /api/v1/projects/<pid>/project-data-sources`），把 `.proto` 作为原生 gRPC 模块导入，生成 `rpc-modules` / `rpc-services` / `rpc-methods` / `rpc-messages`（UNARY 方法、完整包名路径 `/fastapi.search.XxxService/Method`、请求/响应消息 schema 关联齐全）。
+
+实现与使用说明：
+
+- 入口为 `./mix apifox --grpc [service...]`，或直接运行 `./scripts/docs/apifox-grpc-sync.sh`；底层脚本是 `scripts/docs/apifox-grpc-sync.mjs`
+- **不复制 `.proto`、不依赖抓包网页代码**：直接用 `nestjs` 依赖中已有的 `protobufjs` 解析根目录 `proto/**/*.proto`，生成每个 proto 一个数据源的 `CustomSpec`（`content` 为 `Type.toJSON()` 含 `json_name` 选项，`jsonSchema` 与 Apifox 官方 `JsonSchemaParser` 结构一致，`x-apifox-orders` 保持字段顺序，嵌套消息通过 `#/definitions/<fullName>` 关联 `rpc-messages.path`）。前置条件仅为已安装 Node >= 20 且执行过 `npm --prefix nestjs ci`
+- **目标项目必须是 `GRPC`（gRPC）类型项目才能在左侧目录树看到**：经实测核对前端目录树接口 `api-tree-list`，只有 `GRPC` 类型项目才会把 `rpcModule` 作为目录树根节点返回；`HTTP` 类型项目即使通过接口把数据写进了 `rpc-modules`，左侧「接口」目录树也不会展示它们（只会在「项目设置 → 数据源」里看到数据源记录）。脚本会自动检测目标项目类型，非 `GRPC` 类型会打印明确告警
+- **查看位置与当前已导入的项目**：脚本默认已配好指向个人团队下的独立 gRPC 项目 **`mix-web-demo-grpc`（项目 ID `9180326`，类型 `GRPC`）**，本地 `.env` 写入了 `APIFOX_GRPC_PROJECT_ID=9180326`，直接跑 `./mix apifox --grpc` 即同步到这个项目。在 Apifox 左侧目录树展开即可看到按被调服务分组的四层结构：**4 个服务目录（`fastapi`、`gozero`、`nestjs`、`spring`）→ 22 个 Proto 模块（`fastapi.ai`、`spring.user` 等）→ 22 个 Service → 107 个 RPC 方法**（服务目录为 `rpcFolder`，由脚本自动创建/复用并按 `folderId` 挂载，重复同步幂等不重复建目录），点击顶层 Proto 节点还能直接查看 `.proto` 原始文件内容与数据源信息；HTTP 类型项目 `mix-web-demo`（`7768936`）中原先导入的隐藏 gRPC 记录已全部清理，HTTP 接口（275）与模型（322）完全未动
+- **幂等同步与受控清理**：
+  - 按数据源 `location`（如 `spring/user/user.proto`）匹配：已存在则 `PUT` 原地更新（服务端同步收敛服务/方法/消息，不会重复新增），不存在则 `POST` 新增；同一 `location` 的重复副本会被清理
+  - 默认开启全量对齐（`APIFOX_GRPC_DELETE_UNMATCHED_RESOURCES=true`）：清理所选服务范围内已删除 proto 对应的 proto 数据源、以及 `dataSourceId` 指向已不存在数据源的孤儿 `rpc-modules`；**`dataSourceId = 0` 的手工 gRPC 模块与全部 HTTP 资源一律不动**
+  - 指定了服务列表（如 `./mix apifox --grpc spring`）时只同步并只在该服务前缀范围内清理，不会影响其它服务的 proto 模块
+- **同步后自动回读强校验**：核对模块数、服务数、方法数、完整 RPC 路径集合，以及每个方法的 `requestId`/`responseId` 是否关联到 `rpc-messages`、消息 `jsonSchema` 中的全部 `$ref` 是否都能解析到现存 `rpc-messages`；任一不符即以非零退出
+- 分支默认取目标项目的主分支（`sprint-branches` 中 `isMain` 的分支），配置了 `APIFOX_GRPC_BRANCH_ID`（或未配独立 gRPC 项目时的 `APIFOX_BRANCH_ID`）时优先用配置值，若该分支不属于目标项目会自动回退到主分支；目标项目为 `GRPC` 类型时，同步后还会额外校验 `api-tree-list` 中 `rpcModule` 根节点数与本次 proto 数一致，确保在界面左侧目录树中确实可见
+
+常用命令：
+
+```bash
+# 离线解析全部 22 个 proto 构造 CustomSpec 并校验（不联网、不要求令牌）
+./mix apifox --grpc --dry-run
+
+# 同步全部 22 个 proto（22 个服务、107 个 RPC）到 .env 配置的 Apifox 项目
+./mix apifox --grpc
+
+# 只同步指定服务的 proto（例如 spring 11 个 proto / 72 个 RPC）
+./mix apifox --grpc spring
+
+# 直接调用脚本，临时指定目标项目 ID
+./scripts/docs/apifox-grpc-sync.sh --project <项目ID>
+```
+
 #### GitHub Actions 自动同步（OpenAPI 产物与 README 变更触发）
 
-`.github/workflows/apifox-sync.yml` 在 `openapi.json` / `openapi.yaml` 提交后自动把接口推送到 Apifox，README.md 变更时单独同步 README 文档；两条通道分别判断、互不牵连，判据与本地 `./mix apifox` 一致。
+`.github/workflows/apifox-sync.yml` 在 `openapi.json` / `openapi.yaml` 提交后自动把接口推送到 Apifox，README.md 变更时单独同步 README 文档，`proto/` 或 gRPC 导入脚本变更时单独同步原生 gRPC 契约；三条通道分别判断、互不牵连，判据与本地 `./mix apifox` 一致。
 
 触发条件：
 
@@ -2197,7 +2244,8 @@ APIFOX_PROJECT_ID=你的项目ID
 | `push` 到 `prod`，改动 `README.md`                                                                                        | 只同步**README 文档**（走 Apifox CLI 的 `doc update`），不碰接口                                          |
 | `push` 改动 `scripts/docs/apifox-sync.sh`、`scripts/docs/apifox-schema-refs.py`、本工作流文件                             | 四个服务接口全量重跑一次，避免脚本改动只在本地生效                                                        |
 | `push` 改动 `scripts/docs/apifox-readme-sync.sh`                                                                          | 只重跑 README 同步                                                                                        |
-| `workflow_dispatch`                                                                                                       | 可指定服务列表、`dry-run`（只校验不写入）、强制同步 README                                                |
+| `push` 到 `prod`，改动 `proto/**`、`scripts/docs/apifox-grpc-sync.sh` 或 `scripts/docs/apifox-grpc-sync.mjs`              | 只重跑 gRPC proto 契约同步（步骤内先 `npm ci --prefix nestjs --ignore-scripts` 提供 `protobufjs`，再执行 `apifox-grpc-sync.sh`） |
+| `workflow_dispatch`                                                                                                       | 可指定服务列表、`dry-run`（只校验不写入）、强制同步 README、强制同步 gRPC proto（`sync_grpc`）            |
 | PR                                                                                                                        | **不触发**：多个 PR 写同一个 Apifox 项目会互相覆盖，只在合并后由 `push` 触发                              |
 
 需要的仓库配置（`Settings → Secrets and variables → Actions`），与本地根目录 `.env` 的 `APIFOX_*` 一一对应：
@@ -2209,6 +2257,7 @@ APIFOX_PROJECT_ID=你的项目ID
 | `APIFOX_FOLDER_SPRING`<br/>`APIFOX_FOLDER_GOZERO`<br/>`APIFOX_FOLDER_NESTJS`<br/>`APIFOX_FOLDER_FASTAPI`                             | Variable | 否       | 同名                   | 各服务接口目录 ID，留空导入项目根目录                                                                           |
 | `APIFOX_SCHEMA_FOLDER_SPRING`<br/>`APIFOX_SCHEMA_FOLDER_GOZERO`<br/>`APIFOX_SCHEMA_FOLDER_NESTJS`<br/>`APIFOX_SCHEMA_FOLDER_FASTAPI` | Variable | 强烈建议 | 同名                   | 各服务数据模型目录 ID。全量对齐下不配会互删模型导致 `can't resolve reference`；未配置时工作流给出 `::warning::` |
 | `APIFOX_README_DOC_ID`                                                                                                               | Variable | 否       | `APIFOX_README_DOC_ID` | README 目标 Markdown 文档 ID；不配则 README 那一步跳过并提示                                                    |
+| `APIFOX_GRPC_PROJECT_ID`                                                                                                             | Variable | 强烈建议 | `APIFOX_GRPC_PROJECT_ID` | gRPC proto 同步的目标项目 ID，须为 `GRPC` 类型项目；不配会回退到 `APIFOX_PROJECT_ID`（HTTP 项目界面不展示 gRPC 模块） |
 
 配置方式（二选一）：
 
