@@ -48,18 +48,34 @@ func newClientContext(
 		MaxBackoff:     time.Duration(remoteCallConfig.MaxBackoff) * time.Millisecond,
 	}
 	fc := fastapiClient.NewFastapiClient(namingClient, remoteCallCfg, zLogger, tokenUtil, redisClient, searchConfigCacheTTL)
+	nc := nestjsClient.NewNestjsClient(namingClient, remoteCallCfg, zLogger, tokenUtil)
+	sc := springClient.NewSpringClient(namingClient, remoteCallCfg, zLogger, tokenUtil)
 	if len(grpcConfigs) > 0 {
 		gc := grpcConfigs[0]
+		timeout := time.Duration(gc.Timeout) * time.Millisecond
 		fc.ConfigureGRPC(fastapiClient.GRPCConfig{
 			Enabled:      gc.Enabled,
 			FallbackHTTP: gc.FallbackHTTP,
-			Timeout:      time.Duration(gc.Timeout) * time.Millisecond,
+			Timeout:      timeout,
+			AccessLog:    gc.AccessLog,
+		})
+		nc.ConfigureGRPC(nestjsClient.GRPCConfig{
+			Enabled:      gc.Enabled,
+			FallbackHTTP: gc.FallbackHTTP,
+			Timeout:      timeout,
+			AccessLog:    gc.AccessLog,
+		})
+		sc.ConfigureGRPC(springClient.GRPCConfig{
+			Enabled:      gc.Enabled,
+			FallbackHTTP: gc.FallbackHTTP,
+			Timeout:      timeout,
+			AccessLog:    gc.AccessLog,
 		})
 	}
 	return &ClientContext{
 		FastapiClient: fc,
-		NestjsClient:  nestjsClient.NewNestjsClient(namingClient, remoteCallCfg, zLogger, tokenUtil),
-		SpringClient:  springClient.NewSpringClient(namingClient, remoteCallCfg, zLogger, tokenUtil),
+		NestjsClient:  nc,
+		SpringClient:  sc,
 	}
 }
 

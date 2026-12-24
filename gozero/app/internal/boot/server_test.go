@@ -2,7 +2,12 @@ package boot
 
 import (
 	"context"
+	"net"
 	"testing"
+
+	"app/common/utils"
+
+	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 
 	"app/internal/config"
 	"app/internal/svc"
@@ -38,4 +43,87 @@ func TestRegisterTaskSchedulerRegistersWhenEnabled(t *testing.T) {
 	t.Cleanup(func() {
 		ctx.TaskScheduler.Stop()
 	})
+}
+
+type fakeBootNamingClient struct {
+	naming_client.INamingClient
+}
+
+func TestStartGRPCServerDisabledAndDegradeOnBindFailure(t *testing.T) {
+	logger, err := utils.NewZeroLogger(t.TempDir(), true)
+	if err != nil {
+		t.Fatalf("创建测试日志器失败: %v", err)
+	}
+	defer logger.Close()
+
+	// 开关关闭时不创建 gRPC server
+	ctxOff := &svc.ServiceContext{
+		RuntimeContext: &svc.RuntimeContext{Context: context.Background(), Config: config.Config{}},
+		LoggerContext:  &svc.LoggerContext{Logger: logger},
+	}
+	startGRPCServer(config.Config{GrpcServer: config.GrpcServerConfig{Enabled: false, Port: 18082}}, ctxOff)
+	if ctxOff.GRPCServer != nil {
+		t.Fatal("gRPC 服务端开关关闭时不应挂载实例")
+	}
+
+	// 预先占用端口模拟 bind 冲突，验证不阻断主流程且不写 grpc_port
+	occupied, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatalf("预占端口失败: %v", err)
+	}
+	defer occupied.Close()
+	busyPort := occupied.Addr().(*net.TCPAddr).Port
+
+	ctxDegrade := &svc.ServiceContext{
+		RuntimeContext: &svc.RuntimeContext{Context: context.Background(), Config: config.Config{}},
+		LoggerContext:  &svc.LoggerContext{Logger: logger},
+		InfrastructureContext: &svc.InfrastructureContext{
+			NamingClient: &fakeBootNamingClient{},
+		},
+	}
+	startGRPCServer(config.Config{
+		GrpcServer: config.GrpcServerConfig{Enabled: true, Port: busyPort, AccessLog: true},
+		Nacos:      config.NacosConfig{ServiceName: "gozero"},
+		InternalToken: config.InternalTokenConfig{
+			Secret: "unit-test-secret-unit-test-secret", Expiration: 60000,
+		},
+	}, ctxDegrade)
+	if ctxDegrade.GRPCServer != nil {
+		t.Fatal("gRPC 端口绑定失败不应挂载已启动服务端")
+	}
+}
+
+func TestStartGRPCServerStartsAndClosesWithContext(t *testing.T) {
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("探测空闲端口失败: %v", err)
+	}
+	freePort := probe.Addr().(*net.TCPAddr).Port
+	_ = probe.Close()
+
+	logger, err := utils.NewZeroLogger(t.TempDir(), true)
+	if err != nil {
+		t.Fatalf("创建测试日志器失败: %v", err)
+	}
+	defer logger.Close()
+
+	ctx := &svc.ServiceContext{
+		RuntimeContext: &svc.RuntimeContext{Context: context.Background(), Config: config.Config{}},
+		LoggerContext:  &svc.LoggerContext{Logger: logger},
+	}
+	cfg := config.Config{
+		GrpcServer: config.GrpcServerConfig{Enabled: true, Port: freePort, AccessLog: true},
+		Nacos:      config.NacosConfig{ServiceName: "gozero"},
+		InternalToken: config.InternalTokenConfig{
+			Secret: "unit-test-secret-unit-test-secret", Expiration: 60000,
+		},
+	}
+	startGRPCServer(cfg, ctx)
+	if ctx.GRPCServer == nil {
+		t.Fatal("gRPC 启动成功后应挂载到 RuntimeContext")
+	}
+	ctx.Close()
+	if ctx.GRPCServer != nil {
+		t.Fatal("ServiceContext.Close 应清空 gRPC 服务端引用")
+	}
 }

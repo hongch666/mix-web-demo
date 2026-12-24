@@ -94,9 +94,16 @@ remote-call:
 
 # gRPC 客户端配置
 grpc-client:
-  enabled: ${GOZERO_GRPC_ENABLED:true} # 是否启用 gRPC 优先调用
-  fallbackHttp: ${GOZERO_GRPC_FALLBACK_HTTP:true} # gRPC 失败是否回退原 HTTP 接口
-  timeout: ${GOZERO_GRPC_TIMEOUT:3000} # 单次 gRPC 调用超时时间（毫秒）
+  enabled: ${GRPC_CLIENT_ENABLED:true} # 是否启用 gRPC 优先调用
+  fallbackHttp: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 只读幂等接口失败是否回退原 HTTP 接口
+  timeout: ${GRPC_CLIENT_TIMEOUT:3000} # 单次 gRPC 调用超时时间（毫秒）
+  accessLog: ${GRPC_CLIENT_ACCESS_LOG:true} # 是否打印 gRPC 成功访问日志
+
+# gRPC 服务端配置
+grpc-server:
+  enabled: ${GRPC_SERVER_ENABLED:true} # 是否启用 gRPC 服务端
+  port: ${GRPC_SERVER_PORT:18082} # gRPC 监听端口（HTTP 8082 加 10000）
+  accessLog: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 服务端成功访问日志
 
 # 实时通信
 realtime:

@@ -7,6 +7,8 @@ import (
 	"app/internal/logic/chat"
 	internalmq "app/internal/mq"
 	"app/internal/svc"
+
+	"github.com/zeromicro/go-zero/core/trace"
 )
 
 const (
@@ -31,8 +33,12 @@ func Run(configFile string) error {
 	// 加载配置
 	cfg := LoadConfig(configFile)
 
+	// 在 ServiceContext 与 gRPC 组件创建前幂等初始化 OTel 全局 TracerProvider 与 exporter
+	trace.StartAgent(cfg.Telemetry)
+
 	// 创建服务上下文
 	ctx := svc.NewServiceContext(cfg)
+	startGRPCServer(cfg, ctx)
 	chat.ConfigureRealtime(ctx)
 	internalmq.StartNotificationConsumer(ctx)
 	internalmq.StartESSyncConsumer(ctx)

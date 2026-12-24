@@ -31,3 +31,22 @@ func TestRegisterTaskSchedulerIgnoresNilRuntimeContext(t *testing.T) {
 		t.Fatal("缺少 RuntimeContext 时不应注册调度器")
 	}
 }
+
+type fakeGRPCServerCloser struct {
+	calls int
+}
+
+func (f *fakeGRPCServerCloser) Close() {
+	f.calls++
+}
+
+// ServiceContext.Close 应停止挂载在 RuntimeContext 上的 gRPC 服务端并置空字段，重复 Close 不重复停止
+func TestServiceContextCloseStopsGRPCServerOnce(t *testing.T) {
+	closer := &fakeGRPCServerCloser{}
+	ctx := &ServiceContext{RuntimeContext: &RuntimeContext{GRPCServer: closer}}
+	ctx.Close()
+	ctx.Close()
+	if closer.calls != 1 {
+		t.Fatalf("gRPC 服务端应只被关闭一次，实际 %d 次", closer.calls)
+	}
+}

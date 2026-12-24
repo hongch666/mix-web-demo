@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v6.33.2
-// source: search_internal.proto
+// source: fastapi/search/search.proto
 
 package searchpb
 
@@ -38,7 +38,7 @@ type EnhanceGraphRequest struct {
 
 func (x *EnhanceGraphRequest) Reset() {
 	*x = EnhanceGraphRequest{}
-	mi := &file_search_internal_proto_msgTypes[0]
+	mi := &file_fastapi_search_search_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50,7 +50,7 @@ func (x *EnhanceGraphRequest) String() string {
 func (*EnhanceGraphRequest) ProtoMessage() {}
 
 func (x *EnhanceGraphRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[0]
+	mi := &file_fastapi_search_search_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -63,7 +63,7 @@ func (x *EnhanceGraphRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnhanceGraphRequest.ProtoReflect.Descriptor instead.
 func (*EnhanceGraphRequest) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{0}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *EnhanceGraphRequest) GetUserId() int64 {
@@ -135,7 +135,7 @@ type GraphRelation struct {
 
 func (x *GraphRelation) Reset() {
 	*x = GraphRelation{}
-	mi := &file_search_internal_proto_msgTypes[1]
+	mi := &file_fastapi_search_search_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -147,7 +147,7 @@ func (x *GraphRelation) String() string {
 func (*GraphRelation) ProtoMessage() {}
 
 func (x *GraphRelation) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[1]
+	mi := &file_fastapi_search_search_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -160,7 +160,7 @@ func (x *GraphRelation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphRelation.ProtoReflect.Descriptor instead.
 func (*GraphRelation) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{1}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *GraphRelation) GetType() string {
@@ -206,7 +206,7 @@ type GraphEnhanceItem struct {
 
 func (x *GraphEnhanceItem) Reset() {
 	*x = GraphEnhanceItem{}
-	mi := &file_search_internal_proto_msgTypes[2]
+	mi := &file_fastapi_search_search_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -218,7 +218,7 @@ func (x *GraphEnhanceItem) String() string {
 func (*GraphEnhanceItem) ProtoMessage() {}
 
 func (x *GraphEnhanceItem) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[2]
+	mi := &file_fastapi_search_search_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -231,7 +231,7 @@ func (x *GraphEnhanceItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphEnhanceItem.ProtoReflect.Descriptor instead.
 func (*GraphEnhanceItem) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{2}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GraphEnhanceItem) GetArticleId() int64 {
@@ -286,7 +286,7 @@ type EnhanceGraphResponse struct {
 
 func (x *EnhanceGraphResponse) Reset() {
 	*x = EnhanceGraphResponse{}
-	mi := &file_search_internal_proto_msgTypes[3]
+	mi := &file_fastapi_search_search_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -298,7 +298,7 @@ func (x *EnhanceGraphResponse) String() string {
 func (*EnhanceGraphResponse) ProtoMessage() {}
 
 func (x *EnhanceGraphResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[3]
+	mi := &file_fastapi_search_search_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -311,7 +311,7 @@ func (x *EnhanceGraphResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnhanceGraphResponse.ProtoReflect.Descriptor instead.
 func (*EnhanceGraphResponse) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{3}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *EnhanceGraphResponse) GetItems() []*GraphEnhanceItem {
@@ -339,7 +339,7 @@ type EnhanceVectorRequest struct {
 
 func (x *EnhanceVectorRequest) Reset() {
 	*x = EnhanceVectorRequest{}
-	mi := &file_search_internal_proto_msgTypes[4]
+	mi := &file_fastapi_search_search_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +351,7 @@ func (x *EnhanceVectorRequest) String() string {
 func (*EnhanceVectorRequest) ProtoMessage() {}
 
 func (x *EnhanceVectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[4]
+	mi := &file_fastapi_search_search_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +364,7 @@ func (x *EnhanceVectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnhanceVectorRequest.ProtoReflect.Descriptor instead.
 func (*EnhanceVectorRequest) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{4}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *EnhanceVectorRequest) GetUserId() int64 {
@@ -444,7 +444,7 @@ type VectorMatchedChunk struct {
 
 func (x *VectorMatchedChunk) Reset() {
 	*x = VectorMatchedChunk{}
-	mi := &file_search_internal_proto_msgTypes[5]
+	mi := &file_fastapi_search_search_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -456,7 +456,7 @@ func (x *VectorMatchedChunk) String() string {
 func (*VectorMatchedChunk) ProtoMessage() {}
 
 func (x *VectorMatchedChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[5]
+	mi := &file_fastapi_search_search_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -469,7 +469,7 @@ func (x *VectorMatchedChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VectorMatchedChunk.ProtoReflect.Descriptor instead.
 func (*VectorMatchedChunk) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{5}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *VectorMatchedChunk) GetArticleId() int64 {
@@ -520,7 +520,7 @@ type VectorEnhanceItem struct {
 
 func (x *VectorEnhanceItem) Reset() {
 	*x = VectorEnhanceItem{}
-	mi := &file_search_internal_proto_msgTypes[6]
+	mi := &file_fastapi_search_search_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +532,7 @@ func (x *VectorEnhanceItem) String() string {
 func (*VectorEnhanceItem) ProtoMessage() {}
 
 func (x *VectorEnhanceItem) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[6]
+	mi := &file_fastapi_search_search_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,7 +545,7 @@ func (x *VectorEnhanceItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VectorEnhanceItem.ProtoReflect.Descriptor instead.
 func (*VectorEnhanceItem) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{6}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *VectorEnhanceItem) GetArticleId() int64 {
@@ -586,7 +586,7 @@ type EnhanceVectorResponse struct {
 
 func (x *EnhanceVectorResponse) Reset() {
 	*x = EnhanceVectorResponse{}
-	mi := &file_search_internal_proto_msgTypes[7]
+	mi := &file_fastapi_search_search_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -598,7 +598,7 @@ func (x *EnhanceVectorResponse) String() string {
 func (*EnhanceVectorResponse) ProtoMessage() {}
 
 func (x *EnhanceVectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[7]
+	mi := &file_fastapi_search_search_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -611,7 +611,7 @@ func (x *EnhanceVectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnhanceVectorResponse.ProtoReflect.Descriptor instead.
 func (*EnhanceVectorResponse) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{7}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EnhanceVectorResponse) GetItems() []*VectorEnhanceItem {
@@ -630,7 +630,7 @@ type GetSearchWeightsRequest struct {
 
 func (x *GetSearchWeightsRequest) Reset() {
 	*x = GetSearchWeightsRequest{}
-	mi := &file_search_internal_proto_msgTypes[8]
+	mi := &file_fastapi_search_search_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +642,7 @@ func (x *GetSearchWeightsRequest) String() string {
 func (*GetSearchWeightsRequest) ProtoMessage() {}
 
 func (x *GetSearchWeightsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[8]
+	mi := &file_fastapi_search_search_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,7 +655,7 @@ func (x *GetSearchWeightsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchWeightsRequest.ProtoReflect.Descriptor instead.
 func (*GetSearchWeightsRequest) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{8}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{8}
 }
 
 // 单个权重项
@@ -670,7 +670,7 @@ type ScoreWeightItem struct {
 
 func (x *ScoreWeightItem) Reset() {
 	*x = ScoreWeightItem{}
-	mi := &file_search_internal_proto_msgTypes[9]
+	mi := &file_fastapi_search_search_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -682,7 +682,7 @@ func (x *ScoreWeightItem) String() string {
 func (*ScoreWeightItem) ProtoMessage() {}
 
 func (x *ScoreWeightItem) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[9]
+	mi := &file_fastapi_search_search_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -695,7 +695,7 @@ func (x *ScoreWeightItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScoreWeightItem.ProtoReflect.Descriptor instead.
 func (*ScoreWeightItem) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{9}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ScoreWeightItem) GetKey() string {
@@ -729,7 +729,7 @@ type GetSearchWeightsResponse struct {
 
 func (x *GetSearchWeightsResponse) Reset() {
 	*x = GetSearchWeightsResponse{}
-	mi := &file_search_internal_proto_msgTypes[10]
+	mi := &file_fastapi_search_search_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -741,7 +741,7 @@ func (x *GetSearchWeightsResponse) String() string {
 func (*GetSearchWeightsResponse) ProtoMessage() {}
 
 func (x *GetSearchWeightsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[10]
+	mi := &file_fastapi_search_search_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -754,7 +754,7 @@ func (x *GetSearchWeightsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchWeightsResponse.ProtoReflect.Descriptor instead.
 func (*GetSearchWeightsResponse) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{10}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetSearchWeightsResponse) GetWeights() []*ScoreWeightItem {
@@ -773,7 +773,7 @@ type GetSearchScriptRequest struct {
 
 func (x *GetSearchScriptRequest) Reset() {
 	*x = GetSearchScriptRequest{}
-	mi := &file_search_internal_proto_msgTypes[11]
+	mi := &file_fastapi_search_search_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +785,7 @@ func (x *GetSearchScriptRequest) String() string {
 func (*GetSearchScriptRequest) ProtoMessage() {}
 
 func (x *GetSearchScriptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[11]
+	mi := &file_fastapi_search_search_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -798,7 +798,7 @@ func (x *GetSearchScriptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchScriptRequest.ProtoReflect.Descriptor instead.
 func (*GetSearchScriptRequest) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{11}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{11}
 }
 
 // 搜索脚本响应
@@ -811,7 +811,7 @@ type GetSearchScriptResponse struct {
 
 func (x *GetSearchScriptResponse) Reset() {
 	*x = GetSearchScriptResponse{}
-	mi := &file_search_internal_proto_msgTypes[12]
+	mi := &file_fastapi_search_search_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +823,7 @@ func (x *GetSearchScriptResponse) String() string {
 func (*GetSearchScriptResponse) ProtoMessage() {}
 
 func (x *GetSearchScriptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[12]
+	mi := &file_fastapi_search_search_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +836,7 @@ func (x *GetSearchScriptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchScriptResponse.ProtoReflect.Descriptor instead.
 func (*GetSearchScriptResponse) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{12}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetSearchScriptResponse) GetEsScript() string {
@@ -855,7 +855,7 @@ type GetSearchScriptParamsRequest struct {
 
 func (x *GetSearchScriptParamsRequest) Reset() {
 	*x = GetSearchScriptParamsRequest{}
-	mi := &file_search_internal_proto_msgTypes[13]
+	mi := &file_fastapi_search_search_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +867,7 @@ func (x *GetSearchScriptParamsRequest) String() string {
 func (*GetSearchScriptParamsRequest) ProtoMessage() {}
 
 func (x *GetSearchScriptParamsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[13]
+	mi := &file_fastapi_search_search_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +880,7 @@ func (x *GetSearchScriptParamsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchScriptParamsRequest.ProtoReflect.Descriptor instead.
 func (*GetSearchScriptParamsRequest) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{13}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{13}
 }
 
 // 脚本参数映射项
@@ -895,7 +895,7 @@ type ScriptParamItem struct {
 
 func (x *ScriptParamItem) Reset() {
 	*x = ScriptParamItem{}
-	mi := &file_search_internal_proto_msgTypes[14]
+	mi := &file_fastapi_search_search_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +907,7 @@ func (x *ScriptParamItem) String() string {
 func (*ScriptParamItem) ProtoMessage() {}
 
 func (x *ScriptParamItem) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[14]
+	mi := &file_fastapi_search_search_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +920,7 @@ func (x *ScriptParamItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptParamItem.ProtoReflect.Descriptor instead.
 func (*ScriptParamItem) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{14}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ScriptParamItem) GetWeightKey() string {
@@ -954,7 +954,7 @@ type GetSearchScriptParamsResponse struct {
 
 func (x *GetSearchScriptParamsResponse) Reset() {
 	*x = GetSearchScriptParamsResponse{}
-	mi := &file_search_internal_proto_msgTypes[15]
+	mi := &file_fastapi_search_search_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -966,7 +966,7 @@ func (x *GetSearchScriptParamsResponse) String() string {
 func (*GetSearchScriptParamsResponse) ProtoMessage() {}
 
 func (x *GetSearchScriptParamsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_search_internal_proto_msgTypes[15]
+	mi := &file_fastapi_search_search_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -979,7 +979,7 @@ func (x *GetSearchScriptParamsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchScriptParamsResponse.ProtoReflect.Descriptor instead.
 func (*GetSearchScriptParamsResponse) Descriptor() ([]byte, []int) {
-	return file_search_internal_proto_rawDescGZIP(), []int{15}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetSearchScriptParamsResponse) GetScriptParams() []*ScriptParamItem {
@@ -989,11 +989,11 @@ func (x *GetSearchScriptParamsResponse) GetScriptParams() []*ScriptParamItem {
 	return nil
 }
 
-var File_search_internal_proto protoreflect.FileDescriptor
+var File_fastapi_search_search_proto protoreflect.FileDescriptor
 
-const file_search_internal_proto_rawDesc = "" +
+const file_fastapi_search_search_proto_rawDesc = "" +
 	"\n" +
-	"\x15search_internal.proto\x12\x0efastapi.search\"\xf8\x01\n" +
+	"\x1bfastapi/search/search.proto\x12\x0efastapi.search\"\xf8\x01\n" +
 	"\x13EnhanceGraphRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x18\n" +
 	"\akeyword\x18\x02 \x01(\tR\akeyword\x12\x1f\n" +
@@ -1074,19 +1074,19 @@ const file_search_internal_proto_rawDesc = "" +
 	"\x15GetSearchScriptParams\x12,.fastapi.search.GetSearchScriptParamsRequest\x1a-.fastapi.search.GetSearchScriptParamsResponseB$Z\"app/internal/rpc/searchpb;searchpbb\x06proto3"
 
 var (
-	file_search_internal_proto_rawDescOnce sync.Once
-	file_search_internal_proto_rawDescData []byte
+	file_fastapi_search_search_proto_rawDescOnce sync.Once
+	file_fastapi_search_search_proto_rawDescData []byte
 )
 
-func file_search_internal_proto_rawDescGZIP() []byte {
-	file_search_internal_proto_rawDescOnce.Do(func() {
-		file_search_internal_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_search_internal_proto_rawDesc), len(file_search_internal_proto_rawDesc)))
+func file_fastapi_search_search_proto_rawDescGZIP() []byte {
+	file_fastapi_search_search_proto_rawDescOnce.Do(func() {
+		file_fastapi_search_search_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_fastapi_search_search_proto_rawDesc), len(file_fastapi_search_search_proto_rawDesc)))
 	})
-	return file_search_internal_proto_rawDescData
+	return file_fastapi_search_search_proto_rawDescData
 }
 
-var file_search_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
-var file_search_internal_proto_goTypes = []any{
+var file_fastapi_search_search_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_fastapi_search_search_proto_goTypes = []any{
 	(*EnhanceGraphRequest)(nil),           // 0: fastapi.search.EnhanceGraphRequest
 	(*GraphRelation)(nil),                 // 1: fastapi.search.GraphRelation
 	(*GraphEnhanceItem)(nil),              // 2: fastapi.search.GraphEnhanceItem
@@ -1104,7 +1104,7 @@ var file_search_internal_proto_goTypes = []any{
 	(*ScriptParamItem)(nil),               // 14: fastapi.search.ScriptParamItem
 	(*GetSearchScriptParamsResponse)(nil), // 15: fastapi.search.GetSearchScriptParamsResponse
 }
-var file_search_internal_proto_depIdxs = []int32{
+var file_fastapi_search_search_proto_depIdxs = []int32{
 	1,  // 0: fastapi.search.GraphEnhanceItem.relations:type_name -> fastapi.search.GraphRelation
 	2,  // 1: fastapi.search.EnhanceGraphResponse.items:type_name -> fastapi.search.GraphEnhanceItem
 	5,  // 2: fastapi.search.VectorEnhanceItem.matched_chunks:type_name -> fastapi.search.VectorMatchedChunk
@@ -1128,26 +1128,26 @@ var file_search_internal_proto_depIdxs = []int32{
 	0,  // [0:6] is the sub-list for field type_name
 }
 
-func init() { file_search_internal_proto_init() }
-func file_search_internal_proto_init() {
-	if File_search_internal_proto != nil {
+func init() { file_fastapi_search_search_proto_init() }
+func file_fastapi_search_search_proto_init() {
+	if File_fastapi_search_search_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_search_internal_proto_rawDesc), len(file_search_internal_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fastapi_search_search_proto_rawDesc), len(file_fastapi_search_search_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_search_internal_proto_goTypes,
-		DependencyIndexes: file_search_internal_proto_depIdxs,
-		MessageInfos:      file_search_internal_proto_msgTypes,
+		GoTypes:           file_fastapi_search_search_proto_goTypes,
+		DependencyIndexes: file_fastapi_search_search_proto_depIdxs,
+		MessageInfos:      file_fastapi_search_search_proto_msgTypes,
 	}.Build()
-	File_search_internal_proto = out.File
-	file_search_internal_proto_goTypes = nil
-	file_search_internal_proto_depIdxs = nil
+	File_fastapi_search_search_proto = out.File
+	file_fastapi_search_search_proto_goTypes = nil
+	file_fastapi_search_search_proto_depIdxs = nil
 }

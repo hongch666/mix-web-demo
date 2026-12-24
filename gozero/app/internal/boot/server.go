@@ -1,7 +1,10 @@
 package boot
 
 import (
+	"context"
 	"fmt"
+	"net"
+	"strconv"
 
 	"app/common/constants"
 	"app/common/metrics"
@@ -9,6 +12,7 @@ import (
 	"app/common/validation"
 	"app/internal/config"
 	"app/internal/handler"
+	"app/internal/rpcserver"
 	"app/internal/svc"
 	"app/internal/task"
 
@@ -58,4 +62,46 @@ func registerTaskScheduler(c config.Config, ctx *svc.ServiceContext) {
 		return
 	}
 	ctx.RegisterTaskScheduler(task.NewTaskScheduler(ctx, redis.NewDistributedLock))
+}
+
+// startGRPCServer 启动 gRPC 服务端并在端口绑定成功后向 Nacos 补写 grpc_port 元数据，失败降级为纯 HTTP
+func startGRPCServer(c config.Config, ctx *svc.ServiceContext) {
+	if ctx == nil || ctx.RuntimeContext == nil {
+		return
+	}
+	baseCtx := ctx.Context
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	logger := ctx.Logger
+
+	port := c.GrpcServer.Port
+	if port <= 0 {
+		port = constants.GRPCDefaultServerPort
+	}
+	serviceName := c.Nacos.ServiceName
+	if serviceName == "" {
+		serviceName = constants.InternalTokenServiceName
+	}
+
+	if !c.GrpcServer.Enabled {
+		if logger != nil {
+			logger.WithContext(baseCtx).Infof(constants.GRPCServerDisabledLog, serviceName)
+		}
+		return
+	}
+
+	srv := rpcserver.NewServer(ctx, c, logger)
+	if err := srv.Start(); err != nil {
+		if logger != nil {
+			logger.WithContext(baseCtx).Errorf(constants.GRPCServerStartFailLog, serviceName, net.JoinHostPort("0.0.0.0", strconv.Itoa(port)), err, err)
+		}
+		srv.Close()
+		return
+	}
+
+	ctx.RuntimeContext.GRPCServer = srv
+	if ctx.InfrastructureContext != nil {
+		ctx.InfrastructureContext.MergeNacosGRPCMetadata(srv.Port(), logger)
+	}
 }

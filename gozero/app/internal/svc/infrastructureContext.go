@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"app/common/constants"
@@ -46,13 +47,15 @@ func newInfrastructureContext(c config.Config, logger *utils.ZeroLogger) *Infras
 	esClient := initES(c, logger)
 	ensureESIndexes(logger, esClient)
 
+	regState := &nacosRegistrationState{}
 	return &InfrastructureContext{
 		MySQLConn:         mysqlConn,
 		RawMySQL:          initRawMysql(c, logger),
 		ESClient:          esClient,
 		RabbitMQPublisher: initRabbitMQ(c, logger),
 		RedisClient:       initRedis(c, logger),
-		NamingClient:      initNacos(c, logger),
+		NamingClient:      initNacosWithState(c, logger, regState),
+		nacosReg:          regState,
 	}
 }
 
@@ -331,8 +334,20 @@ func buildRabbitMQURL(mqConf config.MQConfig) string {
 		mqConf.Username, mqConf.Password, mqConf.Host, mqConf.Port, trimSlashPrefix(vhost))
 }
 
+// nacosRegistrationState 保存首次 Nacos 注册参数与共享元数据状态，保证后台补注册与 gRPC 重注册参数一致
+type nacosRegistrationState struct {
+	mu    sync.Mutex
+	param vo.RegisterInstanceParam
+	valid bool
+}
+
 // 初始化 Nacos 客户端并注册当前实例
 func initNacos(c config.Config, logger *utils.ZeroLogger) naming_client.INamingClient {
+	return initNacosWithState(c, logger, nil)
+}
+
+// initNacosWithState 初始化 Nacos 客户端并把首次注册参数记入共享状态，供后续 gRPC metadata 重注册复用
+func initNacosWithState(c config.Config, logger *utils.ZeroLogger, state *nacosRegistrationState) naming_client.INamingClient {
 	nacosConf := c.Nacos
 	if nacosConf.IpAddr == "" || nacosConf.Port == 0 {
 		logger.Warning(constants.NACOS_CONFIG_MISSING_DEGRADE)
@@ -363,7 +378,7 @@ func initNacos(c config.Config, logger *utils.ZeroLogger) naming_client.INamingC
 		panic(err)
 	}
 
-	registerNacosInstance(namingClient, c, logger)
+	registerNacosInstanceWithState(namingClient, c, logger, state)
 	return namingClient
 }
 
@@ -374,6 +389,11 @@ type nacosInstanceRegistrar interface {
 
 // registerNacosInstance 注册当前实例到 Nacos，失败按固定间隔重试，重试耗尽只告警降级，不阻断服务启动
 func registerNacosInstance(client nacosInstanceRegistrar, c config.Config, logger *utils.ZeroLogger) {
+	registerNacosInstanceWithState(client, c, logger, nil)
+}
+
+// registerNacosInstanceWithState 注册实例并维护共享注册状态，后台补注册每次读取最新参数避免覆盖 grpc_port
+func registerNacosInstanceWithState(client nacosInstanceRegistrar, c config.Config, logger *utils.ZeroLogger, state *nacosRegistrationState) {
 	nacosConf := c.Nacos
 	if client == nil || nacosConf.ServiceName == "" || c.Port <= 0 {
 		return
@@ -397,8 +417,22 @@ func registerNacosInstance(client nacosInstanceRegistrar, c config.Config, logge
 		Healthy:     true,
 		Ephemeral:   true,
 	}
+	if state != nil {
+		state.mu.Lock()
+		state.param = param
+		state.valid = true
+		state.mu.Unlock()
+	}
+	currentParam := func() vo.RegisterInstanceParam {
+		if state == nil {
+			return param
+		}
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.param
+	}
 
-	registered, lastErr := tryRegisterNacosInstance(client, param, constants.NacosRegisterRetries, logger)
+	registered, lastErr := tryRegisterNacosInstance(client, currentParam, constants.NacosRegisterRetries, logger)
 	if registered {
 		return
 	}
@@ -409,22 +443,58 @@ func registerNacosInstance(client nacosInstanceRegistrar, c config.Config, logge
 
 	// Nacos 启动慢于本服务时，启动阶段的重试可能全部落空，转入后台继续补注册，避免实例永久不被网关发现
 	nacosBackgroundRunner(logger, constants.NacosRegisterTaskName, func() {
-		if retried, _ := tryRegisterNacosInstance(client, param, constants.NacosRegisterBackgroundRetries, logger); !retried {
+		if retried, _ := tryRegisterNacosInstance(client, currentParam, constants.NacosRegisterBackgroundRetries, logger); !retried {
 			logger.Errorf(constants.NACOS_REGISTER_BACKGROUND_GIVE_UP_ERROR,
 				nacosConf.ServiceName, registerIP, c.Port)
 		}
 	})
 }
 
+// MergeNacosGRPCMetadata 在 gRPC 端口绑定成功后把 grpc_port 合并进首次注册参数并重新注册实例，失败不阻断主服务
+func (ic *InfrastructureContext) MergeNacosGRPCMetadata(grpcPort int, logger *utils.ZeroLogger) bool {
+	if ic == nil || ic.NamingClient == nil || ic.nacosReg == nil || grpcPort <= 0 || grpcPort > 65535 {
+		return false
+	}
+
+	state := ic.nacosReg
+	state.mu.Lock()
+	if !state.valid {
+		state.mu.Unlock()
+		return false
+	}
+	param := state.param
+	metadataMap := make(map[string]string, len(param.Metadata)+1)
+	for k, v := range param.Metadata {
+		metadataMap[k] = v
+	}
+	metadataMap[constants.GRPCInstanceMetadataPortKey] = strconv.Itoa(grpcPort)
+	param.Metadata = metadataMap
+	state.param = param
+	state.mu.Unlock()
+
+	ok, err := ic.NamingClient.RegisterInstance(param)
+	if err != nil || !ok {
+		if logger != nil {
+			logger.Warningf(constants.GRPCNacosMetadataFailLog, param.ServiceName, grpcPort)
+		}
+		return false
+	}
+	if logger != nil {
+		logger.Infof(constants.GRPCNacosMetadataSuccessLog, param.ServiceName, grpcPort)
+	}
+	return true
+}
+
 // tryRegisterNacosInstance 按固定间隔尝试注册，成功返回 true，重试耗尽返回 false 与最后一次错误
 func tryRegisterNacosInstance(
 	client nacosInstanceRegistrar,
-	param vo.RegisterInstanceParam,
+	paramFn func() vo.RegisterInstanceParam,
 	attempts int,
 	logger *utils.ZeroLogger,
 ) (bool, error) {
 	var lastErr error
 	for attempt := 1; attempt <= attempts; attempt++ {
+		param := paramFn()
 		_, err := client.RegisterInstance(param)
 		if err == nil {
 			logger.Infof(constants.NACOS_REGISTERED_MESSAGE, param.Ip, param.Port)

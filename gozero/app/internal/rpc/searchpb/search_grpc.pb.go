@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.5.1
 // - protoc             v6.33.2
-// source: search_internal.proto
+// source: fastapi/search/search.proto
 
 package searchpb
 
@@ -283,5 +283,5 @@ var SearchInternalService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "search_internal.proto",
+	Metadata: "fastapi/search/search.proto",
 }

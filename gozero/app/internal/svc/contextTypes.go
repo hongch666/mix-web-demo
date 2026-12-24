@@ -34,6 +34,8 @@ type RuntimeContext struct {
 	Config  config.Config
 	// TaskScheduler 定时任务调度器，随 ServiceContext 生命周期启停
 	TaskScheduler *cron.Cron
+	// GRPCServer gRPC 服务端实例，随 ServiceContext.Close 统一优雅停止
+	GRPCServer resourceCloser
 }
 
 // InfrastructureContext 保存数据库、消息队列和服务发现等基础设施依赖
@@ -51,6 +53,7 @@ type InfrastructureContext struct {
 	ESSyncConsumer       *mq.Consumer
 	consumerMu           sync.Mutex
 	infrastructureClosed bool
+	nacosReg             *nacosRegistrationState
 }
 
 // ModelContext 保存业务模型依赖
