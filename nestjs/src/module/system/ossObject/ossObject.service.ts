@@ -2,9 +2,11 @@ import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Defaults, Messages } from "src/common/constants";
-import { SpringClientService } from "src/module/common/client";
+import {
+  FastapiClientService,
+  SpringClientService,
+} from "src/module/common/client";
 import { LoggerService } from "src/module/common/logger";
-import { NacosService } from "src/module/common/nacos";
 import { OssObjectInfo, OssService } from "src/module/integration/oss";
 import { OssObject } from "./entities/ossObject.entity";
 import type { OssCleanupResult, OssObjectRecord } from "./ossObject.interface";
@@ -18,7 +20,7 @@ export class OssObjectService {
     @InjectRepository(OssObject)
     private readonly repository: Repository<OssObject>,
     private readonly ossService: OssService,
-    private readonly nacosService: NacosService,
+    private readonly fastapiClient: FastapiClientService,
     private readonly springClient: SpringClientService,
     private readonly logger: LoggerService,
   ) {}
@@ -235,11 +237,8 @@ export class OssObjectService {
 
     // FastAPI 当前词云 URL：缓存过期返回空，旧词云对象按无引用清理
     try {
-      const response: Record<string, unknown> = await this.nacosService.call({
-        serviceName: Defaults.FASTAPI_SERVICE_NAME,
-        method: "GET",
-        path: "/analyze/internal/wordcloud-url",
-      });
+      const response: Record<string, unknown> =
+        await this.fastapiClient.getWordcloudUrl();
       const url: unknown = SpringClientService.extractData(response);
       const key: string | null =
         typeof url === "string" ? this.ossService.extractKey(url) : null;

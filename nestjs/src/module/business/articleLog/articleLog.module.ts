@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
 import { MongooseModule } from "@nestjs/mongoose";
 import { ClientModule } from "src/module/common/client";
+import { GrpcModule } from "src/module/common/grpc";
 import { NacosModule } from "src/module/common/nacos";
 import { LogDeletionModule } from "src/module/system/logDeletion";
 import { LogConsumerService } from "./articleLog.consume.service";
 import { ArticleLogController } from "./articleLog.controller";
+import { ArticleLogGrpcRegistrar } from "./articleLog.grpc";
 import { ArticleLogService } from "./articleLog.service";
 import { ArticleLog, ArticleLogSchema } from "./schema/articleLog.schema";
 
@@ -19,8 +21,9 @@ import { ArticleLog, ArticleLogSchema } from "./schema/articleLog.schema";
     ClientModule,
     LogDeletionModule,
     NacosModule,
+    GrpcModule,
   ],
-  providers: [ArticleLogService, LogConsumerService],
+  providers: [ArticleLogService, LogConsumerService, ArticleLogGrpcRegistrar],
   controllers: [ArticleLogController],
   exports: [ArticleLogService],
 })

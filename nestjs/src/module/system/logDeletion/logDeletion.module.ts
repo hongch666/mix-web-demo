@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
 import { MongooseModule } from "@nestjs/mongoose";
+import { GrpcModule } from "src/module/common/grpc";
 import { LogDeletionController } from "./logDeletion.controller";
+import { LogDeletionGrpcRegistrar } from "./logDeletion.grpc";
 import { LogDeletionService } from "./logDeletion.service";
 import { LogDeletion, LogDeletionSchema } from "./schema/logDeletion.schema";
 
@@ -12,8 +14,9 @@ import { LogDeletion, LogDeletionSchema } from "./schema/logDeletion.schema";
     MongooseModule.forFeature([
       { name: LogDeletion.name, schema: LogDeletionSchema },
     ]),
+    GrpcModule,
   ],
-  providers: [LogDeletionService],
+  providers: [LogDeletionService, LogDeletionGrpcRegistrar],
   controllers: [LogDeletionController],
   exports: [LogDeletionService],
 })

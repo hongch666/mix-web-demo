@@ -184,8 +184,8 @@ function buildCleanupService(
       ? jest.fn().mockRejectedValue(new Error("spring down"))
       : jest.fn().mockResolvedValue({ data: usedUrls }),
   };
-  const nacos = {
-    call: overrides.wordcloudFails
+  const fastapiClient = {
+    getWordcloudUrl: overrides.wordcloudFails
       ? jest.fn().mockRejectedValue(new Error("fastapi down"))
       : jest.fn().mockResolvedValue({ data: overrides.wordcloudUrl ?? null }),
   };
@@ -248,11 +248,11 @@ function buildCleanupService(
   const service = new OssObjectService(
     repository as never,
     oss as never,
-    nacos as never,
+    fastapiClient as never,
     springClient as never,
     logger as never,
   );
-  return { service, oss, repository, springClient, nacos };
+  return { service, oss, repository, springClient, fastapiClient };
 }
 
 describe("OssObjectService 清理", () => {

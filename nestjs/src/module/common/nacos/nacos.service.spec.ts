@@ -154,6 +154,37 @@ describe("NacosService", () => {
     });
     expect(request).not.toHaveBeenCalled();
   });
+
+  it("setGrpcPort 在未注册实例时只告警不抛错，注册后合并保留原有 metadata", async () => {
+    const { service } = createService();
+    const loggerMock = (
+      service as unknown as { logger: { warning: jest.Mock } }
+    ).logger;
+    await service.setGrpcPort(18083);
+    expect(loggerMock.warning).toHaveBeenCalledTimes(1);
+
+    const registerInstance = jest.fn().mockResolvedValue(undefined);
+    const internal = service as unknown as {
+      client: { registerInstance: jest.Mock };
+      serviceName: string;
+      registeredInstance: Record<string, unknown>;
+    };
+    internal.client = { registerInstance };
+    internal.serviceName = "nestjs";
+    internal.registeredInstance = {
+      ip: "10.0.0.1",
+      port: 8083,
+      metadata: { version: "1.0.0" },
+    };
+
+    await service.setGrpcPort(18083);
+    expect(registerInstance).toHaveBeenCalledWith(
+      "nestjs",
+      expect.objectContaining({
+        metadata: { version: "1.0.0", grpc_port: "18083" },
+      }),
+    );
+  });
 });
 
 type ContextValues = {
