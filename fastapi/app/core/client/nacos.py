@@ -3,7 +3,7 @@ import socket
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import Any, Optional
 
 import nacos
 
@@ -95,7 +95,9 @@ def _get_registration_ip(ip: str) -> str:
     return ip
 
 
-def register_instance(ip: str = IP, port: int = PORT) -> None:
+def register_instance(
+    ip: str = IP, port: int = PORT, metadata: Optional[dict[str, str]] = None
+) -> None:
     """向 Nacos 注册服务实例，失败时按配置次数与间隔重试直至抛出异常"""
 
     # 获取实际用于注册的 IP 地址
@@ -105,7 +107,11 @@ def register_instance(ip: str = IP, port: int = PORT) -> None:
     for attempt in range(1, REGISTER_RETRIES + 1):
         try:
             client.add_naming_instance(
-                SERVICE_NAME, registration_ip, port, group_name=GROUP_NAME
+                SERVICE_NAME,
+                registration_ip,
+                port,
+                group_name=GROUP_NAME,
+                metadata=metadata,
             )
             Logger.info(
                 Messages.NACOS_REGISTERED(
@@ -150,9 +156,13 @@ def get_service_instance(service_name: str) -> dict[str, Any]:
     return selected_instance
 
 
-def start_nacos(ip: str = "127.0.0.1", port: int = 8084) -> None:
+def start_nacos(
+    ip: str = "127.0.0.1",
+    port: int = 8084,
+    metadata: Optional[dict[str, str]] = None,
+) -> None:
     """注册服务实例并启动守护线程周期性发送心跳保持在线"""
-    register_instance(ip=ip, port=port)
+    register_instance(ip=ip, port=port, metadata=metadata)
     registration_ip: str = _get_registration_ip(ip)
 
     def keep_heartbeat() -> None:
@@ -160,7 +170,11 @@ def start_nacos(ip: str = "127.0.0.1", port: int = 8084) -> None:
         while True:
             try:
                 client.send_heartbeat(
-                    SERVICE_NAME, registration_ip, port, group_name=GROUP_NAME
+                    SERVICE_NAME,
+                    registration_ip,
+                    port,
+                    group_name=GROUP_NAME,
+                    metadata=metadata,
                 )
             except Exception as e:
                 Logger.error(Messages.NACOS_HEARTBEAT_ERROR(e))

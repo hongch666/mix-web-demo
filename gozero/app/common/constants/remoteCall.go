@@ -39,6 +39,10 @@ const (
 	HeaderContentType = "Content-Type"
 	// 缓存控制请求头
 	HeaderCacheControl = "Cache-Control"
+	// gRPC 内部令牌元数据键
+	GRPCMetadataInternalToken = "internal-token"
+	// Nacos 实例元数据中携带 gRPC 端口值的键
+	GRPCInstanceMetadataPortKey = "grpc_port"
 	// 连接控制请求头
 	HeaderConnection = "Connection"
 	// SSE 响应缓冲控制请求头

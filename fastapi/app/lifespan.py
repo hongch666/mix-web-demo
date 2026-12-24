@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from typing import Any, Optional
 
+import grpc.aio
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
@@ -46,6 +47,7 @@ from app.internal.models import (
     McpServerConfig,
 )
 from app.internal.mq import SyncEventConsumerManager
+from app.internal.rpc import start_grpc_server
 from app.internal.services import AnalyzeService
 from app.internal.tasks import resolve_task_enabled, start_scheduler
 
@@ -80,6 +82,23 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     scheduler: Optional[AsyncIOScheduler] = None
     asyncio_task_monitor: Optional[asyncio.Task[None]] = None
     sync_event_consumer: Optional[SyncEventConsumerManager] = None
+    grpc_server: Optional[grpc.aio.Server] = None
+    grpc_port: int = (
+        int(load_config("grpc").get("port", 18084)) if load_config("grpc") else 18084
+    )
+    grpc_cfg: dict[str, Any] = load_config("grpc") or {}
+    grpc_enabled_raw: Any = grpc_cfg.get("enabled", True)
+    grpc_enabled: bool = (
+        grpc_enabled_raw
+        if isinstance(grpc_enabled_raw, bool)
+        else str(grpc_enabled_raw).strip().lower() in ("1", "true", "yes", "on")
+    )
+    if grpc_enabled:
+        try:
+            grpc_server = await start_grpc_server(port=grpc_port)
+        except Exception as error:
+            grpc_server = None
+            Logger.error(f"gRPC 服务端启动失败，降级为仅提供 HTTP 内部接口: {error}")
 
     # LangSmith 初始化（追踪关闭或失败时均不阻断业务启动）
     langsmith_config = load_langsmith_config()
@@ -90,7 +109,10 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         await get_ai_user_config_cache().invalidate()
 
     # 注册 Nacos 服务
-    start_nacos(ip=IP, port=PORT)
+    instance_metadata = (
+        {"grpc_port": str(grpc_port)} if grpc_server is not None else None
+    )
+    start_nacos(ip=IP, port=PORT, metadata=instance_metadata)
     Logger.info(Messages.NACOS_REGISTER_SUCCESS)
 
     # 初始化 Neo4j（neomodel 全进程单连接；失败不阻断启动，查询时按需重连）
@@ -166,6 +188,10 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     Logger.info(Messages.STARTUP_REDOC_ADDRESS(IP, PORT))
 
     yield
+
+    # 先优雅停止 gRPC 服务端并等待在途请求结束，再释放底层数据库与连接池
+    if grpc_server is not None:
+        await grpc_server.stop(grace=5)
 
     # 停止 asyncio task 指标采集器
     if asyncio_task_monitor is not None:

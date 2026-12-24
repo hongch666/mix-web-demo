@@ -35,7 +35,10 @@ from .services import (
     TaskServiceDep,
     UserServiceDep,
     VectorSearchServiceDep,
+    resolve_algorithm_service,
     resolve_analyze_service,
+    resolve_graph_search_service,
+    resolve_vector_search_service,
 )
 from .tools import AgentToolFactoriesDep
 
@@ -73,5 +76,8 @@ __all__: list[str] = [
     "VectorSearchServiceDep",
     "AgentToolFactoriesDep",
     "TaskServiceDep",
+    "resolve_algorithm_service",
     "resolve_analyze_service",
+    "resolve_graph_search_service",
+    "resolve_vector_search_service",
 ]

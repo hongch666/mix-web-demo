@@ -1,0 +1,12 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  except:
+    # 当前内部协议不做版本目录兼容，关闭强制包名以 v1 等版本号结尾的规则
+    - PACKAGE_VERSION_SUFFIX
+breaking:
+  use:
+    - FILE

@@ -71,6 +71,7 @@ from .mappers import (
     ArticleMapperDep,
     UserMapperDep,
     VectorMapperDep,
+    provide_vector_store_mapper,
     resolve_article_mapper,
 )
 from .tools import provide_mcp_tools
@@ -131,6 +132,23 @@ def resolve_analyze_service() -> AnalyzeService:
         get_nestjs_client(),
         logger,
     )
+
+
+def resolve_algorithm_service() -> AlgorithmService:
+    """请求外（gRPC 服务端等）复用装配层解析搜索算法服务单例"""
+    return provide_algorithm_service()
+
+
+def resolve_vector_search_service() -> VectorSearchService:
+    """请求外（gRPC 服务端等）复用装配层解析向量检索服务单例"""
+    logger: LoggerProtocol = provide_logger()
+    return provide_vector_search_service(provide_vector_store_mapper(logger), logger)
+
+
+def resolve_graph_search_service() -> GraphSearchService:
+    """请求外（gRPC 服务端等）复用装配层解析图谱检索服务单例"""
+    logger: LoggerProtocol = provide_logger()
+    return provide_graph_search_service(logger)
 
 
 def provide_generate_service(

@@ -89,3 +89,21 @@ func TestESDSLLogSwitchLoadedFromConfig(t *testing.T) {
 		t.Fatal("环境变量置为 true 时 ES DSL 日志开关未生效")
 	}
 }
+
+func TestGRPCClientConfigLoadedFromEnv(t *testing.T) {
+	content, err := os.ReadFile("../../etc/application.yaml")
+	if err != nil {
+		t.Fatalf("读取配置文件失败: %v", err)
+	}
+	t.Setenv("GOZERO_GRPC_ENABLED", "true")
+	t.Setenv("GOZERO_GRPC_FALLBACK_HTTP", "false")
+	t.Setenv("GOZERO_GRPC_TIMEOUT", "2500")
+
+	var c config.Config
+	if err := conf.LoadFromYamlBytes([]byte(expandEnvWithDefaults(string(content))), &c); err != nil {
+		t.Fatalf("解析 gRPC 客户端配置失败: %v", err)
+	}
+	if !c.GrpcClient.Enabled || c.GrpcClient.FallbackHTTP || c.GrpcClient.Timeout != 2500 {
+		t.Fatalf("gRPC 客户端环境变量配置未生效: %+v", c.GrpcClient)
+	}
+}

@@ -20,6 +20,7 @@ type Config struct {
 	Logs          LogsConfig          `json:"logs"`
 	InternalToken InternalTokenConfig `json:"internal-token"`
 	RemoteCall    RemoteCallConfig    `json:"remote-call"`
+	GrpcClient    GrpcClientConfig    `json:"grpc-client"`
 	Realtime      RealtimeConfig      `json:"realtime"`
 }
 
@@ -33,6 +34,13 @@ type RealtimeConfig struct {
 type TaskConfig struct {
 	// Enabled 为 false 时不注册本地 cron 任务，改由外部调度器（DolphinScheduler）触发 /task/* 接口
 	Enabled bool `json:"enabled"`
+}
+
+// GrpcClientConfig gRPC 客户端开关、超时与失败回退 HTTP 参数
+type GrpcClientConfig struct {
+	Enabled      bool `json:"enabled"`      // 是否优先使用 gRPC 调用 FastAPI 内部搜索接口
+	FallbackHTTP bool `json:"fallbackHttp"` // gRPC 失败时是否回退原 HTTP 接口（仅只读幂等接口开启）
+	Timeout      int  `json:"timeout"`      // 单次 gRPC 调用超时毫秒，<=0 时取默认 3 秒
 }
 
 // Nacos 注册中心连接参数与命名空间配置

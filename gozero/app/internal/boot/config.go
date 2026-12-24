@@ -65,6 +65,7 @@ func expandLineEnv(line string) string {
 		if isNestedField && value != "" && isNumeric(value) {
 			// 不对 port、expiration 等字段加引号，这些本应是数字类型
 			if strings.ToLower(fieldName) != "port" &&
+				strings.ToLower(fieldName) != "timeout" &&
 				strings.ToLower(fieldName) != "expiration" &&
 				strings.ToLower(fieldName) != "slowthreshold" &&
 				strings.ToLower(fieldName) != "recency_decay_days" &&
