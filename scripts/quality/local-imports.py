@@ -61,10 +61,27 @@ class Finding:
         return f"{self.path}:{self.line} {self.message}"
 
 
+def is_generated_file(path: Path) -> bool:
+    """判断文件是否带标准生成代码头（DO NOT EDIT），生成文件不按手写导入位置规则检查"""
+    try:
+        with path.open(encoding="utf-8") as fh:
+            for _ in range(3):
+                line = fh.readline()
+                if not line:
+                    break
+                if "DO NOT EDIT" in line:
+                    return True
+    except OSError:
+        return False
+    return False
+
+
 def iter_python_files(root: Path) -> Iterator[Path]:
-    """递归收集目录下的 Python 文件，跳过本地依赖与缓存目录"""
+    """递归收集目录下的 Python 文件，跳过本地依赖、缓存目录与生成文件"""
     for item in sorted(root.rglob("*.py")):
         if any(part in SKIP_DIRS for part in item.parts):
+            continue
+        if is_generated_file(item):
             continue
         yield item
 
@@ -76,7 +93,7 @@ def collect_files(paths: list[str]) -> list[Path]:
         path = Path(raw)
         if path.is_dir():
             files.extend(iter_python_files(path))
-        elif path.is_file():
+        elif path.is_file() and not is_generated_file(path):
             files.append(path)
         else:
             raise FileNotFoundError(raw)
