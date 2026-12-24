@@ -64,3 +64,16 @@ module/business/  用户业务模块（apiLog、articleLog、download、tableSet
 - 日志：注入 `LoggerService`（`module/common/logger`）
 - 接口日志：`@ApiLog("操作描述")` 或 `@ApiLog({ message, excludeFields })`，描述与字段名直接写字面量；**测试接口（`/test` 前缀）与带 `@RequireInternalToken()` 的内部接口写 `@ApiLog({ message: "操作描述", skipMq: true })`**，`ApiLogInterceptor` 仍记录本地请求日志与耗时，只是不向 `api-log-queue` 投递；`@ApiLog` 覆盖与 `skipMq` 语义由 `./mix lint nestjs` 强制检查
 - **类、接口、函数与方法必须带 JSDoc 注释**（风格参考 `common/utils/batchBuffer.ts` 的三行 `/** 攒批配置选项 */`）：Service/Controller/Module/DTO/接口说明职责，方法说明做什么及关键语义；单句简体中文、结尾不加中文句号；带装饰器的声明注释写在首个装饰器上方；`*.spec.ts` 不要求，已存在的注释不改写。新增声明遗漏注释视同未完成
+
+## NestJS gRPC 开发规范
+
+- **严禁在 `nestjs/` 内复制 `.proto` 或改 `nest-cli.json` assets**：唯一 `.proto` 源是仓库根 `proto/`。由于 Docker 构建上下文是 `./nestjs`（容器内读不到 `../proto`），NestJS 使用编译期生成的**单个 TS 模块** `src/module/common/grpc/grpcDescriptors.ts`（`DO NOT EDIT`：内嵌 `GRPC_PROTO_ROOT_JSON_BASE64` 与字段映射 `GRPC_FIELD_TYPES`，由根目录 `bash scripts/codegen/gen-grpc.sh` 生成并 Prettier 格式化，禁止手改或另存 proto 文件）。运行期由 `grpcCodec.ts` 用 `protoLoader.fromJSON` 在内存中加载（`keepCase: true`、`longs: Number`），通过 `GRPC_FIELD_TYPES` 与 `json_name` 做强类型转换；`google.protobuf.Value` 解码优先依据 `wire.kind` 判断分支，不能依赖 `oneofs` 默认值（多默认值串分支）
+- **服务端实现（业务模块 `xxx.grpc.ts`）**：
+  - 每个承载内部接口的业务模块目录下写 `xxx.grpc.ts` 导出 `XxxGrpcRegistrar`（`@Injectable()`），构造函数注入 `GrpcHandlerRegistry`（来自 `src/module/common/grpc` barrel）与对应业务 Service，并在该模块 `.module.ts` 的 `providers` 中登记、确保导入 `GrpcModule` 所在模块可解析
+  - 在构造函数中用 `registry.register("<Rpc方法名>", async (params, body) => ...)` 注册：`params` 是平铺的路径/查询参数对象（snake_case 键），`body` 是强类型请求体对象；有 DTO 时用类字段 `private readonly validationPipe = createGrpcValidationPipe()` 调 `validationPipe.transform(..., { type: "body", metatype: XxxDto })` 做参数校验（对齐 HTTP `ValidationPipe` 语义，不裸信入参）
+  - 直接调用原业务 Service 方法（保留权限/内部令牌语义），**返回业务 `data` 本身**（对象/数组/标量），不要手工包 `{ code, msg, data }` 的 HTTP 外壳（外壳由 `grpc.server.service.ts` / `grpc.util.ts` 统一处理成强类型 `Response.data`）；异常由 `grpc.errors.ts` / 服务端拦截器映射为 gRPC 状态码
+  - 鉴权、OTel 与日志拦截在 `grpc.server.service.ts` 统一挂载（metadata `internal-token` / `x-internal-token`）。gRPC handler 执行在 HTTP 异步链之外，涉及 `ClsService` 读写时必须在 `ClsService.run` 中开启上下文（使用 `grpc.util.ts` 已封装的上下文辅助函数）
+- **客户端调用（`module/common/client/`）**：
+  - 下游 Client 类（`springClient.service.ts`、`fastapiClient.service.ts`）注入 `module/common/grpc` 的 `GrpcClientService` 调用 `callJson` 等方法实现 gRPC 优先，HTTP 回退保留在原 `NacosService.call` 路径上；是否回退由客户端封装按统一开关与接口幂等性控制，调用方 Service 只注入业务 Client 类（并从 `module/common/client` barrel 导入）
+  - Channel 与 gRPC Client 实例由 `grpc.client.service.ts` 统一管理，禁止在业务 Service 中 `loadPackageDefinition` 或直接 `new Client` 另建连接；`GrpcModule` 的 `OnModuleDestroy` 统一负责服务端与客户端连接关闭
+- **配置**：`src/config/application.yaml` 的 `grpc` 段（`enabled` / `port` / `accessLog` 与 `client.*`），环境变量统一为 `GRPC_SERVER_ENABLED` / `GRPC_SERVER_PORT`（默认 `18083`）/ `GRPC_SERVER_ACCESS_LOG` 与 `GRPC_CLIENT_ENABLED` / `GRPC_CLIENT_FALLBACK_HTTP` / `GRPC_CLIENT_TIMEOUT` / `GRPC_CLIENT_ACCESS_LOG`，通过 NestJS 配置加载器读取；改键同步更新 `nestjs/.env.example`，禁止代码里直接 `process.env` 读取业务 gRPC 开关

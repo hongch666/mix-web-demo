@@ -172,3 +172,18 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - GoZero 的 `xxxResp` 按前端兼容规范保留业务 `Data` 字段并声明 `json:"data"`；handler 必须使用 `utils.Success(w, resp)`，由 `utils.Success` 识别并展开响应对象的 `Data` 字段，最终统一输出单层 `{code, msg, data}`，禁止产生 `data.data`。Swagger 后处理也必须同步展开该字段，保证文档与运行时响应一致。
 - **`fix.py` 的 `hoist_inline_models` 会把内联请求体与响应提升为 `components.schemas` 具名模型**，响应位置改为 `$ref` 引用。命名规则：`<服务前缀><路径><方法><状态码>Response/Request`，例如 `GozeroSqlToolsQueryPostRequest`、`GozeroSearchGetResponse`；路径参数保留为 `ByXxx` 片段（`/search/history/{user_id}` → `GozeroSearchHistoryByUserIdGetResponse`），状态码非 200 时才追加。两条例外必须保持内联：`text/event-stream` 的事件流响应（Apifox 靠内联帧 schema 的 `title` 渲染流式响应）、`multipart/form-data` 请求体。<br>**提升步骤必须排在 `drop_websocket_paths` 之后**，否则被剔除的 WS 响应会在 `schemas` 里留下无人引用的孤儿模型
 - 改完 `.api` 后按「接口文档收尾流程」重新生成并提交产物
+
+## GoZero gRPC 开发规范
+
+- **生成代码与契约同步**：`app/internal/rpc/` 下按 proto `go_package` 生成的 `*.pb.go` / `*_grpc.pb.go`（带 `DO NOT EDIT`）由根目录 `bash scripts/codegen/gen-grpc.sh` 统一产出，禁止手改或手工执行 `protoc` 绕过统一参数。业务引用强类型消息从 `app/internal/rpc/...` 导入对应 pb 包
+- **服务端实现（`app/internal/rpcserver/`）**：
+  - `grpcServer.go` 的 `NewServer` 中通过 `xxxpb.RegisterXxxInternalServiceServer(grpcServer, ...)` 注册 Service；gRPC 端口同步 `Listen` 成功后才在 `Start` 流程写 Nacos `grpc_port` 元数据（`port` 保持 HTTP 端口）
+  - 具体方法写在 `services.go`（`sqlToolsService`、`taskService` 等结构体）：用强类型 `req.GetBody()` / `req.GetXxx()` 读取参数，转成原请求类型后调用既有 Logic/业务方法（保留内部令牌中间件语义与业务校验，不重写业务 SQL/规则）；成功结果用 `fillProtoDataField` 写入强类型 `Response.data`（空响应为 `{}`），业务错误统一经 `toGRPCError` 映射为 gRPC `codes.Code`（不要把 HTTP 状态码原样当业务字符串抛回）
+  - 鉴权/日志/OTel 拦截器在 `interceptors.go` 统一装配：内部令牌从 incoming metadata `internal-token`（兼容 `x-internal-token`，剥 `Bearer `）读取；新增 Service 不要另起 `grpc.NewServer`
+- **客户端调用（`app/common/rpcclient/` 与 `internal/client/`）**：
+  - 出站 gRPC 统一封装在 `app/common/rpcclient/`：`rpcClient.go` 管理按目标服务缓存的 Channel 与连接关闭、`interceptors.go` 统一注入 `internal-token` / OTel `traceparent` / 超时 deadline 与访问日志、`protoValue.go` 负责业务 JSON ↔ 强类型 proto 双向转换（`MapToProto` / `ProtoToMap`，按描述符 `JSONName`、presence、map 与 WKT `structpb` 深拷贝处理）
+  - 三个下游客户端（`internal/client/springClient`、`nestjsClient`、`fastapiClient` 下的 `grpcClient.go`）只做「gRPC 调用 → 失败时按 `CanFallback` 判断是否走原 HTTP 方法」的薄封装：入参用强类型 `*pb.XxxRequest`，非幂等方法一律标不可回退；Logic 层照旧只调 `XxxClient` 接口方法，不直接感知协议细节
+  - 资源释放链路必须挂在 `ServiceContext.Close()` 上（经 `ClientContext` / `ServiceDiscovery` / rpcserver 关闭链），禁止把 Channel 留在包级变量不关闭
+- **配置与 trace 日志（易踩坑）**：
+  - 配置结构体 `config.GrpcClientConfig`（`grpc-client` 段：单一出站配置 `enabled`/`fallbackHttp`/`timeout`/`accessLog`）与 `config.GrpcServerConfig`（`grpc-server` 段：`enabled`/`port`/`accessLog`）；环境变量使用 `etc/application.yaml` 中统一的无前缀键 `GRPC_CLIENT_ENABLED` / `GRPC_CLIENT_FALLBACK_HTTP` / `GRPC_CLIENT_TIMEOUT` / `GRPC_CLIENT_ACCESS_LOG` 与 `GRPC_SERVER_ENABLED` / `GRPC_SERVER_PORT` / `GRPC_SERVER_ACCESS_LOG`（默认 gRPC 端口 `18082`），改键时同步更新 `gozero/app/.env.example` 与 `internal/boot/config_test.go`
+  - **gRPC 链路日志必须用 `logger.WithContext(ctx)` 打印**：go-zero `trace.TraceIDFromContext` 底层取的是 `ctx` 里的 OTel SpanContext，若用不带 ctx 的日志方法会导致 `trace_id` 为空；拦截器已注入的 OTel Span 依赖上游 `grpc` StatsHandler / `otelgrpc` 透传，不要删掉 OTel 拦截器或改用 `context.Background()` 替代请求 `ctx`
