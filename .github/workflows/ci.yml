@@ -243,13 +243,9 @@ jobs:
           name: coverage-${{ matrix.service }}
           path: |
             spring/target/site/jacoco/**
-            gozero/app/coverage.out
-            gozero/app/coverage.html
-            gozero/app/coverage-branch.xml
-            gozero/app/coverage.xml
+            gozero/app/coverage/**
             nestjs/coverage/**
-            fastapi/htmlcov/**
-            fastapi/coverage.xml
+            fastapi/coverage/**
           if-no-files-found: ignore
           retention-days: 7
 
