@@ -61,7 +61,7 @@ from .caches import (
     provide_wordcloud_cache,
 )
 from .clients import NestjsClientDep, SpringClientDep
-from .database import DbSessionFactoryDep
+from .database import DbSessionFactoryDep, provide_db_session_factory
 from .llm import AiServiceRegistryDep
 from .logger import LoggerDep, provide_logger
 from .mappers import (
@@ -247,6 +247,16 @@ def provide_task_service(
 ) -> TaskService:
     """装配定时任务触发服务单例，依赖分析服务、MySQL 会话工厂与 Spring/NestJS 客户端"""
     return get_task_service(analyze_service, db_factory, spring_client, nestjs_client)
+
+
+def resolve_task_service() -> TaskService:
+    """非请求链路（gRPC Servicer 等）复用请求链路装配函数解析 TaskService 单例"""
+    return provide_task_service(
+        resolve_analyze_service(),
+        provide_db_session_factory(),
+        get_spring_client(),
+        get_nestjs_client(),
+    )
 
 
 def provide_ai_user_admin_service(spring_client: SpringClientDep) -> AiUserAdminService:

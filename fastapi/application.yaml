@@ -121,8 +121,14 @@ internal_token:
 
 # gRPC 内部服务配置
 grpc:
-  enabled: ${FASTAPI_GRPC_ENABLED:true} # 是否启用 gRPC 服务端
-  port: ${FASTAPI_GRPC_PORT:18084} # gRPC 监听端口
+  enabled: ${GRPC_SERVER_ENABLED:true} # 是否启用 gRPC 服务端
+  port: ${GRPC_SERVER_PORT:18084} # gRPC 监听端口
+  access_log: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 成功访问日志
+  client: # 作为调用方访问下游内部接口的 gRPC 配置
+    enabled: ${GRPC_CLIENT_ENABLED:true} # 是否优先用 gRPC 调用下游内部接口
+    fallback_http: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 只读幂等接口 gRPC 失败是否回退 HTTP
+    timeout: ${GRPC_CLIENT_TIMEOUT:3000} # 单次 gRPC 调用默认超时（毫秒）
+    access_log: ${GRPC_CLIENT_ACCESS_LOG:true} # 客户端成功访问日志开关
 
 # 远程调用配置
 remote_call:

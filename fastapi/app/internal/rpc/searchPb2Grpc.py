@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import searchInternalPb2 as searchInternalPb2
+from . import searchPb2 as searchPb2
 
 GRPC_GENERATED_VERSION = '1.78.0'
 GRPC_VERSION = grpc.__version__
@@ -18,7 +18,7 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + ' but the generated code in search_internal_pb2_grpc.py depends on'
+        + ' but the generated code in fastapi/search/searchPb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
@@ -37,28 +37,28 @@ class SearchInternalServiceStub(object):
         """
         self.EnhanceGraph = channel.unary_unary(
                 '/fastapi.search.SearchInternalService/EnhanceGraph',
-                request_serializer=searchInternalPb2.EnhanceGraphRequest.SerializeToString,
-                response_deserializer=searchInternalPb2.EnhanceGraphResponse.FromString,
+                request_serializer=searchPb2.EnhanceGraphRequest.SerializeToString,
+                response_deserializer=searchPb2.EnhanceGraphResponse.FromString,
                 _registered_method=True)
         self.EnhanceVector = channel.unary_unary(
                 '/fastapi.search.SearchInternalService/EnhanceVector',
-                request_serializer=searchInternalPb2.EnhanceVectorRequest.SerializeToString,
-                response_deserializer=searchInternalPb2.EnhanceVectorResponse.FromString,
+                request_serializer=searchPb2.EnhanceVectorRequest.SerializeToString,
+                response_deserializer=searchPb2.EnhanceVectorResponse.FromString,
                 _registered_method=True)
         self.GetSearchWeights = channel.unary_unary(
                 '/fastapi.search.SearchInternalService/GetSearchWeights',
-                request_serializer=searchInternalPb2.GetSearchWeightsRequest.SerializeToString,
-                response_deserializer=searchInternalPb2.GetSearchWeightsResponse.FromString,
+                request_serializer=searchPb2.GetSearchWeightsRequest.SerializeToString,
+                response_deserializer=searchPb2.GetSearchWeightsResponse.FromString,
                 _registered_method=True)
         self.GetSearchScript = channel.unary_unary(
                 '/fastapi.search.SearchInternalService/GetSearchScript',
-                request_serializer=searchInternalPb2.GetSearchScriptRequest.SerializeToString,
-                response_deserializer=searchInternalPb2.GetSearchScriptResponse.FromString,
+                request_serializer=searchPb2.GetSearchScriptRequest.SerializeToString,
+                response_deserializer=searchPb2.GetSearchScriptResponse.FromString,
                 _registered_method=True)
         self.GetSearchScriptParams = channel.unary_unary(
                 '/fastapi.search.SearchInternalService/GetSearchScriptParams',
-                request_serializer=searchInternalPb2.GetSearchScriptParamsRequest.SerializeToString,
-                response_deserializer=searchInternalPb2.GetSearchScriptParamsResponse.FromString,
+                request_serializer=searchPb2.GetSearchScriptParamsRequest.SerializeToString,
+                response_deserializer=searchPb2.GetSearchScriptParamsResponse.FromString,
                 _registered_method=True)
 
 
@@ -106,28 +106,28 @@ def add_SearchInternalServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'EnhanceGraph': grpc.unary_unary_rpc_method_handler(
                     servicer.EnhanceGraph,
-                    request_deserializer=searchInternalPb2.EnhanceGraphRequest.FromString,
-                    response_serializer=searchInternalPb2.EnhanceGraphResponse.SerializeToString,
+                    request_deserializer=searchPb2.EnhanceGraphRequest.FromString,
+                    response_serializer=searchPb2.EnhanceGraphResponse.SerializeToString,
             ),
             'EnhanceVector': grpc.unary_unary_rpc_method_handler(
                     servicer.EnhanceVector,
-                    request_deserializer=searchInternalPb2.EnhanceVectorRequest.FromString,
-                    response_serializer=searchInternalPb2.EnhanceVectorResponse.SerializeToString,
+                    request_deserializer=searchPb2.EnhanceVectorRequest.FromString,
+                    response_serializer=searchPb2.EnhanceVectorResponse.SerializeToString,
             ),
             'GetSearchWeights': grpc.unary_unary_rpc_method_handler(
                     servicer.GetSearchWeights,
-                    request_deserializer=searchInternalPb2.GetSearchWeightsRequest.FromString,
-                    response_serializer=searchInternalPb2.GetSearchWeightsResponse.SerializeToString,
+                    request_deserializer=searchPb2.GetSearchWeightsRequest.FromString,
+                    response_serializer=searchPb2.GetSearchWeightsResponse.SerializeToString,
             ),
             'GetSearchScript': grpc.unary_unary_rpc_method_handler(
                     servicer.GetSearchScript,
-                    request_deserializer=searchInternalPb2.GetSearchScriptRequest.FromString,
-                    response_serializer=searchInternalPb2.GetSearchScriptResponse.SerializeToString,
+                    request_deserializer=searchPb2.GetSearchScriptRequest.FromString,
+                    response_serializer=searchPb2.GetSearchScriptResponse.SerializeToString,
             ),
             'GetSearchScriptParams': grpc.unary_unary_rpc_method_handler(
                     servicer.GetSearchScriptParams,
-                    request_deserializer=searchInternalPb2.GetSearchScriptParamsRequest.FromString,
-                    response_serializer=searchInternalPb2.GetSearchScriptParamsResponse.SerializeToString,
+                    request_deserializer=searchPb2.GetSearchScriptParamsRequest.FromString,
+                    response_serializer=searchPb2.GetSearchScriptParamsResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(

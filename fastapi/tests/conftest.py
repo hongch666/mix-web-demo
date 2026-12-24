@@ -54,6 +54,16 @@ def _disable_langsmith_tracing() -> None:
 
 _disable_langsmith_tracing()
 
+
+def _disable_grpc_client_by_default() -> None:
+    """单元测试默认关闭下游 gRPC 优先调用，避免存量 HTTP mock 用例误走真实 Nacos 寻址
+    测 gRPC 分支的用例显式构造带 enabled=True 配置对象的 GrpcInternalClient 注入被测客户端
+    """
+    os.environ.setdefault("GRPC_CLIENT_ENABLED", "false")
+
+
+_disable_grpc_client_by_default()
+
 _logger = logging.getLogger(__name__)
 
 

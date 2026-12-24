@@ -223,11 +223,19 @@ def test_setup_telemetry_configures_sdk_and_starts_metrics_server(
     httpx_instrumentor = FakeInstrumentor()
     sqlalchemy_instrumentor = FakeInstrumentor()
     redis_instrumentor = FakeInstrumentor()
+    grpc_server_instrumentor = FakeInstrumentor()
+    grpc_client_instrumentor = FakeInstrumentor()
     monkeypatch.setattr(instrumentation, "HTTPXClientInstrumentor", httpx_instrumentor)
     monkeypatch.setattr(
         instrumentation, "SQLAlchemyInstrumentor", sqlalchemy_instrumentor
     )
     monkeypatch.setattr(instrumentation, "RedisInstrumentor", redis_instrumentor)
+    monkeypatch.setattr(
+        instrumentation, "GrpcAioInstrumentorServer", grpc_server_instrumentor
+    )
+    monkeypatch.setattr(
+        instrumentation, "GrpcAioInstrumentorClient", grpc_client_instrumentor
+    )
 
     provider = instrumentation.setup_telemetry()
 
@@ -252,6 +260,8 @@ def test_setup_telemetry_configures_sdk_and_starts_metrics_server(
     assert httpx_instrumentor.calls == [{"tracer_provider": provider}]
     assert sqlalchemy_instrumentor.calls == [{"tracer_provider": provider}]
     assert redis_instrumentor.calls == [{"tracer_provider": provider}]
+    assert grpc_server_instrumentor.calls == [{"tracer_provider": provider}]
+    assert grpc_client_instrumentor.calls == [{"tracer_provider": provider}]
 
 
 # 未初始化 provider 时不为应用安装追踪中间件
