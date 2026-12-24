@@ -52,18 +52,19 @@ run_gozero_coverage() {
     echo "统计 GoZero 覆盖率（go test -coverpkg）..."
     (
         cd "$WORKDIR/gozero/app" &&
-            go test ./... -count=1 -coverpkg=./... -coverprofile=coverage.out -covermode=atomic &&
-            go tool cover -html=coverage.out -o coverage.html
+            mkdir -p coverage &&
+            go test ./... -count=1 -coverpkg=./... -coverprofile=coverage/coverage.out -covermode=atomic &&
+            go tool cover -html=coverage/coverage.out -o coverage/index.html
     ) || return $?
     echo "统计 GoZero 分支覆盖率（go-bcov）与 Cobertura 行覆盖报告..."
     (
         cd "$WORKDIR/gozero/app" &&
-            "$PYTHON_BIN" "$WORKDIR/scripts/quality/coverage-gate.py" --filter-go-profile coverage.out coverage-branch.out &&
-            GOMAXPROCS=2 go-bcov -format sonar-cover-report < coverage-branch.out > coverage-branch.xml &&
-            "$PYTHON_BIN" "$WORKDIR/scripts/quality/coverage-gate.py" --go-cobertura coverage.out coverage.xml
+            "$PYTHON_BIN" "$WORKDIR/scripts/quality/coverage-gate.py" --filter-go-profile coverage/coverage.out coverage/coverage-branch.out &&
+            GOMAXPROCS=2 go-bcov -format sonar-cover-report < coverage/coverage-branch.out > coverage/coverage-branch.xml &&
+            "$PYTHON_BIN" "$WORKDIR/scripts/quality/coverage-gate.py" --go-cobertura coverage/coverage.out coverage/coverage.xml
     ) || return $?
-    rm -f "$WORKDIR/gozero/app/coverage-branch.out"
-    echo "GoZero 覆盖率报告: gozero/app/coverage.html（数据: gozero/app/coverage.out，分支: gozero/app/coverage-branch.xml，diff-cover 用: gozero/app/coverage.xml）"
+    rm -f "$WORKDIR/gozero/app/coverage/coverage-branch.out"
+    echo "GoZero 覆盖率报告: gozero/app/coverage/index.html（目录: gozero/app/coverage/，含 index.html、coverage.out、coverage-branch.xml、coverage.xml）"
 }
 
 run_nestjs_coverage() {
@@ -93,38 +94,71 @@ sys.exit(pytest.main(sys.argv[1:]))
 
 run_fastapi_coverage() {
     export PYTHONPATH="$WORKDIR/fastapi${PYTHONPATH:+:$PYTHONPATH}"
-    local PYTEST_ARGS="-q --cov=app --cov-branch --cov-report=term-missing --cov-report=html --cov-report=xml"
+    # 覆盖率产物统一写到 fastapi/coverage/，本地门禁通过后整目录清理
+    mkdir -p "$WORKDIR/fastapi/coverage"
+    local -x COVERAGE_FILE="coverage/.coverage"
+    local PYTEST_ARGS="-q --cov=app --cov-branch --cov-report=term-missing --cov-report=html:coverage --cov-report=xml:coverage/coverage.xml"
     if command -v uv >/dev/null 2>&1; then
         echo "统计 FastAPI 覆盖率（pytest-cov）..."
         (cd "$WORKDIR/fastapi" && uv run python -c "$FASTAPI_COVERAGE_RUNNER" $PYTEST_ARGS) || return $?
-        echo "FastAPI 覆盖率报告: fastapi/htmlcov/index.html（XML: fastapi/coverage.xml）"
+        echo "FastAPI 覆盖率报告: fastapi/coverage/index.html（XML: fastapi/coverage/coverage.xml）"
         return
     fi
     if [ -x "$WORKDIR/fastapi/.venv/Scripts/python.exe" ]; then
         echo "统计 FastAPI 覆盖率（pytest-cov）..."
         (cd "$WORKDIR/fastapi" && .venv/Scripts/python.exe -c "$FASTAPI_COVERAGE_RUNNER" $PYTEST_ARGS) || return $?
-        echo "FastAPI 覆盖率报告: fastapi/htmlcov/index.html（XML: fastapi/coverage.xml）"
+        echo "FastAPI 覆盖率报告: fastapi/coverage/index.html（XML: fastapi/coverage/coverage.xml）"
         return
     fi
     if [ -x "$WORKDIR/fastapi/.venv/bin/python" ]; then
         echo "统计 FastAPI 覆盖率（pytest-cov）..."
         (cd "$WORKDIR/fastapi" && .venv/bin/python -c "$FASTAPI_COVERAGE_RUNNER" $PYTEST_ARGS) || return $?
-        echo "FastAPI 覆盖率报告: fastapi/htmlcov/index.html（XML: fastapi/coverage.xml）"
+        echo "FastAPI 覆盖率报告: fastapi/coverage/index.html（XML: fastapi/coverage/coverage.xml）"
         return
     fi
     if command -v python3 >/dev/null 2>&1; then
         echo "统计 FastAPI 覆盖率（pytest-cov）..."
         (cd "$WORKDIR/fastapi" && python3 -c "$FASTAPI_COVERAGE_RUNNER" $PYTEST_ARGS) || return $?
-        echo "FastAPI 覆盖率报告: fastapi/htmlcov/index.html（XML: fastapi/coverage.xml）"
+        echo "FastAPI 覆盖率报告: fastapi/coverage/index.html（XML: fastapi/coverage/coverage.xml）"
         return
     fi
     if command -v python >/dev/null 2>&1; then
         echo "统计 FastAPI 覆盖率（pytest-cov）..."
         (cd "$WORKDIR/fastapi" && python -c "$FASTAPI_COVERAGE_RUNNER" $PYTEST_ARGS) || return $?
-        echo "FastAPI 覆盖率报告: fastapi/htmlcov/index.html（XML: fastapi/coverage.xml）"
+        echo "FastAPI 覆盖率报告: fastapi/coverage/index.html（XML: fastapi/coverage/coverage.xml）"
         return
     fi
     return 2
+}
+
+# 清理指定服务的覆盖率产物目录，仅针对下面明确列出的生成文件与目录
+clean_coverage_reports() {
+    local service="$1"
+    local target_dir=""
+    case "$service" in
+        spring)
+            rm -f "$WORKDIR/spring/target/jacoco.exec"
+            target_dir="$WORKDIR/spring/target/site/jacoco"
+            ;;
+        gozero)
+            rm -f "$WORKDIR/gozero/app/coverage.out" "$WORKDIR/gozero/app/coverage.html" \
+                "$WORKDIR/gozero/app/coverage-branch.out" "$WORKDIR/gozero/app/coverage-branch.xml" \
+                "$WORKDIR/gozero/app/coverage.xml"
+            target_dir="$WORKDIR/gozero/app/coverage"
+            ;;
+        nestjs) target_dir="$WORKDIR/nestjs/coverage" ;;
+        fastapi)
+            rm -f "$WORKDIR/fastapi/.coverage" "$WORKDIR/fastapi/coverage.xml"
+            if [ -d "$WORKDIR/fastapi/htmlcov" ]; then
+                rm -rf "$WORKDIR/fastapi/htmlcov"
+            fi
+            target_dir="$WORKDIR/fastapi/coverage" ;;
+        *) return 0 ;;
+    esac
+    if [ -d "$target_dir" ]; then
+        rm -rf "$target_dir"
+        echo "Coverage report cleaned: $target_dir"
+    fi
 }
 
 FAILED_SERVICES=""
@@ -156,6 +190,11 @@ for SERVICE in $SERVICES; do
             echo "Coverage gate skipped: $SERVICE (python not found)"
             STATUS=2
         fi
+    fi
+
+    # 本地运行四个服务都在算完覆盖率后统一清理报告目录（每次都会重新生成）；CI 保留给 upload-artifact
+    if [ "${COVERAGE_KEEP_REPORT:-0}" != "1" ] && [ "${CI_STRICT:-0}" != "1" ] && [ "${CI:-false}" != "true" ]; then
+        clean_coverage_reports "$SERVICE"
     fi
 
     case $STATUS in
