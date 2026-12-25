@@ -1922,7 +1922,6 @@ Prometheus 指标端口可通过环境变量覆盖：
 | `mix_grpc_server_request_duration_seconds` | Histogram | `rpc_method` | 服务端 gRPC 请求耗时分布 |
 
 - Prometheus 新增告警：`MixGrpcDownstreamFailures`（gRPC 失败率 >10% 且 5m 调用 ≥10 次）、`MixGrpcFallbackHigh`（gRPC 回退 HTTP 比例 >20%）、`MixGrpcServerInternalErrors`（服务端 `internal`/`unknown`/`data_loss` 错误率 >5% 且调用 ≥20 次，不含鉴权/参数错误）。规则测试位于 `observability/prometheus/rules.test.yml`，修改规则后需用 `promtool test rules` 验证。
-- Grafana `mix-runtime` 大盘新增 gRPC 客户端调用速率、P95 延迟、回退速率和服务端非 OK 速率四个面板；`grpc_code` 为小写状态码（成功 `ok`），Prometheus 抓取配置自动附带调用方外部标签 `service`。
 
 > `.env.docker` 不会被脚本自动创建，需要从对应的 `.env.example` 复制后按容器环境填写（容器内主机名与本地不同，如 `mysql`、`redis`、`nacos`、`pgvector-db`）。
 
