@@ -2,19 +2,23 @@ package com.hcsy.spring.rpc.server;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscription;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.GrpcProperties;
+import com.hcsy.spring.observability.MetricsRecorder;
 import com.hcsy.spring.rpc.GrpcDescriptorRegistry;
 import com.hcsy.spring.rpc.GrpcMessageConverter;
+import com.hcsy.spring.rpc.GrpcReactorContexts;
 import com.hcsy.spring.rpc.GrpcStatusMapper;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -26,19 +30,18 @@ import com.google.protobuf.Descriptors;
 import com.google.protobuf.DynamicMessage;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.context.Scope;
 import jakarta.validation.Validator;
-import lombok.RequiredArgsConstructor;
 import reactor.core.CoreSubscriber;
 import reactor.core.publisher.Mono;
 import reactor.util.context.Context;
 
 /**
- * 统一执行单个 gRPC RPC 的业务适配 Mono，处理参数解析、Reactor 身份上下文、OTel Scope、状态码映射与访问日志
+ * 统一执行单个 gRPC RPC 的业务适配 Mono，处理参数解析、Reactor 身份与 OTel 上下文、gRPC 指标、状态码与访问日志
  */
 @Component
-@RequiredArgsConstructor
 public class GrpcRpcInvoker {
 
     private static final String[] WRITE_PREFIXES = {
@@ -57,6 +60,26 @@ public class GrpcRpcInvoker {
     private final GrpcProperties grpcProperties;
     private final GrpcDescriptorRegistry registry;
     private final SimpleLogger logger;
+    private final MetricsRecorder metricsRecorder;
+
+    /** 注入适配执行所需的序列化、校验、配置、注册表、日志与指标组件 */
+    @Autowired
+    public GrpcRpcInvoker(ObjectMapper objectMapper, Validator validator, GrpcProperties grpcProperties,
+        GrpcDescriptorRegistry registry, SimpleLogger logger, MetricsRecorder metricsRecorder) {
+        this.objectMapper = objectMapper;
+        this.validator = validator;
+        this.grpcProperties = grpcProperties;
+        this.registry = registry;
+        this.logger = logger;
+        this.metricsRecorder = metricsRecorder;
+    }
+
+    /** 使用默认内存指标注册表构造 Invoker，兼容不校验指标的单元测试 */
+    public GrpcRpcInvoker(ObjectMapper objectMapper, Validator validator, GrpcProperties grpcProperties,
+        GrpcDescriptorRegistry registry, SimpleLogger logger) {
+        this(objectMapper, validator, grpcProperties, registry, logger,
+            new MetricsRecorder(new SimpleMeterRegistry()));
+    }
 
     /** 执行适配 handler 并输出强类型 DynamicMessage 响应，所有业务与参数异常按契约映射为 StatusRuntimeException */
     public Mono<DynamicMessage> invoke(String rpcPath, DynamicMessage request,
@@ -91,9 +114,21 @@ public class GrpcRpcInvoker {
 
         return businessMono
             .doOnSubscribe(subscription -> logWriteStart(rpcPath, identity))
-            .doOnNext(dataNode -> logSuccess(rpcPath, effectivePeer, startedAt, dataNode))
+            .map(dataNode -> {
+                DynamicMessage response = buildResponse(rpcPath, dataNode);
+                logSuccess(rpcPath, effectivePeer, startedAt, dataNode);
+                metricsRecorder.recordGrpcServerCall(rpcPath, "ok", System.nanoTime() - startedAt);
+                return response;
+            })
             .onErrorMap(error -> mapAndLog(rpcPath, effectivePeer, startedAt, error))
-            .map(dataNode -> buildResponse(rpcPath, dataNode));
+            .contextWrite(ctx -> {
+                Context next = ctx.put(GrpcReactorContexts.GRPC_CALL_KEY, Boolean.TRUE);
+                if (span != null && span.getSpanContext().isValid()) {
+                    next = next.put(GrpcReactorContexts.OTEL_CONTEXT_KEY,
+                        GrpcReactorContexts.contextWithSpan(span));
+                }
+                return next;
+            });
     }
 
     /** 按响应描述符构造含 data 字段或空消息的 DynamicMessage 响应 */
@@ -110,7 +145,7 @@ public class GrpcRpcInvoker {
 
     /** 对非幂等写入口在 accessLog 开启时打印 L13 摘要日志 */
     private void logWriteStart(String rpcPath, GrpcIdentity identity) {
-        if (!grpcProperties.accessLog() || !isWriteRpc(rpcPath)) {
+        if (!grpcProperties.server().accessLog() || !isWriteRpc(rpcPath)) {
             return;
         }
         Long userId = identity == null ? null : identity.userId();
@@ -119,7 +154,7 @@ public class GrpcRpcInvoker {
 
     /** 按 accessLog 开关输出 L9 服务端成功访问日志 */
     private void logSuccess(String rpcPath, String peer, long startedAt, JsonNode dataNode) {
-        if (!grpcProperties.accessLog()) {
+        if (!grpcProperties.server().accessLog()) {
             return;
         }
         long durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
@@ -127,9 +162,11 @@ public class GrpcRpcInvoker {
             + " duration=" + durationMs + "ms code=OK items=" + countItems(dataNode));
     }
 
-    /** 映射异常为 gRPC 状态异常并按 L10 或 L11 记录一次日志 */
+    /** 映射异常为 gRPC 状态异常、记录服务端失败指标并按 L10 或 L11 记录一次日志 */
     private StatusRuntimeException mapAndLog(String rpcPath, String peer, long startedAt, Throwable error) {
         StatusRuntimeException mapped = GrpcStatusMapper.fromThrowable(error);
+        metricsRecorder.recordGrpcServerCall(rpcPath,
+            mapped.getStatus().getCode().name().toLowerCase(Locale.ROOT), System.nanoTime() - startedAt);
         long durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
         String description = mapped.getStatus().getDescription() == null ? "" : mapped.getStatus().getDescription();
         String httpStatus = extractHttpStatus(description, mapped.getStatus().getCode().value());

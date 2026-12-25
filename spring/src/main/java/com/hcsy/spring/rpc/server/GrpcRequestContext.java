@@ -49,13 +49,17 @@ public class GrpcRequestContext {
         return identity;
     }
 
-    /** 读取必填 Long 参数，兼容下划线与驼峰键名 */
+    /** 读取必填正整数 Long ID 参数，兼容下划线与驼峰键名，缺失或 proto3 默认 0 均抛 400 */
     public long requireLong(String... keys) {
         Object value = findParam(keys);
         if (value == null) {
             throw new BusinessException(HttpCode.BAD_REQUEST, "缺少必填参数: " + keys[0]);
         }
-        return toLong(value, keys[0]);
+        long parsed = toLong(value, keys[0]);
+        if (parsed <= 0) {
+            throw new BusinessException(HttpCode.BAD_REQUEST, "参数必须为正整数 ID: " + keys[0]);
+        }
+        return parsed;
     }
 
     /** 读取带默认值的 Long 参数，兼容下划线与驼峰键名 */

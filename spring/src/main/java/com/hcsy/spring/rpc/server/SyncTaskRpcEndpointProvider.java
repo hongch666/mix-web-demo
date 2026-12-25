@@ -13,14 +13,13 @@ import com.hcsy.spring.entity.dto.SqlQueryDTO;
 import com.hcsy.spring.web.controller.FocusController;
 import com.hcsy.spring.web.controller.OssReferenceController;
 import com.hcsy.spring.web.controller.SqlToolsController;
-import com.hcsy.spring.web.controller.TaskController;
 import com.hcsy.spring.web.controller.WarehouseSyncController;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import reactor.core.publisher.Mono;
 
 /**
- * 关注、OSS 引用、SQL 工具、数仓同步与定时任务共 12 个 gRPC 方法适配器
+ * 关注、OSS 引用、SQL 工具与数仓同步共 9 个 gRPC 方法适配器（定时任务仅保留 HTTP 触发）
  */
 @Component
 public class SyncTaskRpcEndpointProvider implements GrpcEndpointProvider {
@@ -29,27 +28,24 @@ public class SyncTaskRpcEndpointProvider implements GrpcEndpointProvider {
     private static final String OSS_SERVICE = "spring.oss.OssInternalService";
     private static final String SQLTOOLS_SERVICE = "spring.sqltools.SqlToolsInternalService";
     private static final String WAREHOUSE_SERVICE = "spring.warehouse.WarehouseInternalService";
-    private static final String TASK_SERVICE = "spring.task.TaskInternalService";
     private static final LocalDateTime DEFAULT_UPDATED_AFTER = LocalDateTime.of(1970, 1, 1, 0, 0);
 
     private final FocusController focusController;
     private final OssReferenceController ossReferenceController;
     private final SqlToolsController sqlToolsController;
     private final WarehouseSyncController warehouseSyncController;
-    private final TaskController taskController;
 
-    /** 注入关注、OSS、SQL 工具、数仓与任务 Controller 容器代理 */
+    /** 注入关注、OSS、SQL 工具与数仓 Controller 容器代理 */
     public SyncTaskRpcEndpointProvider(FocusController focusController,
         OssReferenceController ossReferenceController, SqlToolsController sqlToolsController,
-        WarehouseSyncController warehouseSyncController, TaskController taskController) {
+        WarehouseSyncController warehouseSyncController) {
         this.focusController = focusController;
         this.ossReferenceController = ossReferenceController;
         this.sqlToolsController = sqlToolsController;
         this.warehouseSyncController = warehouseSyncController;
-        this.taskController = taskController;
     }
 
-    /** 返回关注、OSS、SQL 工具、数仓与任务域全部 12 个内部 RPC 的适配函数 */
+    /** 返回关注、OSS、SQL 工具与数仓域全部 9 个内部 RPC 的适配函数 */
     @Override
     public Map<String, Function<GrpcRequestContext, Mono<JsonNode>>> endpoints() {
         Map<String, Function<GrpcRequestContext, Mono<JsonNode>>> entries = new LinkedHashMap<>();
@@ -77,12 +73,6 @@ public class SyncTaskRpcEndpointProvider implements GrpcEndpointProvider {
             ctx.requiredString("resource"), ctx.paramDateTime(DEFAULT_UPDATED_AFTER, "updated_after"),
             ctx.paramInt(1, "page"), ctx.paramInt(1000, "size"))));
 
-        entries.put(path(TASK_SERVICE, "TriggerTokenCleanup"),
-            ctx -> ctx.data(taskController.executeTokenCleanup()));
-        entries.put(path(TASK_SERVICE, "TriggerNotificationOutbox"),
-            ctx -> ctx.data(taskController.executeNotificationOutbox()));
-        entries.put(path(TASK_SERVICE, "TriggerSyncOutbox"),
-            ctx -> ctx.data(taskController.executeSyncOutbox()));
         return Map.copyOf(entries);
     }
 }

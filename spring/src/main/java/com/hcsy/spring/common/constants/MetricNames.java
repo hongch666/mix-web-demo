@@ -17,6 +17,16 @@ public final class MetricNames {
     public static final String CLIENT_REQUESTS = "mix_client_requests_total";
     /** 服务间调用耗时直方图 */
     public static final String CLIENT_DURATION = "mix_client_request_duration_seconds";
+    /** gRPC 客户端调用次数计数器，与 GoZero 指标名保持一致 */
+    public static final String GRPC_CLIENT_REQUESTS = "mix_grpc_client_requests_total";
+    /** gRPC 客户端调用耗时直方图，与 GoZero 指标名保持一致 */
+    public static final String GRPC_CLIENT_DURATION = "mix_grpc_client_request_duration_seconds";
+    /** gRPC 客户端回退 HTTP 次数计数器，与 GoZero 指标名保持一致 */
+    public static final String GRPC_FALLBACK = "mix_grpc_fallback_total";
+    /** gRPC 服务端调用次数计数器，与 GoZero 指标名保持一致 */
+    public static final String GRPC_SERVER_REQUESTS = "mix_grpc_server_requests_total";
+    /** gRPC 服务端调用耗时直方图，与 GoZero 指标名保持一致 */
+    public static final String GRPC_SERVER_DURATION = "mix_grpc_server_request_duration_seconds";
     /** 定时任务执行次数计数器 */
     public static final String TASK_RUNS = "mix_task_runs_total";
     /** 定时任务执行耗时直方图 */

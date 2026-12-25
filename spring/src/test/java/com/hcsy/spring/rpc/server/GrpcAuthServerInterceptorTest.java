@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.net.InetSocketAddress;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -24,6 +25,7 @@ import com.hcsy.spring.rpc.GrpcDescriptorRegistry;
 
 import com.google.protobuf.DynamicMessage;
 import io.grpc.Attributes;
+import io.grpc.Grpc;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import io.grpc.ServerCall;
@@ -167,5 +169,63 @@ class GrpcAuthServerInterceptorTest {
                 };
             }
         };
+    }
+
+    @Test
+    void handlesBooleanFalseExpiryFallbackExceptionAndHeaderUserFallback() {
+        String falseToken = "edge-jwt-false";
+        ServerCall<DynamicMessage, DynamicMessage> falseCall = mockCall();
+        when(tokenUtil.validateInternalToken(falseToken)).thenReturn(false);
+        interceptor.interceptCall(falseCall, bearerHeaders("internal-token", falseToken), downstreamHandler(i -> {
+        }));
+        verify(falseCall).close(any(Status.class), any(Metadata.class));
+
+        String exToken = "edge-jwt-ex";
+        when(tokenUtil.validateInternalToken(exToken)).thenThrow(new IllegalStateException("nacos error"));
+        ServerCall<DynamicMessage, DynamicMessage> exCall = mockCall();
+        interceptor.interceptCall(exCall, bearerHeaders("internal-token", exToken), downstreamHandler(i -> {
+        }));
+        verify(exCall).close(any(Status.class), any(Metadata.class));
+
+        String msgToken = "edge-jwt-msg-expired";
+        when(tokenUtil.validateInternalToken(msgToken))
+            .thenThrow(new BusinessException(401, Messages.INTERNAL_TOKEN_INVALID + " 过期"));
+        ServerCall<DynamicMessage, DynamicMessage> msgExpiredCall = mockCall();
+        interceptor.interceptCall(msgExpiredCall, bearerHeaders("internal-token", msgToken), downstreamHandler(i -> {
+        }));
+        verify(msgExpiredCall).close(any(Status.class), any(Metadata.class));
+
+        String token = "edge-jwt-valid";
+        when(tokenUtil.validateInternalToken(token)).thenReturn(true);
+        when(tokenUtil.extractUserId(token)).thenThrow(new IllegalStateException("jwt parse fail"));
+        AtomicReference<GrpcIdentity> captured = new AtomicReference<>();
+        Metadata badHeaderUser = bearerHeaders("internal-token", token);
+        badHeaderUser.put(Metadata.Key.of("x-user-id", Metadata.ASCII_STRING_MARSHALLER), "not-a-number");
+        ServerCall.Listener<DynamicMessage> listener = interceptor.interceptCall(mockCall(), badHeaderUser,
+            downstreamHandler(captured::set));
+        listener.onHalfClose();
+        assertThat(captured.get().userId()).isNull();
+
+        String goodToken = "edge-jwt-good";
+        when(tokenUtil.validateInternalToken(goodToken)).thenReturn(true);
+        when(tokenUtil.extractUserId(goodToken)).thenReturn(66L);
+        Metadata validClaimHeaderBlank = bearerHeaders("internal-token", goodToken);
+        validClaimHeaderBlank.put(Metadata.Key.of("x-user-id", Metadata.ASCII_STRING_MARSHALLER), " ");
+        ServerCall<DynamicMessage, DynamicMessage> claimCall = mockCall();
+        when(claimCall.getAttributes()).thenReturn(Attributes.newBuilder()
+            .set(Grpc.TRANSPORT_ATTR_REMOTE_ADDR, new InetSocketAddress("127.0.0.1", 9999))
+            .build());
+        ServerCall.Listener<DynamicMessage> claimListener = interceptor.interceptCall(claimCall,
+            validClaimHeaderBlank, downstreamHandler(captured::set));
+        claimListener.onHalfClose();
+        assertThat(captured.get().userId()).isEqualTo(66L);
+
+        // Bearer 前缀大小写不敏感与裸令牌兼容，缺省 userId 头时回退 claim userId
+        Metadata rawTokenHeaders = new Metadata();
+        rawTokenHeaders.put(Metadata.Key.of("internal-token", Metadata.ASCII_STRING_MARSHALLER), "bearer " + goodToken);
+        ServerCall.Listener<DynamicMessage> rawListener = interceptor.interceptCall(mockCall(), rawTokenHeaders,
+            downstreamHandler(captured::set));
+        rawListener.onHalfClose();
+        assertThat(captured.get().userId()).isEqualTo(66L);
     }
 }

@@ -122,4 +122,53 @@ class GrpcRequestContextTest {
             })
             .verify();
     }
+
+    @Test
+    void validatesPositiveIdAndNumericBoundsAndOptionalFormats() {
+        for (Object bad : new Object[] { 0, -5, 0L, -1L }) {
+            assertThatThrownBy(() -> context(Map.of("id", bad), "").requireLong("id"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                    error -> assertThat(error.getHttpStatus()).isEqualTo(400));
+        }
+        // 非正整数校验不影响分页 offset、游标 after_id 等允许 0 的参数
+        assertThat(context(Map.of("after_id", 0, "page", 0), "").paramLong(0L, "after_id")).isZero();
+        assertThat(context(Map.of("after_id", 0, "page", 0), "").paramInt(0, "page")).isZero();
+        assertThatThrownBy(() -> context(Map.of("page", Long.MAX_VALUE), "").paramInt(1, "page"))
+            .isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getHttpStatus()).isEqualTo(400));
+
+        assertThat(context(Map.of("user_id", 9), "").requireLong("userId")).isEqualTo(9L);
+        assertThat(context(Map.of(), "").paramDate(LocalDate.of(2024, 1, 1), "day"))
+            .isEqualTo(LocalDate.of(2024, 1, 1));
+        assertThat(context(Map.of("day", "2025-03-04T10:20:30"), "").paramDate(null, "day"))
+            .isEqualTo(LocalDate.of(2025, 3, 4));
+        assertThatThrownBy(() -> context(Map.of("day", "2025/03/04"), "").paramDate(null, "day"))
+            .isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getHttpStatus()).isEqualTo(400));
+        assertThat(context(Map.of("ts", "2025-03-04 05:06:07"), "").paramDateTime(null, "ts"))
+            .isEqualTo(LocalDateTime.of(2025, 3, 4, 5, 6, 7));
+        assertThatThrownBy(() -> context(Map.of(), "").requireDateTime("ts"))
+            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> context(Map.of(), "").requireDate("day"))
+            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> context(Map.of("name", "  "), "").requiredString("name"))
+            .isInstanceOf(BusinessException.class);
+
+        GrpcRequestContext nullParams = new GrpcRequestContext(null, objectMapper.nullNode(), null,
+            objectMapper, null);
+        assertThat(nullParams.paramLong(5L, "id")).isEqualTo(5L);
+        assertThatThrownBy(() -> nullParams.requireDate("d"))
+            .isInstanceOf(BusinessException.class);
+        // body 反序列化结果为 null 时抛 400，validator 为 null 时跳过校验直接返回
+        GrpcRequestContext nullValueBody = new GrpcRequestContext(Map.of(),
+            objectMapper.getNodeFactory().textNode("x"), null, objectMapper, null);
+        assertThatThrownBy(() -> nullValueBody.body(Void.class))
+            .isInstanceOf(BusinessException.class);
+        GrpcRequestContext noValidator = new GrpcRequestContext(Map.of(),
+            objectMapper.createObjectNode().set("ids", objectMapper.createArrayNode().add(1)), null,
+            objectMapper, null);
+        assertThat(noValidator.body(BatchIdsDTO.class)).isNotNull();
+        GrpcRequestContext nullBody = new GrpcRequestContext(Map.of(), null, null, objectMapper, validator);
+        assertThatThrownBy(() -> nullBody.body(BatchIdsDTO.class)).isInstanceOf(BusinessException.class);
+    }
 }

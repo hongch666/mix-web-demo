@@ -61,17 +61,18 @@ public class GrpcServerLifecycle implements SmartLifecycle, ApplicationListener<
         if (running) {
             return;
         }
-        if (!properties.enabled()) {
+        if (!properties.server().enabled()) {
             logger.info("[gRPC] server disabled by configuration");
             return;
         }
         Server candidate = null;
         try {
-            candidate = serverFactory.buildServer(properties.port());
+            candidate = serverFactory.buildServer(properties.server().port());
             candidate.start();
             server = candidate;
             running = true;
-            logger.info("[gRPC] server started service=spring listen=0.0.0.0:" + properties.port());
+            logger.info("[gRPC] server started service=spring listen=" + "0.0.0.0" + ":"
+                + properties.server().port());
             writeGrpcPortMetadata();
         } catch (Exception error) {
             running = false;
@@ -83,7 +84,7 @@ public class GrpcServerLifecycle implements SmartLifecycle, ApplicationListener<
                     // 清理未绑定成功的临时实例失败无需抛出
                 }
             }
-            logger.error("[gRPC] server start failed port=" + properties.port()
+            logger.error("[gRPC] server start failed port=" + properties.server().port()
                 + " exception=" + error.getClass().getSimpleName() + " reason=" + error.getMessage()
                 + " 已降级为仅 HTTP，未注册 grpc_port");
         }
@@ -107,7 +108,7 @@ public class GrpcServerLifecycle implements SmartLifecycle, ApplicationListener<
             Thread.currentThread().interrupt();
             current.shutdownNow();
         } catch (RuntimeException error) {
-            logger.warning("[gRPC] server stop warning port=" + properties.port()
+            logger.warning("[gRPC] server stop warning port=" + properties.server().port()
                 + " reason=" + error.getMessage());
         }
     }
@@ -134,7 +135,7 @@ public class GrpcServerLifecycle implements SmartLifecycle, ApplicationListener<
 
     /** 将 gRPC 端口以字符串形式写入 NacosDiscoveryProperties 与 NacosRegistration 共享元数据 */
     private void writeGrpcPortMetadata() {
-        String portValue = String.valueOf(properties.port());
+        String portValue = String.valueOf(properties.server().port());
         try {
             if (nacosDiscoveryProperties != null) {
                 Map<String, String> metadata = nacosDiscoveryProperties.getMetadata();

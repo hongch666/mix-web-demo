@@ -2,7 +2,10 @@ package com.hcsy.spring.rpc.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -10,6 +13,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -17,6 +21,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.InternalTokenUtil;
@@ -24,8 +29,10 @@ import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.GrpcProperties;
+import com.hcsy.spring.entity.po.Comments;
 import com.hcsy.spring.rpc.GrpcDescriptorRegistry;
 import com.hcsy.spring.rpc.GrpcMessageConverter;
+import com.hcsy.spring.rpc.GrpcReactorContexts;
 import com.hcsy.spring.web.controller.ArticleCollectController;
 import com.hcsy.spring.web.controller.ArticleController;
 import com.hcsy.spring.web.controller.ArticleLikeController;
@@ -34,7 +41,6 @@ import com.hcsy.spring.web.controller.CommentsController;
 import com.hcsy.spring.web.controller.FocusController;
 import com.hcsy.spring.web.controller.OssReferenceController;
 import com.hcsy.spring.web.controller.SqlToolsController;
-import com.hcsy.spring.web.controller.TaskController;
 import com.hcsy.spring.web.controller.UserController;
 import com.hcsy.spring.web.controller.WarehouseSyncController;
 
@@ -67,6 +73,7 @@ import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.Context;
 import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
@@ -74,7 +81,9 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import jakarta.validation.Validation;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 import reactor.util.context.ContextView;
 
@@ -123,15 +132,15 @@ class SpringGrpcServerFactoryTest {
     }
 
     @Test
-    void realEndpointProvidersCoverExactSeventyTwoProtoRpcs() {
+    void realEndpointProvidersCoverExactSixtyNineProtoRpcs() {
         List<GrpcEndpointProvider> providers = realProviders();
         SpringGrpcServerFactory factory = newFactory(providers, true);
 
-        assertThat(factory.getRegisteredRpcPaths()).hasSize(72);
+        assertThat(factory.getRegisteredRpcPaths()).hasSize(69);
         List<ServerServiceDefinition> definitions = factory.buildServiceDefinitions();
-        assertThat(definitions).hasSize(11);
+        assertThat(definitions).hasSize(10);
         assertThat(definitions.stream().mapToInt(definition -> definition.getMethods().size()).sum())
-            .isEqualTo(72);
+            .isEqualTo(69);
 
         assertThatThrownBy(() -> newFactory(List.of(() -> Map.of()), true))
             .isInstanceOf(IllegalStateException.class)
@@ -281,8 +290,8 @@ class SpringGrpcServerFactoryTest {
         List<GrpcEndpointProvider> providers = realProvidersWithMonoAnswers();
         GrpcRpcInvoker invoker = new GrpcRpcInvoker(objectMapper,
             Validation.buildDefaultValidatorFactory().getValidator(),
-            new GrpcProperties(true, 18081, false,
-                new GrpcProperties.GrpcClient(true, true, 3000L, true)),
+            new GrpcProperties(new GrpcProperties.GrpcServer(true, 18081, false, 33554432),
+                new GrpcProperties.GrpcClient(true, true, 3000L, true, 33554432)),
             registry, logger);
 
         ObjectNode unionRequest = unionJsonRequest();
@@ -291,7 +300,7 @@ class SpringGrpcServerFactoryTest {
         for (GrpcEndpointProvider provider : providers) {
             all.putAll(provider.endpoints());
         }
-        assertThat(all).hasSize(72);
+        assertThat(all).hasSize(69);
 
         try {
             for (Map.Entry<String, Function<GrpcRequestContext, Mono<JsonNode>>> entry : all.entrySet()) {
@@ -317,8 +326,8 @@ class SpringGrpcServerFactoryTest {
         }
         GrpcRpcInvoker invoker = new GrpcRpcInvoker(objectMapper,
             Validation.buildDefaultValidatorFactory().getValidator(),
-            new GrpcProperties(true, 18081, false,
-                new GrpcProperties.GrpcClient(true, true, 3000L, true)),
+            new GrpcProperties(new GrpcProperties.GrpcServer(true, 18081, false, 33554432),
+                new GrpcProperties.GrpcClient(true, true, 3000L, true, 33554432)),
             registry, logger);
 
         for (Map.Entry<String, Function<GrpcRequestContext, Mono<JsonNode>>> entry : all.entrySet()) {
@@ -454,12 +463,13 @@ class SpringGrpcServerFactoryTest {
                 mockMonoController(ArticleLikeController.class), mockMonoController(ArticleCollectController.class)),
             new SyncTaskRpcEndpointProvider(mockMonoController(FocusController.class),
                 mockMonoController(OssReferenceController.class), mockMonoController(SqlToolsController.class),
-                mockMonoController(WarehouseSyncController.class), mockMonoController(TaskController.class)));
+                mockMonoController(WarehouseSyncController.class)));
     }
 
     private SpringGrpcServerFactory newFactory(List<GrpcEndpointProvider> providers, boolean accessLog) {
-        GrpcProperties properties = new GrpcProperties(true, 18081, accessLog,
-            new GrpcProperties.GrpcClient(true, true, 3000L, true));
+        GrpcProperties properties = new GrpcProperties(
+            new GrpcProperties.GrpcServer(true, 18081, accessLog, 33554432),
+            new GrpcProperties.GrpcClient(true, true, 3000L, true, 33554432));
         GrpcRpcInvoker invoker = new GrpcRpcInvoker(objectMapper,
             Validation.buildDefaultValidatorFactory().getValidator(), properties, registry, logger);
         return new SpringGrpcServerFactory(providers, registry, invoker,
@@ -515,5 +525,139 @@ class SpringGrpcServerFactoryTest {
     }
 
     private record SpanSnapshot(String traceId, Long userId) {
+    }
+
+    @Test
+    void rejectsDuplicateEndpointRegistrationsAndBuildsServerWithCustomMaxSize() {
+        GrpcEndpointProvider dup = () -> Map.of(GET_USER_RPC, ctx -> Mono.just(NullNode.getInstance()));
+        GrpcProperties props = new GrpcProperties(
+            new GrpcProperties.GrpcServer(true, 18081, true, 64 * 1024),
+            new GrpcProperties.GrpcClient(true, true, 3000L, true, 64 * 1024));
+        GrpcRpcInvoker invoker = new GrpcRpcInvoker(objectMapper,
+            Validation.buildDefaultValidatorFactory().getValidator(), props, registry, logger);
+        List<GrpcEndpointProvider> providers = new ArrayList<>(realProviders());
+        providers.add(dup);
+        assertThatThrownBy(() -> new SpringGrpcServerFactory(providers, registry, invoker,
+            new GrpcOtelServerInterceptor(), new GrpcAuthServerInterceptor(tokenUtil, logger), props))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("重复");
+
+        SpringGrpcServerFactory factory = newFactory(providers.subList(0, providers.size() - 1), false);
+        assertThat(factory.buildServer(0)).isNotNull();
+
+        SpringGrpcServerFactory customFactory = new SpringGrpcServerFactory(realProviders(), registry,
+            invoker, new GrpcOtelServerInterceptor(), new GrpcAuthServerInterceptor(tokenUtil, logger), props);
+        Server built = customFactory.buildServer(0);
+        assertThat(built).isNotNull();
+        built.shutdownNow();
+    }
+
+    @Test
+    void createCommentUsesValidatedBodyAndMissingProtoIdZeroRejectedBeforeController() throws Exception {
+        CommentsController commentsController = mockMonoController(CommentsController.class);
+        CommunityRpcEndpointProvider community = new CommunityRpcEndpointProvider(commentsController,
+            mockMonoController(ArticleLikeController.class), mockMonoController(ArticleCollectController.class));
+        GrpcRequestContext realCtx = new GrpcRequestContext(Map.of(),
+            objectMapper.readTree("{\"content\":\"hi\",\"star\":5,\"article_id\":1}"), null,
+            objectMapper, Validation.buildDefaultValidatorFactory().getValidator());
+        GrpcRequestContext spyCtx = Mockito.spy(realCtx);
+        Function<GrpcRequestContext, Mono<JsonNode>> createComment = community.endpoints()
+            .get("/spring.comment.CommentInternalService/CreateComment");
+        StepVerifier.create(createComment.apply(spyCtx)).expectNextCount(1).verifyComplete();
+        verify(spyCtx).validatedBody(Comments.class);
+
+        ArticleController articleController = mockMonoController(ArticleController.class);
+        ArticleRpcEndpointProvider articleProvider = new ArticleRpcEndpointProvider(articleController);
+        Function<GrpcRequestContext, Mono<JsonNode>> getById = articleProvider.endpoints()
+            .get("/spring.article.ArticleInternalService/GetArticleById");
+        GrpcRpcInvoker invoker = new GrpcRpcInvoker(objectMapper,
+            Validation.buildDefaultValidatorFactory().getValidator(),
+            new GrpcProperties(new GrpcProperties.GrpcServer(true, 18081, false, 33554432),
+                new GrpcProperties.GrpcClient(true, true, 3000L, true, 33554432)),
+            registry, logger);
+        Descriptors.Descriptor inType = registry.methodDescriptor(
+            "/spring.article.ArticleInternalService/GetArticleById").getInputType();
+        DynamicMessage missingIdReq = GrpcMessageConverter.toDynamicMessage(inType,
+            objectMapper.createObjectNode());
+
+        StepVerifier.create(invoker.invoke(
+            "/spring.article.ArticleInternalService/GetArticleById", missingIdReq, getById, null, "test", null))
+            .expectErrorSatisfies(error -> {
+                StatusRuntimeException sre = (StatusRuntimeException) error;
+                assertThat(sre.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+                assertThat(sre.getStatus().getDescription()).startsWith("[400] ");
+            }).verify();
+        verify(articleController, never()).getInternalArticleById(anyLong());
+
+        DynamicMessage validReq = GrpcMessageConverter.toDynamicMessage(inType,
+            objectMapper.createObjectNode().put("id", 42));
+        StepVerifier.create(invoker.invoke(
+            "/spring.article.ArticleInternalService/GetArticleById", validReq, getById, null, "test", null))
+            .expectNextCount(1).verifyComplete();
+        verify(articleController).getInternalArticleById(42L);
+
+        // 分类 sub_category_id 缺省 0 同样返回 400，游标 after_id=0 不误伤
+        CategoryController categoryController = mockMonoController(CategoryController.class);
+        Function<GrpcRequestContext, Mono<JsonNode>> ref = new CategoryRpcEndpointProvider(categoryController)
+            .endpoints().get("/spring.category.CategoryInternalService/GetCategoryReferenceBySubCategoryId");
+        DynamicMessage refZero = GrpcMessageConverter.toDynamicMessage(registry.methodDescriptor(
+            "/spring.category.CategoryInternalService/GetCategoryReferenceBySubCategoryId").getInputType(),
+            objectMapper.createObjectNode());
+        StepVerifier.create(invoker.invoke(
+            "/spring.category.CategoryInternalService/GetCategoryReferenceBySubCategoryId", refZero,
+            ref, null, "test", null)).expectError(StatusRuntimeException.class).verify();
+        verify(categoryController, never()).getCategoryReferenceInternal(anyLong());
+    }
+
+    @Test
+    void concurrentServerCallsOnElasticSchedulerDoNotCrossContaminateOtelContexts() throws Exception {
+        Map<String, Function<GrpcRequestContext, Mono<JsonNode>>> handlers = defaultHandlers();
+        List<String> observed = new CopyOnWriteArrayList<>();
+        // 简化：直接在 map 阶段用 deferContextual 读取 OTel Context，验证跨线程后 Reactor Context 链路稳定
+        handlers.put(GET_USER_RPC, ctx -> Mono.deferContextual(reactorCtx -> Mono
+            .fromCallable(() -> {
+                Context otel = reactorCtx.getOrDefault(
+                    GrpcReactorContexts.OTEL_CONTEXT_KEY,
+                    Context.root());
+                String otelTrace = Span.fromContext(otel).getSpanContext().getTraceId();
+                return otelTrace;
+            })
+            .publishOn(Schedulers.boundedElastic())
+            .map(t -> {
+                observed.add(t);
+                return objectMapper.valueToTree(Map.of("id", 7));
+            })));
+
+        SpringGrpcServerFactory factory = newFactory(List.of(() -> handlers), false);
+        String serverName = "grpc-concurrent-" + System.nanoTime();
+        InProcessServerBuilder sb = InProcessServerBuilder.forName(serverName).directExecutor();
+        for (ServerServiceDefinition definition : factory.buildServiceDefinitions()) {
+            sb.addService(definition);
+        }
+        Server server = sb.build().start();
+        ManagedChannel channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
+        managedToClose.add(channel);
+        try {
+            when(tokenUtil.validateInternalToken("good-token")).thenReturn(true);
+            Metadata h1 = new Metadata();
+            h1.put(Metadata.Key.of("internal-token", Metadata.ASCII_STRING_MARSHALLER), "good-token");
+            h1.put(Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER),
+                "00-11111111111111111111111111111111-2222222222222222-01");
+            String otherTrace = "33333333333333333333333333333333";
+            Metadata h2 = new Metadata();
+            h2.put(Metadata.Key.of("internal-token", Metadata.ASCII_STRING_MARSHALLER), "good-token");
+            h2.put(Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER),
+                "00-" + otherTrace + "-4444444444444444-01");
+
+            StepVerifier.create(Flux.merge(
+                callUnary(channel, GET_USER_RPC, h1, "{\"id\":7}"),
+                callUnary(channel, GET_USER_RPC, h2, "{\"id\":7}"))).expectNextCount(2).verifyComplete();
+
+            assertThat(observed).containsExactlyInAnyOrder("11111111111111111111111111111111",
+                otherTrace);
+            assertThat(Context.current()).isEqualTo(Context.root());
+        } finally {
+            server.shutdownNow();
+        }
     }
 }

@@ -6,8 +6,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.context.event.ContextClosedEvent;
 
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.config.properties.GrpcProperties;
@@ -27,8 +31,9 @@ import io.grpc.Server;
 
 class GrpcServerLifecycleTest {
 
-    private final GrpcProperties properties = new GrpcProperties(true, 18081, true,
-        new GrpcProperties.GrpcClient(true, true, 3000L, true));
+    private final GrpcProperties properties = new GrpcProperties(
+        new GrpcProperties.GrpcServer(true, 18081, true, 33554432),
+        new GrpcProperties.GrpcClient(true, true, 3000L, true, 33554432));
 
     @Test
     void startSuccessWritesNacosGrpcPortMetadataAndStopShutsDownGracefully() throws Exception {
@@ -109,12 +114,86 @@ class GrpcServerLifecycleTest {
         lifecycle.stop();
         verify(server).shutdownNow();
 
-        GrpcProperties disabled = new GrpcProperties(false, 18081, true,
-            new GrpcProperties.GrpcClient(true, true, 3000L, true));
+        GrpcProperties disabled = new GrpcProperties(
+            new GrpcProperties.GrpcServer(false, 18081, true, 33554432),
+            new GrpcProperties.GrpcClient(true, true, 3000L, true, 33554432));
         SpringGrpcServerFactory neverFactory = mock(SpringGrpcServerFactory.class);
         GrpcServerLifecycle disabledLifecycle = new GrpcServerLifecycle(disabled, neverFactory, logger, null, null);
         disabledLifecycle.start();
         assertThat(disabledLifecycle.isRunning()).isFalse();
         verify(neverFactory, never()).buildServer(anyInt());
+    }
+
+    @Test
+    void phaseIsEarlyAndRepeatedStartIsIdempotent() throws Exception {
+        SpringGrpcServerFactory factory = mock(SpringGrpcServerFactory.class);
+        Server server = mock(Server.class);
+        when(factory.buildServer(18081)).thenReturn(server);
+        when(server.start()).thenReturn(server);
+        when(server.awaitTermination(anyLong(), any())).thenReturn(true);
+        NacosDiscoveryProperties nacos = mock(NacosDiscoveryProperties.class);
+        when(nacos.getMetadata()).thenReturn(null);
+
+        GrpcServerLifecycle lifecycle = new GrpcServerLifecycle(properties, factory,
+            mock(SimpleLogger.class), nacos, null);
+        assertThat(lifecycle.getPhase()).isEqualTo(-100);
+        lifecycle.start();
+        lifecycle.start();
+        verify(factory, times(1)).buildServer(18081);
+        verify(nacos).setMetadata(argThat(map -> "18081".equals(map.get("grpc_port"))));
+        lifecycle.onApplicationEvent(mock(ContextClosedEvent.class));
+        assertThat(lifecycle.isRunning()).isFalse();
+    }
+
+    @Test
+    void stopHandlesInterruptAndRuntimeExceptionAndMetadataWriteFailure() throws Exception {
+        SpringGrpcServerFactory factory = mock(SpringGrpcServerFactory.class);
+        Server interruptServer = mock(Server.class);
+        when(factory.buildServer(18081)).thenReturn(interruptServer);
+        when(interruptServer.start()).thenReturn(interruptServer);
+        when(interruptServer.awaitTermination(anyLong(), any())).thenThrow(new InterruptedException("stop"));
+
+        SimpleLogger logger = mock(SimpleLogger.class);
+        GrpcServerLifecycle interruptLifecycle = new GrpcServerLifecycle(properties, factory, logger, null, null);
+        interruptLifecycle.start();
+        try {
+            interruptLifecycle.stop();
+        } finally {
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            Thread.interrupted();
+        }
+        verify(interruptServer).shutdownNow();
+
+        Server failingStopServer = mock(Server.class);
+        when(failingStopServer.start()).thenReturn(failingStopServer);
+        when(failingStopServer.awaitTermination(anyLong(), any())).thenThrow(new IllegalStateException("boom"));
+        SpringGrpcServerFactory failFactory = mock(SpringGrpcServerFactory.class);
+        when(failFactory.buildServer(18081)).thenReturn(failingStopServer);
+        GrpcServerLifecycle failLifecycle = new GrpcServerLifecycle(properties, failFactory, logger, null, null);
+        failLifecycle.start();
+        failLifecycle.stop();
+        verify(logger).warning(argThat((String message) -> message.contains("stop warning")));
+
+        NacosRegistration registration = mock(NacosRegistration.class);
+        when(registration.getMetadata()).thenThrow(new IllegalStateException("nacos metadata error"));
+        NacosDiscoveryProperties nacos = mock(NacosDiscoveryProperties.class);
+        when(nacos.getMetadata()).thenReturn(new HashMap<>());
+        GrpcServerLifecycle metaFailLifecycle = new GrpcServerLifecycle(properties, failFactory, logger, nacos,
+            registration);
+        metaFailLifecycle.start();
+        metaFailLifecycle.onApplicationReady();
+        verify(logger, atLeastOnce()).warning(
+            argThat((String message) -> message.contains("write Nacos grpc_port metadata failed")));
+        metaFailLifecycle.stop();
+
+        Server shutdownFailServer = mock(Server.class);
+        SpringGrpcServerFactory cleanupFailFactory = mock(SpringGrpcServerFactory.class);
+        when(cleanupFailFactory.buildServer(18081)).thenReturn(shutdownFailServer);
+        when(shutdownFailServer.start()).thenThrow(new IOException("bind fail"));
+        doThrow(new IllegalStateException("cleanup fail")).when(shutdownFailServer).shutdownNow();
+        GrpcServerLifecycle cleanupLifecycle = new GrpcServerLifecycle(properties, cleanupFailFactory, logger,
+            null, null);
+        cleanupLifecycle.start();
+        assertThat(cleanupLifecycle.isRunning()).isFalse();
     }
 }

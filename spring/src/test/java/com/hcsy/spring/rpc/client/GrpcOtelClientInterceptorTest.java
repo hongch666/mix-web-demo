@@ -1,6 +1,11 @@
 package com.hcsy.spring.rpc.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
@@ -17,9 +22,11 @@ import com.google.protobuf.Descriptors;
 import com.google.protobuf.DynamicMessage;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
+import io.grpc.ClientCall;
 import io.grpc.ClientInterceptors;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
+import io.grpc.MethodDescriptor;
 import io.grpc.Server;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
@@ -171,5 +178,42 @@ class GrpcOtelClientInterceptorTest {
                     }
                 });
         });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void handlesNullAuthorityCancelAndSynchronousStartFailure() {
+        GrpcDescriptorRegistry registry = new GrpcDescriptorRegistry();
+        MethodDescriptor<DynamicMessage, DynamicMessage> method = registry.grpcMethod(RPC);
+        Channel next = mock(Channel.class);
+        when(next.authority()).thenReturn(null);
+        ClientCall<DynamicMessage, DynamicMessage> delegate = mock(ClientCall.class);
+        when(next.newCall(method, CallOptions.DEFAULT)).thenReturn(delegate);
+
+        GrpcOtelClientInterceptor interceptor = new GrpcOtelClientInterceptor();
+        ClientCall<DynamicMessage, DynamicMessage> call = interceptor.interceptCall(method,
+            CallOptions.DEFAULT, next);
+
+        // 未 start 直接 cancel 不创建 Span 也不抛异常，仅透传取消
+        ClientCall.Listener<DynamicMessage> listener = mock(ClientCall.Listener.class);
+        call.start(listener, new Metadata());
+        call.cancel("client cancelled", null);
+        assertThat(exporter.getFinishedSpanItems()).hasSize(1);
+        assertThat(exporter.getFinishedSpanItems().get(0).getStatus().getStatusCode())
+            .isEqualTo(StatusCode.ERROR);
+
+        ClientCall<DynamicMessage, DynamicMessage> freshDelegate = mock(ClientCall.class);
+        when(next.newCall(method, CallOptions.DEFAULT)).thenReturn(freshDelegate);
+        doThrow(new IllegalStateException("sync start failure")).when(freshDelegate).start(any(), any());
+        ClientCall<DynamicMessage, DynamicMessage> failingCall = interceptor.interceptCall(method,
+            CallOptions.DEFAULT, next);
+        assertThatThrownBy(() -> failingCall.start(mock(ClientCall.Listener.class), new Metadata()))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(exporter.getFinishedSpanItems()).hasSize(2);
+
+        ClientCall<DynamicMessage, DynamicMessage> idleCall = interceptor.interceptCall(method,
+            CallOptions.DEFAULT, next);
+        idleCall.cancel("before start", null);
+        assertThat(exporter.getFinishedSpanItems()).hasSize(2);
     }
 }
