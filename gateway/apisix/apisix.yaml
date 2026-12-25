@@ -82,7 +82,6 @@ routes:
         /analyze/internal/*,
         /logs,
         /ai_history,
-        /task/*,
       ]
     priority: 100
     plugins:
@@ -383,5 +382,57 @@ routes:
     uris: [/test/fastapi, /ai_history, /ai_history/*]
     upstream_id: fastapi
     plugins: *auth
+
+  # 手动定时任务触发外部管理员路由：网关统一 forward-auth 校验登录态并注入用户头，按 token/IP 加严限流防重复触发
+  # 具体管理员权限由各服务的管理员注解/中间件校验；限流沿用 local 策略（worker_processes=1 进程内即全局）
+  - id: task-admin-spring
+    uris: [/task/clean, /task/notification-outbox, /task/sync-outbox]
+    methods: [POST]
+    priority: 20
+    upstream_id: spring
+    plugins: &task_admin_limit
+      forward-auth:
+        uri: http://spring:8081/users/auth/validate
+        request_headers: [Authorization, X-Access-Token]
+        upstream_headers: [X-User-Id, X-Username, X-Session-Id]
+        timeout: 30000
+        status_on_error: 503
+      limit-req:
+        {
+          rate: 1,
+          burst: 2,
+          nodelay: true,
+          key_type: var_combination,
+          key: "$http_authorization$arg_token$remote_addr",
+          rejected_code: 429,
+          rejected_msg: '{"code":429,"msg":"任务触发过于频繁，请稍后再试","data":null}',
+          policy: local,
+        }
+  - id: task-admin-gozero
+    uris: [/task/syncer, /task/realtime-audit-cleanup]
+    methods: [POST]
+    priority: 20
+    upstream_id: gozero
+    plugins: *task_admin_limit
+  - id: task-admin-nestjs
+    uris: [/task/apilog, /task/oss-cleanup]
+    methods: [POST]
+    priority: 20
+    upstream_id: nestjs
+    plugins: *task_admin_limit
+  - id: task-admin-fastapi
+    uris:
+      [
+        /task/update-analyze-caches,
+        /task/vector,
+        /task/init-hash-cache,
+        /task/clear-analyze-caches,
+        /task/sync-neo4j,
+        /task/sync-warehouse,
+      ]
+    methods: [POST]
+    priority: 20
+    upstream_id: fastapi
+    plugins: *task_admin_limit
 
 #END
