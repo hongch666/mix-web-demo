@@ -72,7 +72,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移；四个服务的 `./mix lint <service>` 均执行 `scripts/quality/proto-layout.py` 校验 `go_package` 与生成产物目录布局
 3. 有 `buf` 时跑 `buf lint` 与 `buf breaking --against origin/prod`（`buf.yaml` 无 `ignore_only` 豁免，proto 文件删除、字段编号/类型变更与 `go_package` 变更均被 `FILE` 规则严格拦截，必须按兼容规则处理，不可强推）
 4. 按受影响服务执行 `./mix format <service>` → `./mix lint <service>` → `./mix compile <service>` → `./mix test <service>`，并做一次连续两次 `gen-grpc.sh` 零 diff 检查（CI `docs-consistency` 也会做同样检查）
-5. 文档同步两条通道都要执行：HTTP 侧照常 `./mix swag-check` 与 `./mix apifox <service>`；gRPC 侧额外执行 `./mix apifox --grpc`（要求 `APIFOX_GRPC_PROJECT_ID` 指向 `GRPC` 类型项目，自动按服务目录分组并回读自检）
+5. 文档同步两条通道都要执行：HTTP 侧照常 `./mix swag-check` 与 `./mix apifox <service>`；gRPC 侧额外执行 `./mix apifox --grpc`（要求 `APIFOX_GRPC_PROJECT_ID` 指向 `GRPC` 类型项目，自动按服务目录分组并回读自检）；gRPC 调试所需的内部令牌由 `./mix token` 同步写入该项目的 `internalToken` 全局变量（metadata 配 `internal-token: Bearer {{internalToken}}`）
 6. gRPC 流量直连各服务 `18081~18084` 端口，不经网关；确认 `gateway/` 无多余改动，且四服务 `.env.example` 的 gRPC 环境变量保持无服务名前缀的 `GRPC_SERVER_*` / `GRPC_CLIENT_*` 统一命名
 
 ### 第一步：生成静态 OpenAPI 文档（必做）
