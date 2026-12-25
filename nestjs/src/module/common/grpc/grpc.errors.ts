@@ -77,16 +77,19 @@ export function grpcCodeName(code: number): string {
 }
 
 /**
- * 解析下游 gRPC 错误中的 details（形如 "[status] msg"），返回 HTTP 状态码与干净业务消息
+ * 解析下游 gRPC 错误中的 details（形如 "[status] msg"），业务消息原样返回，传输层错误使用对外安全文案
+ * details 字段始终保留原始错误详情供服务端内部日志排查，禁止直接回传给上层 HTTP 客户端
  */
 export function parseGrpcError(
   error: unknown,
   defaultCode: grpc.status = grpc.status.INTERNAL,
+  safeFallbackMessage?: string,
 ): {
   code: grpc.status;
   httpStatus: number;
   message: string;
   details: string;
+  isBusinessError: boolean;
 } {
   const obj = (error ?? {}) as {
     code?: unknown;
@@ -112,12 +115,14 @@ export function parseGrpcError(
       httpStatus: Number(matched[1]),
       message: matched[2],
       details: rawDetails,
+      isBusinessError: true,
     };
   }
   return {
     code,
     httpStatus: grpcCodeToHttpStatus(code),
-    message: rawDetails || Messages.UNKNOWN_ERROR,
+    message: safeFallbackMessage || rawDetails || Messages.UNKNOWN_ERROR,
     details: rawDetails,
+    isBusinessError: false,
   };
 }

@@ -7,16 +7,17 @@ import (
 	"app/common/client"
 	"app/common/constants"
 	"app/common/rpcclient"
-	"app/internal/rpc/searchpb"
+	"app/internal/rpc/fastapi/searchpb"
 	"app/model/search"
 )
 
 // GRPCConfig gRPC 客户端开关、超时、访问日志与回退参数
 type GRPCConfig struct {
-	Enabled      bool
-	FallbackHTTP bool
-	Timeout      time.Duration
-	AccessLog    bool
+	Enabled        bool
+	FallbackHTTP   bool
+	Timeout        time.Duration
+	AccessLog      bool
+	MaxMessageSize int
 }
 
 // ConfigureGRPC 设置 FastAPI 客户端的 gRPC 调用参数，默认不调用本方法时保持纯 HTTP
@@ -33,10 +34,11 @@ func (c *FastapiClient) ConfigureGRPC(cfg GRPCConfig) {
 		})
 	}
 	c.rpcClient.Configure(rpcclient.Config{
-		Enabled:      cfg.Enabled,
-		FallbackHTTP: cfg.FallbackHTTP,
-		Timeout:      cfg.Timeout,
-		AccessLog:    cfg.AccessLog,
+		Enabled:        cfg.Enabled,
+		FallbackHTTP:   cfg.FallbackHTTP,
+		Timeout:        cfg.Timeout,
+		AccessLog:      cfg.AccessLog,
+		MaxMessageSize: cfg.MaxMessageSize,
 	})
 }
 

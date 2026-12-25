@@ -53,6 +53,20 @@ lint_unused_constants() {
     return 0
 }
 
+# Proto 契约与四服务生成产物目录结构检查（共享契约源，四个服务 lint 均执行）
+lint_proto_layout() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/proto-layout.py" --check "$1"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/proto-layout.py" --check "$1"
+        return
+    fi
+    print_warn "未检测到 python，跳过 Proto 目录结构检查"
+    return 0
+}
+
 # 控制器返回类型检查（spring）：禁止匿名 Map，确需动态结构时须显式豁免，python 缺失时跳过
 lint_controller_vo() {
     if command -v python >/dev/null 2>&1; then
@@ -247,6 +261,8 @@ fi
 lint_spring() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Proto 契约与生成产物目录结构..."
+    lint_proto_layout spring || return 1
     print_info "检查 Spring YAML 注释规范（段标题、行内注释格式、中文标点）..."
     lint_yaml_comments spring || return 1
     print_info "检查 Spring 控制器返回类型（禁止匿名 Map）..."
@@ -269,8 +285,11 @@ lint_spring() {
 lint_gozero() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Proto 契约与生成产物目录结构..."
+    lint_proto_layout gozero || return 1
     print_info "检查 GoZero YAML 注释规范（段标题、行内注释格式、中文标点）..."
     lint_yaml_comments gozero || return 1
+    print_info "检查 Proto go_package 与 GoZero 生成产物目录结构..."
     print_info "检查 GoZero 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/gozero/app/common/constants" || return 1
     print_info "检查 GoZero 未使用常量（成员引用）..."
@@ -293,6 +312,8 @@ lint_gozero() {
 lint_nestjs() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Proto 契约与生成产物目录结构..."
+    lint_proto_layout nestjs || return 1
     print_info "检查 NestJS YAML 注释规范（段标题、行内注释格式、中文标点）..."
     lint_yaml_comments nestjs || return 1
     command -v npm >/dev/null 2>&1 || return 2
@@ -318,6 +339,8 @@ lint_nestjs() {
 lint_fastapi() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Proto 契约与生成产物目录结构..."
+    lint_proto_layout fastapi || return 1
     print_info "检查 FastAPI YAML 注释规范（段标题、行内注释格式、中文标点）..."
     lint_yaml_comments fastapi || return 1
     command -v ruff >/dev/null 2>&1 || return 2

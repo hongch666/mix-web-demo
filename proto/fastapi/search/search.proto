@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package fastapi.search;
 
-option go_package = "app/internal/rpc/searchpb;searchpb";
+option go_package = "app/internal/rpc/fastapi/searchpb;searchpb";
 
 // 内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
 service SearchInternalService {

@@ -75,7 +75,7 @@ func startGRPCServer(c config.Config, ctx *svc.ServiceContext) {
 	}
 	logger := ctx.Logger
 
-	port := c.GrpcServer.Port
+	port := c.Grpc.Server.Port
 	if port <= 0 {
 		port = constants.GRPCDefaultServerPort
 	}
@@ -84,7 +84,7 @@ func startGRPCServer(c config.Config, ctx *svc.ServiceContext) {
 		serviceName = constants.InternalTokenServiceName
 	}
 
-	if !c.GrpcServer.Enabled {
+	if !c.Grpc.Server.Enabled {
 		if logger != nil {
 			logger.WithContext(baseCtx).Infof(constants.GRPCServerDisabledLog, serviceName)
 		}

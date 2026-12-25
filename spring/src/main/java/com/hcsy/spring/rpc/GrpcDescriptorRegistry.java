@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
 
@@ -30,7 +31,7 @@ public class GrpcDescriptorRegistry {
 
     private final Map<String, Descriptors.MethodDescriptor> methodsByPath = new LinkedHashMap<>();
     private final Map<String, List<Descriptors.MethodDescriptor>> methodsByService = new LinkedHashMap<>();
-    private final Map<String, MethodDescriptor<DynamicMessage, DynamicMessage>> grpcMethods = new HashMap<>();
+    private final Map<String, MethodDescriptor<DynamicMessage, DynamicMessage>> grpcMethods = new ConcurrentHashMap<>();
 
     /** 加载 internal.protoset 并按依赖拓扑构建全部 FileDescriptor 后建立 RPC 路径索引 */
     public GrpcDescriptorRegistry() {

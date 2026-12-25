@@ -2,7 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Query, Request
 
 from app.core.base import ApiResponse, success
 from app.core.constants import SwaggerConfig
-from app.core.decorators import log, requireInternalToken
+from app.core.decorators import log, requireAdmin
 from app.dependencies import TaskServiceDep
 
 router: APIRouter = APIRouter(
@@ -19,8 +19,8 @@ router: APIRouter = APIRouter(
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
-@requireInternalToken
-@log("手动触发更新分析接口缓存任务", skip_mq=True)
+@log("手动触发更新分析接口缓存任务")
+@requireAdmin
 async def task_update_analyze_caches(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -40,8 +40,8 @@ async def task_update_analyze_caches(
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
-@requireInternalToken
-@log("手动触发向量数据库同步任务", skip_mq=True)
+@log("手动触发向量数据库同步任务")
+@requireAdmin
 async def task_export_vector(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -64,8 +64,8 @@ async def task_export_vector(
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
-@requireInternalToken
-@log("初始化文章内容 hash 缓存", skip_mq=True)
+@log("初始化文章内容 hash 缓存")
+@requireAdmin
 async def task_init_hash_cache(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -85,8 +85,8 @@ async def task_init_hash_cache(
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
-@requireInternalToken
-@log("清除分析相关缓存", skip_mq=True)
+@log("清除分析相关缓存")
+@requireAdmin
 async def task_clear_analyze_caches(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -106,8 +106,8 @@ async def task_clear_analyze_caches(
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
-@requireInternalToken
-@log("手动触发同步 MySQL 到 Neo4j 知识图谱任务", skip_mq=True)
+@log("手动触发同步 MySQL 到 Neo4j 知识图谱任务")
+@requireAdmin
 async def task_sync_neo4j(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -133,8 +133,8 @@ async def task_sync_neo4j(
     response_model=ApiResponse[None],
     responses=SwaggerConfig.FORBIDDEN_RESPONSE,
 )
-@requireInternalToken
-@log("手动触发 ClickHouse 数仓同步任务", skip_mq=True)
+@log("手动触发 ClickHouse 数仓同步任务")
+@requireAdmin
 async def task_sync_warehouse(
     request: Request,
     background_tasks: BackgroundTasks,

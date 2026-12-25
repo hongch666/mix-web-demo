@@ -1,6 +1,10 @@
 package com.hcsy.spring.rpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.HashSet;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -192,6 +196,84 @@ class GrpcMessageConverterTest {
         }
     }
 
+    @Test
+    void convertsScalarsEnumsMapEdgeCasesAndStandaloneStructWkt() throws Exception {
+        Descriptors.Descriptor extended = buildExtendedScalarDescriptor();
+        Descriptors.Descriptor structType = wktType("Struct");
+        Descriptors.Descriptor valueType = wktType("Value");
+        Descriptors.Descriptor listValueType = wktType("ListValue");
+
+        // 非对象输入直接返回默认消息；null 输入同样返回默认实例
+        assertThat(GrpcMessageConverter.toDynamicMessage(extended, objectMapper.readTree("\"str\""))
+            .getAllFields()).isEmpty();
+        assertThat(GrpcMessageConverter.toDynamicMessage(extended, null).getAllFields()).isEmpty();
+
+        // 字符串形式标量与数字枚举名、未知枚举名报错
+        DynamicMessage fromText = GrpcMessageConverter.toDynamicMessage(extended,
+            objectMapper.readTree("{\"count\":\"12\",\"ratio\":\"1.5\",\"weight\":\"2.5\","
+                + "\"flag\":\"true\",\"label\":123,\"color\":\"BLUE\",\"tags\":{\"k\":\"v\",\"nil\":null}}"));
+        assertThat(fromText.getField(extended.findFieldByName("count"))).isEqualTo(12);
+        assertThat((Float) fromText.getField(extended.findFieldByName("ratio"))).isEqualTo(1.5f);
+        assertThat((Double) fromText.getField(extended.findFieldByName("weight"))).isEqualTo(2.5d);
+        assertThat(fromText.getField(extended.findFieldByName("flag"))).isEqualTo(true);
+        assertThat(fromText.getField(extended.findFieldByName("label"))).isEqualTo("123");
+        JsonNode extendedJson = GrpcMessageConverter.toJsonNode(fromText);
+        assertThat(extendedJson.get("color").asText()).isEqualTo("BLUE");
+        assertThat(extendedJson.get("tags").get("k").asText()).isEqualTo("v");
+        assertThat(extendedJson.get("tags").has("nil")).isFalse();
+
+        // 数字枚举有效值与未知值回退按名称解析失败后抛异常
+        DynamicMessage enumNum = GrpcMessageConverter.toDynamicMessage(extended,
+            objectMapper.readTree("{\"color\":1}"));
+        assertThat(GrpcMessageConverter.toJsonNode(enumNum).get("color").asText()).isEqualTo("GREEN");
+        assertThatThrownBy(() -> GrpcMessageConverter.toDynamicMessage(extended,
+            objectMapper.readTree("{\"color\":99}")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("未知枚举值");
+        assertThatThrownBy(() -> GrpcMessageConverter.toDynamicMessage(extended,
+            objectMapper.readTree("{\"color\":\"NOPE\"}")))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        // map<string, Value> 允许 null 值转 NullValue 枚举，map 项为 null 时跳过
+        ObjectNode valueMapJson = objectMapper.createObjectNode();
+        valueMapJson.set("a", objectMapper.nullNode());
+        valueMapJson.put("b", "plain");
+        ObjectNode root = objectMapper.createObjectNode().put("count", 5);
+        root.set("value_tags", valueMapJson);
+        root.put("count", 5);
+        DynamicMessage valueMapMsg = GrpcMessageConverter.toDynamicMessage(extended, root);
+        JsonNode valueMapOut = GrpcMessageConverter.toJsonNode(valueMapMsg).get("valueTags");
+        assertThat(valueMapOut.get("a").isNull()).isTrue();
+        assertThat(valueMapOut.get("b").asText()).isEqualTo("plain");
+
+        // google.protobuf.Value 消息字段显式传 null 时构造 NullValue
+        root.set("any", objectMapper.nullNode());
+        DynamicMessage withNullValueMsg = GrpcMessageConverter.toDynamicMessage(extended, root);
+        assertThat(GrpcMessageConverter.toJsonNode(withNullValueMsg).get("any").isNull()).isTrue();
+
+        // Struct / ListValue 顶层转换与非标准输入分支
+        DynamicMessage structMsg = GrpcMessageConverter.toDynamicMessage(structType,
+            objectMapper.readTree("{\"a\":[1,2.5,3.75],\"b\":\"x\",\"c\":null}"));
+        JsonNode structOut = GrpcMessageConverter.toJsonNode(structMsg);
+        assertThat(structOut.get("a").size()).isEqualTo(3);
+        assertThat(GrpcMessageConverter.toDynamicMessage(structType, objectMapper.readTree("[1]"))
+            .getAllFields()).isEmpty();
+        assertThat(GrpcMessageConverter.toDynamicMessage(structType, null).getAllFields()).isEmpty();
+        assertThat(GrpcMessageConverter.toDynamicMessage(listValueType, objectMapper.readTree("{}")).getAllFields())
+            .isEmpty();
+        assertThat(GrpcMessageConverter.toJsonNode(
+            GrpcMessageConverter.toDynamicMessage(valueType, objectMapper.getNodeFactory().missingNode()))
+            .isNull()).isTrue();
+
+        // numberValueToJson 大整数与非整数/无穷小分支
+        assertThat(GrpcMessageConverter.toJsonNode(GrpcMessageConverter.toDynamicMessage(valueType,
+            objectMapper.readTree("2147483648"))).asLong()).isEqualTo(2147483648L);
+        assertThat(GrpcMessageConverter.toJsonNode(GrpcMessageConverter.toDynamicMessage(valueType,
+            objectMapper.readTree("1e100"))).asDouble()).isEqualTo(1e100d);
+        assertThat(GrpcMessageConverter.toJsonNode(GrpcMessageConverter.toDynamicMessage(valueType,
+            objectMapper.readTree("1.25"))).asDouble()).isEqualTo(1.25d);
+    }
+
     private Descriptors.Descriptor findTopLevelMessage(String messageName) {
         for (String path : registry.allRpcPaths()) {
             for (Descriptors.Descriptor messageType : registry.methodDescriptor(path)
@@ -202,6 +284,106 @@ class GrpcMessageConverterTest {
             }
         }
         throw new IllegalStateException("未找到测试消息: " + messageName);
+    }
+
+    private Descriptors.Descriptor wktType(String name) throws Exception {
+        Set<Descriptors.FileDescriptor> visited = new HashSet<>();
+        for (String path : registry.allRpcPaths()) {
+            Descriptors.Descriptor found = findWktInFile(registry.methodDescriptor(path).getInputType().getFile(), name,
+                visited);
+            if (found != null) {
+                return found;
+            }
+        }
+        throw new IllegalStateException("未找到 WKT 类型: " + name);
+    }
+
+    private Descriptors.Descriptor findWktInFile(Descriptors.FileDescriptor file, String name,
+        Set<Descriptors.FileDescriptor> visited) {
+        if (!visited.add(file)) {
+            return null;
+        }
+        if (file.getPackage().equals("google.protobuf")) {
+            Descriptors.Descriptor found = file.findMessageTypeByName(name);
+            if (found != null) {
+                return found;
+            }
+        }
+        for (Descriptors.FileDescriptor dep : file.getDependencies()) {
+            Descriptors.Descriptor found = findWktInFile(dep, name, visited);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private Descriptors.Descriptor buildExtendedScalarDescriptor() throws Exception {
+        Descriptors.FileDescriptor structFile = wktType("Value").getFile();
+        DescriptorProtos.EnumDescriptorProto colorEnum = DescriptorProtos.EnumDescriptorProto.newBuilder()
+            .setName("Color")
+            .addValue(DescriptorProtos.EnumValueDescriptorProto.newBuilder().setName("RED").setNumber(0))
+            .addValue(DescriptorProtos.EnumValueDescriptorProto.newBuilder().setName("GREEN").setNumber(1))
+            .addValue(DescriptorProtos.EnumValueDescriptorProto.newBuilder().setName("BLUE").setNumber(2))
+            .build();
+        DescriptorProtos.DescriptorProto tagsEntry = mapEntryProto("TagsEntry",
+            DescriptorProtos.FieldDescriptorProto.Type.TYPE_STRING, null);
+        DescriptorProtos.DescriptorProto valueTagsEntry = mapEntryProto("ValueTagsEntry",
+            DescriptorProtos.FieldDescriptorProto.Type.TYPE_MESSAGE, ".google.protobuf.Value");
+        DescriptorProtos.DescriptorProto.Builder mb = DescriptorProtos.DescriptorProto.newBuilder()
+            .setName("ExtendedSample")
+            .addField(simpleField("count", 1, DescriptorProtos.FieldDescriptorProto.Type.TYPE_INT32, null))
+            .addField(simpleField("ratio", 2, DescriptorProtos.FieldDescriptorProto.Type.TYPE_FLOAT, null))
+            .addField(simpleField("weight", 3, DescriptorProtos.FieldDescriptorProto.Type.TYPE_DOUBLE, null))
+            .addField(simpleField("flag", 4, DescriptorProtos.FieldDescriptorProto.Type.TYPE_BOOL, null))
+            .addField(simpleField("label", 5, DescriptorProtos.FieldDescriptorProto.Type.TYPE_STRING, null))
+            .addField(simpleField("color", 6, DescriptorProtos.FieldDescriptorProto.Type.TYPE_ENUM,
+                ".custom.ext.ExtendedSample.Color"))
+            .addField(mapField("tags", 7, ".custom.ext.ExtendedSample.TagsEntry"))
+            .addField(mapField("value_tags", 8, ".custom.ext.ExtendedSample.ValueTagsEntry"))
+            .addField(simpleField("any", 9, DescriptorProtos.FieldDescriptorProto.Type.TYPE_MESSAGE,
+                ".google.protobuf.Value"))
+            .addNestedType(tagsEntry)
+            .addNestedType(valueTagsEntry)
+            .addEnumType(colorEnum);
+        DescriptorProtos.FileDescriptorProto file = DescriptorProtos.FileDescriptorProto.newBuilder()
+            .setName("custom_extended_sample.proto").setPackage("custom.ext").setSyntax("proto3")
+            .addDependency("google/protobuf/struct.proto")
+            .addMessageType(mb).build();
+        return Descriptors.FileDescriptor.buildFrom(file, new Descriptors.FileDescriptor[] { structFile })
+            .findMessageTypeByName("ExtendedSample");
+    }
+
+    private DescriptorProtos.FieldDescriptorProto mapField(String name, int number, String typeName) {
+        return DescriptorProtos.FieldDescriptorProto.newBuilder().setName(name).setNumber(number)
+            .setType(DescriptorProtos.FieldDescriptorProto.Type.TYPE_MESSAGE)
+            .setLabel(DescriptorProtos.FieldDescriptorProto.Label.LABEL_REPEATED)
+            .setTypeName(typeName).build();
+    }
+
+    private DescriptorProtos.DescriptorProto mapEntryProto(String name,
+        DescriptorProtos.FieldDescriptorProto.Type valueType, String valueTypeName) {
+        DescriptorProtos.FieldDescriptorProto.Builder value = DescriptorProtos.FieldDescriptorProto.newBuilder()
+            .setName("value").setNumber(2).setType(valueType);
+        if (valueTypeName != null) {
+            value.setTypeName(valueTypeName);
+        }
+        return DescriptorProtos.DescriptorProto.newBuilder().setName(name)
+            .setOptions(DescriptorProtos.MessageOptions.newBuilder().setMapEntry(true))
+            .addField(DescriptorProtos.FieldDescriptorProto.newBuilder().setName("key").setNumber(1)
+                .setType(DescriptorProtos.FieldDescriptorProto.Type.TYPE_STRING))
+            .addField(value)
+            .build();
+    }
+
+    private DescriptorProtos.FieldDescriptorProto simpleField(String name, int number,
+        DescriptorProtos.FieldDescriptorProto.Type type, String typeName) {
+        DescriptorProtos.FieldDescriptorProto.Builder builder = DescriptorProtos.FieldDescriptorProto.newBuilder()
+            .setName(name).setNumber(number).setType(type);
+        if (typeName != null) {
+            builder.setTypeName(typeName);
+        }
+        return builder.build();
     }
 
     private Descriptors.Descriptor buildCustomDescriptor() throws Exception {

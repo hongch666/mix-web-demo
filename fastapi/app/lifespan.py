@@ -84,11 +84,19 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     asyncio_task_monitor: Optional[asyncio.Task[None]] = None
     sync_event_consumer: Optional[SyncEventConsumerManager] = None
     grpc_server: Optional[grpc.aio.Server] = None
-    grpc_port: int = (
-        int(load_config("grpc").get("port", 18084)) if load_config("grpc") else 18084
-    )
-    grpc_cfg: dict[str, Any] = load_config("grpc") or {}
-    grpc_enabled_raw: Any = grpc_cfg.get("enabled", True)
+    grpc_server_cfg: dict[str, Any] = (load_config("grpc") or {}).get("server") or {}
+    grpc_port: int = int(grpc_server_cfg.get("port", 18084))
+
+    # LangSmith 初始化（追踪关闭或失败时均不阻断业务启动）
+    langsmith_config = load_langsmith_config()
+    init_langsmith(langsmith_config)
+
+    # 初始化数据库：业务表、数仓表、向量索引
+    if await init_databases_async():
+        await get_ai_user_config_cache().invalidate()
+
+    # 核心数据库依赖就绪后再启动 gRPC 监听，避免下游在 DB 未就绪时打到本实例
+    grpc_enabled_raw: Any = grpc_server_cfg.get("enabled", True)
     grpc_enabled: bool = (
         grpc_enabled_raw
         if isinstance(grpc_enabled_raw, bool)
@@ -104,14 +112,6 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
                 f"error={type(error).__name__}: {error} "
                 "已降级为仅 HTTP，未注册 grpc_port"
             )
-
-    # LangSmith 初始化（追踪关闭或失败时均不阻断业务启动）
-    langsmith_config = load_langsmith_config()
-    init_langsmith(langsmith_config)
-
-    # 初始化数据库：业务表、数仓表、向量索引
-    if await init_databases_async():
-        await get_ai_user_config_cache().invalidate()
 
     # 注册 Nacos 服务
     instance_metadata = (

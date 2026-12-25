@@ -20,8 +20,7 @@ type Config struct {
 	Logs          LogsConfig          `json:"logs"`
 	InternalToken InternalTokenConfig `json:"internal-token"`
 	RemoteCall    RemoteCallConfig    `json:"remote-call"`
-	GrpcClient    GrpcClientConfig    `json:"grpc-client"`
-	GrpcServer    GrpcServerConfig    `json:"grpc-server"`
+	Grpc          GrpcConfig          `json:"grpc"`
 	Realtime      RealtimeConfig      `json:"realtime"`
 }
 
@@ -37,19 +36,27 @@ type TaskConfig struct {
 	Enabled bool `json:"enabled"`
 }
 
+// GrpcConfig gRPC 服务端与客户端分组配置（对应 yaml 的 grpc.server 与 grpc.client 子段）
+type GrpcConfig struct {
+	Server GrpcServerConfig `json:"server"` // gRPC 服务端配置
+	Client GrpcClientConfig `json:"client"` // gRPC 客户端配置
+}
+
 // GrpcClientConfig gRPC 客户端开关、超时与失败回退 HTTP 参数
 type GrpcClientConfig struct {
-	Enabled      bool `json:"enabled"`      // 是否优先使用 gRPC 调用下游内部接口
-	FallbackHTTP bool `json:"fallbackHttp"` // gRPC 失败时是否回退原 HTTP 接口（仅只读幂等接口开启）
-	Timeout      int  `json:"timeout"`      // 单次 gRPC 调用超时毫秒，<=0 时取默认 3 秒
-	AccessLog    bool `json:"accessLog"`    // 是否打印 gRPC 客户端成功访问日志
+	Enabled        bool `json:"enabled"`        // 是否优先使用 gRPC 调用下游内部接口
+	FallbackHTTP   bool `json:"fallbackHttp"`   // gRPC 失败时是否回退原 HTTP 接口（仅只读幂等接口开启）
+	Timeout        int  `json:"timeout"`        // 单次 gRPC 调用超时毫秒（yaml 固定配置 30000）
+	AccessLog      bool `json:"accessLog"`      // 是否打印 gRPC 客户端成功访问日志
+	MaxMessageSize int  `json:"maxMessageSize"` // 客户端单次收发消息字节上限（yaml 固定 33554432）
 }
 
 // GrpcServerConfig gRPC 服务端开关、监听端口与访问日志开关参数
 type GrpcServerConfig struct {
-	Enabled   bool `json:"enabled"`   // 是否启动 gRPC 服务端
-	Port      int  `json:"port"`      // gRPC 监听端口，默认 18082
-	AccessLog bool `json:"accessLog"` // 是否打印 gRPC 服务端成功访问日志
+	Enabled        bool `json:"enabled"`        // 是否启动 gRPC 服务端
+	Port           int  `json:"port"`           // gRPC 监听端口，默认 18082
+	AccessLog      bool `json:"accessLog"`      // 是否打印 gRPC 服务端成功访问日志
+	MaxMessageSize int  `json:"maxMessageSize"` // 服务端单次收发消息字节上限（yaml 固定 33554432）
 }
 
 // Nacos 注册中心连接参数与命名空间配置

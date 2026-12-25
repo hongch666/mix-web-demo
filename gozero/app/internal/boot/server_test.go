@@ -61,7 +61,7 @@ func TestStartGRPCServerDisabledAndDegradeOnBindFailure(t *testing.T) {
 		RuntimeContext: &svc.RuntimeContext{Context: context.Background(), Config: config.Config{}},
 		LoggerContext:  &svc.LoggerContext{Logger: logger},
 	}
-	startGRPCServer(config.Config{GrpcServer: config.GrpcServerConfig{Enabled: false, Port: 18082}}, ctxOff)
+	startGRPCServer(config.Config{Grpc: config.GrpcConfig{Server: config.GrpcServerConfig{Enabled: false, Port: 18082}}}, ctxOff)
 	if ctxOff.GRPCServer != nil {
 		t.Fatal("gRPC 服务端开关关闭时不应挂载实例")
 	}
@@ -82,8 +82,8 @@ func TestStartGRPCServerDisabledAndDegradeOnBindFailure(t *testing.T) {
 		},
 	}
 	startGRPCServer(config.Config{
-		GrpcServer: config.GrpcServerConfig{Enabled: true, Port: busyPort, AccessLog: true},
-		Nacos:      config.NacosConfig{ServiceName: "gozero"},
+		Grpc:  config.GrpcConfig{Server: config.GrpcServerConfig{Enabled: true, Port: busyPort, AccessLog: true}},
+		Nacos: config.NacosConfig{ServiceName: "gozero"},
 		InternalToken: config.InternalTokenConfig{
 			Secret: "unit-test-secret-unit-test-secret", Expiration: 60000,
 		},
@@ -112,8 +112,8 @@ func TestStartGRPCServerStartsAndClosesWithContext(t *testing.T) {
 		LoggerContext:  &svc.LoggerContext{Logger: logger},
 	}
 	cfg := config.Config{
-		GrpcServer: config.GrpcServerConfig{Enabled: true, Port: freePort, AccessLog: true},
-		Nacos:      config.NacosConfig{ServiceName: "gozero"},
+		Grpc:  config.GrpcConfig{Server: config.GrpcServerConfig{Enabled: true, Port: freePort, AccessLog: true}},
+		Nacos: config.NacosConfig{ServiceName: "gozero"},
 		InternalToken: config.InternalTokenConfig{
 			Secret: "unit-test-secret-unit-test-secret", Expiration: 60000,
 		},

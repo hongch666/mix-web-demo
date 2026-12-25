@@ -18,6 +18,12 @@ from app.internal.rpc.nestjs import (
 )
 
 
+def _batch_sync_timeout_seconds() -> float:
+    """读取 remote_call.timeout（HTTP 兜底未显式传 timeout 时的实际取值，默认 30 秒）作为批量同步 RPC 超时"""
+    config: dict[str, Any] = load_config("remote_call") or {}
+    return float(config.get("timeout", 30.0))
+
+
 class NestjsClient:
     """NestJS 服务客户端，支持 gRPC 优先调用与只读接口 HTTP 回退"""
 
@@ -268,6 +274,7 @@ class NestjsClient:
                 full_method,
                 build_request(req_cls, {"cursor": cursor, "limit": limit}),
                 idempotent=True,
+                timeout_seconds=_batch_sync_timeout_seconds(),
                 fallback_http=http_loader,
                 fallback_path=fallback_path,
             )

@@ -41,6 +41,7 @@ export class MailGrpcRegistrar {
         return null;
       },
       "spring",
+      "nestjs.message.MessageInternalService",
     );
   }
 }

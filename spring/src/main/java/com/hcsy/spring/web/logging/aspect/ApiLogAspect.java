@@ -33,6 +33,7 @@ import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.entity.event.ApiLogEvent;
+import com.hcsy.spring.rpc.GrpcReactorContexts;
 import com.hcsy.spring.web.logging.annotation.ApiLog;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -73,19 +74,25 @@ public class ApiLogAspect {
         String requestPath = resolveRequestPath(method);
         long start = System.currentTimeMillis();
 
-        logStart(pjp, apiLog, httpMethod, requestPath);
-
         Object result = pjp.proceed();
         if (result instanceof Mono<?> monoResult) {
-            return Mono.deferContextual(ctx -> monoResult
-                .doOnSuccess(value -> report(ctx, pjp, apiLog, httpMethod, requestPath, start))
-                .doOnError(error -> {
-                    report(ctx, pjp, apiLog, httpMethod, requestPath, start);
-                    logger.error(Messages.API_EXCEPTION + error.getMessage(), error);
-                }));
+            return Mono.deferContextual(ctx -> {
+                // gRPC 适配调用已由 [gRPC] 访问日志统一记录，跳过 HTTP 路径日志与重复投递
+                if (GrpcReactorContexts.isGrpcCall(ctx)) {
+                    return monoResult;
+                }
+                logStart(pjp, apiLog, httpMethod, requestPath);
+                return monoResult
+                    .doOnSuccess(value -> report(ctx, pjp, apiLog, httpMethod, requestPath, start))
+                    .doOnError(error -> {
+                        report(ctx, pjp, apiLog, httpMethod, requestPath, start);
+                        logger.error(Messages.API_EXCEPTION + error.getMessage(), error);
+                    });
+            });
         }
 
         // 非响应式类型保持原逻辑（如内部调用）
+        logStart(pjp, apiLog, httpMethod, requestPath);
         return result;
     }
 

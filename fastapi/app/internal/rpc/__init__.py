@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from .servicer import (
         AiInternalServicer,
         AnalyzeInternalServicer,
-        FastapiTaskInternalServicer,
         SearchInternalServicer,
     )
 
@@ -28,7 +27,6 @@ _SERVICER_EXPORTS: frozenset[str] = frozenset(
     {
         "AiInternalServicer",
         "AnalyzeInternalServicer",
-        "FastapiTaskInternalServicer",
         "SearchInternalServicer",
     }
 )
@@ -38,7 +36,6 @@ __all__: list[str] = [
     "AiInternalServicer",
     "AnalyzeInternalServicer",
     "ContextVarsServerInterceptor",
-    "FastapiTaskInternalServicer",
     "InternalTokenInterceptor",
     "SearchInternalServicer",
     "create_grpc_server",

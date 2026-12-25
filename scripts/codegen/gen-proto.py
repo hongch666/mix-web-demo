@@ -2,7 +2,7 @@
 """根据各服务已提交的 OpenAPI schema 与 RPC 路由表生成强类型非搜索 gRPC proto 契约
 
 数据源：
-  - scripts/codegen/grpc-rpc-routes.json（102 个非搜索内部接口的 RPC 名、HTTP 方法路径、幂等与调用方约束）
+  - scripts/codegen/grpc-rpc-routes.json（内部服务间 gRPC 路由的 RPC 名、HTTP 方法路径、幂等与调用方约束（不含供外部调度器 HTTP 触发的 /task/*））
   - spring/docs/openapi.json、nestjs/docs/openapi.json、fastapi/docs/openapi.json、gozero/app/docs/openapi.json
 
 约定：
@@ -11,7 +11,7 @@
   - <Rpc>Response：业务 data 为强类型消息/数组/标量字段 data（HTTP data 恒为 null 时生成空消息）
   - 字段名统一 lower_snake_case，并通过 [json_name = "<原HTTP键名>"] 保留原始 JSON 键名映射
   - 仅真正动态的结构（SQL 动态参数/二维行、Mongo 文档、MapDataVO 动态值）使用 google.protobuf.Value/ListValue
-  - 字段编号按固定排序规则分配，输出 LF UTF-8，保证跨平台字节级幂等
+  - 字段编号持久化分配：已发布字段严格保留原编号与原文件顺序，新字段从最大编号+1 追加，删除编号写入 reserved
 """
 
 from __future__ import annotations
@@ -377,6 +377,46 @@ class ProtoDomainBuilder:
         })
         return resp_name
 
+    def load_existing_layout(self) -> tuple[dict[str, dict[str, int]], dict[str, list[str]], dict[str, int], dict[str, set[int]]]:
+        """读取已提交同名 proto 文件中各消息的字段编号、字段顺序与 reserved 编号，用于编号持久化"""
+        out_path = ROOT / "proto" / self.provider / self.domain / f"{self.domain}.proto"
+        nums: dict[str, dict[str, int]] = {}
+        orders: dict[str, list[str]] = {}
+        max_num: dict[str, int] = {}
+        reserved: dict[str, set[int]] = {}
+        if not out_path.exists():
+            return nums, orders, max_num, reserved
+        text = out_path.read_text(encoding="utf-8")
+        for m in re.finditer(r"message\s+(\w+)\s*\{(.*?)\n\}", text, re.S):
+            name, body = m.group(1), m.group(2)
+            nmap: dict[str, int] = {}
+            order: list[str] = []
+            rset: set[int] = set()
+            for rm in re.finditer(r"^\s*reserved\s+([^;]+);", body, re.M):
+                for part in rm.group(1).split(","):
+                    part = part.strip()
+                    if not part:
+                        continue
+                    if " to " in part:
+                        a, b = part.split(" to ", 1)
+                        a, b = a.strip(), b.strip()
+                        if b == "max":
+                            b = "536870911"
+                        if a.isdigit() and b.isdigit():
+                            rset.update(range(int(a), min(int(b), int(a) + 10000) + 1))
+                    elif part.isdigit():
+                        rset.add(int(part))
+            for fm in re.finditer(r"^\s*(?:optional\s+|repeated\s+|required\s+)?[\w.<> ,]+\s+(\w+)\s*=\s*(\d+)\s*(?:\[|;)", body, re.M):
+                fname, fnum = fm.group(1), int(fm.group(2))
+                if fname not in nmap:
+                    nmap[fname] = fnum
+                    order.append(fname)
+            nums[name] = nmap
+            orders[name] = order
+            max_num[name] = max(list(nmap.values()) + list(rset) + [0])
+            reserved[name] = rset
+        return nums, orders, max_num, reserved
+
     def render(self) -> str:
         go_pkg = f"app/internal/rpc/{self.provider}/{self.domain}pb;{self.domain}pb"
         lines = [
@@ -407,6 +447,7 @@ class ProtoDomainBuilder:
         lines.append("}")
         lines.append("")
 
+        ex_nums, ex_orders, ex_max_num, ex_reserved = self.load_existing_layout()
         emitted: set[str] = set()
         order = []
         for n in req_names + resp_names:
@@ -420,14 +461,46 @@ class ProtoDomainBuilder:
             if name in emitted or name not in self.messages:
                 continue
             emitted.add(name)
-            fields = sorted(self.messages[name], key=lambda f: f["name"])
+            raw_fields = sorted(self.messages[name], key=lambda f: f["name"])
+            nums = ex_nums.get(name, {})
+            reserved_set = ex_reserved.get(name, set())
+            if name in ex_nums:
+                # 已存在的字段严格保留原编号并按原文件字段顺序排列；新字段排在老字段之后
+                order_index = {fname: i for i, fname in enumerate(ex_orders.get(name, []))}
+                old_fields = [f for f in raw_fields if f["name"] in nums]
+                old_fields.sort(key=lambda f: order_index.get(f["name"], len(order_index)))
+                new_fields = [f for f in raw_fields if f["name"] not in nums]
+                fields = old_fields + new_fields
+            else:
+                fields = raw_fields
+
             lines.append(f"// {self.msg_comments.get(name, name)}")
             if not fields:
                 lines.append(f"message {name} {{}}")
                 lines.append("")
                 continue
             lines.append(f"message {name} {{")
-            for idx, f in enumerate(fields, start=1):
+            assigned_numbers: set[int] = set()
+            pending: list[tuple[dict[str, Any], int]] = []
+            next_new_num = ex_max_num.get(name, 0) + 1
+            for f in fields:
+                if f["name"] in nums:
+                    fnum = nums[f["name"]]
+                else:
+                    while next_new_num in reserved_set or next_new_num in assigned_numbers:
+                        next_new_num += 1
+                    fnum = next_new_num
+                    next_new_num += 1
+                assigned_numbers.add(fnum)
+                pending.append((f, fnum))
+
+            # 已删除老字段释放的编号写入 reserved，防止未来新字段复用造成 wire 误读
+            removed_nums = sorted(set(ex_nums.get(name, {}).values()) - assigned_numbers)
+            if removed_nums:
+                reserved_stmt = ", ".join(str(n) for n in removed_nums)
+                lines.append(f"  reserved {reserved_stmt};")
+
+            for f, fnum in pending:
                 is_message_or_map_or_rep = (
                     f["type"].startswith(("repeated ", "map<"))
                     or f["type"] in self.messages
@@ -435,7 +508,7 @@ class ProtoDomainBuilder:
                 opt_kw = "optional " if (f["optional"] and not is_message_or_map_or_rep) else ""
                 jn = json.dumps(f["json_name"], ensure_ascii=False)
                 lines.append(f"  // {f['comment']}")
-                lines.append(f"  {opt_kw}{f['type']} {f['name']} = {idx} [json_name = {jn}];")
+                lines.append(f"  {opt_kw}{f['type']} {f['name']} = {fnum} [json_name = {jn}];")
             lines.append("}")
             lines.append("")
         return "\n".join(lines).rstrip() + "\n"
@@ -484,7 +557,7 @@ def generate_all() -> dict[Path, str]:
 
         out_path = ROOT / "proto" / provider / domain / f"{domain}.proto"
         content = b.render()
-        # render 内字段编号按字段名排序分配，因此字段在文件中顺序也应与编号一致（按字段名排）
+        # render 内字段编号持久化分配：已有字段保持原编号与原顺序，新字段追加尾部并取新编号
         outputs[out_path] = content
     return outputs
 
@@ -508,7 +581,8 @@ def main() -> int:
         for p in changed:
             print(f"[ERROR] proto 契约与 OpenAPI 生成器不同步: {p}")
         return 1
-    print(f"[INFO] 强类型非搜索 proto 生成{'检查通过' if args.check else '完成'}：{len(outputs)} 个文件，102 个 RPC" + (f"，更新 {len(changed)} 个" if changed else ""))
+    route_count = len(json.loads(ROUTES_FILE.read_text(encoding="utf-8")))
+    print(f"[INFO] 强类型非搜索 proto 生成{'检查通过' if args.check else '完成'}：{len(outputs)} 个文件，{route_count} 个 RPC" + (f"，更新 {len(changed)} 个" if changed else ""))
     return 0
 
 

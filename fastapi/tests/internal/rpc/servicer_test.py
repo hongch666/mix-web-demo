@@ -1,4 +1,3 @@
-import asyncio
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -9,19 +8,20 @@ from pydantic import ValidationError
 
 import app.internal.rpc.servicer as servicer_mod
 
-from app.core.base import Logger
 from app.core.errors import BusinessException
 from app.internal.rpc import (
     AiInternalServicer,
     AnalyzeInternalServicer,
-    FastapiTaskInternalServicer,
     SearchInternalServicer,
     aiPb2 as ai_pb,
     analyzePb2 as analyze_pb,
     searchPb2 as pb2,
-    taskPb2 as task_pb,
 )
-from app.internal.schemas import GraphSearchEnhanceResp, VectorSearchEnhanceResp
+from app.internal.schemas import (
+    GraphSearchEnhanceReq,
+    GraphSearchEnhanceResp,
+    VectorSearchEnhanceResp,
+)
 
 
 class _AbortError(Exception):
@@ -422,105 +422,42 @@ class _FakeTaskService:
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("method", "req_cls", "expected_tag"),
+    ("status_code", "expected_grpc"),
     [
-        (
-            "TriggerUpdateAnalyzeCaches",
-            task_pb.TriggerUpdateAnalyzeCachesRequest,
-            "update",
-        ),
-        ("TriggerVectorSync", task_pb.TriggerVectorSyncRequest, "vector"),
-        ("TriggerInitHashCache", task_pb.TriggerInitHashCacheRequest, "hash"),
-        (
-            "TriggerClearAnalyzeCaches",
-            task_pb.TriggerClearAnalyzeCachesRequest,
-            "clear",
-        ),
-        ("TriggerWarehouseSync", task_pb.TriggerWarehouseSyncRequest, "warehouse"),
+        (400, grpc.StatusCode.INVALID_ARGUMENT),
+        (401, grpc.StatusCode.UNAUTHENTICATED),
+        (403, grpc.StatusCode.PERMISSION_DENIED),
+        (404, grpc.StatusCode.NOT_FOUND),
+        (409, grpc.StatusCode.ALREADY_EXISTS),
+        (422, grpc.StatusCode.FAILED_PRECONDITION),
+        (429, grpc.StatusCode.RESOURCE_EXHAUSTED),
+        (500, grpc.StatusCode.INTERNAL),
+        (503, grpc.StatusCode.UNAVAILABLE),
+        (418, grpc.StatusCode.INTERNAL),
     ],
 )
-async def test_task_servicer_five_triggers_return_empty_response(
-    method: str, req_cls: Any, expected_tag: str
+async def test_abort_with_error_business_validation_and_unknown(
+    status_code: int, expected_grpc: grpc.StatusCode
 ) -> None:
-    """验证 5 个无参任务触发 RPC 调用对应 TaskService 方法并返回空响应消息"""
-    svc = _FakeTaskService()
-    ctx = _FakeContext()
-    resp = await getattr(FastapiTaskInternalServicer(svc), method)(  # type: ignore[arg-type]
-        req_cls(), ctx
-    )
-    assert list(resp.ListFields()) == []
-    assert svc.calls == [(expected_tag, None)]
-
-
-@pytest.mark.anyio
-@pytest.mark.parametrize(
-    ("force_full", "expected"),
-    [
-        (True, True),
-        (False, False),
-        (None, False),
-    ],
-)
-async def test_task_servicer_neo4j_force_full_parsing_and_errors(
-    force_full: bool | None, expected: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """验证 TriggerNeo4jSync 读取强类型 optional force_full 并正确映射触发异常"""
-    svc = _FakeTaskService()
-    request = (
-        task_pb.TriggerNeo4jSyncRequest()
-        if force_full is None
-        else task_pb.TriggerNeo4jSyncRequest(force_full=force_full)
-    )
-    resp = await FastapiTaskInternalServicer(svc).TriggerNeo4jSync(  # type: ignore[arg-type]
-        request, _FakeContext()
-    )
-    assert list(resp.ListFields()) == []
-    assert svc.calls == [("neo4j", expected)]
-
-    svc.fail_with = BusinessException("任务冲突", 409)
+    """验证 _abort_with_error 对各类 HTTP 状态码映射、ValidationError 与未预期异常的覆盖"""
     ctx = _FakeContext()
     with pytest.raises(_AbortError):
-        await FastapiTaskInternalServicer(svc).TriggerNeo4jSync(  # type: ignore[arg-type]
-            task_pb.TriggerNeo4jSyncRequest(), ctx
-        )
+        await servicer_mod._abort_with_error(
+            ctx, BusinessException("业务错误", status_code)
+        )  # type: ignore[arg-type]
+    assert ctx.code == expected_grpc and ctx.details.startswith(f"[{status_code}]")
+
+    vctx = _FakeContext()
+    try:
+        GraphSearchEnhanceReq.model_validate({"userId": "definitely-not-an-int"})
+    except ValidationError as ve:
+        with pytest.raises(_AbortError):
+            await servicer_mod._abort_with_error(vctx, ve)  # type: ignore[arg-type]
     assert (
-        ctx.code == grpc.StatusCode.ALREADY_EXISTS and ctx.details == "[409] 任务冲突"
+        vctx.code == grpc.StatusCode.INVALID_ARGUMENT and "错误字段数" in vctx.details
     )
 
-    resolver = Mock(return_value=svc)
-    monkeypatch.setattr(servicer_mod, "resolve_task_service", resolver)
-    lazy = FastapiTaskInternalServicer()
-    assert lazy._get_task_service() is svc
-    assert lazy._get_task_service() is svc
-    resolver.assert_called_once_with()
-
-
-@pytest.mark.anyio
-async def test_asyncio_background_adapter_runs_task_and_logs_failures(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """验证 _AsyncioBackgroundTasks 真正后台执行协程且失败任务记录异常不静默丢失"""
-    finished = asyncio.Event()
-
-    async def ok_job() -> None:
-        """成功后置位事件"""
-        finished.set()
-
-    adapter = servicer_mod._AsyncioBackgroundTasks()
-    adapter.add_task(ok_job)
-    await asyncio.wait_for(finished.wait(), timeout=1)
-
-    error_log = Mock()
-    monkeypatch.setattr(Logger, "error", error_log)
-    failed_task = Mock()
-    failed_task.cancelled.return_value = False
-    failed_task.exception.return_value = ValueError("bg-boom")
-    servicer_mod._on_background_task_done(failed_task)  # type: ignore[arg-type]
-    text = "\n".join(c.args[0] for c in error_log.call_args_list)
-    assert "ValueError" in text and "bg-boom" in text
-
-    error_log.reset_mock()
-    cancelled_task = Mock()
-    cancelled_task.cancelled.return_value = True
-    servicer_mod._on_background_task_done(cancelled_task)  # type: ignore[arg-type]
-    error_log.assert_not_called()
+    uctx = _FakeContext()
+    with pytest.raises(_AbortError):
+        await servicer_mod._abort_with_error(uctx, KeyError("missing"))  # type: ignore[arg-type]
+    assert uctx.code == grpc.StatusCode.INTERNAL and "KeyError" in uctx.details

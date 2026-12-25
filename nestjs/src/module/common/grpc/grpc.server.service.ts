@@ -18,6 +18,10 @@ import { InternalTokenUtil, transformResponseKeys } from "src/common/utils";
 import { LoggerService } from "src/module/common/logger";
 import { NacosService } from "src/module/common/nacos";
 import {
+  grpcServerDuration,
+  grpcServerRequests,
+} from "src/module/common/telemetry";
+import {
   fromProtoMessage,
   getGrpcPackageDefinition,
   resolveGrpcMessageNames,
@@ -27,22 +31,7 @@ import { GRPC_FIELD_TYPES } from "./grpcDescriptors";
 import { grpcCodeName, httpStatusToGrpcCode } from "./grpc.errors";
 import { toBooleanFlag } from "./grpc.util";
 import { GrpcHandlerRegistry } from "./grpc.registry";
-import type {
-  GrpcBusinessHandler,
-  GrpcServerServiceSpec,
-  GrpcWireMessage,
-} from "./grpc.interface";
-
-/**
- * NestJS 自身需要对外暴露的 5 个 gRPC 内部服务定义
- */
-const SERVER_SERVICES: readonly GrpcServerServiceSpec[] = [
-  { fullServiceName: "nestjs.log.LogInternalService" },
-  { fullServiceName: "nestjs.tool.ToolInternalService" },
-  { fullServiceName: "nestjs.message.MessageInternalService" },
-  { fullServiceName: "nestjs.file.FileInternalService" },
-  { fullServiceName: "nestjs.task.TaskInternalService" },
-];
+import type { GrpcBusinessHandler, GrpcWireMessage } from "./grpc.interface";
 
 /**
  * 服务端业务异常按 WARNING 记录的预期 gRPC 状态码集合（4xx 语义）
@@ -102,15 +91,16 @@ export class GrpcServerService
       this.configService.get<string>("server.serviceName") || "nestjs";
 
     try {
-      const server = new grpc.Server();
+      const server = new grpc.Server(this.buildServerOptions());
       const pkg = getGrpcPackageDefinition();
-      for (const spec of SERVER_SERVICES) {
-        const serviceDef = pkg[spec.fullServiceName] as
+      const serviceFullNames = this.registry.getServiceFullNames();
+      for (const fullServiceName of serviceFullNames) {
+        const serviceDef = pkg[fullServiceName] as
           | grpc.ServiceDefinition
           | undefined;
         if (!serviceDef) {
           throw new Error(
-            `gRPC service definition missing: ${spec.fullServiceName}`,
+            `gRPC service definition missing: ${fullServiceName}`,
           );
         }
         server.addService(
@@ -127,6 +117,11 @@ export class GrpcServerService
           grpc.ServerCredentials.createInsecure(),
           (error, boundPort) => {
             if (error) {
+              try {
+                server.forceShutdown();
+              } catch {
+                // 启动失败的本地 server 清理失败不阻断降级
+              }
               this.logger.error(
                 GrpcConstants.SERVER_START_FAILED(
                   port,
@@ -250,6 +245,17 @@ export class GrpcServerService
           return;
         }
         responded = true;
+        const statusCode = error
+          ? typeof (error as { code?: unknown }).code === "number"
+            ? ((error as unknown as { code: number }).code as grpc.status)
+            : grpc.status.INTERNAL
+          : grpc.status.OK;
+        grpcServerRequests
+          .labels(rpcPath, grpcCodeName(statusCode).toLowerCase())
+          .inc();
+        grpcServerDuration
+          .labels(rpcPath)
+          .observe(Math.max(0, duration()) / 1000);
         if (error) {
           callback(error as unknown as grpc.ServerErrorResponse, null);
         } else {
@@ -327,7 +333,9 @@ export class GrpcServerService
             return;
           }
 
-          const registration = this.registry.get(rpcName);
+          const registration =
+            this.registry.getByPath(rpcPath) ??
+            this.registry.get(rpcName, serviceFullName);
           const expectedService =
             requiredServiceName ?? registration?.requiredServiceName;
           if (expectedService && claims.serviceName !== expectedService) {
@@ -488,6 +496,25 @@ export class GrpcServerService
     return Number.isInteger(port) && port > 0
       ? port
       : GrpcConstants.DEFAULT_SERVER_PORT;
+  }
+
+  /**
+   * 构建 gRPC Server 通道参数，默认单次收发上限 32 MiB 并支持配置覆盖
+   */
+  private buildServerOptions(): Record<string, number> {
+    const maxSize = Number(
+      this.configService.get<unknown>(
+        GrpcConstants.CONFIG_SERVER_MAX_MESSAGE_SIZE,
+      ),
+    );
+    const size =
+      Number.isFinite(maxSize) && maxSize > 0
+        ? maxSize
+        : GrpcConstants.DEFAULT_MAX_MESSAGE_LENGTH;
+    return {
+      "grpc.max_receive_message_length": size,
+      "grpc.max_send_message_length": size,
+    };
   }
 
   /**

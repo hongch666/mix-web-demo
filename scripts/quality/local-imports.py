@@ -93,8 +93,9 @@ def collect_files(paths: list[str]) -> list[Path]:
         path = Path(raw)
         if path.is_dir():
             files.extend(iter_python_files(path))
-        elif path.is_file() and not is_generated_file(path):
-            files.append(path)
+        elif path.is_file():
+            if not is_generated_file(path):
+                files.append(path)
         else:
             raise FileNotFoundError(raw)
     return files

@@ -430,3 +430,30 @@ def _assert_typed_request(req: Any, spec: dict[str, Any]) -> None:
         assert body_field is not None
         assert req.HasField("body")
         _assert_subset(converted[body_field.json_name], spec["body"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "method_name", ["sync_article_logs", "sync_api_logs", "sync_log_deletions"]
+)
+@pytest.mark.parametrize("remote_timeout", [45, None])
+async def test_sync_log_methods_grpc_use_remote_call_http_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+    method_name: str,
+    remote_timeout: int | None,
+) -> None:
+    """验证日志批量游标同步三个 gRPC 方法显式传入与 HTTP 兜底一致的 remote_call.timeout 秒数"""
+    cfg: dict[str, Any] = {} if remote_timeout is None else {"timeout": remote_timeout}
+    monkeypatch.setattr(
+        module,
+        "load_config",
+        lambda section=None: cfg if section == "remote_call" else {},
+    )
+    grpc_client = SimpleNamespace(
+        enabled=True, call=AsyncMock(return_value={"list": []})
+    )
+    client = module.NestjsClient(grpc_client=grpc_client)
+    result = await getattr(client, method_name)("cursor-1", 500)
+    assert result == {"list": []}
+    expected = float(remote_timeout if remote_timeout is not None else 30.0)
+    assert grpc_client.call.await_args.kwargs["timeout_seconds"] == expected

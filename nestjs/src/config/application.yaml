@@ -12,14 +12,17 @@ task:
 
 # gRPC 配置
 grpc:
-  enabled: ${GRPC_SERVER_ENABLED:true} # 是否启用 gRPC 服务端
-  port: ${GRPC_SERVER_PORT:18083} # gRPC 监听端口（HTTP 8083 加 10000）
-  accessLog: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 成功访问日志
+  server:
+    enabled: ${GRPC_SERVER_ENABLED:true} # 是否启用 gRPC 服务端
+    port: ${GRPC_SERVER_PORT:18083} # gRPC 监听端口（HTTP 8083 加 10000）
+    accessLog: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 服务端成功访问日志
+    maxMessageSize: 33554432 # 服务端单次收发消息字节上限（32 MiB，yaml 固定配置）
   client:
     enabled: ${GRPC_CLIENT_ENABLED:true} # 客户端是否优先 gRPC 调用
     fallbackHttp: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 只读幂等接口失败是否回退 HTTP
-    timeout: ${GRPC_CLIENT_TIMEOUT:3000} # 单次 gRPC 调用超时毫秒
+    timeout: 30000 # 客户端单次调用超时毫秒（yaml 固定配置）
     accessLog: ${GRPC_CLIENT_ACCESS_LOG:true} # 客户端成功访问日志开关
+    maxMessageSize: 33554432 # 客户端单次收发消息字节上限（32 MiB，yaml 固定配置）
 
 # Nacos 注册中心
 nacos:

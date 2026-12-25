@@ -105,14 +105,17 @@ service-client:
 
 # gRPC 配置
 grpc:
-  enabled: ${GRPC_SERVER_ENABLED:true} # 是否启动 gRPC 服务端并写入 Nacos grpc_port 元数据
-  port: ${GRPC_SERVER_PORT:18081} # gRPC 服务监听端口，仅容器内网开放
-  access-log: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 服务端成功访问日志
+  server:
+    enabled: ${GRPC_SERVER_ENABLED:true} # 是否启动 gRPC 服务端并写入 Nacos grpc_port 元数据
+    port: ${GRPC_SERVER_PORT:18081} # gRPC 服务监听端口，仅容器内网开放
+    access-log: ${GRPC_SERVER_ACCESS_LOG:true} # 是否打印 gRPC 服务端成功访问日志
+    max-inbound-message-size: 33554432 # 服务端单次入站消息字节上限（32 MiB，yaml 固定配置）
   client:
     enabled: ${GRPC_CLIENT_ENABLED:true} # 是否优先使用 gRPC 调用下游内部接口
-    fallback-http: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 只读幂等接口寻址失败或瞬时不可用时是否回退 HTTP
-    timeout: ${GRPC_CLIENT_TIMEOUT:3000} # gRPC 单次调用超时时间（毫秒）
+    fallback-http: ${GRPC_CLIENT_FALLBACK_HTTP:true} # 幂等接口瞬时失败或寻址失败时是否回退 HTTP
+    timeout: 30000 # 客户端单次调用超时时间（毫秒，yaml 固定配置）
     access-log: ${GRPC_CLIENT_ACCESS_LOG:true} # 是否打印 gRPC 客户端成功访问日志
+    max-inbound-message-size: 33554432 # 客户端单次入站消息字节上限（32 MiB，yaml 固定配置）
 
 # 用户默认密码
 user:

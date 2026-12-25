@@ -1,19 +1,12 @@
-import asyncio
-from collections.abc import Callable
-from typing import Any
-
 import grpc
-from fastapi import BackgroundTasks
 from pydantic import ValidationError
 
-from app.core.base import Logger
 from app.core.errors import BusinessException
 from app.dependencies import (
     resolve_ai_service_registry,
     resolve_algorithm_service,
     resolve_analyze_service,
     resolve_graph_search_service,
-    resolve_task_service,
     resolve_vector_search_service,
 )
 from app.internal.schemas import (
@@ -30,7 +23,6 @@ from app.internal.services import (
     AlgorithmService,
     AnalyzeService,
     GraphSearchService,
-    TaskService,
     VectorSearchService,
 )
 
@@ -41,8 +33,6 @@ from . import (
     analyzePb2Grpc as analyze_pb_grpc,
     searchPb2 as pb2,
     searchPb2Grpc as pb2_grpc,
-    taskPb2 as task_pb,
-    taskPb2Grpc as task_pb_grpc,
 )
 
 _HTTP_TO_GRPC_CODE: dict[int, grpc.StatusCode] = {
@@ -73,27 +63,7 @@ async def _abort_with_error(context: grpc.aio.ServicerContext, exc: Exception) -
     await context.abort(grpc.StatusCode.INTERNAL, f"[500] {type(exc).__name__}")
 
 
-def _on_background_task_done(task: asyncio.Task[Any]) -> None:
-    """消费后台任务终态异常并记录日志，避免未取异常告警与异常静默丢失"""
-    if task.cancelled():
-        return
-    exc: BaseException | None = task.exception()
-    if exc is not None:
-        Logger.error(f"[gRPC] task background failed: {type(exc).__name__}: {exc}")
-
-
-class _AsyncioBackgroundTasks(BackgroundTasks):
-    """把 TaskService 的 BackgroundTasks.add_task 投递适配为 asyncio 后台 Task 执行"""
-
-    def add_task(
-        self,
-        func: Callable[..., Any],
-        *args: Any,
-        **kwargs: Any,
-    ) -> None:
-        """立即以 asyncio.create_task 启动协程并挂载终态异常日志回调"""
-        task: asyncio.Task[Any] = asyncio.create_task(func(*args, **kwargs))
-        task.add_done_callback(_on_background_task_done)
+# 持有运行中后台任务强引用的模块级集合，防止任务被 GC 提前回收并支持停机统一清理
 
 
 class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
@@ -332,104 +302,3 @@ class AnalyzeInternalServicer(analyze_pb_grpc.AnalyzeInternalServiceServicer):
         if self._analyze_service is None:
             self._analyze_service = resolve_analyze_service()
         return self._analyze_service
-
-
-class FastapiTaskInternalServicer(task_pb_grpc.TaskInternalServiceServicer):
-    """FastAPI 手动任务内部接口的 gRPC 适配器，以 asyncio 后台任务复用 TaskService 投递逻辑"""
-
-    def __init__(self, task_service: TaskService | None = None) -> None:
-        """注入可选的定时任务触发服务实例，缺省时首次调用经装配层懒加载单例"""
-        self._task_service: TaskService | None = task_service
-
-    async def TriggerUpdateAnalyzeCaches(
-        self,
-        request: task_pb.TriggerUpdateAnalyzeCachesRequest,
-        context: grpc.aio.ServicerContext,
-    ) -> task_pb.TriggerUpdateAnalyzeCachesResponse:
-        """触发更新分析接口缓存后台任务并立即返回空响应消息"""
-        try:
-            self._get_task_service().trigger_update_analyze_caches(
-                _AsyncioBackgroundTasks()
-            )
-            return task_pb.TriggerUpdateAnalyzeCachesResponse()
-        except Exception as exc:
-            await _abort_with_error(context, exc)
-        raise RuntimeError("unreachable")
-
-    async def TriggerVectorSync(
-        self,
-        request: task_pb.TriggerVectorSyncRequest,
-        context: grpc.aio.ServicerContext,
-    ) -> task_pb.TriggerVectorSyncResponse:
-        """触发向量数据库兜底同步后台任务并立即返回空响应消息"""
-        try:
-            self._get_task_service().trigger_vector_sync(_AsyncioBackgroundTasks())
-            return task_pb.TriggerVectorSyncResponse()
-        except Exception as exc:
-            await _abort_with_error(context, exc)
-        raise RuntimeError("unreachable")
-
-    async def TriggerInitHashCache(
-        self,
-        request: task_pb.TriggerInitHashCacheRequest,
-        context: grpc.aio.ServicerContext,
-    ) -> task_pb.TriggerInitHashCacheResponse:
-        """触发初始化文章内容 hash 缓存后台任务并立即返回空响应消息"""
-        try:
-            self._get_task_service().trigger_init_hash_cache(_AsyncioBackgroundTasks())
-            return task_pb.TriggerInitHashCacheResponse()
-        except Exception as exc:
-            await _abort_with_error(context, exc)
-        raise RuntimeError("unreachable")
-
-    async def TriggerClearAnalyzeCaches(
-        self,
-        request: task_pb.TriggerClearAnalyzeCachesRequest,
-        context: grpc.aio.ServicerContext,
-    ) -> task_pb.TriggerClearAnalyzeCachesResponse:
-        """触发清空分析缓存后台任务并立即返回空响应消息"""
-        try:
-            self._get_task_service().trigger_clear_analyze_caches(
-                _AsyncioBackgroundTasks()
-            )
-            return task_pb.TriggerClearAnalyzeCachesResponse()
-        except Exception as exc:
-            await _abort_with_error(context, exc)
-        raise RuntimeError("unreachable")
-
-    async def TriggerNeo4jSync(
-        self,
-        request: task_pb.TriggerNeo4jSyncRequest,
-        context: grpc.aio.ServicerContext,
-    ) -> task_pb.TriggerNeo4jSyncResponse:
-        """按强类型 force_full 开关触发 Neo4j 同步后台任务并返回空响应消息"""
-        try:
-            force_full: bool = request.HasField("force_full") and bool(
-                request.force_full
-            )
-            self._get_task_service().trigger_neo4j_sync(
-                _AsyncioBackgroundTasks(), force_full
-            )
-            return task_pb.TriggerNeo4jSyncResponse()
-        except Exception as exc:
-            await _abort_with_error(context, exc)
-        raise RuntimeError("unreachable")
-
-    async def TriggerWarehouseSync(
-        self,
-        request: task_pb.TriggerWarehouseSyncRequest,
-        context: grpc.aio.ServicerContext,
-    ) -> task_pb.TriggerWarehouseSyncResponse:
-        """触发 ClickHouse 数仓兜底同步后台任务并立即返回空响应消息"""
-        try:
-            self._get_task_service().trigger_warehouse_sync(_AsyncioBackgroundTasks())
-            return task_pb.TriggerWarehouseSyncResponse()
-        except Exception as exc:
-            await _abort_with_error(context, exc)
-        raise RuntimeError("unreachable")
-
-    def _get_task_service(self) -> TaskService:
-        """返回任务触发服务单例，未注入时经装配层懒加载解析"""
-        if self._task_service is None:
-            self._task_service = resolve_task_service()
-        return self._task_service

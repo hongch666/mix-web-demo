@@ -3,6 +3,7 @@ package com.hcsy.spring.rpc.client;
 import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,9 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Component;
@@ -26,9 +29,11 @@ import com.hcsy.spring.common.utils.InternalTokenUtil;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.config.properties.GrpcProperties;
+import com.hcsy.spring.observability.MetricsRecorder;
 import com.hcsy.spring.rpc.GrpcDescriptorRegistry;
 import com.hcsy.spring.rpc.GrpcMessageConverter;
 import com.hcsy.spring.rpc.GrpcPaths;
+import com.hcsy.spring.rpc.GrpcReactorContexts;
 import com.hcsy.spring.rpc.GrpcStatusMapper;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -43,17 +48,22 @@ import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
 import jakarta.annotation.PostConstruct;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.util.context.ContextView;
 
 /**
- * 通用 gRPC JSON 客户端：Nacos grpc_port 寻址轮询、出站身份与 trace 透传、只读瞬时失败 HTTP 回退与分级日志
+ * 通用 gRPC JSON 客户端：Nacos grpc_port 寻址轮询与缓存、出站身份与 trace 透传、分级 HTTP 回退与指标日志
  */
 @Component
 public class GrpcJsonClient {
 
     private static final String GRPC_PORT_METADATA_KEY = "grpc_port";
+    private static final long TARGET_CACHE_TTL_MILLIS = 5000L;
     private static final Metadata.Key<String> INTERNAL_TOKEN_KEY = Metadata.Key.of("internal-token",
         Metadata.ASCII_STRING_MARSHALLER);
     private static final Metadata.Key<String> USER_ID_KEY = Metadata.Key.of("x-user-id",
@@ -72,12 +82,34 @@ public class GrpcJsonClient {
     private final ObjectMapper objectMapper;
     private final SimpleLogger logger;
     private final ObjectProvider<DiscoveryClient> discoveryClientProvider;
+    private final MetricsRecorder metricsRecorder;
+    private final LongSupplier clockMillis;
     private final ConcurrentMap<String, AtomicInteger> roundRobinCounters = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CachedTargets> targetCache = new ConcurrentHashMap<>();
 
-    /** 初始化通用 gRPC JSON 客户端依赖 */
+    /** 初始化通用 gRPC JSON 客户端依赖与指标记录器 */
+    @Autowired
+    public GrpcJsonClient(GrpcProperties grpcProperties, GrpcDescriptorRegistry registry,
+        InternalTokenUtil internalTokenUtil, GrpcChannelFactory channelFactory, ObjectMapper objectMapper,
+        SimpleLogger logger, ObjectProvider<DiscoveryClient> discoveryClientProvider,
+        MetricsRecorder metricsRecorder) {
+        this(grpcProperties, registry, internalTokenUtil, channelFactory, objectMapper, logger,
+            discoveryClientProvider, metricsRecorder, System::currentTimeMillis);
+    }
+
+    /** 使用独立默认指标注册表构造客户端，兼容不关注指标的旧测试调用方式 */
     public GrpcJsonClient(GrpcProperties grpcProperties, GrpcDescriptorRegistry registry,
         InternalTokenUtil internalTokenUtil, GrpcChannelFactory channelFactory, ObjectMapper objectMapper,
         SimpleLogger logger, ObjectProvider<DiscoveryClient> discoveryClientProvider) {
+        this(grpcProperties, registry, internalTokenUtil, channelFactory, objectMapper, logger,
+            discoveryClientProvider, new MetricsRecorder(new SimpleMeterRegistry()));
+    }
+
+    /** 使用可注入时钟构造客户端，便于验证目标缓存 TTL 行为 */
+    public GrpcJsonClient(GrpcProperties grpcProperties, GrpcDescriptorRegistry registry,
+        InternalTokenUtil internalTokenUtil, GrpcChannelFactory channelFactory, ObjectMapper objectMapper,
+        SimpleLogger logger, ObjectProvider<DiscoveryClient> discoveryClientProvider,
+        MetricsRecorder metricsRecorder, LongSupplier clockMillis) {
         this.grpcProperties = grpcProperties;
         this.registry = registry;
         this.internalTokenUtil = internalTokenUtil;
@@ -85,6 +117,8 @@ public class GrpcJsonClient {
         this.objectMapper = objectMapper;
         this.logger = logger;
         this.discoveryClientProvider = discoveryClientProvider;
+        this.metricsRecorder = metricsRecorder;
+        this.clockMillis = clockMillis != null ? clockMillis : System::currentTimeMillis;
     }
 
     /** 启动装配时打印一次 L4 客户端协议开关配置日志 */
@@ -97,7 +131,7 @@ public class GrpcJsonClient {
     }
 
     /**
-     * 优先通过强类型 gRPC 调用并将响应 data 字段转为 JsonNode，按只读幂等与瞬时故障规则决定是否回退 HTTP
+     * 优先通过强类型 gRPC 调用并将响应 data 字段转为 JsonNode，按幂等与寻址安全规则决定是否回退 HTTP
      */
     public <T> Mono<T> call(String serviceName, String fullMethodPath, Object params, Object body,
         boolean idempotent, String fallbackHttpPath, Function<JsonNode, T> resultMapper,
@@ -108,42 +142,36 @@ public class GrpcJsonClient {
                 return httpFallbackSupplier.get();
             }
             String rpcPath = GrpcPaths.normalize(fullMethodPath);
-            long startedAt = System.nanoTime();
-            List<String> targets = resolveTargets(serviceName);
-            boolean canFallback = idempotent && client.fallbackHttp();
-            if (targets.isEmpty()) {
-                logger.warning("[gRPC] client discovery failed rpcPath=" + rpcPath
-                    + " serviceName=" + serviceName + " reason=no_healthy_grpc_port_instance target=none action="
-                    + (canFallback ? "fallback_http" : "error_503"));
-                if (canFallback) {
-                    return fallbackToHttp(rpcPath, "none", "UNAVAILABLE",
-                        "无可用 grpc_port 实例", fallbackHttpPath, httpFallbackSupplier, startedAt);
-                }
-                return Mono.error(new BusinessException(HttpCode.SERVICE_UNAVAILABLE,
-                    "未找到可用的 " + serviceName + " gRPC 实例"));
-            }
-
-            String target = chooseTarget(serviceName, targets);
-            MethodDescriptor<DynamicMessage, DynamicMessage> method = registry.grpcMethod(rpcPath);
-            DynamicMessage request = buildRequest(rpcPath, params, body);
-            Metadata metadata = buildMetadata(context);
-
-            return executeGrpc(channelFactory.getChannel(target), method, request, metadata, client.timeout())
-                .map(this::extractDataNode)
-                .doOnNext(dataNode -> logSuccess(rpcPath, target, startedAt, dataNode, client.accessLog()))
-                .map(json -> applyMapper(resultMapper, json))
-                .onErrorResume(error -> {
-                    if (!(error instanceof StatusRuntimeException statusError)) {
-                        return Mono.error(error);
-                    }
-                    return handleGrpcError(statusError, rpcPath, target, canFallback, fallbackHttpPath,
-                        httpFallbackSupplier, startedAt);
-                });
+            long discoveryStartedAt = System.nanoTime();
+            return Mono.fromCallable(() -> resolveTargets(serviceName))
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(targets -> executeAttemptWithDiscovery(serviceName, rpcPath, targets,
+                    params, body, idempotent, fallbackHttpPath, resultMapper, httpFallbackSupplier,
+                    context, discoveryStartedAt));
         });
     }
 
-    /** 解析目标服务所有带合法 grpc_port 元数据的健康实例地址并去重 */
+    /** 解析目标服务所有带合法 grpc_port 元数据的健康实例地址，带 5 秒本地缓存减少 Nacos 同步查询 */
     public List<String> resolveTargets(String serviceName) {
+        long now = clockMillis.getAsLong();
+        CachedTargets cached = targetCache.get(serviceName);
+        if (cached != null && now < cached.expiresAtMillis) {
+            return cached.targets;
+        }
+        List<String> loaded = loadTargets(serviceName);
+        targetCache.put(serviceName, new CachedTargets(loaded, now + TARGET_CACHE_TTL_MILLIS));
+        return loaded;
+    }
+
+    /** 按服务名计数器轮询选择一个可用 target */
+    private String chooseTarget(String serviceName, List<String> targets) {
+        AtomicInteger counter = roundRobinCounters.computeIfAbsent(serviceName, key -> new AtomicInteger());
+        int index = Math.floorMod(counter.getAndIncrement(), targets.size());
+        return targets.get(index);
+    }
+
+    /** 从 Nacos DiscoveryClient 读取并过滤带健康 grpc_port 的实例地址 */
+    private List<String> loadTargets(String serviceName) {
         DiscoveryClient discoveryClient = discoveryClientProvider.getIfAvailable();
         if (discoveryClient == null) {
             return List.of();
@@ -178,11 +206,51 @@ public class GrpcJsonClient {
         return List.copyOf(targets);
     }
 
-    /** 按服务名计数器轮询选择一个可用 target */
-    private String chooseTarget(String serviceName, List<String> targets) {
-        AtomicInteger counter = roundRobinCounters.computeIfAbsent(serviceName, key -> new AtomicInteger());
-        int index = Math.floorMod(counter.getAndIncrement(), targets.size());
-        return targets.get(index);
+    /** 处理寻址结果：空目标属于未发出请求，非幂等写在 fallbackHttp 开启时也允许回退 HTTP */
+    private <T> Mono<T> executeAttemptWithDiscovery(String serviceName, String rpcPath,
+        List<String> targets, Object params, Object body, boolean idempotent, String fallbackHttpPath,
+        Function<JsonNode, T> resultMapper, Supplier<Mono<T>> httpFallbackSupplier,
+        ContextView context, long discoveryStartedAt) {
+        GrpcProperties.GrpcClient client = grpcProperties.client();
+        boolean canFallbackTransient = idempotent && client.fallbackHttp();
+        boolean canFallbackDiscovery = client.fallbackHttp();
+        if (targets.isEmpty()) {
+            String codeLabel = Status.Code.UNAVAILABLE.name().toLowerCase(Locale.ROOT);
+            metricsRecorder.recordGrpcClientCall(serviceName, rpcPath, codeLabel,
+                Defaults.METRIC_STATUS_FAILURE, System.nanoTime() - discoveryStartedAt);
+            logger.warning("[gRPC] client discovery failed rpcPath=" + rpcPath
+                + " serviceName=" + serviceName
+                + " reason=discovery_not_found detail=no_healthy_grpc_port_instance target=none action="
+                + (canFallbackDiscovery ? "fallback_http" : "error_503"));
+            if (canFallbackDiscovery) {
+                metricsRecorder.recordGrpcFallback(serviceName, rpcPath);
+                return fallbackToHttp(rpcPath, "none", "UNAVAILABLE",
+                    "discovery_not_found", "无可用 grpc_port 实例", fallbackHttpPath,
+                    httpFallbackSupplier, discoveryStartedAt);
+            }
+            return Mono.error(new BusinessException(HttpCode.SERVICE_UNAVAILABLE,
+                "未找到可用的 " + serviceName + " gRPC 实例"));
+        }
+
+        String target = chooseTarget(serviceName, targets);
+        Context otelParent = GrpcReactorContexts.otelContext(context);
+        long attemptStartedAt = System.nanoTime();
+        return Mono.defer(() -> {
+            MethodDescriptor<DynamicMessage, DynamicMessage> method = registry.grpcMethod(rpcPath);
+            DynamicMessage request = buildRequest(rpcPath, params, body);
+            Metadata metadata = buildMetadata(context);
+            return executeGrpc(channelFactory.getChannel(target), method, request, metadata,
+                client.timeout(), otelParent);
+        })
+            .map(this::extractDataNode)
+            .flatMap(dataNode -> Mono.fromCallable(() -> applyMapper(resultMapper, dataNode))
+                .doOnSuccess(mapped -> {
+                    metricsRecorder.recordGrpcClientCall(serviceName, rpcPath, "ok",
+                        Defaults.METRIC_STATUS_SUCCESS, System.nanoTime() - attemptStartedAt);
+                    logSuccess(rpcPath, target, attemptStartedAt, dataNode, client.accessLog());
+                }))
+            .onErrorResume(error -> handleGrpcFailure(error, serviceName, rpcPath, target,
+                canFallbackTransient, fallbackHttpPath, httpFallbackSupplier, attemptStartedAt));
     }
 
     /** 解析并校验 1 到 65535 范围内的端口号 */
@@ -198,7 +266,7 @@ public class GrpcJsonClient {
         }
     }
 
-    /** 从 Reactor Context 构造出站 internal-token 与用户上下文 metadata */
+    /** 从 Reactor Context 构造出站 internal-token 与用户上下文 metadata，清洗非 ASCII 避免乱码或异常 */
     private Metadata buildMetadata(ContextView context) {
         Long userId = UserContext.getUserId(context);
         long tokenUserId = userId != null && userId > 0 ? userId : -1L;
@@ -208,77 +276,102 @@ public class GrpcJsonClient {
         if (userId != null) {
             metadata.put(USER_ID_KEY, String.valueOf(userId));
         }
-        putIfNonBlank(metadata, USERNAME_KEY, UserContext.getUsername(context));
-        putIfNonBlank(metadata, SESSION_ID_KEY, UserContext.getSessionId(context));
+        putAsciiMetadata(metadata, USERNAME_KEY, UserContext.getUsername(context), true);
+        putAsciiMetadata(metadata, SESSION_ID_KEY, UserContext.getSessionId(context), true);
         String accessToken = UserContext.getToken(context);
         if (accessToken != null && !accessToken.isBlank()) {
-            String authorization = accessToken.startsWith(Defaults.BEARER_PREFIX)
-                ? accessToken
-                : Defaults.BEARER_PREFIX + accessToken;
-            metadata.put(AUTHORIZATION_KEY, authorization);
+            String cleanToken = printableAscii(accessToken);
+            if (!cleanToken.isEmpty()) {
+                String authorization = cleanToken.startsWith(Defaults.BEARER_PREFIX)
+                    ? cleanToken
+                    : Defaults.BEARER_PREFIX + cleanToken;
+                metadata.put(AUTHORIZATION_KEY, authorization);
+            } else {
+                logger.debug("[gRPC] skip empty printable authorization metadata");
+            }
         }
         return metadata;
     }
 
-    /** 值非空白时写入 metadata */
-    private void putIfNonBlank(Metadata metadata, Metadata.Key<String> key, String value) {
-        if (value != null && !value.isBlank()) {
-            metadata.put(key, value);
+    /** 写入可打印 ASCII metadata；dropOnNonAscii 为真时含非可打印字符的原值直接丢弃并记 debug 日志 */
+    private void putAsciiMetadata(Metadata metadata, Metadata.Key<String> key, String value,
+        boolean dropOnNonAscii) {
+        if (value == null || value.isBlank()) {
+            return;
         }
+        boolean hasNonPrintableAscii = value.chars().anyMatch(ch -> ch < 0x20 || ch > 0x7E);
+        String clean = printableAscii(value);
+        if (clean.isEmpty() || (dropOnNonAscii && hasNonPrintableAscii)) {
+            logger.debug("[gRPC] drop non-ascii metadata key=" + key.name());
+            return;
+        }
+        metadata.put(key, clean);
     }
 
-    private Mono<DynamicMessage> executeGrpc(
-        Channel channel,
-        MethodDescriptor<DynamicMessage, DynamicMessage> method,
-        DynamicMessage request,
-        Metadata metadata,
-        long timeoutMs) {
+    /** 仅保留 0x20 到 0x7E 的可打印 ASCII 字符 */
+    private String printableAscii(String value) {
+        StringBuilder builder = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            char ch = value.charAt(index);
+            if (ch >= 0x20 && ch <= 0x7E) {
+                builder.append(ch);
+            }
+        }
+        return builder.toString();
+    }
+
+    /** 在显式 OTel 父上下文 Scope 内发起并驱动一次 gRPC 调用，退出后立即恢复线程原上下文 */
+    private Mono<DynamicMessage> executeGrpc(Channel channel,
+        MethodDescriptor<DynamicMessage, DynamicMessage> method, DynamicMessage request,
+        Metadata metadata, long timeoutMs, Context otelParent) {
         return Mono.create(sink -> {
             CallOptions callOptions = CallOptions.DEFAULT.withDeadlineAfter(timeoutMs, TimeUnit.MILLISECONDS);
-            ClientCall<DynamicMessage, DynamicMessage> call = channel.newCall(method, callOptions);
             AtomicBoolean finished = new AtomicBoolean(false);
             AtomicReference<DynamicMessage> responseRef = new AtomicReference<>();
-            sink.onCancel(() -> {
-                if (finished.compareAndSet(false, true)) {
-                    call.cancel("reactor cancelled", null);
-                }
-            });
-            try {
-                call.start(new ClientCall.Listener<>() {
-                    @Override
-                    public void onMessage(DynamicMessage value) {
-                        responseRef.set(value);
+            try (Scope ignored = (otelParent != null ? otelParent : Context.current()).makeCurrent()) {
+                ClientCall<DynamicMessage, DynamicMessage> call = channel.newCall(method, callOptions);
+                sink.onCancel(() -> {
+                    if (finished.compareAndSet(false, true)) {
+                        call.cancel("reactor cancelled", null);
                     }
+                });
+                try {
+                    call.start(new ClientCall.Listener<>() {
+                        @Override
+                        public void onMessage(DynamicMessage value) {
+                            responseRef.set(value);
+                        }
 
-                    @Override
-                    public void onClose(Status status, Metadata trailers) {
-                        if (!finished.compareAndSet(false, true)) {
-                            return;
+                        @Override
+                        public void onClose(Status status, Metadata trailers) {
+                            if (!finished.compareAndSet(false, true)) {
+                                return;
+                            }
+                            if (!status.isOk()) {
+                                sink.error(new StatusRuntimeException(status, trailers));
+                                return;
+                            }
+                            DynamicMessage response = responseRef.get();
+                            if (response != null) {
+                                sink.success(response);
+                            } else {
+                                sink.error(Status.INTERNAL.withDescription("gRPC 响应为空").asRuntimeException());
+                            }
                         }
-                        if (!status.isOk()) {
-                            sink.error(new StatusRuntimeException(status, trailers));
-                            return;
-                        }
-                        DynamicMessage response = responseRef.get();
-                        if (response != null) {
-                            sink.success(response);
-                        } else {
-                            sink.error(Status.INTERNAL.withDescription("gRPC 响应为空").asRuntimeException());
-                        }
+                    }, metadata);
+                    call.request(1);
+                    call.sendMessage(request);
+                    call.halfClose();
+                } catch (RuntimeException error) {
+                    if (finished.compareAndSet(false, true)) {
+                        sink.error(error);
                     }
-                }, metadata);
-                call.request(1);
-                call.sendMessage(request);
-                call.halfClose();
-            } catch (RuntimeException error) {
-                if (finished.compareAndSet(false, true)) {
-                    sink.error(error);
                 }
             }
         });
     }
 
-    /** 按 accessLog 开关输出 L5 客户端成功访问日志 */
+    /** 按 accessLog 开关输出 L5 客户端成功访问日志（在 mapper 转换成功后调用） */
     private void logSuccess(String rpcPath, String target, long startedAt, JsonNode dataNode, boolean accessLog) {
         if (!accessLog) {
             return;
@@ -310,15 +403,26 @@ public class GrpcJsonClient {
         return data == null ? NullNode.getInstance() : data;
     }
 
-    private <T> Mono<T> handleGrpcError(StatusRuntimeException error, String rpcPath, String target,
-        boolean canFallback, String fallbackHttpPath, Supplier<Mono<T>> httpFallbackSupplier, long startedAt) {
-        Status.Code code = error.getStatus().getCode();
-        boolean transientFailure = code == Status.Code.UNAVAILABLE || code == Status.Code.DEADLINE_EXCEEDED;
-        boolean willFallback = canFallback && transientFailure;
+    /** 记录失败指标并处理回退或异常映射：非幂等写绝不因 UNAVAILABLE/DEADLINE_EXCEEDED 回退 */
+    private <T> Mono<T> handleGrpcFailure(Throwable error, String serviceName, String rpcPath,
+        String target, boolean canFallbackTransient, String fallbackHttpPath,
+        Supplier<Mono<T>> httpFallbackSupplier, long startedAt) {
+        StatusRuntimeException statusError = error instanceof StatusRuntimeException sre ? sre : null;
+        Status status = statusError != null
+            ? statusError.getStatus()
+            : GrpcStatusMapper.fromThrowable(error).getStatus();
+        Status.Code code = status.getCode();
+        String codeLabel = code.name().toLowerCase(Locale.ROOT);
+        boolean transientFailure = code == Status.Code.UNAVAILABLE || code == Status.Code.DEADLINE_EXCEEDED
+            || code == Status.Code.RESOURCE_EXHAUSTED;
+        boolean willFallback = statusError != null && canFallbackTransient && transientFailure;
+        metricsRecorder.recordGrpcClientCall(serviceName, rpcPath, codeLabel,
+            Defaults.METRIC_STATUS_FAILURE, System.nanoTime() - startedAt);
+
         long durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
-        String reason = abbreviate(error.getStatus().getDescription() != null
-            ? error.getStatus().getDescription()
-            : error.getMessage());
+        String reason = abbreviate(status.getDescription() != null
+            ? status.getDescription()
+            : (statusError != null ? statusError.getMessage() : error.getMessage()));
         String summary = "[gRPC] client failed rpcPath=" + rpcPath + " target=" + target
             + " code=" + code.name() + " reason=" + reason + " duration=" + durationMs
             + "ms willFallback=" + willFallback;
@@ -329,17 +433,23 @@ public class GrpcJsonClient {
         }
 
         if (willFallback) {
-            return fallbackToHttp(rpcPath, target, code.name(), reason, fallbackHttpPath,
-                httpFallbackSupplier, startedAt);
+            metricsRecorder.recordGrpcFallback(serviceName, rpcPath);
+            return fallbackToHttp(rpcPath, target, code.name(), codeLabel,
+                reason, fallbackHttpPath, httpFallbackSupplier, startedAt);
         }
-        return Mono.error(new BusinessException(GrpcStatusMapper.toHttpStatus(error),
-            GrpcStatusMapper.extractMessage(error)));
+        if (statusError != null) {
+            return Mono.error(new BusinessException(GrpcStatusMapper.toHttpStatus(statusError),
+                GrpcStatusMapper.extractMessage(statusError)));
+        }
+        return Mono.error(error);
     }
 
-    private <T> Mono<T> fallbackToHttp(String rpcPath, String target, String grpcCode, String reason,
-        String fallbackHttpPath, Supplier<Mono<T>> httpFallbackSupplier, long startedAt) {
+    private <T> Mono<T> fallbackToHttp(String rpcPath, String target, String grpcCode,
+        String trigger, String reason, String fallbackHttpPath, Supplier<Mono<T>> httpFallbackSupplier,
+        long startedAt) {
         logger.warning("[gRPC] client fallback http trigger rpcPath=" + rpcPath + " target=" + target
-            + " code=" + grpcCode + " reason=" + abbreviate(reason) + " fallbackPath=" + fallbackHttpPath);
+            + " code=" + grpcCode + " trigger=" + trigger + " reason=" + abbreviate(reason)
+            + " fallbackPath=" + fallbackHttpPath);
         return Mono.defer(httpFallbackSupplier)
             .doOnSuccess(ignored -> {
                 long totalMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
@@ -382,5 +492,16 @@ public class GrpcJsonClient {
             return 0;
         }
         return node.isArray() ? node.size() : 1;
+    }
+
+    /** 缓存的实例目标列表与过期时间戳 */
+    private static final class CachedTargets {
+        private final List<String> targets;
+        private final long expiresAtMillis;
+
+        private CachedTargets(List<String> targets, long expiresAtMillis) {
+            this.targets = targets;
+            this.expiresAtMillis = expiresAtMillis;
+        }
     }
 }

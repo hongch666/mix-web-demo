@@ -9,6 +9,7 @@ export { toBooleanFlag, toQueryString } from "./grpc.util";
 export {
   fromProtoMessage,
   getGrpcPackageDefinition,
+  normalizeBsonValue,
   resolveGrpcMessageNames,
   toProtoMessage,
   unwrapGrpcListValue,

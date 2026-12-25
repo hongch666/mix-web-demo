@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"app/common/auth"
 	"app/common/constants"
 	"app/common/exceptions"
 	"app/common/keys"
@@ -18,19 +19,14 @@ import (
 	"github.com/zeromicro/go-zero/rest/pathvar"
 )
 
-// 判断用户是否为管理员的接口抽象，供本人或管理员访问校验使用
-type AdminChecker interface {
-	IsAdminUser(ctx context.Context, userID int64) (bool, error)
-}
-
 // 限制用户只能访问本人数据、管理员可访问他人数据的鉴权中间件
 type AllowSelfMiddleware struct {
-	adminChecker AdminChecker
+	adminChecker auth.AdminChecker
 	*utils.ZeroLogger
 }
 
 // NewAllowSelfMiddleware 创建自身或管理员访问校验中间件
-func NewAllowSelfMiddleware(adminChecker AdminChecker, logger *utils.ZeroLogger) *AllowSelfMiddleware {
+func NewAllowSelfMiddleware(adminChecker auth.AdminChecker, logger *utils.ZeroLogger) *AllowSelfMiddleware {
 	return &AllowSelfMiddleware{
 		adminChecker: adminChecker,
 		ZeroLogger:   logger,
@@ -57,7 +53,7 @@ func (m *AllowSelfMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // requireSelfOrAdmin 校验当前登录用户是否为目标用户本人或管理员，否则返回 403
-func requireSelfOrAdmin(ctx context.Context, targetUserID int64, checker AdminChecker) error {
+func requireSelfOrAdmin(ctx context.Context, targetUserID int64, checker auth.AdminChecker) error {
 	currentUserID, _ := ctx.Value(keys.UserIDKey).(int64)
 	if currentUserID <= 0 {
 		return exceptions.NewUnauthorizedErrorSame(constants.USER_IDENTITY_MISSING)

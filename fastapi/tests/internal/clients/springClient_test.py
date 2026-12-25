@@ -1498,3 +1498,25 @@ def _assert_typed_request(req: Any, spec: dict[str, Any]) -> None:
         assert body_field is not None
         assert req.HasField("body")
         _assert_subset(converted[body_field.json_name], spec["body"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("remote_timeout", [42, None])
+async def test_sync_warehouse_data_grpc_uses_remote_call_http_timeout(
+    monkeypatch: pytest.MonkeyPatch, remote_timeout: int | None
+) -> None:
+    """验证数仓批量拉取 gRPC 显式超时与 HTTP 兜底实际使用的 remote_call.timeout 对齐（默认 30 秒）"""
+    cfg: dict[str, Any] = {} if remote_timeout is None else {"timeout": remote_timeout}
+    monkeypatch.setattr(
+        module,
+        "load_config",
+        lambda section=None: cfg if section == "remote_call" else {},
+    )
+    grpc_client = SimpleNamespace(
+        enabled=True, call=AsyncMock(return_value={"list": [], "total": 0})
+    )
+    client = module.SpringClient(grpc_client=grpc_client)
+    result = await client.sync_warehouse_data("articles", "2026-01-01")
+    assert result == {"list": [], "total": 0}
+    expected = float(remote_timeout if remote_timeout is not None else 30.0)
+    assert grpc_client.call.await_args.kwargs["timeout_seconds"] == expected

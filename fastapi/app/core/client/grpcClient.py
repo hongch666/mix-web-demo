@@ -22,12 +22,35 @@ from app.core.middleware import (
     get_current_user_id,
     get_current_username,
 )
+from app.core.telemetry.metrics import (
+    client_duration,
+    client_requests,
+    grpc_client_duration,
+    grpc_client_requests,
+    grpc_fallback,
+)
 
 from .grpcCodec import response_to_data
 from .nacos import GROUP_NAME, client as default_nacos_client
 
+# gRPC 单条消息最大收发长度（32 MiB）
+_MAX_MESSAGE_LENGTH: int = 32 * 1024 * 1024
+# gRPC Channel 消息长度上限配置项
+_CHANNEL_OPTIONS: tuple[tuple[str, int], ...] = (
+    ("grpc.max_send_message_length", _MAX_MESSAGE_LENGTH),
+    ("grpc.max_receive_message_length", _MAX_MESSAGE_LENGTH),
+)
+# Nacos 实例目标列表短 TTL 缓存秒数，避免每次 RPC 都查询注册中心
+_TARGET_CACHE_TTL_SECONDS: float = 5.0
+# 联动现有 HTTP 客户端告警指标时使用的固定调用方式标签
+_METRIC_METHOD_GRPC: str = "gRPC"
+
 _TRANSIENT_GRPC_CODES: frozenset[grpc.StatusCode] = frozenset(
-    {grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED}
+    {
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.StatusCode.DEADLINE_EXCEEDED,
+        grpc.StatusCode.RESOURCE_EXHAUSTED,
+    }
 )
 _GRPC_TO_HTTP_STATUS: dict[grpc.StatusCode, int] = {
     grpc.StatusCode.INVALID_ARGUMENT: HttpCode.BAD_REQUEST,
@@ -54,8 +77,9 @@ class GrpcClientSettings:
 
     enabled: bool = True
     fallback_http: bool = True
-    timeout_ms: float = 3000.0
+    timeout_ms: float = 30000.0
     access_log: bool = True
+    max_message_size: int = _MAX_MESSAGE_LENGTH
 
 
 def _as_bool(value: Any, default: bool) -> bool:
@@ -114,11 +138,23 @@ def load_grpc_client_settings(
             f"[gRPC] client 配置 {_FALLBACK_HTTP_TIMEOUT_KEY} 解析异常，采用默认值 {timeout_ms:g}"
         )
 
+    raw_max_msg: Any = client_cfg.get("max_message_size", defaults.max_message_size)
+    try:
+        max_message_size = int(raw_max_msg)
+        if max_message_size <= 0:
+            raise ValueError("max_message_size 必须为正数")
+    except (TypeError, ValueError):
+        max_message_size = defaults.max_message_size
+        Logger.warning(
+            f"[gRPC] client 配置 max_message_size 解析异常，采用默认值 {max_message_size}"
+        )
+
     return GrpcClientSettings(
         enabled=enabled,
         fallback_http=fallback_http,
         timeout_ms=timeout_ms,
         access_log=access_log,
+        max_message_size=max_message_size,
     )
 
 
@@ -168,75 +204,139 @@ class GrpcChannelPool:
             channel_factory
         )
         self._channels: dict[str, grpc.aio.Channel] = {}
+        self._targets_cache: dict[str, tuple[float, list[str]]] = {}
+        self._known_targets: dict[str, set[str]] = {}
+        self._targets_lock: asyncio.Lock = asyncio.Lock()
         self._rr_counter: int = 0
+        self._max_message_size: int | None = None
 
-    async def resolve_target(self, service_name: str) -> str:
-        """从 Nacos 健康实例中筛选带合法 grpc_port 的地址并轮询返回一个 ip:port"""
-        try:
-            result: Any = await asyncio.to_thread(
-                self._nacos_client.list_naming_instance,
-                service_name,
-                group_name=self._group_name,
-            )
-        except Exception as exc:
-            raise GrpcTargetNotFoundError(
-                f"查询 Nacos 实例异常 {type(exc).__name__}"
-            ) from exc
+    def _cached_targets(self, service_name: str) -> list[str] | None:
+        """返回指定服务仍在 5 秒 TTL 内的缓存目标列表，过期或不存在返回 None"""
+        cached = self._targets_cache.get(service_name)
+        if cached is not None and cached[0] > time.monotonic():
+            return cached[1]
+        return None
 
-        hosts: Any = result.get("hosts") if isinstance(result, dict) else None
-        targets: set[str] = set()
-        for host in hosts or []:
-            if not isinstance(host, dict):
-                continue
-            if not _flag_enabled(host.get("healthy")) or not _flag_enabled(
-                host.get("enable")
-            ):
-                continue
-            metadata: Any = host.get("metadata")
-            raw_port: Any = (
-                metadata.get("grpc_port") if isinstance(metadata, dict) else None
-            )
-            ip: str = str(host.get("ip") or "").strip()
-            if not ip or raw_port is None:
-                continue
-            try:
-                port: int = int(str(raw_port).strip())
-            except (TypeError, ValueError):
-                continue
-            if 1 <= port <= 65535:
-                targets.add(f"{ip}:{port}")
-
-        if not targets:
-            raise GrpcTargetNotFoundError(
-                f"服务 {service_name} 无带合法 grpc_port 的健康实例"
-            )
-
-        ordered: list[str] = sorted(targets)
+    def _pick_target(self, ordered: list[str]) -> str:
+        """对已排序的非空目标列表按轮询游标选取一个地址"""
         selected: str = ordered[self._rr_counter % len(ordered)]
         self._rr_counter += 1
         return selected
 
+    async def _close_channel(self, channel: grpc.aio.Channel) -> None:
+        """关闭单个 Channel 并容忍异常，失败时记 WARNING 日志"""
+        try:
+            await channel.close()
+        except Exception as exc:
+            Logger.warning(f"[gRPC] client 关闭 Channel 异常: {type(exc).__name__}")
+
+    async def _evict_stale_channels(self, service_name: str, active: set[str]) -> None:
+        """关闭并移除该服务上一次已知但本次刷新已不在健康目标集合中的旧 Channel"""
+        previous: set[str] = self._known_targets.get(service_name, set())
+        for stale in sorted(previous - active):
+            channel = self._channels.pop(stale, None)
+            if channel is not None:
+                await self._close_channel(channel)
+        self._known_targets[service_name] = active
+
+    async def resolve_target(self, service_name: str) -> str:
+        """从缓存或 Nacos 健康实例中筛选带合法 grpc_port 的地址，清理失效 Channel 后轮询返回一个 ip:port"""
+        cached = self._cached_targets(service_name)
+        if cached is not None:
+            return self._pick_target(cached)
+
+        async with self._targets_lock:
+            cached = self._cached_targets(service_name)
+            if cached is not None:
+                return self._pick_target(cached)
+            try:
+                result: Any = await asyncio.to_thread(
+                    self._nacos_client.list_naming_instance,
+                    service_name,
+                    group_name=self._group_name,
+                )
+            except Exception as exc:
+                raise GrpcTargetNotFoundError(
+                    f"查询 Nacos 实例异常 {type(exc).__name__}"
+                ) from exc
+
+            hosts: Any = result.get("hosts") if isinstance(result, dict) else None
+            targets: set[str] = set()
+            for host in hosts or []:
+                if not isinstance(host, dict):
+                    continue
+                if not _flag_enabled(host.get("healthy")) or not _flag_enabled(
+                    host.get("enable")
+                ):
+                    continue
+                metadata: Any = host.get("metadata")
+                raw_port: Any = (
+                    metadata.get("grpc_port") if isinstance(metadata, dict) else None
+                )
+                ip: str = str(host.get("ip") or "").strip()
+                if not ip or raw_port is None:
+                    continue
+                try:
+                    port: int = int(str(raw_port).strip())
+                except (TypeError, ValueError):
+                    continue
+                if 1 <= port <= 65535:
+                    targets.add(f"{ip}:{port}")
+
+            ordered: list[str] = sorted(targets)
+            await self._evict_stale_channels(service_name, set(ordered))
+            if not ordered:
+                raise GrpcTargetNotFoundError(
+                    f"服务 {service_name} 无带合法 grpc_port 的健康实例"
+                )
+            self._targets_cache[service_name] = (
+                time.monotonic() + _TARGET_CACHE_TTL_SECONDS,
+                ordered,
+            )
+            return self._pick_target(ordered)
+
+    def _channel_options(self) -> tuple[tuple[str, int], ...]:
+        """读取 yaml grpc.client.max_message_size 组装收发消息上限 options，缺省用 32 MiB"""
+        if self._max_message_size is None:
+            grpc_cfg: dict[str, Any] = load_config("grpc") or {}
+            raw_client: Any = (
+                grpc_cfg.get("client") if isinstance(grpc_cfg, dict) else None
+            )
+            client_cfg: dict[str, Any] = (
+                raw_client if isinstance(raw_client, dict) else {}
+            )
+            raw_size: Any = client_cfg.get("max_message_size", _MAX_MESSAGE_LENGTH)
+            try:
+                size = int(raw_size)
+            except (TypeError, ValueError):
+                size = _MAX_MESSAGE_LENGTH
+            self._max_message_size = size if size > 0 else _MAX_MESSAGE_LENGTH
+        size = self._max_message_size
+        return (
+            ("grpc.max_send_message_length", size),
+            ("grpc.max_receive_message_length", size),
+        )
+
     def get_channel(self, target: str) -> grpc.aio.Channel:
-        """获取指定 target 的长连接 Channel，首次访问时创建并缓存"""
+        """获取指定 target 的长连接 Channel，首次访问时按 yaml 配置的消息上限创建并缓存"""
         channel: Optional[grpc.aio.Channel] = self._channels.get(target)
         if channel is None:
             channel = (
                 self._channel_factory(target)
                 if self._channel_factory is not None
-                else grpc.aio.insecure_channel(target)
+                else grpc.aio.insecure_channel(target, options=self._channel_options())
             )
             self._channels[target] = channel
         return channel
 
     async def close(self) -> None:
-        """关闭并清空全部缓存的 Channel，单个关闭异常记 WARNING 不影响其余连接释放"""
+        """关闭并清空全部缓存的 Channel 与实例缓存，单个关闭异常记 WARNING 不影响其余连接释放"""
         channels: list[grpc.aio.Channel] = list(self._channels.values())
         self._channels.clear()
+        self._targets_cache.clear()
+        self._known_targets.clear()
         for channel in channels:
-            try:
-                await channel.close()
-            except Exception as exc:
-                Logger.warning(f"[gRPC] client 关闭 Channel 异常: {type(exc).__name__}")
+            await self._close_channel(channel)
 
 
 class GrpcInternalClient:
@@ -285,7 +385,7 @@ class GrpcInternalClient:
         fallback_http: Callable[[], Awaitable[Any]] | None = None,
         fallback_path: str = "",
     ) -> Any:
-        """优先发起一次 gRPC 调用并返回 data 解析结果，仅在寻址失败或只读瞬时错误时按规则回退 HTTP"""
+        """优先发起一次 gRPC 调用并返回 data 解析结果，寻址未发出请求时允许回退 HTTP，只读瞬时错误允许回退"""
         if not self.enabled:
             if fallback_http is None:
                 raise BusinessException(
@@ -301,24 +401,30 @@ class GrpcInternalClient:
             else self._settings.timeout_ms / 1000.0
         )
         started_at: float = time.perf_counter()
-        allow_fallback: bool = (
-            idempotent and self._settings.fallback_http and fallback_http is not None
+        allow_discovery_fallback: bool = (
+            self._settings.fallback_http and fallback_http is not None
         )
+        allow_rpc_fallback: bool = idempotent and allow_discovery_fallback
 
         try:
             target = await self._pool.resolve_target(service_name)
         except GrpcTargetNotFoundError as exc:
             duration_ms: int = int((time.perf_counter() - started_at) * 1000)
+            self._record_grpc_metrics(
+                service_name, full_method, started_at, "unavailable", "failure"
+            )
             Logger.warning(
                 f"[gRPC] client resolve failed path={full_method} "
                 f"service={service_name} target=none duration={duration_ms}ms "
-                f"reason={exc} action={'fallback_http' if allow_fallback else 'raise_error'}"
+                f"reason=discovery_not_found error={exc} "
+                f"action={'fallback_http' if allow_discovery_fallback else 'raise_error'}"
             )
-            if allow_fallback and fallback_http is not None:
+            if allow_discovery_fallback and fallback_http is not None:
+                grpc_fallback.labels(service_name, full_method).inc()
                 return await self._run_http_fallback(
                     full_method,
                     "none",
-                    f"resolve_failed:{exc}",
+                    "discovery_not_found",
                     fallback_http,
                     fallback_path,
                     started_at,
@@ -347,6 +453,9 @@ class GrpcInternalClient:
                 metadata=metadata,
             )
             data: Any = response_to_data(response)
+            self._record_grpc_metrics(
+                service_name, full_method, started_at, "ok", "success"
+            )
             if self._settings.access_log:
                 duration_ms = int((time.perf_counter() - started_at) * 1000)
                 Logger.info(
@@ -359,8 +468,15 @@ class GrpcInternalClient:
             code: Optional[grpc.StatusCode] = exc.code()
             details: str = exc.details() or str(exc) or type(exc).__name__
             duration_ms = int((time.perf_counter() - started_at) * 1000)
-            will_fallback: bool = code in _TRANSIENT_GRPC_CODES and allow_fallback
+            will_fallback: bool = code in _TRANSIENT_GRPC_CODES and allow_rpc_fallback
             code_name: str = code.name if code is not None else "UNKNOWN"
+            self._record_grpc_metrics(
+                service_name,
+                full_method,
+                started_at,
+                code_name.lower(),
+                "failure",
+            )
             summary: str = details[:200]
             message: str = (
                 f"[gRPC] client failed path={full_method} target={target} "
@@ -373,6 +489,7 @@ class GrpcInternalClient:
                 Logger.error(message)
 
             if will_fallback and fallback_http is not None:
+                grpc_fallback.labels(service_name, full_method).inc()
                 return await self._run_http_fallback(
                     full_method,
                     target,
@@ -382,6 +499,26 @@ class GrpcInternalClient:
                     started_at,
                 )
             raise self._map_rpc_error(code, details) from exc
+        except Exception:
+            self._record_grpc_metrics(
+                service_name, full_method, started_at, "unknown", "failure"
+            )
+            raise
+
+    @staticmethod
+    def _record_grpc_metrics(
+        service_name: str,
+        full_method: str,
+        started_at: float,
+        grpc_code: str,
+        outcome: str,
+    ) -> None:
+        """记录单次 gRPC 尝试的专属指标与现有 client_requests/client_duration 告警联动指标"""
+        elapsed: float = max(0.0, time.perf_counter() - started_at)
+        client_requests.labels(service_name, _METRIC_METHOD_GRPC, outcome).inc()
+        client_duration.labels(service_name, _METRIC_METHOD_GRPC).observe(elapsed)
+        grpc_client_requests.labels(service_name, full_method, grpc_code).inc()
+        grpc_client_duration.labels(service_name, full_method).observe(elapsed)
 
     @staticmethod
     def _infer_response_type(request_message: Message) -> type[Message]:
@@ -398,43 +535,53 @@ class GrpcInternalClient:
         _RESPONSE_TYPE_CACHE[resp_full_name] = cls
         return cls
 
+    @staticmethod
+    def _printable_ascii_field(field_label: str, raw: Optional[str]) -> Optional[str]:
+        """过滤出 0x20-0x7E 可打印 ASCII 字符（剔除控制字符与 CR/LF），过滤后为空时告警并省略该字段且不打印原值"""
+        if not raw:
+            return None
+        filtered: str = "".join(ch for ch in raw if 32 <= ord(ch) <= 126)
+        if filtered:
+            return filtered
+        Logger.warning(f"[gRPC] metadata 字段 {field_label} 为非 ASCII 内容已省略")
+        return None
+
     def _build_metadata(self) -> tuple[tuple[str, str], ...]:
-        """生成出站 gRPC metadata：内部令牌、用户上下文头与访问令牌，不手写 traceparent"""
+        """生成出站 gRPC metadata：内部令牌签发失败记错后不带令牌继续调用，非 ASCII 上下文头按可打印 ASCII 过滤"""
+        metadata: list[tuple[str, str]] = []
+        user_id: Optional[int] = get_current_user_id()
         try:
             if self._token_util is None:
                 self._token_util = InternalTokenUtil()
-            user_id: Optional[int] = get_current_user_id()
             token_user_id: int = user_id if user_id is not None and user_id > 0 else -1
             service_cfg: dict[str, Any] = load_config("nacos") or {}
             service_name: str = str(service_cfg.get("service_name") or "fastapi")
             internal_token: str = self._token_util.generate_internal_token(
                 token_user_id, service_name
             )
-        except BusinessException:
-            raise
-        except Exception as exc:
-            raise BusinessException(
-                f"内部令牌签发失败: {type(exc).__name__}",
-                HttpCode.INTERNAL_SERVER_ERROR,
-                Messages.ERROR_SERVICE_CALL_FAILED,
-            ) from exc
-
-        metadata: list[tuple[str, str]] = [
-            (
-                "internal-token",
-                f"{HeaderNames.BEARER_PREFIX}{internal_token}",
+            metadata.append(
+                (
+                    "internal-token",
+                    f"{HeaderNames.BEARER_PREFIX}{internal_token}",
+                )
             )
-        ]
+        except Exception as exc:
+            Logger.error(
+                f"{Messages.INTERNAL_TOKEN_GENERATION_FAILED(exc)}，gRPC 本次不设置 internal-token 继续调用"
+            )
+
         if user_id is not None:
             metadata.append(("x-user-id", str(user_id)))
-        username: Optional[str] = get_current_username()
-        if username and username.isascii():
+        username = self._printable_ascii_field("x-username", get_current_username())
+        if username:
             metadata.append(("x-username", username))
-        session_id: Optional[str] = get_current_session_id()
-        if session_id and session_id.isascii():
+        session_id = self._printable_ascii_field(
+            "x-session-id", get_current_session_id()
+        )
+        if session_id:
             metadata.append(("x-session-id", session_id))
-        token: Optional[str] = get_current_token()
-        if token and token.isascii():
+        token = self._printable_ascii_field("authorization", get_current_token())
+        if token:
             metadata.append(("authorization", f"{HeaderNames.BEARER_PREFIX}{token}"))
         return tuple(metadata)
 

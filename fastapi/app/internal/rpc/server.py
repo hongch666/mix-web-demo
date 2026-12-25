@@ -22,17 +22,25 @@ from app.core.middleware.contextMiddleware import (
     username_ctx_var,
 )
 
+from app.core.telemetry.metrics import grpc_server_duration, grpc_server_requests
+
 from . import (
     aiPb2Grpc as ai_pb_grpc,
     analyzePb2Grpc as analyze_pb_grpc,
     searchPb2Grpc as pb2_grpc,
-    taskPb2Grpc as task_pb_grpc,
 )
 from .servicer import (
     AiInternalServicer,
     AnalyzeInternalServicer,
-    FastapiTaskInternalServicer,
     SearchInternalServicer,
+)
+
+# gRPC 单条消息最大收发长度（32 MiB），与客户端保持一致
+_MAX_MESSAGE_LENGTH: int = 32 * 1024 * 1024
+# gRPC 服务端 Channel 消息长度上限配置项
+_GRPC_SERVER_OPTIONS: tuple[tuple[str, int], ...] = (
+    ("grpc.max_send_message_length", _MAX_MESSAGE_LENGTH),
+    ("grpc.max_receive_message_length", _MAX_MESSAGE_LENGTH),
 )
 
 _METADATA_TOKEN_KEYS: tuple[str, ...] = ("internal-token", "x-internal-token")
@@ -299,6 +307,7 @@ class AccessLogServerInterceptor(grpc.aio.ServerInterceptor):
                     context.details() or getattr(exc, "details", None) or str(exc)
                 )
                 duration_ms: int = int((time.perf_counter() - started_at) * 1000)
+                _record_server_metrics(rpc_path, code, duration_ms)
                 http_status: int = _http_status_from_details(code, details)
                 is_unexpected: bool = code in (
                     grpc.StatusCode.INTERNAL,
@@ -322,7 +331,8 @@ class AccessLogServerInterceptor(grpc.aio.ServerInterceptor):
 
             duration_ms = int((time.perf_counter() - started_at) * 1000)
             code = context.code()
-            if code in (None, grpc.StatusCode.OK):
+            if code is None or code == grpc.StatusCode.OK:
+                _record_server_metrics(rpc_path, grpc.StatusCode.OK, duration_ms)
                 if self._access_log:
                     Logger.info(
                         f"[gRPC] server path={rpc_path} peer={peer} "
@@ -331,6 +341,7 @@ class AccessLogServerInterceptor(grpc.aio.ServerInterceptor):
                     )
                 return response
 
+            _record_server_metrics(rpc_path, code, duration_ms)
             details = str(context.details() or "")
             http_status = _http_status_from_details(code, details)
             message = (
@@ -351,16 +362,45 @@ class AccessLogServerInterceptor(grpc.aio.ServerInterceptor):
         )
 
 
+def _record_server_metrics(
+    rpc_path: str, code: grpc.StatusCode, duration_ms: int
+) -> None:
+    """按完整 RPC 路径与小写 gRPC 状态码记录服务端请求计数与耗时，不受访问日志开关影响"""
+    grpc_server_requests.labels(rpc_path, code.name.lower()).inc()
+    grpc_server_duration.labels(rpc_path).observe(max(0.0, duration_ms / 1000.0))
+
+
 def _default_access_log() -> bool:
-    """从 application.yaml 的 grpc.access_log 读取服务端成功访问日志开关"""
+    """从 application.yaml 的 grpc.server.access_log 读取服务端成功访问日志开关"""
     try:
-        cfg: dict[str, Any] = load_config("grpc") or {}
+        root_cfg: dict[str, Any] = load_config("grpc") or {}
+        cfg: dict[str, Any] = root_cfg.get("server") or {}
         return _as_bool(cfg.get("access_log", True), True)
     except Exception as exc:
         Logger.warning(
             f"[gRPC] server 配置 access_log 读取异常，采用默认值 True: {type(exc).__name__}"
         )
         return True
+
+
+def _resolve_server_max_message_size(value: int | None = None) -> int:
+    """解析服务端单次收发消息字节上限，未显式传入时读取 yaml grpc.server.max_message_size"""
+    raw: Any = value
+    if raw is None:
+        root_cfg: dict[str, Any] = load_config("grpc") or {}
+        grpc_cfg: dict[str, Any] = (
+            root_cfg.get("server") or {} if isinstance(root_cfg, dict) else {}
+        )
+        raw = (
+            grpc_cfg.get("max_message_size", _MAX_MESSAGE_LENGTH)
+            if isinstance(grpc_cfg, dict)
+            else _MAX_MESSAGE_LENGTH
+        )
+    try:
+        size = int(raw)
+    except (TypeError, ValueError):
+        size = _MAX_MESSAGE_LENGTH
+    return size if size > 0 else _MAX_MESSAGE_LENGTH
 
 
 def create_grpc_server(
@@ -372,7 +412,7 @@ def create_grpc_server(
     otel_tracer_provider: Any | None = None,
     ai_servicer: AiInternalServicer | None = None,
     analyze_servicer: AnalyzeInternalServicer | None = None,
-    task_servicer: FastapiTaskInternalServicer | None = None,
+    max_message_size: int | None = None,
 ) -> grpc.aio.Server:
     """创建装配全部已实现 Servicer、OTel（可选测试注入）与鉴权/上下文/访问日志拦截器的 gRPC 服务端"""
     interceptors: list[grpc.aio.ServerInterceptor] = list(extra_interceptors or [])
@@ -389,7 +429,19 @@ def create_grpc_server(
             InternalTokenInterceptor(token_util),
         ]
     )
-    server = grpc.aio.server(interceptors=tuple(interceptors))
+    server = grpc.aio.server(
+        interceptors=tuple(interceptors),
+        options=(
+            (
+                "grpc.max_send_message_length",
+                _resolve_server_max_message_size(max_message_size),
+            ),
+            (
+                "grpc.max_receive_message_length",
+                _resolve_server_max_message_size(max_message_size),
+            ),
+        ),
+    )
     pb2_grpc.add_SearchInternalServiceServicer_to_server(
         servicer or SearchInternalServicer(), server
     )
@@ -398,9 +450,6 @@ def create_grpc_server(
     )
     analyze_pb_grpc.add_AnalyzeInternalServiceServicer_to_server(
         analyze_servicer or AnalyzeInternalServicer(), server
-    )
-    task_pb_grpc.add_TaskInternalServiceServicer_to_server(
-        task_servicer or FastapiTaskInternalServicer(), server
     )
     return server
 

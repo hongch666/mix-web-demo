@@ -458,7 +458,13 @@ jobs:
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
           if [ -z "$BASE_SHA" ]; then BASE_SHA="origin/${BASE_REF}"; fi
           if git cat-file -e "${BASE_SHA}:buf.yaml" 2>/dev/null && git rev-parse --verify "${BASE_SHA}:proto" >/dev/null 2>&1; then
-            echo "执行 buf breaking，基线：$BASE_SHA"
+            if ! git rev-parse --verify "${BASE_SHA}" >/dev/null 2>&1; then
+              git fetch --no-tags origin "${BASE_REF}"
+              BASE_SHA="$(git rev-parse FETCH_HEAD)"
+            else
+              BASE_SHA="$(git rev-parse "${BASE_SHA}")"
+            fi
+            echo "执行 buf breaking，基线 commit：${BASE_SHA}"
             buf breaking --against ".git#commit=${BASE_SHA}"
           else
             echo "::notice::基线 $BASE_SHA 尚未包含 buf/proto 契约，本次为首次引入，跳过 breaking 对比"
@@ -478,7 +484,14 @@ jobs:
           # 独立虚拟环境提供 grpcio-tools/protobuf，避免污染其它步骤的 python/venv
           python3 -m venv .proto-gen-venv
           .proto-gen-venv/bin/pip install --no-cache-dir "grpcio-tools==1.78.0" "protobuf==6.33.5"
-          export PATH="$PWD/.proto-gen-venv/bin:$(go env GOPATH)/bin:$PATH"
+          # 固定 protoc 4.33.2（libprotoc 33.2）与 Go 插件版本，避免 Runner 预装工具版本差异导致生成头零 diff 误报
+          mkdir -p /tmp/grpc-pinned/bin
+          curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/com/google/protobuf/protoc/4.33.2/protoc-4.33.2-linux-x86_64.exe" -o /tmp/grpc-pinned/protoc
+          chmod +x /tmp/grpc-pinned/protoc
+          GOBIN=/tmp/grpc-pinned/bin GOTOOLCHAIN=local go install "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"
+          GOBIN=/tmp/grpc-pinned/bin GOTOOLCHAIN=local go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1"
+          export PROTOC="/tmp/grpc-pinned/protoc"
+          export PATH="$PWD/.proto-gen-venv/bin:/tmp/grpc-pinned/bin:$PATH"
           hash -r
           bash scripts/codegen/gen-grpc.sh
           echo "buf lint（生成脚本内复检）完成"

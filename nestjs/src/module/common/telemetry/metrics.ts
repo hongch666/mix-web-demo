@@ -66,3 +66,38 @@ export const wechatEvents = new Counter({
   labelNames: ["stage", "result"],
   registers: [metricsRegistry],
 });
+
+export const grpcClientRequests: Counter<string> = new Counter({
+  name: MetricNames.GRPC_CLIENT_REQUESTS,
+  help: "gRPC 客户端请求次数",
+  labelNames: ["target_service", "rpc_method", "grpc_code"],
+  registers: [metricsRegistry],
+});
+
+export const grpcClientDuration: Histogram<string> = new Histogram({
+  name: MetricNames.GRPC_CLIENT_DURATION,
+  help: "gRPC 客户端请求耗时",
+  labelNames: ["target_service", "rpc_method"],
+  registers: [metricsRegistry],
+});
+
+export const grpcFallbacks: Counter<string> = new Counter({
+  name: MetricNames.GRPC_FALLBACK,
+  help: "gRPC 回退 HTTP 次数",
+  labelNames: ["target_service", "rpc_method"],
+  registers: [metricsRegistry],
+});
+
+export const grpcServerRequests: Counter<string> = new Counter({
+  name: MetricNames.GRPC_SERVER_REQUESTS,
+  help: "gRPC 服务端处理次数",
+  labelNames: ["rpc_method", "grpc_code"],
+  registers: [metricsRegistry],
+});
+
+export const grpcServerDuration: Histogram<string> = new Histogram({
+  name: MetricNames.GRPC_SERVER_DURATION,
+  help: "gRPC 服务端处理耗时",
+  labelNames: ["rpc_method"],
+  registers: [metricsRegistry],
+});

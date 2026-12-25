@@ -316,3 +316,17 @@ func TestSpringDefaultDisabledKeepsHTTP(t *testing.T) {
 	assert.True(t, admin)
 	assert.Equal(t, int32(1), httpHits.Load())
 }
+
+func TestGRPCZeroTimeoutInheritsHTTPRemoteCallTimeout(t *testing.T) {
+	logger, err := utils.NewZeroLogger(t.TempDir(), true)
+	require.NoError(t, err)
+	defer logger.Close()
+
+	c := NewSpringClient(nil, client.RemoteCallConfig{Timeout: 45 * time.Second}, logger, nil)
+	c.ConfigureGRPC(GRPCConfig{Enabled: true, FallbackHTTP: true, Timeout: 0, AccessLog: true})
+	snap := c.rpcClient.Snapshot()
+	assert.Equal(t, time.Duration(0), snap.Timeout)
+	assert.Equal(t, 45*time.Second, snap.HTTPTimeout)
+	assert.True(t, snap.Enabled)
+	c.Close()
+}

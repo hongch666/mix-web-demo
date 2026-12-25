@@ -57,13 +57,17 @@ def _should_sync_log_sources(resources: Optional[set[str]]) -> bool:
 
 
 def _parse_watermark(value: Optional[str]) -> datetime:
-    """将水位字符串解析为 naive datetime，解析失败回落纪元时间"""
-    if not value:
+    """将水位字符串解析为 naive datetime，空值兼容返回纪元时间，非空非法值记错并抛出 ValueError"""
+    if value is None or not str(value).strip():
         return WarehouseScripts.EPOCH_DATETIME
+    text: str = str(value).strip()
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
-    except ValueError:
-        return WarehouseScripts.EPOCH_DATETIME
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError as exc:
+        Logger.error(
+            f"[warehouse] 非法时间格式，拒绝写入 1970 脏数据: value={text[:100]!r}"
+        )
+        raise ValueError(f"非法时间格式: {text[:100]!r}") from exc
 
 
 def _format_watermark(value: datetime) -> str:
@@ -72,7 +76,7 @@ def _format_watermark(value: datetime) -> str:
 
 
 def _to_datetime(value: Any) -> datetime:
-    """将任意字段值转为 datetime，空值与非法值回落纪元时间"""
+    """将任意字段值转为 datetime，空值兼容回落纪元时间，非空非法时间抛出 ValueError"""
     if isinstance(value, datetime):
         return value
     if value is None:
@@ -210,13 +214,13 @@ async def _sync_remote_source(
         if not items:
             break
         rows = [_normalize_row(item, columns) for item in items]
+        next_upper_watermark = _to_datetime(page.get("upper_watermark"))
+        dirty = _collect_dirty_partitions(table_name, items)
         await _insert_rows(model, rows)
-        dirty_partitions |= _collect_dirty_partitions(table_name, items)
+        dirty_partitions |= dirty
         total += len(rows)
         # Spring 全局使用 snake_case 序列化，分页字段为 upper_watermark 与 has_more
-        upper_watermark = max(
-            upper_watermark, _to_datetime(page.get("upper_watermark"))
-        )
+        upper_watermark = max(upper_watermark, next_upper_watermark)
         if not page.get("has_more", False):
             break
         page_number += 1
@@ -750,7 +754,7 @@ async def _sync_warehouse(
     except Exception as error:
         Logger.error(Messages.WAREHOUSE_REFRESH_FAILED(error))
         Logger.debug(traceback.format_exc())
-        if raise_errors:
+        if raise_errors or isinstance(error, ValueError):
             raise
 
 

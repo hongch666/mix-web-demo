@@ -14,19 +14,30 @@ export class ApiLogGrpcRegistrar {
     private readonly apiLogService: ApiLogService,
     registry: GrpcHandlerRegistry,
   ) {
-    registry.register("SyncApiLogs", async (params) => {
-      const cursorText = toQueryString(params.cursor);
-      const cursor = cursorText === "" ? null : cursorText;
-      return await this.apiLogService.findByCursor(
-        cursor,
-        Number(params.limit) || 1000,
-      );
-    });
-    registry.register("GetApiAverageSpeed", async () =>
-      this.apiLogService.getApiAverageResponseTime(),
+    registry.register(
+      "SyncApiLogs",
+      async (params) => {
+        const cursorText = toQueryString(params.cursor);
+        const cursor = cursorText === "" ? null : cursorText;
+        return await this.apiLogService.findByCursor(
+          cursor,
+          Number(params.limit) || 1000,
+        );
+      },
+      undefined,
+      "nestjs.log.LogInternalService",
     );
-    registry.register("GetCalledCount", async () =>
-      this.apiLogService.getCalledCount(),
+    registry.register(
+      "GetApiAverageSpeed",
+      async () => this.apiLogService.getApiAverageResponseTime(),
+      undefined,
+      "nestjs.log.LogInternalService",
+    );
+    registry.register(
+      "GetCalledCount",
+      async () => this.apiLogService.getCalledCount(),
+      undefined,
+      "nestjs.log.LogInternalService",
     );
   }
 }

@@ -33,6 +33,11 @@ func touchMetrics() {
 	TaskDuration.WithLabelValues("es-sync").Observe(0.01)
 	SearchRequests.WithLabelValues("keyword", "success").Inc()
 	SearchDuration.WithLabelValues("keyword").Observe(0.01)
+	GRPCClientRequests.WithLabelValues("spring", "/test.Service/Method", "ok").Inc()
+	GRPCClientDuration.WithLabelValues("spring", "/test.Service/Method").Observe(0.01)
+	GRPCFallback.WithLabelValues("spring", "/test.Service/Method").Inc()
+	GRPCServerRequests.WithLabelValues("/test.Service/Method", "ok").Inc()
+	GRPCServerDuration.WithLabelValues("/test.Service/Method").Observe(0.01)
 }
 
 // gatherSamples 采集默认注册表, 返回按指标名索引的类型与标签键值对, 标签按名称字母序排列
@@ -79,6 +84,11 @@ func TestInitRegistersAllDeclaredMetrics(t *testing.T) {
 		{NameTaskDuration, "HISTOGRAM"},
 		{NameSearchRequests, "COUNTER"},
 		{NameSearchDuration, "HISTOGRAM"},
+		{NameGRPCClientRequests, "COUNTER"},
+		{NameGRPCClientDuration, "HISTOGRAM"},
+		{NameGRPCFallback, "COUNTER"},
+		{NameGRPCServerRequests, "COUNTER"},
+		{NameGRPCServerDuration, "HISTOGRAM"},
 	}
 
 	for _, testCase := range cases {
@@ -136,6 +146,26 @@ func TestMetricsExposeProductionLabelValues(t *testing.T) {
 		{
 			NameSearchDuration,
 			[]string{LabelMode + "=keyword"},
+		},
+		{
+			NameGRPCClientRequests,
+			[]string{LabelGRPCCode + "=ok", LabelRPCMethod + "=/test.Service/Method", LabelTargetService + "=spring"},
+		},
+		{
+			NameGRPCClientDuration,
+			[]string{LabelRPCMethod + "=/test.Service/Method", LabelTargetService + "=spring"},
+		},
+		{
+			NameGRPCFallback,
+			[]string{LabelRPCMethod + "=/test.Service/Method", LabelTargetService + "=spring"},
+		},
+		{
+			NameGRPCServerRequests,
+			[]string{LabelGRPCCode + "=ok", LabelRPCMethod + "=/test.Service/Method"},
+		},
+		{
+			NameGRPCServerDuration,
+			[]string{LabelRPCMethod + "=/test.Service/Method"},
 		},
 	}
 

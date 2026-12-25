@@ -8,6 +8,7 @@ from google.protobuf.message import Message
 _VALUE_FULL_NAME: str = "google.protobuf.Value"
 _LIST_VALUE_FULL_NAME: str = "google.protobuf.ListValue"
 _STRUCT_FULL_NAME: str = "google.protobuf.Struct"
+# google.protobuf.Value 的 number_value 底层为 IEEE 754 double，超过 2^53 的整数无法精确表示，仅在此安全范围内把整值浮点还原为 int
 _SAFE_DOUBLE_INT_LIMIT: float = float(2**53)
 _INT_TYPES: frozenset[int] = frozenset(
     {
@@ -55,7 +56,8 @@ def pb_to_value(msg: Message) -> Any:
             if msg.HasField(f.name):
                 result[key] = pb_to_value(getattr(msg, f.name))
         elif f.has_presence:
-            result[key] = getattr(msg, f.name) if msg.HasField(f.name) else None
+            if msg.HasField(f.name):
+                result[key] = getattr(msg, f.name)
         else:
             result[key] = getattr(msg, f.name)
     return result
@@ -209,6 +211,7 @@ def _value_to_py(msg: Message) -> Any:
     if kind is None or kind == "null_value":
         return None
     if kind == "number_value":
+        # double 精度边界：大整数经 float64 编码后末位可能舍入，调用方对超大整数应使用强类型 int64 字段而非 Value
         num: float = float(v.number_value)
         if num.is_integer() and abs(num) <= _SAFE_DOUBLE_INT_LIMIT:
             return int(num)

@@ -2,6 +2,7 @@ package rpcclient
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"app/internal/rpc/gozero/sqltoolspb"
@@ -12,6 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -255,4 +261,274 @@ func TestProtoValueWellKnownTypesDirectFillAndErrors(t *testing.T) {
 	assert.Nil(t, ProtoToMap(nil))
 	require.NoError(t, MapToProto(nil, nil))
 	var _ proto.Message = v
+}
+
+func TestScalarConversionsTableDrivenBranches(t *testing.T) {
+	// toBool 覆盖布尔、字符串解析与错误类型
+	b, err := toBool(true)
+	assert.NoError(t, err)
+	assert.True(t, b)
+	b, err = toBool("false")
+	assert.NoError(t, err)
+	assert.False(t, b)
+	_, err = toBool("not-bool")
+	assert.Error(t, err)
+	_, err = toBool(1)
+	assert.Error(t, err)
+
+	// toInt64 覆盖全部数值宽度、json.Number、字符串与溢出
+	intCases := []struct {
+		in      any
+		want    int64
+		wantErr bool
+	}{
+		{int(-3), -3, false}, {int8(-4), -4, false}, {int16(5), 5, false}, {int32(6), 6, false}, {int64(7), 7, false},
+		{uint(8), 8, false}, {uint8(9), 9, false}, {uint16(10), 10, false}, {uint32(11), 11, false}, {uint64(12), 12, false},
+		{uint64(math.MaxInt64) + 1, 0, true}, {float32(3.5), 3, false}, {float64(4.5), 4, false},
+		{json.Number("99"), 99, false}, {json.Number("12.5"), 12, false}, {json.Number("abc"), 0, true},
+		{"123", 123, false}, {"xyz", 0, true}, {true, 0, true},
+	}
+	for _, tc := range intCases {
+		got, convErr := toInt64(tc.in)
+		assert.Equal(t, tc.wantErr, convErr != nil, "toInt64(%v) err=%v", tc.in, convErr)
+		if !tc.wantErr {
+			assert.Equal(t, tc.want, got)
+		}
+	}
+
+	u, err := toUint64(42)
+	assert.NoError(t, err)
+	assert.Equal(t, uint64(42), u)
+	_, err = toUint64(-1)
+	assert.Error(t, err)
+	_, err = toUint64("bad")
+	assert.Error(t, err)
+
+	f, err := toFloat64(float64(1.25))
+	assert.NoError(t, err)
+	assert.Equal(t, 1.25, f)
+	f, err = toFloat64(float32(2.5))
+	assert.NoError(t, err)
+	assert.Equal(t, 2.5, f)
+	f, err = toFloat64(json.Number("3.25"))
+	assert.NoError(t, err)
+	assert.Equal(t, 3.25, f)
+	_, err = toFloat64(json.Number("bad"))
+	assert.Error(t, err)
+	f, err = toFloat64("6.5")
+	assert.NoError(t, err)
+	assert.Equal(t, 6.5, f)
+	_, err = toFloat64("bad")
+	assert.Error(t, err)
+	f, err = toFloat64(int32(7))
+	assert.NoError(t, err)
+	assert.Equal(t, float64(7), f)
+	_, err = toFloat64(true)
+	assert.Error(t, err)
+
+	// scalarToReflect 各 Kind 分支
+	strV, err := scalarToReflect(protoreflect.StringKind, "s")
+	assert.NoError(t, err)
+	assert.Equal(t, "s", strV.String())
+	strV, err = scalarToReflect(protoreflect.StringKind, 123)
+	assert.NoError(t, err)
+	assert.Equal(t, "123", strV.String())
+	boolV, err := scalarToReflect(protoreflect.BoolKind, "true")
+	assert.NoError(t, err)
+	assert.True(t, boolV.Bool())
+	_, err = scalarToReflect(protoreflect.BoolKind, 1)
+	assert.Error(t, err)
+	i32V, err := scalarToReflect(protoreflect.Int32Kind, 9)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(9), i32V.Int())
+	_, err = scalarToReflect(protoreflect.Int32Kind, "bad")
+	assert.Error(t, err)
+	i64V, err := scalarToReflect(protoreflect.Sint64Kind, "99")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(99), i64V.Int())
+	u32V, err := scalarToReflect(protoreflect.Uint32Kind, 8)
+	assert.NoError(t, err)
+	assert.Equal(t, uint64(8), u32V.Uint())
+	_, err = scalarToReflect(protoreflect.Fixed32Kind, "bad")
+	assert.Error(t, err)
+	u64V, err := scalarToReflect(protoreflect.Fixed64Kind, 7)
+	assert.NoError(t, err)
+	assert.Equal(t, uint64(7), u64V.Uint())
+	f32V, err := scalarToReflect(protoreflect.FloatKind, "1.5")
+	assert.NoError(t, err)
+	assert.Equal(t, float32(1.5), float32(f32V.Float()))
+	_, err = scalarToReflect(protoreflect.FloatKind, true)
+	assert.Error(t, err)
+	f64V, err := scalarToReflect(protoreflect.DoubleKind, 2.25)
+	assert.NoError(t, err)
+	assert.Equal(t, 2.25, f64V.Float())
+	_, err = scalarToReflect(protoreflect.DoubleKind, true)
+	assert.Error(t, err)
+	enumV, err := scalarToReflect(protoreflect.EnumKind, int32(3))
+	assert.NoError(t, err)
+	assert.Equal(t, protoreflect.EnumNumber(3), enumV.Enum())
+	_, err = scalarToReflect(protoreflect.EnumKind, "bad")
+	assert.Error(t, err)
+	_, err = scalarToReflect(protoreflect.BytesKind, []byte("x"))
+	assert.Error(t, err)
+}
+
+func buildTestMsgDesc(t *testing.T, fileName, msgName string, fields []*descriptorpb.FieldDescriptorProto, deps ...string) protoreflect.MessageDescriptor {
+	t.Helper()
+	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name:       proto.String(fileName),
+		Package:    proto.String("dyn"),
+		Syntax:     proto.String("proto3"),
+		Dependency: deps,
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name:  proto.String(msgName),
+			Field: fields,
+		}},
+	}, protoregistry.GlobalFiles)
+	require.NoError(t, err)
+	return fd.Messages().ByName(protoreflect.Name(msgName))
+}
+
+func scalarField(name string, num int32, typ descriptorpb.FieldDescriptorProto_Type) *descriptorpb.FieldDescriptorProto {
+	return &descriptorpb.FieldDescriptorProto{
+		Name: proto.String(name), JsonName: proto.String(name), Number: proto.Int32(num),
+		Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: typ.Enum(),
+	}
+}
+
+func TestSingleReflectAndResponseItemCountAllKinds(t *testing.T) {
+	sf := buildTestMsgDesc(t, "scalars_dyn_test.proto", "Scalars", []*descriptorpb.FieldDescriptorProto{
+		scalarField("f_bool", 1, descriptorpb.FieldDescriptorProto_TYPE_BOOL),
+		scalarField("f_str", 2, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+		scalarField("f_i64", 3, descriptorpb.FieldDescriptorProto_TYPE_INT64),
+		scalarField("f_u64", 4, descriptorpb.FieldDescriptorProto_TYPE_UINT64),
+		scalarField("f_f64", 5, descriptorpb.FieldDescriptorProto_TYPE_DOUBLE),
+		{
+			Name: proto.String("f_msg"), JsonName: proto.String("fMsg"), Number: proto.Int32(6),
+			Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+			TypeName: proto.String(".google.protobuf.Value"),
+		},
+	}, "google/protobuf/struct.proto").Fields()
+
+	assert.Equal(t, true, singleReflectToAny(sf.ByNumber(1), protoreflect.ValueOfBool(true)))
+	assert.Equal(t, "abc", singleReflectToAny(sf.ByNumber(2), protoreflect.ValueOfString("abc")))
+	assert.Equal(t, int64(-5), singleReflectToAny(sf.ByNumber(3), protoreflect.ValueOfInt64(-5)))
+	assert.Equal(t, uint64(5), singleReflectToAny(sf.ByNumber(4), protoreflect.ValueOfUint64(5)))
+	assert.Equal(t, float64(1.5), singleReflectToAny(sf.ByNumber(5), protoreflect.ValueOfFloat64(1.5)))
+
+	msgFd := sf.ByNumber(6)
+	assert.Equal(t, "ok", singleReflectToAny(msgFd, protoreflect.ValueOfMessage(structpb.NewStringValue("ok").ProtoReflect())))
+	lv, err := structpb.NewList([]any{"a"})
+	require.NoError(t, err)
+	assert.Equal(t, []any{"a"}, singleReflectToAny(msgFd, protoreflect.ValueOfMessage(structpb.NewListValue(lv).ProtoReflect())))
+	stMsg, err := structpb.NewStruct(map[string]any{"k": "v"})
+	require.NoError(t, err)
+	st := structpb.NewStructValue(stMsg)
+	assert.Equal(t, map[string]any{"k": "v"}, singleReflectToAny(msgFd, protoreflect.ValueOfMessage(st.ProtoReflect())))
+	plainMsg := &sqltoolspb.GetTablesResponse{Data: []*sqltoolspb.GetTablesDataItem{{Table: "t"}}}
+	assert.Contains(t, singleReflectToAny(msgFd, protoreflect.ValueOfMessage(plainMsg.ProtoReflect())), "data")
+
+	// 子消息字段名不含下划线时 ProtoToMap 直接输出 table 键，单独验证 map 结构分支
+	subFd := buildTestMsgDesc(t, "submsg_dyn_test.proto", "Sub", []*descriptorpb.FieldDescriptorProto{
+		scalarField("name", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+	})
+	subDyn := dynamicpb.NewMessage(subFd)
+	subDyn.Set(subFd.Fields().ByName("name"), protoreflect.ValueOfString("n1"))
+	assert.Equal(t, map[string]any{"name": "n1"}, singleReflectToAny(msgFd, protoreflect.ValueOfMessage(subDyn.ProtoReflect())))
+
+	// normalizeComposite 各类型分支：map[string]any、[]any、字符串键 typed map、非字符串键 map、slice、[]byte 与标量
+	assert.Nil(t, normalizeComposite(nil))
+	m := normalizeComposite(map[string]any{"x": []any{"a", "b"}}).(map[string]any)
+	assert.Equal(t, []any{"a", "b"}, m["x"])
+	assert.Equal(t, map[string]any{"k": int(1)}, normalizeComposite(map[string]int{"k": 1}))
+	nonStrKey := map[int]string{1: "v"}
+	assert.Equal(t, nonStrKey, normalizeComposite(nonStrKey))
+	assert.Equal(t, []any{1, 2}, normalizeComposite([]int{1, 2}))
+	b := []byte("raw")
+	assert.Equal(t, b, normalizeComposite(b))
+	assert.Equal(t, "plain", normalizeComposite("plain"))
+
+	// listValueToAny 与 structFieldsToMap 的 nil 边界
+	assert.Equal(t, []any{}, listValueToAny(nil))
+	assert.Equal(t, map[string]any{}, structFieldsToMap(nil))
+	assert.Nil(t, structValueToAny(nil))
+
+	// ResponseItemCount 覆盖 data 列表、data 子消息列表、无列表子消息、标量 data 与顶层列表
+	listData := dynamicpb.NewMessage(buildTestMsgDesc(t, "resp_list_data.proto", "ListData", []*descriptorpb.FieldDescriptorProto{
+		{
+			Name: proto.String("data"), JsonName: proto.String("data"), Number: proto.Int32(1),
+			Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+		},
+	}))
+	listFd := listData.Descriptor().Fields().ByName("data")
+	listData.Mutable(listFd).List().Append(protoreflect.ValueOfString("a"))
+	assert.Equal(t, 1, ResponseItemCount(listData))
+
+	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name: proto.String("resp_pair_test.proto"), Package: proto.String("dyn"), Syntax: proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("SubList"),
+				Field: []*descriptorpb.FieldDescriptorProto{{
+					Name: proto.String("items"), JsonName: proto.String("items"), Number: proto.Int32(1),
+					Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+				}},
+			},
+			{
+				Name: proto.String("SubScalar"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					scalarField("name", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+				},
+			},
+			{
+				Name: proto.String("RespList"),
+				Field: []*descriptorpb.FieldDescriptorProto{{
+					Name: proto.String("data"), JsonName: proto.String("data"), Number: proto.Int32(1),
+					Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+					TypeName: proto.String(".dyn.SubList"),
+				}},
+			},
+			{
+				Name: proto.String("RespScalar"),
+				Field: []*descriptorpb.FieldDescriptorProto{{
+					Name: proto.String("data"), JsonName: proto.String("data"), Number: proto.Int32(1),
+					Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+					TypeName: proto.String(".dyn.SubScalar"),
+				}},
+			},
+		},
+	}, protoregistry.GlobalFiles)
+	require.NoError(t, err)
+
+	subListDesc := fd.Messages().ByName("SubList")
+	subListMsg := dynamicpb.NewMessage(subListDesc)
+	subListMsg.Mutable(subListDesc.Fields().ByName("items")).List().Append(protoreflect.ValueOfString("x"))
+
+	respListDesc := fd.Messages().ByName("RespList")
+	respWithList := dynamicpb.NewMessage(respListDesc)
+	respWithList.Set(respListDesc.Fields().ByName("data"), protoreflect.ValueOfMessage(subListMsg.ProtoReflect()))
+	assert.Equal(t, 1, ResponseItemCount(respWithList))
+	assert.Equal(t, 0, ResponseItemCount(dynamicpb.NewMessage(respListDesc)), "未设置 presence 消息 data 返回 0")
+
+	scalarSubDesc := fd.Messages().ByName("SubScalar")
+	scalarSubMsg := dynamicpb.NewMessage(scalarSubDesc)
+	scalarSubMsg.Set(scalarSubDesc.Fields().ByName("name"), protoreflect.ValueOfString("v"))
+	scalarSubRespDesc := fd.Messages().ByName("RespScalar")
+	scalarSubResp := dynamicpb.NewMessage(scalarSubRespDesc)
+	scalarSubResp.Set(scalarSubRespDesc.Fields().ByName("data"), protoreflect.ValueOfMessage(scalarSubMsg.ProtoReflect()))
+	assert.Equal(t, 1, ResponseItemCount(scalarSubResp), "无列表字段的 data 子消息返回 1")
+
+	scalarData := dynamicpb.NewMessage(buildTestMsgDesc(t, "resp_scalar_data.proto", "ScalarData", []*descriptorpb.FieldDescriptorProto{
+		scalarField("data", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+	}))
+	assert.Equal(t, 1, ResponseItemCount(scalarData))
+
+	topList := dynamicpb.NewMessage(buildTestMsgDesc(t, "resp_top_list.proto", "TopList", []*descriptorpb.FieldDescriptorProto{
+		{
+			Name: proto.String("rows"), JsonName: proto.String("rows"), Number: proto.Int32(1),
+			Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+		},
+	}))
+	topList.Mutable(topList.Descriptor().Fields().ByName("rows")).List().Append(protoreflect.ValueOfString("r"))
+	assert.Equal(t, 1, ResponseItemCount(topList))
 }

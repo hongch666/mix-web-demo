@@ -11,7 +11,7 @@ import (
 	"app/common/redis"
 	"app/common/rpcclient"
 	"app/common/utils"
-	"app/internal/rpc/searchpb"
+	"app/internal/rpc/fastapi/searchpb"
 	"app/model/search"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
@@ -61,6 +61,7 @@ func NewFastapiClient(
 		tokenUtil:    tokenUtil,
 		rpcClient: rpcclient.NewClient(rpcclient.Config{
 			Timeout:           remoteCallConfig.Timeout,
+			HTTPTimeout:       remoteCallConfig.Timeout,
 			ServiceName:       constants.InternalTokenServiceName,
 			TargetServiceName: constants.FastapiServiceName,
 			Discovery:         nc,

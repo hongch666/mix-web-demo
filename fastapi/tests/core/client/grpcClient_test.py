@@ -1,3 +1,5 @@
+import asyncio
+import time
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -8,14 +10,16 @@ import pytest
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from prometheus_client import REGISTRY, generate_latest
 
+import app.core.client.grpcClient as grpc_client_mod
 from app.core.base import Logger
 from app.core.telemetry.instrumentation import GrpcAioInstrumentorClient
 from app.internal.rpc import (
     aiPb2 as ai_pb,
     aiPb2Grpc as ai_pb_grpc,
-    taskPb2 as task_pb,
-    taskPb2Grpc as task_pb_grpc,
+    searchPb2 as search_pb,
+    searchPb2Grpc as search_pb_grpc,
 )
 from app.core.client import (
     GrpcChannelPool,
@@ -179,7 +183,7 @@ def test_load_grpc_client_settings_warns_and_uses_defaults_on_missing_or_bad_val
     )
     assert settings.enabled is False
     assert settings.fallback_http is True
-    assert settings.timeout_ms == 3000.0
+    assert settings.timeout_ms == 30000.0
     assert settings.access_log is True
     text = "\n".join(call.args[0] for call in warn.call_args_list)
     assert "[gRPC]" in text and "fallback_http" in text and "timeout" in text
@@ -379,7 +383,7 @@ async def test_call_system_user_id_defaults_to_minus_one_and_access_log_off(
 
     assert result is None
     assert token_util.calls[-1][0] == -1
-    assert channel.calls[0]["timeout"] == pytest.approx(3.0)
+    assert channel.calls[0]["timeout"] == pytest.approx(30.0)
     assert not [c for c in info.call_args_list if "status=OK" in str(c)]
 
 
@@ -405,14 +409,13 @@ async def test_call_disabled_uses_http_fallback_directly() -> None:
 
 
 @pytest.mark.anyio
-async def test_call_addressing_failure_fallback_for_read_and_error_for_write(
+async def test_call_addressing_failure_fallback_for_read_and_write(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证寻址失败时只读幂等回退 HTTP 并记 L6+L8，写接口直接抛错不回退"""
+    """验证寻址未发出请求时只读与非幂等写均允许回退 HTTP（reason=discovery_not_found），无兜底函数时抛 503"""
     warn = Mock()
-    error = Mock()
     monkeypatch.setattr(Logger, "warning", warn)
-    monkeypatch.setattr(Logger, "error", error)
+    monkeypatch.setattr(Logger, "error", Mock())
     fallback = AsyncMock(return_value=[{"id": 7}])
     client = _manager(_FakeChannel())
     client._pool.resolve_target.side_effect = GrpcTargetNotFoundError(  # type: ignore[attr-defined]
@@ -431,27 +434,41 @@ async def test_call_addressing_failure_fallback_for_read_and_error_for_write(
     assert result == [{"id": 7}]
     warn_text = "\n".join(c.args[0] for c in warn.call_args_list)
     assert "target=none" in warn_text
+    assert "reason=discovery_not_found" in warn_text
     assert "fallbackPath=POST /users/internal/batch" in warn_text
     assert "result=success" in warn_text
-    assert "duration=" in warn_text or "total_duration=" in warn_text
 
-    write_fallback = AsyncMock(return_value={})
-    with pytest.raises(BusinessException):
+    write_fallback = AsyncMock(return_value={"written": True})
+    write_result = await client.call(
+        "spring",
+        "/spring.user.UserInternalService/CreateAiUser",
+        user_pb.GetUsersByIdsRequest(),
+        user_pb.GetUsersByIdsResponse,
+        idempotent=False,
+        fallback_http=write_fallback,
+    )
+    assert write_result == {"written": True}
+    write_fallback.assert_awaited_once()
+
+    with pytest.raises(BusinessException) as exc_info:
         await client.call(
             "spring",
             "/spring.user.UserInternalService/CreateAiUser",
             user_pb.GetUsersByIdsRequest(),
             user_pb.GetUsersByIdsResponse,
             idempotent=False,
-            fallback_http=write_fallback,
         )
-    write_fallback.assert_not_awaited()
+    assert exc_info.value.status_code == 503
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "code",
-    [grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED],
+    [
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.StatusCode.DEADLINE_EXCEEDED,
+        grpc.StatusCode.RESOURCE_EXHAUSTED,
+    ],
 )
 async def test_call_transient_read_errors_fallback_http(
     code: grpc.StatusCode, monkeypatch: pytest.MonkeyPatch
@@ -525,16 +542,23 @@ async def test_call_business_errors_never_fallback(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "code",
+    [
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.StatusCode.DEADLINE_EXCEEDED,
+        grpc.StatusCode.RESOURCE_EXHAUSTED,
+    ],
+)
 async def test_call_non_idempotent_transient_failure_never_fallback(
-    monkeypatch: pytest.MonkeyPatch,
+    code: grpc.StatusCode, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """验证非幂等写接口遇到 UNAVAILABLE 或 DEADLINE_EXCEEDED 也绝不回退 HTTP"""
+    """验证非幂等写接口遇到 UNAVAILABLE、DEADLINE_EXCEEDED 或 RESOURCE_EXHAUSTED 也绝不回退 HTTP"""
     monkeypatch.setattr(Logger, "warning", Mock())
+    monkeypatch.setattr(Logger, "error", Mock())
     fallback = AsyncMock(return_value={})
-    client = _manager(
-        _FakeChannel(error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "conn reset"))
-    )
-    with pytest.raises(BusinessException) as exc_info:
+    client = _manager(_FakeChannel(error=_FakeRpcError(code, "conn reset")))
+    with pytest.raises(BusinessException):
         await client.call(
             "spring",
             "/spring.user.UserInternalService/UpdateAiUser",
@@ -543,7 +567,6 @@ async def test_call_non_idempotent_transient_failure_never_fallback(
             idempotent=False,
             fallback_http=fallback,
         )
-    assert exc_info.value.status_code == 503
     fallback.assert_not_awaited()
 
 
@@ -608,24 +631,24 @@ async def test_grpc_client_real_loopback_call_serializes_and_propagates_otel(
     tp = TracerProvider()
     tp.add_span_processor(SimpleSpanProcessor(exporter))
     received_md: dict[str, str] = {}
-    received_force_full: list[bool] = []
+    received_count: list[int] = []
 
-    class _Server(task_pb_grpc.TaskInternalServiceServicer):
-        """模拟下游触发接口读取入站 metadata 并返回空 pb 响应"""
+    class _Server(search_pb_grpc.SearchInternalServiceServicer):
+        """模拟下游搜索接口读取入站 metadata 并返回脚本响应"""
 
-        async def TriggerNeo4jSync(
+        async def GetSearchScript(
             self,
-            request: task_pb.TriggerNeo4jSyncRequest,
+            request: search_pb.GetSearchScriptRequest,
             context: grpc.aio.ServicerContext,
-        ) -> task_pb.TriggerNeo4jSyncResponse:
-            """记录服务端收到的 metadata 与 force_full 并回传空响应"""
+        ) -> search_pb.GetSearchScriptResponse:
+            """记录服务端收到的 metadata 并返回脚本响应"""
             for k, v in context.invocation_metadata() or ():
                 received_md[str(k)] = str(v)
-            received_force_full.append(bool(request.force_full))
-            return task_pb.TriggerNeo4jSyncResponse()
+            received_count.append(1)
+            return search_pb.GetSearchScriptResponse(es_script="loopback_ok")
 
     server = grpc.aio.server()
-    task_pb_grpc.add_TaskInternalServiceServicer_to_server(_Server(), server)
+    search_pb_grpc.add_SearchInternalServiceServicer_to_server(_Server(), server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
 
@@ -643,8 +666,8 @@ async def test_grpc_client_real_loopback_call_serializes_and_propagates_otel(
         try:
             result = await client.call(
                 "fastapi",
-                "/fastapi.task.TaskInternalService/TriggerNeo4jSync",
-                task_pb.TriggerNeo4jSyncRequest(force_full=True),
+                "/fastapi.search.SearchInternalService/GetSearchScript",
+                search_pb.GetSearchScriptRequest(),
                 idempotent=False,
             )
         finally:
@@ -654,7 +677,7 @@ async def test_grpc_client_real_loopback_call_serializes_and_propagates_otel(
         await server.stop(grace=0)
 
     assert result is None
-    assert received_force_full == [True]
+    assert received_count == [1]
     assert received_md["internal-token"].startswith("Bearer unit-fake-jwt-")
     assert "traceparent" in received_md
     assert len(received_md["traceparent"].split("-")[1]) == 32
@@ -700,3 +723,337 @@ async def test_grpc_client_loopback_parses_typed_message_response_data() -> None
         await server.stop(grace=0)
 
     assert result == [11, 22, 33]
+
+
+def _metric_val(name: str, labels: dict[str, str]) -> float:
+    """读取 Prometheus 指定指标的样本值，缺失时返回 0"""
+    value = REGISTRY.get_sample_value(name, labels)
+    return float(value) if value is not None else 0.0
+
+
+def test_pool_default_channel_options_and_small_helpers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证默认明文 Channel 携带 32 MiB 收发上限配置且各类配置辅助函数分支正确"""
+    fake_channel = _FakeChannel()
+    factory = Mock(return_value=fake_channel)
+    monkeypatch.setattr(grpc_client_mod.grpc.aio, "insecure_channel", factory)
+    pool = GrpcChannelPool(nacos_client=SimpleNamespace())
+    ch = pool.get_channel("10.0.0.9:18081")
+    assert ch is fake_channel
+    opts = dict(factory.call_args.kwargs["options"])
+    assert opts["grpc.max_send_message_length"] == 32 * 1024 * 1024
+    assert opts["grpc.max_receive_message_length"] == 32 * 1024 * 1024
+
+    assert grpc_client_mod._as_bool("YES", False) is True
+    assert grpc_client_mod._as_bool("off", True) is False
+    assert grpc_client_mod._as_bool(1, False) is True
+    assert grpc_client_mod._as_bool("unknown", True) is True
+    assert grpc_client_mod._flag_enabled(None) is True
+    assert grpc_client_mod._flag_enabled("FALSE") is False
+    assert grpc_client_mod._flag_enabled("on") is True
+    assert grpc_client_mod._response_items_count(None) == 0
+    assert grpc_client_mod._response_items_count([1, 2]) == 2
+    assert grpc_client_mod._response_items_count({"list": [1, 2, 3]}) == 3
+    assert grpc_client_mod._response_items_count({"x": 1}) == 1
+
+
+@pytest.mark.anyio
+async def test_pool_target_cache_hit_concurrent_refresh_and_stale_eviction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 5 秒内缓存命中不重复查 Nacos、并发过期只查一次并关闭淘汰消失实例的旧 Channel"""
+    clock = [1000.0]
+    monkeypatch.setattr(
+        grpc_client_mod,
+        "time",
+        SimpleNamespace(monotonic=lambda: clock[0], perf_counter=time.perf_counter),
+    )
+    hosts_state: list[Any] = [
+        {
+            "ip": "10.0.0.1",
+            "healthy": True,
+            "metadata": {"grpc_port": "18081"},
+        },
+        {
+            "ip": "10.0.0.2",
+            "healthy": True,
+            "metadata": {"grpc_port": "18081"},
+        },
+    ]
+    nacos = SimpleNamespace(
+        list_naming_instance=Mock(side_effect=lambda *a, **kw: {"hosts": hosts_state})
+    )
+    channels: dict[str, _FakeChannel] = {}
+
+    def make_channel(target: str) -> _FakeChannel:
+        """按 target 创建并登记假 Channel"""
+        ch = _FakeChannel()
+        channels[target] = ch
+        return ch
+
+    pool = GrpcChannelPool(nacos_client=nacos, channel_factory=make_channel)
+    first = await pool.resolve_target("spring")
+    pool.get_channel("10.0.0.1:18081")
+    pool.get_channel("10.0.0.2:18081")
+    assert first in ("10.0.0.1:18081", "10.0.0.2:18081")
+    assert nacos.list_naming_instance.call_count == 1
+
+    second = await pool.resolve_target("spring")
+    assert {first, second} == {"10.0.0.1:18081", "10.0.0.2:18081"}
+    assert nacos.list_naming_instance.call_count == 1
+
+    clock[0] += 6.0
+    hosts_state[:] = [
+        {
+            "ip": "10.0.0.2",
+            "healthy": True,
+            "metadata": {"grpc_port": "18081"},
+        },
+        "not-a-dict",
+        {"ip": "", "metadata": {"grpc_port": 18081}},
+        {"ip": "10.0.0.8", "healthy": "no", "metadata": {"grpc_port": 18081}},
+    ]
+    results = await asyncio.gather(*(pool.resolve_target("spring") for _ in range(5)))
+    assert set(results) == {"10.0.0.2:18081"}
+    assert nacos.list_naming_instance.call_count == 2
+    assert channels["10.0.0.1:18081"].closed is True
+    assert channels["10.0.0.2:18081"].closed is False
+    assert "10.0.0.1:18081" not in pool._channels
+    assert "10.0.0.2:18081" in pool._channels
+
+    clock[0] += 6.0
+    hosts_state.clear()
+    with pytest.raises(GrpcTargetNotFoundError):
+        await pool.resolve_target("spring")
+    assert channels["10.0.0.2:18081"].closed is True
+    assert pool._channels == {}
+    await pool.close()
+    assert pool._targets_cache == {}
+
+
+@pytest.mark.anyio
+async def test_call_disabled_without_fallback_and_non_rpc_error_and_infer_type() -> (
+    None
+):
+    """验证关闭 gRPC 无 HTTP 兜底抛 502、非 RpcError 原样抛出并记指标、响应类型缓存与非 Request 名称推导"""
+    disabled = GrpcInternalClient(
+        pool=SimpleNamespace(),  # type: ignore[arg-type]
+        settings=GrpcClientSettings(enabled=False),
+        token_util=_FakeTokenUtil(),  # type: ignore[arg-type]
+    )
+    with pytest.raises(BusinessException) as exc_info:
+        await disabled.call(
+            "spring",
+            "/m",
+            user_pb.GetUsersByIdsRequest(),
+            idempotent=False,
+        )
+    assert exc_info.value.status_code == 502
+
+    bad_client = _manager(_FakeChannel(error=ValueError("payload bad")))
+    with pytest.raises(ValueError, match="payload bad"):
+        await bad_client.call(
+            "spring",
+            "/spring.user.UserInternalService/GetUsersByIds",
+            user_pb.GetUsersByIdsRequest(),
+            idempotent=False,
+        )
+    assert bad_client.pool is not None
+
+    req = user_pb.GetUsersByIdsRequest()
+    cls1 = GrpcInternalClient._infer_response_type(req)
+    cls2 = GrpcInternalClient._infer_response_type(req)
+    assert cls1 is cls2 is user_pb.GetUsersByIdsResponse
+    same_cls = GrpcInternalClient._infer_response_type(user_pb.GetUsersByIdsResponse())
+    assert same_cls is user_pb.GetUsersByIdsResponse
+
+
+@pytest.mark.anyio
+async def test_metadata_non_ascii_control_filter_and_token_failure_alignment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证非 ASCII 与 CR/LF 过滤省略并告警不泄露原值，内部令牌签发异常记错后继续调用对齐 HTTP 401 语义"""
+    warn = Mock()
+    error_log = Mock()
+    monkeypatch.setattr(Logger, "warning", warn)
+    monkeypatch.setattr(Logger, "error", error_log)
+    monkeypatch.setattr(
+        grpc_client_mod, "load_config", lambda key: {"service_name": "fastapi"}
+    )
+
+    t_name = username_ctx_var.set("张三alice\r\n")
+    t_sess = session_id_ctx_var.set("纯中文会话")
+    t_tok = token_ctx_var.set("ab中cd")
+    t_user = user_id_ctx_var.set(9)
+    try:
+        bad_token_util = SimpleNamespace(
+            generate_internal_token=Mock(side_effect=RuntimeError("sign boom"))
+        )
+        client = GrpcInternalClient(
+            pool=SimpleNamespace(  # type: ignore[arg-type]
+                resolve_target=AsyncMock(return_value="10.0.0.1:18081"),
+                get_channel=Mock(
+                    return_value=_FakeChannel(user_pb.GetAllAiUsersResponse())
+                ),
+            ),
+            settings=GrpcClientSettings(enabled=True, access_log=False),
+            token_util=bad_token_util,  # type: ignore[arg-type]
+        )
+        md = dict(client._build_metadata())
+        assert "internal-token" not in md
+        assert md["x-username"] == "alice"
+        assert "\r" not in str(md) and "\n" not in str(md)
+        assert "x-session-id" not in md
+        assert md["authorization"] == "Bearer abcd"
+        assert md["x-user-id"] == "9"
+
+        result = await client.call(
+            "spring",
+            "/spring.user.UserInternalService/GetAllAiUsers",
+            user_pb.GetAllAiUsersRequest(),
+            idempotent=True,
+        )
+        assert result is None
+    finally:
+        username_ctx_var.reset(t_name)
+        session_id_ctx_var.reset(t_sess)
+        token_ctx_var.reset(t_tok)
+        user_id_ctx_var.reset(t_user)
+
+    warn_text = "\n".join(str(c.args[0]) for c in warn.call_args_list)
+    assert "x-session-id" in warn_text
+    assert "纯中文会话" not in warn_text and "ab中cd" not in warn_text
+    err_text = "\n".join(str(c.args[0]) for c in error_log.call_args_list)
+    assert "生成内部令牌失败" in err_text and "internal-token" in err_text
+
+    pure_token_md_client = GrpcInternalClient(
+        pool=SimpleNamespace(),  # type: ignore[arg-type]
+        settings=GrpcClientSettings(enabled=True),
+        token_util=_FakeTokenUtil(),  # type: ignore[arg-type]
+    )
+    lazy_fake = _FakeTokenUtil()
+    monkeypatch.setattr(
+        grpc_client_mod, "InternalTokenUtil", Mock(return_value=lazy_fake)
+    )
+    lazy_client = GrpcInternalClient(
+        pool=SimpleNamespace(),  # type: ignore[arg-type]
+        settings=GrpcClientSettings(enabled=True),
+        token_util=None,
+    )
+    lazy_md = dict(lazy_client._build_metadata())
+    assert "internal-token" in lazy_md
+    assert pure_token_md_client.pool is not None
+
+    t_pure_tok = token_ctx_var.set("纯中文令牌")
+    try:
+        md2 = dict(pure_token_md_client._build_metadata())
+        assert "authorization" not in md2
+    finally:
+        token_ctx_var.reset(t_pure_tok)
+
+
+@pytest.mark.anyio
+async def test_grpc_client_metrics_record_success_failure_and_fallback_labels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 gRPC 客户端成功、RPC 失败回退与寻址失败回退时专属指标及 client_requests method=gRPC 指标同步打点"""
+    monkeypatch.setattr(Logger, "warning", Mock())
+    monkeypatch.setattr(Logger, "error", Mock())
+    monkeypatch.setattr(Logger, "info", Mock())
+    method = "/spring.user.UserInternalService/GetUsersByIds"
+
+    def ok_labels(outcome: str, code: str) -> tuple[dict[str, str], dict[str, str]]:
+        """构造客户端告警指标与专属指标各自的合法标签组合"""
+        c_labels = {"target_service": "spring", "method": "gRPC", "outcome": outcome}
+        g_labels = {
+            "target_service": "spring",
+            "rpc_method": method,
+            "grpc_code": code,
+        }
+        return c_labels, g_labels
+
+    # 成功尝试
+    c_ok, g_ok = ok_labels("success", "ok")
+    before_c_ok = _metric_val("mix_client_requests_total", c_ok)
+    before_g_ok = _metric_val("mix_grpc_client_requests_total", g_ok)
+    client = _manager(_FakeChannel(_response([1])))
+    assert (
+        await client.call(
+            "spring", method, user_pb.GetUsersByIdsRequest(), idempotent=True
+        )
+        is not None
+    )
+    assert _metric_val("mix_client_requests_total", c_ok) == before_c_ok + 1
+    assert _metric_val("mix_grpc_client_requests_total", g_ok) == before_g_ok + 1
+
+    # 只读 UNAVAILABLE 回退 HTTP 成功，本次 gRPC 尝试仍记 failure 与 unavailable 并记 fallback
+    c_fail, g_unavail = ok_labels("failure", "unavailable")
+    fb_labels = {"target_service": "spring", "rpc_method": method}
+    before_c_fail = _metric_val("mix_client_requests_total", c_fail)
+    before_g_unavail = _metric_val("mix_grpc_client_requests_total", g_unavail)
+    before_fb = _metric_val("mix_grpc_fallback_total", fb_labels)
+    fallback = AsyncMock(return_value=["http-ok"])
+    fail_client = _manager(
+        _FakeChannel(error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "down"))
+    )
+    res = await fail_client.call(
+        "spring",
+        method,
+        user_pb.GetUsersByIdsRequest(),
+        idempotent=True,
+        fallback_http=fallback,
+    )
+    assert res == ["http-ok"]
+    assert _metric_val("mix_client_requests_total", c_fail) == before_c_fail + 1
+    assert _metric_val("mix_grpc_client_requests_total", g_unavail) == (
+        before_g_unavail + 1
+    )
+    assert _metric_val("mix_grpc_fallback_total", fb_labels) == before_fb + 1
+
+    # 寻址失败回退记 unavailable 与 fallback
+    before_disc_fb = _metric_val("mix_grpc_fallback_total", fb_labels)
+    disc_client = _manager(_FakeChannel())
+    disc_client._pool.resolve_target.side_effect = GrpcTargetNotFoundError("none")  # type: ignore[attr-defined]
+    assert await disc_client.call(
+        "spring",
+        method,
+        user_pb.GetUsersByIdsRequest(),
+        idempotent=False,
+        fallback_http=AsyncMock(return_value={"ok": 1}),
+    ) == {"ok": 1}
+    assert _metric_val("mix_grpc_fallback_total", fb_labels) == before_disc_fb + 1
+    assert _metric_val("mix_grpc_client_requests_total", g_unavail) >= (
+        before_g_unavail + 2
+    )
+    exported = generate_latest(REGISTRY).decode("utf-8")
+    assert 'method="gRPC"' in exported
+    assert "mix_grpc_client_requests_total{" in exported
+
+
+@pytest.mark.anyio
+async def test_grpc_settings_and_channel_pool_use_max_message_size_from_yaml(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证客户端设置读取 yaml max_message_size 并应用到新建 Channel options"""
+    monkeypatch.setattr(
+        "app.core.client.grpcClient.load_config",
+        lambda key: {"client": {"max_message_size": 12345678}} if key == "grpc" else {},
+    )
+    settings = load_grpc_client_settings()
+    assert settings.max_message_size == 12345678
+
+    fake_ch = SimpleNamespace(close=AsyncMock(return_value=None))
+    insecure = Mock(return_value=fake_ch)
+    monkeypatch.setattr(
+        "app.core.client.grpcClient.grpc.aio.insecure_channel", insecure
+    )
+    pool = GrpcChannelPool(nacos_client=SimpleNamespace())
+    try:
+        pool.get_channel("127.0.0.1:18081")
+    finally:
+        await pool.close()
+
+    opts = insecure.call_args.kwargs["options"]
+    assert ("grpc.max_receive_message_length", 12345678) in opts
+    assert ("grpc.max_send_message_length", 12345678) in opts

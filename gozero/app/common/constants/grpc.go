@@ -15,6 +15,10 @@ const (
 	GRPCMetadataSessionID = "x-session-id"
 	// 用户访问令牌元数据键，与 Authorization 请求头对应
 	GRPCMetadataAuthorization = "authorization"
+	// 内部令牌元数据键，出站注入与服务端鉴权共用
+	GRPCMetadataInternalToken = "internal-token"
+	// Nacos 实例元数据中携带 gRPC 端口值的键
+	GRPCInstanceMetadataPortKey = "grpc_port"
 
 	// ===== gRPC 默认参数 =====
 
@@ -98,8 +102,8 @@ const (
 	GRPCServerDisabledLog = "[gRPC] server disabled service=%s"
 	// Nacos 写入 grpc_port 元数据成功日志
 	GRPCNacosMetadataSuccessLog = "[gRPC] nacos grpc_port metadata registered service=%s grpcPort=%d"
-	// Nacos 写入 grpc_port 元数据失败日志
-	GRPCNacosMetadataFailLog = "[gRPC] nacos grpc_port metadata update failed service=%s grpcPort=%d"
+	// Nacos 写入 grpc_port 元数据失败日志，ready=false 表示补写成功前服务发现尚未声明 gRPC 能力
+	GRPCNacosMetadataFailLog = "[gRPC] nacos grpc_port metadata update failed service=%s grpcPort=%d ready=false retryingInBackground=%v error=%v"
 
 	// ===== 服务端请求与鉴权日志 =====
 

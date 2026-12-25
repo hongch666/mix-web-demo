@@ -5,7 +5,5 @@ from . import logPb2 as logPb2
 from . import logPb2Grpc as logPb2Grpc
 from . import messagePb2 as messagePb2
 from . import messagePb2Grpc as messagePb2Grpc
-from . import taskPb2 as taskPb2
-from . import taskPb2Grpc as taskPb2Grpc
 from . import toolPb2 as toolPb2
 from . import toolPb2Grpc as toolPb2Grpc

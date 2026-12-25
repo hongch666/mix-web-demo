@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"app/common/constants"
 	"app/common/utils"
 	"app/internal/config"
 	"app/internal/rpc/gozero/sqltoolspb"
@@ -24,7 +25,7 @@ import (
 
 func newTestServerConfig(port int, accessLog bool) config.Config {
 	return config.Config{
-		GrpcServer: config.GrpcServerConfig{Enabled: true, Port: port, AccessLog: accessLog},
+		Grpc: config.GrpcConfig{Server: config.GrpcServerConfig{Enabled: true, Port: port, AccessLog: accessLog}},
 		InternalToken: config.InternalTokenConfig{
 			Secret:     "unit-test-secret-unit-test-secret",
 			Expiration: 60000,
@@ -136,4 +137,24 @@ func TestEndToEndBufconnTraceAndContextAcrossInterceptors(t *testing.T) {
 		}
 	}
 	assert.True(t, serverSpanSeen)
+}
+
+func TestServerLifecycleEdgeBranches(t *testing.T) {
+	var nilSrv *Server
+	assert.Error(t, nilSrv.Start())
+	nilSrv.Close()
+	assert.Equal(t, 0, nilSrv.Port())
+
+	logger, _ := testLoggerWithDir(t)
+	// 非法令牌密钥使 tokenUtil 为 nil 分支降级，端口与服务名缺省回落默认值，Close 在未 Start 时安全执行
+	cfg := newTestServerConfig(0, false)
+	cfg.InternalToken.Secret = "short"
+	srv := NewServer(&svc.ServiceContext{}, cfg, logger)
+	assert.Equal(t, constants.GRPCDefaultServerPort, srv.Port())
+	srv.Close()
+
+	// nil grpcServer 的 Server Start 报错，Close 安全返回
+	broken := &Server{}
+	assert.Error(t, broken.Start())
+	broken.Close()
 }

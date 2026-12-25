@@ -15,6 +15,32 @@ import {
 import type { GrpcWireMessage } from "./grpc.interface";
 import { GrpcHandlerRegistry } from "./grpc.registry";
 import { GrpcServerService } from "./grpc.server.service";
+import { metricsRegistry } from "src/module/common/telemetry";
+
+const NESTJS_SERVICE_RPCS: Array<[string, string]> = [
+  ["nestjs.log.LogInternalService", "SyncApiLogs"],
+  ["nestjs.log.LogInternalService", "GetApiAverageSpeed"],
+  ["nestjs.log.LogInternalService", "GetCalledCount"],
+  ["nestjs.log.LogInternalService", "SyncArticleLogs"],
+  ["nestjs.log.LogInternalService", "GetSearchHistory"],
+  ["nestjs.log.LogInternalService", "GetArticleViewDistribution"],
+  ["nestjs.log.LogInternalService", "GetSearchKeywords"],
+  ["nestjs.log.LogInternalService", "SyncLogDeletions"],
+  ["nestjs.tool.ToolInternalService", "ListMongodbCollections"],
+  ["nestjs.tool.ToolInternalService", "QueryMongodb"],
+  ["nestjs.tool.ToolInternalService", "AggregateMongodb"],
+  ["nestjs.tool.ToolInternalService", "GetSqlTables"],
+  ["nestjs.tool.ToolInternalService", "ExecuteSqlQuery"],
+  ["nestjs.message.MessageInternalService", "SendEmailCode"],
+  ["nestjs.message.MessageInternalService", "SendSmsCode"],
+  ["nestjs.file.FileInternalService", "UploadFile"],
+];
+
+function registerAllNestjsRpcs(registry: GrpcHandlerRegistry): void {
+  for (const [serviceFullName, rpcName] of NESTJS_SERVICE_RPCS) {
+    registry.register(rpcName, async () => null, undefined, serviceFullName);
+  }
+}
 
 const RPC_PATH = "/nestjs.log.LogInternalService/GetCalledCount";
 const SEARCH_RPC_PATH = "/nestjs.log.LogInternalService/GetSearchHistory";
@@ -29,9 +55,9 @@ interface HarnessOptions {
 function createHarness(options: HarnessOptions = {}) {
   const configValues: Record<string, unknown> = {
     "server.serviceName": "nestjs",
-    "grpc.port": 18083,
-    "grpc.enabled": options.enabled ?? true,
-    "grpc.accessLog": options.accessLog ?? true,
+    "grpc.server.port": 18083,
+    "grpc.server.enabled": options.enabled ?? true,
+    "grpc.server.accessLog": options.accessLog ?? true,
   };
   const configService = {
     get: jest.fn((key: string) => configValues[key]),
@@ -431,8 +457,9 @@ describe("GrpcServerService 生命周期与降级", () => {
     jest.restoreAllMocks();
   });
 
-  it("proto 服务描述全部装配成功且绑定后把 grpc_port 写入 Nacos，停机时调用 tryShutdown", async () => {
-    const { service, nacosService, logger } = createHarness();
+  it("从注册表动态推导 4 个 service 装配成功且绑定后把 grpc_port 写入 Nacos，停机时调用 tryShutdown", async () => {
+    const { service, registry, nacosService, logger } = createHarness();
+    registerAllNestjsRpcs(registry);
     const addServiceSpy = jest.spyOn(grpc.Server.prototype, "addService");
     const bindSpy = jest
       .spyOn(grpc.Server.prototype, "bindAsync")
@@ -441,7 +468,7 @@ describe("GrpcServerService 生命周期与降级", () => {
       });
 
     await service.onApplicationBootstrap();
-    expect(addServiceSpy).toHaveBeenCalledTimes(5);
+    expect(addServiceSpy).toHaveBeenCalledTimes(4);
     expect(bindSpy).toHaveBeenCalledTimes(1);
     expect(service.isRunning()).toBe(true);
     expect(nacosService.setGrpcPort).toHaveBeenCalledWith(18083);
@@ -451,6 +478,80 @@ describe("GrpcServerService 生命周期与降级", () => {
 
     await service.onModuleDestroy();
     expect(service.isRunning()).toBe(false);
+  });
+
+  it("新 service 的 handler 注册后自动被服务端挂载并按完整路径分发", async () => {
+    const { service, registry } = createHarness();
+    registry.register(
+      "GetUserById",
+      async (params) => ({ id: Number(params.id) || 99, name: "新服务" }),
+      undefined,
+      "spring.user.UserInternalService",
+    );
+    let mountedImpl: Record<
+      string,
+      grpc.handleUnaryCall<GrpcWireMessage, GrpcWireMessage>
+    > = {};
+    const addServiceSpy = jest
+      .spyOn(grpc.Server.prototype, "addService")
+      .mockImplementation((def, impl) => {
+        const pkg = getGrpcPackageDefinition();
+        if (def === pkg["spring.user.UserInternalService"]) {
+          mountedImpl = impl as unknown as Record<
+            string,
+            grpc.handleUnaryCall<GrpcWireMessage, GrpcWireMessage>
+          >;
+        }
+      });
+    jest
+      .spyOn(grpc.Server.prototype, "bindAsync")
+      .mockImplementation((_addr, _creds, callback) => {
+        callback(null, 18083);
+      });
+    jest.spyOn(grpc.Server.prototype, "tryShutdown");
+
+    await service.onApplicationBootstrap();
+    expect(addServiceSpy).toHaveBeenCalledTimes(1);
+    expect(mountedImpl.GetUserById).toBeDefined();
+    const { error, value } = await invokeUnary(
+      mountedImpl.GetUserById!,
+      { "internal-token": "Bearer fake-spring-token" },
+      { id: 42 },
+    );
+    expect(error).toBeNull();
+    const decoded = decodeServerResponse(
+      "/spring.user.UserInternalService/GetUserById",
+      "spring.user.GetUserByIdResponse",
+      value,
+    );
+    expect(decoded.data).toMatchObject({ id: 42, name: "新服务" });
+    await service.onModuleDestroy();
+  });
+
+  it("注册表为空时不挂载任何 service，描述缺失的 service 触发启动失败降级", async () => {
+    const empty = createHarness();
+    const addSpy = jest
+      .spyOn(grpc.Server.prototype, "addService")
+      .mockImplementation(() => undefined);
+    jest
+      .spyOn(grpc.Server.prototype, "bindAsync")
+      .mockImplementation((_a, _c, cb) => cb(null, 18083));
+    await empty.service.onApplicationBootstrap();
+    expect(addSpy).not.toHaveBeenCalled();
+    await empty.service.onModuleDestroy();
+
+    const missing = createHarness();
+    missing.registry.register(
+      "X",
+      async () => 1,
+      undefined,
+      "no.such.MissingSvc",
+    );
+    jest.spyOn(grpc.Server.prototype, "forceShutdown");
+    await missing.service.onApplicationBootstrap();
+    expect(missing.service.isRunning()).toBe(false);
+    expect(missing.logger.error).toHaveBeenCalledTimes(1);
+    expect(missing.nacosService.setGrpcPort).not.toHaveBeenCalled();
   });
 
   it("bindAsync 失败时打 L2 ERROR 降级纯 HTTP、不注册 grpc_port 且不抛错", async () => {
@@ -463,9 +564,7 @@ describe("GrpcServerService 生命周期与降级", () => {
       .mockImplementation((_addr, _creds, callback) => {
         callback(new Error("listen EADDRINUSE 0.0.0.0:18083"), 0);
       });
-    const forceSpy = jest
-      .spyOn(grpc.Server.prototype, "forceShutdown")
-      .mockImplementation(() => undefined);
+    const forceSpy = jest.spyOn(grpc.Server.prototype, "forceShutdown");
 
     await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
     expect(service.isRunning()).toBe(false);
@@ -478,16 +577,236 @@ describe("GrpcServerService 生命周期与降级", () => {
       GrpcConstants.SERVER_START_FAILED(18083, "", "").split("，")[1],
     );
 
+    expect(forceSpy).toHaveBeenCalledTimes(1);
     await service.onModuleDestroy();
-    expect(forceSpy).not.toHaveBeenCalled();
+    expect(forceSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("grpc.enabled=false 时不创建 Server 也不监听端口", async () => {
+  it("grpc.server.enabled=false 时不创建 Server 也不监听端口", async () => {
     const { service } = createHarness({ enabled: false });
     const serverSpy = jest.spyOn(grpc, "Server");
     await service.onApplicationBootstrap();
     expect(serverSpy).not.toHaveBeenCalled();
     expect(service.isRunning()).toBe(false);
     await service.onModuleDestroy();
+  });
+
+  it("tryShutdown 超时未回调时强制 forceShutdown 并正常结束", async () => {
+    jest.useFakeTimers();
+    try {
+      const { service } = createHarness();
+      jest
+        .spyOn(grpc.Server.prototype, "tryShutdown")
+        .mockImplementation(() => undefined);
+      const forceSpy = jest.spyOn(grpc.Server.prototype, "forceShutdown");
+      jest
+        .spyOn(grpc.Server.prototype, "bindAsync")
+        .mockImplementation((_a, _c, cb) => cb(null, 18083));
+      await service.onApplicationBootstrap();
+      const done = service.onModuleDestroy();
+      jest.advanceTimersByTime(GrpcConstants.SHUTDOWN_TIMEOUT_MS + 50);
+      await done;
+      expect(forceSpy).toHaveBeenCalledTimes(1);
+      expect(service.isRunning()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("tryShutdown 同步抛错时强制 forceShutdown 并 resolve", async () => {
+    const { service } = createHarness();
+    jest.spyOn(grpc.Server.prototype, "tryShutdown").mockImplementation(() => {
+      throw new Error("shutdown crashed");
+    });
+    const forceSpy = jest.spyOn(grpc.Server.prototype, "forceShutdown");
+    jest
+      .spyOn(grpc.Server.prototype, "bindAsync")
+      .mockImplementation((_a, _c, cb) => cb(null, 0));
+    await service.onApplicationBootstrap();
+    await service.onModuleDestroy();
+    expect(forceSpy).toHaveBeenCalled();
+    expect(service.isRunning()).toBe(false);
+  });
+
+  it("setGrpcPort 更新失败时仅打告警不影响运行状态", async () => {
+    const { service, registry, nacosService, logger } = createHarness();
+    registerAllNestjsRpcs(registry);
+    jest
+      .spyOn(grpc.Server.prototype, "addService")
+      .mockImplementation(() => undefined);
+    jest
+      .spyOn(grpc.Server.prototype, "bindAsync")
+      .mockImplementation((_a, _c, cb) => cb(null, 18083));
+    jest.spyOn(grpc.Server.prototype, "tryShutdown");
+    nacosService.setGrpcPort.mockRejectedValueOnce(
+      new Error("nacos write fail"),
+    );
+    await service.onApplicationBootstrap();
+    expect(service.isRunning()).toBe(true);
+    expect(
+      logger.warning.mock.calls.some((c) =>
+        String(c[0]).includes("grpc_port metadata failed"),
+      ),
+    ).toBe(true);
+    await service.onModuleDestroy();
+  });
+});
+
+describe("GrpcServerService 补充边界分支与服务端指标", () => {
+  it("鉴权失败与业务异常日志均不含 token 原文，CLS 上下文在回调后已退出", async () => {
+    const { service, cls, logger } = createHarness();
+    const secretToken = "super-secret-internal-jwt-abc123";
+    const badSecret = "invalid-secret-token-xyz-987";
+    const handler = service.createUnaryHandler(RPC_PATH, async () => {
+      throw new Error("biz boom");
+    });
+    await invokeUnary(handler, { "internal-token": badSecret });
+    await invokeUnary(
+      service.createUnaryHandler(RPC_PATH, async () => []),
+      { "internal-token": `Bearer ${secretToken}` },
+    );
+    const validCall = await invokeUnary(handler, {
+      "internal-token": "Bearer fake-spring-token",
+      authorization: `Bearer ${secretToken}`,
+      "x-user-id": "-5",
+    });
+    expect(validCall.error?.code).toBe(grpc.status.INTERNAL);
+    expect(cls.isActive()).toBe(false);
+    expect(cls.get("internalToken")).toBeUndefined();
+    const allLogs = JSON.stringify([
+      ...logger.warning.mock.calls,
+      ...logger.error.mock.calls,
+      ...logger.info.mock.calls,
+    ]);
+    expect(allLogs).not.toContain(secretToken);
+    expect(allLogs).not.toContain(badSecret);
+  });
+
+  it("cls.run 拒绝时走 ClsError 分支返回 INTERNAL，非 Error 抛出值与未注册 handler 也有兜底", async () => {
+    const { service, cls, logger } = createHarness();
+    (jest.spyOn(cls, "run") as unknown as jest.Mock).mockRejectedValueOnce(
+      new Error("cls broken"),
+    );
+    const handler = service.createUnaryHandler(RPC_PATH, async () => []);
+    const res = await invokeUnary(handler, {
+      "internal-token": "Bearer fake-spring-token",
+    });
+    expect(res.error?.code).toBe(grpc.status.INTERNAL);
+    expect(
+      logger.error.mock.calls.some((c) => String(c[0]).includes("ClsError")),
+    ).toBe(true);
+
+    const stringThrow = service.createUnaryHandler(RPC_PATH, async () => {
+      const failure: unknown = "raw-string-throw";
+      throw failure;
+    });
+    const res2 = await invokeUnary(stringThrow, {
+      "internal-token": "Bearer fake-spring-token",
+    });
+    expect(res2.error?.code).toBe(grpc.status.INTERNAL);
+    expect(
+      logger.error.mock.calls.some((c) =>
+        String(c[0]).includes("raw-string-throw"),
+      ),
+    ).toBe(true);
+
+    const unregistered = service.createUnaryHandler(
+      "/nestjs.log.LogInternalService/NotRegisteredMethod",
+    );
+    // NotRegisteredMethod 不在 proto 中，路径解析后仍无 effectiveHandler -> 业务内部错误 500
+    const res3 = await invokeUnary(unregistered, {
+      "internal-token": "Bearer fake-spring-token",
+    });
+    expect(res3.error?.code).toBe(grpc.status.INTERNAL);
+  });
+
+  it("readFirstMetadata、safeGetPeer、toPositiveUserId 防御分支返回安全默认值", async () => {
+    const { service } = createHarness();
+    const handler = service.createUnaryHandler(RPC_PATH, async () => []);
+    // metadata.get 抛错或 metadata 非标准对象时 get 不存在 -> 返回空字符串触发鉴权失败
+    const call = {
+      request: {},
+      metadata: {} as unknown as grpc.Metadata,
+      getPeer: () => {
+        throw new Error("peer error");
+      },
+    } as unknown as grpc.ServerUnaryCall<GrpcWireMessage, GrpcWireMessage>;
+    const result = await new Promise<{ code?: number }>((resolve) => {
+      handler(call, (err) =>
+        resolve({ code: (err as unknown as { code?: number })?.code }),
+      );
+    });
+    expect(result.code).toBe(grpc.status.UNAUTHENTICATED);
+  });
+
+  it("服务端专属指标 mix_grpc_server_requests_total 与 duration 在成功和错误分支正确累加", async () => {
+    const { service } = createHarness();
+    const okPath = RPC_PATH;
+    const beforeOk = await metricsRegistry
+      .getSingleMetric("mix_grpc_server_requests_total")
+      ?.get();
+    const beforeVal =
+      beforeOk?.values.find(
+        (v) => v.labels.rpc_method === okPath && v.labels.grpc_code === "ok",
+      )?.value ?? 0;
+
+    const okHandler = service.createUnaryHandler(okPath, async () => [
+      { x: 1 },
+    ]);
+    await invokeUnary(okHandler, {
+      "internal-token": "Bearer fake-spring-token",
+    });
+
+    const errPath = EMAIL_RPC_PATH;
+    const errHandler = service.createUnaryHandler(errPath, async () => {
+      throw BusinessException.notFound("不存在");
+    });
+    await invokeUnary(errHandler, {
+      "internal-token": "Bearer fake-spring-token",
+    });
+
+    const counterMetric = await metricsRegistry
+      .getSingleMetric("mix_grpc_server_requests_total")
+      ?.get();
+    const okVal =
+      counterMetric?.values.find(
+        (v) => v.labels.rpc_method === okPath && v.labels.grpc_code === "ok",
+      )?.value ?? 0;
+    const errVal =
+      counterMetric?.values.find(
+        (v) =>
+          v.labels.rpc_method === errPath && v.labels.grpc_code === "not_found",
+      )?.value ?? 0;
+    expect(okVal).toBe(beforeVal + 1);
+    expect(errVal).toBeGreaterThanOrEqual(1);
+
+    const text = await metricsRegistry.metrics();
+    expect(text).toContain("mix_grpc_server_requests_total{");
+    expect(text).toContain("mix_grpc_server_request_duration_seconds_bucket{");
+    expect(text).not.toContain(
+      "mix_grpc_server_request_duration_seconds_seconds",
+    );
+  });
+});
+
+describe("GrpcServerService 消息长度配置", () => {
+  it("buildServerOptions 默认 32 MiB 并支持配置键覆盖", () => {
+    const { service } = createHarness();
+    const opts = (
+      service as unknown as { buildServerOptions(): Record<string, number> }
+    ).buildServerOptions();
+    expect(opts["grpc.max_receive_message_length"]).toBe(32 * 1024 * 1024);
+    expect(opts["grpc.max_send_message_length"]).toBe(32 * 1024 * 1024);
+
+    const custom = createHarness();
+    custom.configValues[GrpcConstants.CONFIG_SERVER_MAX_MESSAGE_SIZE] =
+      1024 * 1024;
+    const customOpts = (
+      custom.service as unknown as {
+        buildServerOptions(): Record<string, number>;
+      }
+    ).buildServerOptions();
+    expect(customOpts["grpc.max_receive_message_length"]).toBe(1048576);
+    expect(customOpts["grpc.max_send_message_length"]).toBe(1048576);
   });
 });

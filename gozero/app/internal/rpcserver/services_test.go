@@ -9,11 +9,7 @@ import (
 	"app/common/constants"
 	"app/common/exceptions"
 	"app/common/rpcclient"
-	"app/common/utils"
-	"app/internal/config"
 	"app/internal/rpc/gozero/sqltoolspb"
-	"app/internal/rpc/gozero/taskpb"
-	"app/internal/svc"
 	"app/internal/types"
 
 	"github.com/stretchr/testify/assert"
@@ -90,38 +86,6 @@ func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
 	assert.Contains(t, status.Convert(err).Message(), "[400]")
 }
 
-func TestTaskServiceMethodsReturnEmptyTypedResponse(t *testing.T) {
-	syncCalled := false
-	cleanCalled := false
-	taskSvc := &taskService{
-		triggerSyncerFn: func(context.Context, *types.SyncESReq) (*types.SyncESResp, error) {
-			syncCalled = true
-			return &types.SyncESResp{}, nil
-		},
-		cleanupFn: func(context.Context, *types.RealtimeAuditCleanupReq) (*types.RealtimeAuditCleanupResp, error) {
-			cleanCalled = true
-			return &types.RealtimeAuditCleanupResp{}, nil
-		},
-	}
-	r1, err := taskSvc.TriggerSyncer(context.Background(), &taskpb.TriggerSyncerRequest{})
-	assert.NoError(t, err)
-	assert.True(t, syncCalled)
-	assert.NotNil(t, r1)
-	assert.NotContains(t, rpcclient.ProtoToMap(r1), "data")
-
-	r2, err := taskSvc.TriggerRealtimeAuditCleanup(context.Background(), &taskpb.TriggerRealtimeAuditCleanupRequest{})
-	assert.NoError(t, err)
-	assert.True(t, cleanCalled)
-	assert.NotNil(t, r2)
-	assert.NotContains(t, rpcclient.ProtoToMap(r2), "data")
-
-	taskSvc.triggerSyncerFn = func(context.Context, *types.SyncESReq) (*types.SyncESResp, error) {
-		return nil, exceptions.NewServiceUnavailableErrorSame("依赖未就绪")
-	}
-	_, err = taskSvc.TriggerSyncer(context.Background(), &taskpb.TriggerSyncerRequest{})
-	assert.Equal(t, codes.Unavailable, status.Code(err))
-}
-
 func TestGRPCErrorMappingAndNoInternalLeak(t *testing.T) {
 	cases := []struct {
 		httpStatus int
@@ -155,37 +119,4 @@ func TestGRPCErrorMappingAndNoInternalLeak(t *testing.T) {
 	rawStatus := status.Error(codes.DeadlineExceeded, "slow")
 	assert.Equal(t, codes.DeadlineExceeded, status.Code(toGRPCError(rawStatus)))
 	assert.NoError(t, toGRPCError(nil))
-}
-
-func TestRealLogicWiringForSQLToolsServiceWithoutDB(t *testing.T) {
-	logger, err := utils.NewZeroLogger(t.TempDir(), true)
-	assert.NoError(t, err)
-	defer logger.Close()
-	svcCtx := &svc.ServiceContext{
-		RuntimeContext: &svc.RuntimeContext{Context: context.Background(), Config: config.Config{}},
-		LoggerContext:  &svc.LoggerContext{Logger: logger},
-	}
-
-	impl := newSQLToolsService(svcCtx)
-	// 白名单内表 chat_messages 不查库，直接返回真实 logic 的表结构数据
-	chatTable := "chat_messages"
-	resp, err := impl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{
-		Body: &sqltoolspb.GozeroSqlToolsInternalTablesGetRequest{Table: &chatTable},
-	})
-	assert.NoError(t, err)
-	require.Len(t, resp.Data, 1)
-	assert.Equal(t, "chat_messages", resp.Data[0].Table)
-
-	// 非白名单表触发真实 logic 的 400 BusinessError，验证错误映射链路
-	badTable := "forbidden_table"
-	_, err = impl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{
-		Body: &sqltoolspb.GozeroSqlToolsInternalTablesGetRequest{Table: &badTable},
-	})
-	assert.Equal(t, codes.InvalidArgument, status.Code(err))
-	assert.Contains(t, status.Convert(err).Message(), "[400]")
-
-	// 任务服务构造函数可正常装配
-	taskImpl := newTaskService(svcCtx)
-	assert.NotNil(t, taskImpl.triggerSyncerFn)
-	assert.NotNil(t, taskImpl.cleanupFn)
 }

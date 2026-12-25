@@ -66,6 +66,31 @@ db_pool = Gauge(MetricNames.DB_POOL, "数据库连接池状态", ["database", "s
 redis_duration = Histogram(
     MetricNames.REDIS_DURATION, "Redis 操作耗时", ["operation", "outcome"]
 )
+grpc_client_requests = Counter(
+    MetricNames.GRPC_CLIENT_REQUESTS,
+    "gRPC 客户端调用次数",
+    ["target_service", "rpc_method", "grpc_code"],
+)
+grpc_client_duration = Histogram(
+    MetricNames.GRPC_CLIENT_DURATION,
+    "gRPC 客户端调用耗时",
+    ["target_service", "rpc_method"],
+)
+grpc_fallback = Counter(
+    MetricNames.GRPC_FALLBACK,
+    "gRPC 客户端触发 HTTP 回退次数",
+    ["target_service", "rpc_method"],
+)
+grpc_server_requests = Counter(
+    MetricNames.GRPC_SERVER_REQUESTS,
+    "gRPC 服务端请求次数",
+    ["rpc_method", "grpc_code"],
+)
+grpc_server_duration = Histogram(
+    MetricNames.GRPC_SERVER_DURATION,
+    "gRPC 服务端请求耗时",
+    ["rpc_method"],
+)
 
 
 def record_asyncio_task_count() -> None:

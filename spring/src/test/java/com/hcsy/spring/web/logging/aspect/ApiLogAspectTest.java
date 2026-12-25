@@ -34,6 +34,7 @@ import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.entity.event.ApiLogEvent;
+import com.hcsy.spring.rpc.GrpcReactorContexts;
 import com.hcsy.spring.web.logging.annotation.ApiLog;
 import com.hcsy.spring.web.logging.annotation.ApiLog.LogLevel;
 
@@ -438,5 +439,29 @@ class ApiLogAspectTest {
         Mono<String> child() {
             return Mono.just("ok");
         }
+    }
+
+    @Test
+    @DisplayName("gRPC RPC 调用上下文跳过 HTTP 起始与耗时日志且不投递队列")
+    void skipsHttpLogsAndQueueWhenGrpcCallMarkerPresent() throws Throwable {
+        AsyncApiLogService service = mock(AsyncApiLogService.class);
+        SimpleLogger logger = mock(SimpleLogger.class);
+        ApiLogAspect aspect = new ApiLogAspect(logger, new ObjectMapper(), service);
+        Method method = Fixture.class.getDeclaredMethod("get", Long.class);
+
+        Mono<?> success = (Mono<?>) aspect.logAround(mockJoinPoint(method, Mono.just("ok")),
+            method.getAnnotation(ApiLog.class));
+        StepVerifier.create(success.contextWrite(ctx -> ctx.put(GrpcReactorContexts.GRPC_CALL_KEY, Boolean.TRUE)))
+            .expectNextCount(1).verifyComplete();
+
+        Mono<?> failure = (Mono<?>) aspect.logAround(
+            mockJoinPoint(method, Mono.error(new IllegalStateException("grpc-fail"))),
+            method.getAnnotation(ApiLog.class));
+        StepVerifier.create(failure.contextWrite(ctx -> ctx.put(GrpcReactorContexts.GRPC_CALL_KEY, Boolean.TRUE)))
+            .expectError(IllegalStateException.class).verify();
+
+        verify(service, never()).sendAsync(any(ApiLogEvent.class));
+        verify(logger, never()).info(anyString());
+        verify(logger, never()).error(anyString());
     }
 }

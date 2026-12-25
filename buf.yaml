@@ -10,6 +10,16 @@ lint:
 breaking:
   use:
     - FILE
-  except:
-    # 内部 proto 统一按业务域命名（去掉冗余 _internal 后缀），包名与消息未变不影响 wire 兼容
-    - FILE_NO_DELETE
+  ignore_only:
+    # 精确列出经确认移除的历史旧路径：仅豁免下列具体文件的删除，其他所有 proto 文件删除仍受 FILE_NO_DELETE 保护
+    # - search_internal.proto：早期重命名为 search.proto 的历史文件
+    # - */task/task.proto：定时任务触发无内部服务间调用方，移除其 gRPC 契约（HTTP /task/* 保留给外部调度器）
+    FILE_NO_DELETE:
+      - proto/fastapi/search/search_internal.proto
+      - proto/spring/task/task.proto
+      - proto/fastapi/task/task.proto
+      - proto/gozero/task/task.proto
+      - proto/nestjs/task/task.proto
+    # search.proto 历史 go_package 为 app/internal/rpc/searchpb，现归位到 app/internal/rpc/fastapi/searchpb，仅豁免本次目录归位（proto 包名与 wire 路径不变）
+    FILE_SAME_GO_PACKAGE:
+      - proto/fastapi/search/search.proto

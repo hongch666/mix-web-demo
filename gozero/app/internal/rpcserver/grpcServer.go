@@ -12,7 +12,6 @@ import (
 	"app/common/utils"
 	"app/internal/config"
 	"app/internal/rpc/gozero/sqltoolspb"
-	"app/internal/rpc/gozero/taskpb"
 	"app/internal/svc"
 
 	"google.golang.org/grpc"
@@ -21,6 +20,8 @@ import (
 const (
 	gracefulStopTimeout = 5 * time.Second
 	serveExitWaitTime   = 2 * time.Second
+	// maxGRPCMessageSize 服务端单条收发消息上限 32 MiB，与客户端默认上限一致
+	maxGRPCMessageSize = 32 << 20
 )
 
 // Server 封装 GoZero gRPC 服务端的监听、后台 Serve 与优雅停机生命周期
@@ -38,7 +39,7 @@ type Server struct {
 
 // NewServer 创建 GoZero gRPC 服务端，注册 SQL 工具与任务触发两个内部服务并挂接 OTel、鉴权、日志拦截器
 func NewServer(svcCtx *svc.ServiceContext, appCfg config.Config, logger *utils.ZeroLogger) *Server {
-	cfg := appCfg.GrpcServer
+	cfg := appCfg.Grpc.Server
 	port := cfg.Port
 	if port <= 0 {
 		port = constants.GRPCDefaultServerPort
@@ -52,13 +53,21 @@ func NewServer(svcCtx *svc.ServiceContext, appCfg config.Config, logger *utils.Z
 		}
 	}
 
-	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(
-		otelUnaryServerInterceptor,
-		newAuthUnaryServerInterceptor(tokenUtil, logger),
-		newLoggingUnaryServerInterceptor(logger, cfg.AccessLog),
-	))
+	maxMsgSize := appCfg.Grpc.Server.MaxMessageSize
+	if maxMsgSize <= 0 {
+		maxMsgSize = maxGRPCMessageSize
+	}
+	grpcServer := grpc.NewServer(
+		grpc.MaxRecvMsgSize(maxMsgSize),
+		grpc.MaxSendMsgSize(maxMsgSize),
+		grpc.ChainUnaryInterceptor(
+			otelUnaryServerInterceptor,
+			metricsUnaryServerInterceptor,
+			newAuthUnaryServerInterceptor(tokenUtil, logger),
+			newLoggingUnaryServerInterceptor(logger, cfg.AccessLog),
+		),
+	)
 	sqltoolspb.RegisterSqlToolsInternalServiceServer(grpcServer, newSQLToolsService(svcCtx))
-	taskpb.RegisterTaskInternalServiceServer(grpcServer, newTaskService(svcCtx))
 
 	serviceName := appCfg.Nacos.ServiceName
 	if serviceName == "" {

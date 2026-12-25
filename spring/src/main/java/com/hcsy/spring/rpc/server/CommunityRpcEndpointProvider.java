@@ -49,7 +49,7 @@ public class CommunityRpcEndpointProvider implements GrpcEndpointProvider {
         entries.put(path(COMMENT_SERVICE, "GetNeo4jSyncComments"), ctx -> ctx.data(
             commentsController.getNeo4jSyncComments(ctx.paramString(null, "updated_after"))));
         entries.put(path(COMMENT_SERVICE, "CreateComment"), ctx -> ctx.data(
-            commentsController.createCommentInternal(ctx.body(Comments.class))));
+            commentsController.createCommentInternal(ctx.validatedBody(Comments.class))));
         entries.put(path(COMMENT_SERVICE, "ReplaceAiComments"), ctx -> ctx.data(
             commentsController.replaceAiComments(ctx.requireLong("article_id"),
                 ctx.validatedBody(AiCommentsReplaceDTO.class))));

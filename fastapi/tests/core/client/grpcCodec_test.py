@@ -1,7 +1,10 @@
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from google.protobuf import struct_pb2
+
+import app.core.client.grpcCodec as codec_mod
 
 from app.core.client import (
     build_request,
@@ -10,11 +13,7 @@ from app.core.client import (
     response_to_data,
     value_to_pb,
 )
-from app.internal.rpc import (
-    aiPb2 as ai_pb,
-    analyzePb2 as analyze_pb,
-    taskPb2 as task_pb,
-)
+from app.internal.rpc import aiPb2 as ai_pb, analyzePb2 as analyze_pb
 from app.internal.rpc.gozero import sqltoolsPb2 as gozero_sql_pb
 from app.internal.rpc.nestjs import logPb2 as nestjs_log_pb, toolPb2 as nestjs_tool_pb
 from app.internal.rpc.spring import (
@@ -59,10 +58,11 @@ def test_repeated_scalar_message_fields() -> None:
 
 
 def test_optional_scalar_presence_distinguishes_unset_from_zero_and_false() -> None:
-    """验证 optional 标量未设置时输出 None 而显式 0 或 False 保留原值与 presence"""
+    """验证 optional 标量未设置时不输出键而显式 0 或 False 保留原值与 presence"""
     unset_req = value_to_pb(spring_warehouse_pb.SyncWarehouseRequest, {})
     assert not unset_req.HasField("page")
-    assert pb_to_value(unset_req)["page"] is None
+    assert "page" not in pb_to_value(unset_req)
+    assert pb_to_value(unset_req).get("page", 10) == 10
 
     zero_req = value_to_pb(
         spring_warehouse_pb.SyncWarehouseRequest, {"page": 0, "size": 0}
@@ -71,11 +71,12 @@ def test_optional_scalar_presence_distinguishes_unset_from_zero_and_false() -> N
     zero_dict = pb_to_value(zero_req)
     assert zero_dict["page"] == 0 and zero_dict["size"] == 0
 
-    unset_bool = task_pb.TriggerNeo4jSyncRequest()
-    assert pb_to_value(unset_bool)["force_full"] is None
-    false_req = value_to_pb(task_pb.TriggerNeo4jSyncRequest, {"force_full": False})
-    assert false_req.HasField("force_full") is True
-    assert pb_to_value(false_req)["force_full"] is False
+    unset_bool = spring_warehouse_pb.SyncPage()
+    assert "has_more" not in pb_to_value(unset_bool)
+    assert bool(pb_to_value(unset_bool).get("force_full")) is False
+    false_req = value_to_pb(spring_warehouse_pb.SyncPage, {"has_more": False})
+    assert false_req.HasField("has_more") is True
+    assert pb_to_value(false_req)["has_more"] is False
 
     # 同时兼容 json_name 与 proto 字段名输入
     fallback = value_to_pb(spring_warehouse_pb.SyncWarehouseRequest, {"page": 4})
@@ -224,7 +225,7 @@ def test_mongo_filter_map_and_pipeline_values_in_nestjs_body() -> None:
 
 def test_response_to_data_empty_optional_and_scalar_cases() -> None:
     """验证 response_to_data 对空响应、未设置 optional、消息缺失、标量与列表分支的结果"""
-    assert response_to_data(task_pb.TriggerVectorSyncResponse()) is None
+    assert response_to_data(spring_warehouse_pb.SyncWarehouseResponse()) is None
 
     wc_empty = analyze_pb.GetWordcloudUrlResponse()
     assert not wc_empty.HasField("data")
@@ -279,3 +280,54 @@ def test_fill_pb_mutates_existing_message_and_handles_repeated_properly() -> Non
     # 非 Mapping 输入不破坏消息
     fill_pb(msg, "ignored")
     assert list(msg.body.ids) == [11]
+
+
+def test_grpc_codec_edge_branches_for_wkt_and_scalars() -> None:
+    """验证 WKT 空值/非列表/非字典输入与枚举、布尔、字符串、浮点标量转换边界"""
+    lv = fill_pb(struct_pb2.ListValue(), None)
+    assert pb_to_value(lv) == []
+    st = fill_pb(struct_pb2.Struct(), "not-a-dict")
+    assert pb_to_value(st) == {}
+
+    target = struct_pb2.Value()
+    codec_mod._fill_value(target, struct_pb2.Value(string_value="copy"))
+    assert pb_to_value(target) == "copy"
+    codec_mod._fill_value(target, (object(),))
+    assert isinstance(pb_to_value(target)[0], str)
+    tuple_lv = value_to_pb(struct_pb2.ListValue, (1, 2))
+    assert pb_to_value(tuple_lv) == [1, 2]
+
+    null_f = struct_pb2.Value.DESCRIPTOR.fields_by_name["null_value"]
+    assert codec_mod._scalar_to_py(null_f, "NULL_VALUE") == 0
+    assert codec_mod._scalar_to_py(null_f, "0") == 0
+    assert codec_mod._scalar_to_py(null_f, 0) == 0
+    str_f = struct_pb2.Value.DESCRIPTOR.fields_by_name["string_value"]
+    assert codec_mod._scalar_to_py(str_f, 123) == "123"
+    bool_f = struct_pb2.Value.DESCRIPTOR.fields_by_name["bool_value"]
+    assert codec_mod._scalar_to_py(bool_f, "off") is False
+    assert codec_mod._scalar_to_py(bool_f, "TRUE") is True
+    assert codec_mod._scalar_to_py(bool_f, 1) is True
+    float_f = struct_pb2.Value.DESCRIPTOR.fields_by_name["number_value"]
+    assert codec_mod._scalar_to_py(float_f, "1.5") == 1.5
+    msg_f = spring_user_pb.GetUsersByIdsRequest.DESCRIPTOR.fields_by_name["body"]
+    assert codec_mod._scalar_to_py(msg_f, "raw") == "raw"
+    assert codec_mod._scalar_to_py(SimpleNamespace(type=999), "other") == "other"
+
+    body_f = spring_sql_pb.ExecuteQueryRequest.DESCRIPTOR.fields_by_name["body"]
+    params_f = body_f.message_type.fields_by_name["params"]
+    assert codec_mod._fill_map(st, params_f, "not-mapping") is None
+    map_holder = spring_sql_pb.ExecuteQueryRequest()
+    assert codec_mod._field_to_value(map_holder.body, params_f) == {}
+    plain_f = SimpleNamespace(
+        name="s",
+        is_repeated=False,
+        message_type=None,
+        type=str_f.type,
+        has_presence=False,
+    )
+    assert codec_mod._field_to_value(SimpleNamespace(s="plain"), plain_f) == "plain"
+    rep_f = spring_user_pb.GetUsersByIdsRequest.DESCRIPTOR.fields_by_name["body"]
+    populated = spring_user_pb.GetUsersByIdsRequest(body={"ids": [1]})
+    assert codec_mod._field_to_value(populated, rep_f) == {"ids": [1]}
+    empty_holder = spring_user_pb.GetUsersByIdsRequest()
+    assert codec_mod._field_to_value(empty_holder, rep_f) is None

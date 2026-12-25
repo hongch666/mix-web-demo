@@ -25,7 +25,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
    - 本该服务外部（前端语言契约、APISIX 可达）→ **去掉内部令牌对外化**（例：`/chat/send` 普通聊天），并确认网关黑名单不再拦它
    - 确实只服务服务间调用且无消费者 → 删除
 5. **连带清理只服务它的实现**：Service 方法 → Mapper/Repository 查询方法 → 请求/响应 DTO → 测试用例；删除过程中每一层都要重新确认「是否还有其它调用方」
-6. **任务类的手动触发接口一律保留，不纳入清理范围**：`/task/*` 这类手动触发入口（Spring `TaskController`、NestJS `TaskController`、FastAPI `taskRouter`）是运维兜底能力——手工补跑、修数据、紧急刷缓存都靠它。**即使当前没有任何服务调用、也即使 `@Scheduled`（Spring）/ `@Cron`（NestJS）/ scheduler（FastAPI）已在自动调度，都必须保留**：自动调度是常态通道，HTTP 入口是运维通道，两者互补（曾误删 `POST /task/clean`、`/task/apilog`、`/task/articlelog`、`/task/update-analyze-caches`、`/task/init-hash-cache`、`/task/clear-analyze-caches`）
+6. **任务类的手动触发 HTTP 接口一律保留，不纳入清理范围**：`/task/*` 这类手动触发入口（Spring `TaskController`、NestJS `TaskController`、FastAPI `taskRouter`）是运维兜底能力——手工补跑、修数据、紧急刷缓存都靠它；其鉴权为对外管理员权限（网关 `forward-auth` + 服务侧管理员注解/中间件 + 网关专用 `limit-req` 限流），不再是内部令牌接口。**即使当前没有任何服务调用、也即使 `@Scheduled`（Spring）/ `@Cron`（NestJS）/ scheduler（FastAPI）已在自动调度，都必须保留**：自动调度是常态通道，HTTP 入口是运维通道，两者互补（曾误删 `POST /task/clean`、`/task/apilog`、`/task/articlelog`、`/task/update-analyze-caches`、`/task/init-hash-cache`、`/task/clear-analyze-caches`）
 7. **重新生成产物并同步文档**：`./scripts/docs/swag-init.sh <service>`（可选 service 名），需要时 `./mix apifox`。**Spring 删过控制器源文件后必须先清掉 `target/classes` 下的残留 `.class`**——Maven 增量编译不删除已移除源文件的产物，文档生成器扫描 classpath，否则已删接口会继续出现在产物里
 
 ### 已清理的无效内部接口（勿重复排查）
@@ -39,7 +39,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 ### 必须保留的接口（勿当死代码清理）
 
-`/task/*` 手动触发接口一律保留，判定「无效内部接口」时直接排除：
+`/task/*` 手动触发接口一律保留，且现为对外管理员接口，判定「无效内部接口」时直接排除：
 
 | 服务    | 接口                                                                                                | 保留理由                                                                                                     |
 | ------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -68,8 +68,8 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 凡是新增、修改、删除内部接口的 proto 契约、内部 HTTP DTO/VO 字段或 gRPC 路由映射，除各服务常规代码校验外必须按序走完：
 
-1. 先 `./mix swag <service>` 更新对应服务的 `docs/openapi.json`（`gen-proto.py` 从它读取组件 schema），路由或幂等属性有变时同步更新 `scripts/codegen/grpc-rpc-routes.json`；若 `proto/fastapi/search/search.proto` 手写契约改动则直接编辑
-2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移
+1. 先 `./mix swag <service>` 更新对应服务的 `docs/openapi.json`（`gen-proto.py` 从它读取组件 schema），服务间内部 RPC 路由或幂等属性有变时同步更新 `scripts/codegen/grpc-rpc-routes.json`（仅供外部调度器 HTTP 触发的 `/task/*` 接口不要加入）；若 `proto/fastapi/search/search.proto` 手写契约改动则直接编辑
+2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移；四个服务的 `./mix lint <service>` 均执行 `scripts/quality/proto-layout.py` 校验 `go_package` 与生成产物目录布局
 3. 有 `buf` 时跑 `buf lint` 与 `buf breaking --against origin/prod`（`FILE_NO_DELETE` 豁免只放行文件名调整；字段编号、类型或删减字段变更必须按兼容规则处理，不可强推）
 4. 按受影响服务执行 `./mix format <service>` → `./mix lint <service>` → `./mix compile <service>` → `./mix test <service>`，并做一次连续两次 `gen-grpc.sh` 零 diff 检查（CI `docs-consistency` 也会做同样检查）
 5. 文档同步两条通道都要执行：HTTP 侧照常 `./mix swag-check` 与 `./mix apifox <service>`；gRPC 侧额外执行 `./mix apifox --grpc`（要求 `APIFOX_GRPC_PROJECT_ID` 指向 `GRPC` 类型项目，自动按服务目录分组并回读自检）

@@ -7,15 +7,19 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"app/common/constants"
 	"app/common/keys"
+	"app/common/metrics"
 	"app/common/utils"
 	"app/internal/rpc/gozero/sqltoolspb"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
@@ -277,4 +281,107 @@ func TestHTTPStatusFromDetailAndHelpers(t *testing.T) {
 	assert.Equal(t, 1234, p)
 	_, p2 := splitPeerAddress("no-port")
 	assert.Equal(t, 0, p2)
+}
+
+func TestServerMetricsInterceptorRecordsCodesAndDurations(t *testing.T) {
+	initOnceMetrics.Do(metrics.Init)
+
+	okMethod := "/gozero.test.Metric/OkCase"
+	errMethod := "/gozero.test.Metric/InvalidCase"
+	_, err := metricsUnaryServerInterceptor(context.Background(), nil, serverInfo(okMethod), func(context.Context, any) (any, error) {
+		return &sqltoolspb.GetTablesResponse{}, nil
+	})
+	assert.NoError(t, err)
+	_, err = metricsUnaryServerInterceptor(context.Background(), nil, serverInfo(errMethod), func(context.Context, any) (any, error) {
+		return nil, status.Error(codes.InvalidArgument, "bad request")
+	})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	okVal, okFound := findCounterSample(t, "mix_grpc_server_requests_total", map[string]string{
+		"rpc_method": okMethod, "grpc_code": "ok",
+	})
+	assert.True(t, okFound)
+	assert.GreaterOrEqual(t, okVal, float64(1))
+
+	errVal, errFound := findCounterSample(t, "mix_grpc_server_requests_total", map[string]string{
+		"rpc_method": errMethod, "grpc_code": "invalid_argument",
+	})
+	assert.True(t, errFound)
+	assert.GreaterOrEqual(t, errVal, float64(1))
+
+	durCount, durFound := findHistogramCount(t, "mix_grpc_server_request_duration_seconds", map[string]string{
+		"rpc_method": okMethod,
+	})
+	assert.True(t, durFound)
+	assert.GreaterOrEqual(t, durCount, float64(1))
+
+	// 未预期普通错误 status.Code 为 Unknown
+	unknownMethod := "/gozero.test.Metric/PlainErr"
+	_, err = metricsUnaryServerInterceptor(context.Background(), nil, serverInfo(unknownMethod), func(context.Context, any) (any, error) {
+		return nil, errors.New("plain")
+	})
+	assert.Error(t, err)
+	uVal, uFound := findCounterSample(t, "mix_grpc_server_requests_total", map[string]string{
+		"rpc_method": unknownMethod, "grpc_code": "unknown",
+	})
+	assert.True(t, uFound)
+	assert.GreaterOrEqual(t, uVal, float64(1))
+}
+
+var initOnceMetrics sync.Once
+
+func findCounterSample(t *testing.T, name string, labels map[string]string) (float64, bool) {
+	t.Helper()
+	fams, err := prometheus.DefaultGatherer.Gather()
+	require.NoError(t, err)
+	for _, fam := range fams {
+		if fam.GetName() != name {
+			continue
+		}
+		for _, m := range fam.GetMetric() {
+			got := map[string]string{}
+			for _, l := range m.GetLabel() {
+				got[l.GetName()] = l.GetValue()
+			}
+			ok := true
+			for k, v := range labels {
+				if got[k] != v {
+					ok = false
+					break
+				}
+			}
+			if ok && m.GetCounter() != nil {
+				return m.GetCounter().GetValue(), true
+			}
+		}
+	}
+	return 0, false
+}
+
+func findHistogramCount(t *testing.T, name string, labels map[string]string) (float64, bool) {
+	t.Helper()
+	fams, err := prometheus.DefaultGatherer.Gather()
+	require.NoError(t, err)
+	for _, fam := range fams {
+		if fam.GetName() != name {
+			continue
+		}
+		for _, m := range fam.GetMetric() {
+			got := map[string]string{}
+			for _, l := range m.GetLabel() {
+				got[l.GetName()] = l.GetValue()
+			}
+			ok := true
+			for k, v := range labels {
+				if got[k] != v {
+					ok = false
+					break
+				}
+			}
+			if ok && m.GetHistogram() != nil {
+				return float64(m.GetHistogram().GetSampleCount()), true
+			}
+		}
+	}
+	return 0, false
 }

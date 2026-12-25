@@ -75,14 +75,14 @@ export class GrpcConstants {
   ): string =>
     `[gRPC] client path=${rpcPath} target=${target} duration=${durationMs}ms status=OK items=${items}`;
 
-  /** 构造客户端寻址失败日志消息 */
+  /** 构造客户端寻址失败日志消息，reason 固定标记 discovery_not_found 并附原始详情 */
   static readonly CLIENT_DISCOVERY_FAILED = (
     rpcPath: string,
     serviceName: string,
     reason: string,
     nextAction: string,
   ): string =>
-    `[gRPC] client discovery failed path=${rpcPath} service=${serviceName} reason=${reason} target=none next=${nextAction}`;
+    `[gRPC] client discovery failed path=${rpcPath} service=${serviceName} reason=discovery_not_found detail=${reason} target=none next=${nextAction}`;
 
   /** 构造客户端 RPC 失败日志消息 */
   static readonly CLIENT_RPC_FAILED = (
@@ -128,13 +128,13 @@ export class GrpcConstants {
   static readonly GRPC_PORT_METADATA_KEY = "grpc_port";
 
   /** 服务端启用开关的配置键 */
-  static readonly CONFIG_SERVER_ENABLED = "grpc.enabled";
+  static readonly CONFIG_SERVER_ENABLED = "grpc.server.enabled";
 
   /** 服务端监听端口的配置键 */
-  static readonly CONFIG_SERVER_PORT = "grpc.port";
+  static readonly CONFIG_SERVER_PORT = "grpc.server.port";
 
   /** 服务端成功访问日志开关的配置键 */
-  static readonly CONFIG_SERVER_ACCESS_LOG = "grpc.accessLog";
+  static readonly CONFIG_SERVER_ACCESS_LOG = "grpc.server.accessLog";
 
   /** 客户端优先 gRPC 开关的配置键 */
   static readonly CONFIG_CLIENT_ENABLED = "grpc.client.enabled";
@@ -148,11 +148,23 @@ export class GrpcConstants {
   /** 客户端成功访问日志开关的配置键 */
   static readonly CONFIG_CLIENT_ACCESS_LOG = "grpc.client.accessLog";
 
+  /** 服务端单次收发消息字节上限的配置键 */
+  static readonly CONFIG_SERVER_MAX_MESSAGE_SIZE = "grpc.server.maxMessageSize";
+
+  /** 客户端单次收发消息字节上限的配置键 */
+  static readonly CONFIG_CLIENT_MAX_MESSAGE_SIZE = "grpc.client.maxMessageSize";
+
   /** gRPC 服务端默认监听端口 */
   static readonly DEFAULT_SERVER_PORT = 18083;
 
   /** gRPC 客户端默认单次超时毫秒数 */
-  static readonly DEFAULT_CLIENT_TIMEOUT_MS = 3000;
+  static readonly DEFAULT_CLIENT_TIMEOUT_MS = 30000;
+
+  /** gRPC 默认单次收发消息长度上限（32 MiB） */
+  static readonly DEFAULT_MAX_MESSAGE_LENGTH = 32 * 1024 * 1024;
+
+  /** gRPC 客户端缓存 Channel 最大闲置毫秒数（10 分钟） */
+  static readonly CHANNEL_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
   /** 服务端优雅停机等待超时毫秒数 */
   static readonly SHUTDOWN_TIMEOUT_MS = 5000;

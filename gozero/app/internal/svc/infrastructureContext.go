@@ -3,6 +3,7 @@ package svc
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -30,8 +31,23 @@ import (
 
 var detectLocalIP = getLocalIPv4Address
 
-// sleepBeforeNacosRetry 注册重试前的等待函数，测试可替换为不回真实等待的实现
-var sleepBeforeNacosRetry = time.Sleep
+// nacosGRPCRetryInitialBackoff gRPC 元数据补写后台重试初始退避
+const nacosGRPCRetryInitialBackoff = 200 * time.Millisecond
+
+// nacosGRPCRetryMaxBackoff gRPC 元数据补写后台重试最大退避
+const nacosGRPCRetryMaxBackoff = 5 * time.Second
+
+// sleepBeforeNacosRetry 注册重试前的可取消等待函数，返回 false 表示上下文已取消，测试可替换为不等待实现
+var sleepBeforeNacosRetry = func(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
 
 // nacosBackgroundRunner 后台补注册的启动函数，测试可替换为同步执行以避免并发
 var nacosBackgroundRunner = func(logger *utils.ZeroLogger, taskName string, task func()) {
@@ -128,6 +144,11 @@ func (ic *InfrastructureContext) Close() {
 	// ES 客户端有 sniff/healthcheck 后台协程，必须显式停止
 	if ic.ESClient != nil {
 		ic.ESClient.Stop()
+	}
+
+	// 先取消 Nacos 后台补注册与 grpc_port 补写重试，再关闭命名客户端，避免后台协程在关闭后继续写注册中心
+	if ic.nacosReg != nil {
+		ic.nacosReg.stop()
 	}
 
 	// Nacos 命名客户端持有 gRPC 连接与实例心跳，需显式释放
@@ -334,11 +355,38 @@ func buildRabbitMQURL(mqConf config.MQConfig) string {
 		mqConf.Username, mqConf.Password, mqConf.Host, mqConf.Port, trimSlashPrefix(vhost))
 }
 
-// nacosRegistrationState 保存首次 Nacos 注册参数与共享元数据状态，保证后台补注册与 gRPC 重注册参数一致
+// nacosRegistrationState 保存首次 Nacos 注册参数与共享元数据状态，保证后台补注册与 gRPC 重注册参数一致并支持统一取消
 type nacosRegistrationState struct {
-	mu    sync.Mutex
-	param vo.RegisterInstanceParam
-	valid bool
+	mu           sync.Mutex
+	param        vo.RegisterInstanceParam
+	valid        bool
+	ctx          context.Context
+	cancel       context.CancelFunc
+	stopped      bool
+	grpcRetrying bool
+}
+
+// lifecycleCtx 返回后台注册任务的取消上下文，已停止时返回 false
+func (s *nacosRegistrationState) lifecycleCtx() (context.Context, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return nil, false
+	}
+	if s.ctx == nil {
+		s.ctx, s.cancel = context.WithCancel(context.Background())
+	}
+	return s.ctx, true
+}
+
+// stop 标记停止并取消所有挂起的 Nacos 后台重试与退避等待，幂等安全
+func (s *nacosRegistrationState) stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopped = true
+	if s.cancel != nil {
+		s.cancel()
+	}
 }
 
 // 初始化 Nacos 客户端并注册当前实例
@@ -432,7 +480,7 @@ func registerNacosInstanceWithState(client nacosInstanceRegistrar, c config.Conf
 		return state.param
 	}
 
-	registered, lastErr := tryRegisterNacosInstance(client, currentParam, constants.NacosRegisterRetries, logger)
+	registered, lastErr := tryRegisterNacosInstance(context.Background(), client, currentParam, constants.NacosRegisterRetries, logger)
 	if registered {
 		return
 	}
@@ -443,20 +491,32 @@ func registerNacosInstanceWithState(client nacosInstanceRegistrar, c config.Conf
 
 	// Nacos 启动慢于本服务时，启动阶段的重试可能全部落空，转入后台继续补注册，避免实例永久不被网关发现
 	nacosBackgroundRunner(logger, constants.NacosRegisterTaskName, func() {
-		if retried, _ := tryRegisterNacosInstance(client, currentParam, constants.NacosRegisterBackgroundRetries, logger); !retried {
-			logger.Errorf(constants.NACOS_REGISTER_BACKGROUND_GIVE_UP_ERROR,
-				nacosConf.ServiceName, registerIP, c.Port)
+		bgCtx := context.Background()
+		if state != nil {
+			sctx, active := state.lifecycleCtx()
+			if !active {
+				return
+			}
+			bgCtx = sctx
+		}
+		if retried, _ := tryRegisterNacosInstance(bgCtx, client, currentParam, constants.NacosRegisterBackgroundRetries, logger); !retried && bgCtx.Err() == nil && logger != nil {
+			logger.Errorf(constants.NACOS_REGISTER_BACKGROUND_GIVE_UP_ERROR, nacosConf.ServiceName, registerIP, c.Port)
 		}
 	})
 }
 
-// MergeNacosGRPCMetadata 在 gRPC 端口绑定成功后把 grpc_port 合并进首次注册参数并重新注册实例，失败不阻断主服务
+// MergeNacosGRPCMetadata 在 gRPC 端口绑定成功后把 grpc_port 合并进注册参数并立即重注册；失败返回 false 并启动带退避的后台持续重试直到成功或服务关闭
 func (ic *InfrastructureContext) MergeNacosGRPCMetadata(grpcPort int, logger *utils.ZeroLogger) bool {
 	if ic == nil || ic.NamingClient == nil || ic.nacosReg == nil || grpcPort <= 0 || grpcPort > 65535 {
 		return false
 	}
 
 	state := ic.nacosReg
+	ctx, active := state.lifecycleCtx()
+	if !active {
+		return false
+	}
+
 	state.mu.Lock()
 	if !state.valid {
 		state.mu.Unlock()
@@ -473,20 +533,71 @@ func (ic *InfrastructureContext) MergeNacosGRPCMetadata(grpcPort int, logger *ut
 	state.mu.Unlock()
 
 	ok, err := ic.NamingClient.RegisterInstance(param)
-	if err != nil || !ok {
+	if err == nil && ok {
 		if logger != nil {
-			logger.Warningf(constants.GRPCNacosMetadataFailLog, param.ServiceName, grpcPort)
+			logger.Infof(constants.GRPCNacosMetadataSuccessLog, param.ServiceName, grpcPort)
 		}
-		return false
+		return true
 	}
 	if logger != nil {
-		logger.Infof(constants.GRPCNacosMetadataSuccessLog, param.ServiceName, grpcPort)
+		logger.Warningf(constants.GRPCNacosMetadataFailLog, param.ServiceName, grpcPort, true, err)
 	}
-	return true
+
+	state.mu.Lock()
+	alreadyRetrying := state.grpcRetrying
+	state.grpcRetrying = true
+	state.mu.Unlock()
+	if !alreadyRetrying {
+		nacosBackgroundRunner(logger, "nacos-grpc-metadata-retry", func() {
+			ic.retryNacosGRPCMetadata(ctx, state, logger)
+		})
+	}
+	return false
 }
 
-// tryRegisterNacosInstance 按固定间隔尝试注册，成功返回 true，重试耗尽返回 false 与最后一次错误
+// retryNacosGRPCMetadata 后台按指数退避持续补写 grpc_port 直至成功或上下文取消，期间每次读取最新注册参数避免覆盖并发更新
+func (ic *InfrastructureContext) retryNacosGRPCMetadata(ctx context.Context, state *nacosRegistrationState, logger *utils.ZeroLogger) {
+	defer func() {
+		state.mu.Lock()
+		state.grpcRetrying = false
+		state.mu.Unlock()
+	}()
+
+	backoff := nacosGRPCRetryInitialBackoff
+	for {
+		if !sleepBeforeNacosRetry(ctx, backoff) {
+			return
+		}
+		state.mu.Lock()
+		if !state.valid {
+			state.mu.Unlock()
+			return
+		}
+		param := state.param
+		state.mu.Unlock()
+
+		ok, err := ic.NamingClient.RegisterInstance(param)
+		if err == nil && ok {
+			port, _ := strconv.Atoi(param.Metadata[constants.GRPCInstanceMetadataPortKey])
+			if logger != nil {
+				logger.Infof(constants.GRPCNacosMetadataSuccessLog, param.ServiceName, port)
+			}
+			return
+		}
+		if logger != nil {
+			port, _ := strconv.Atoi(param.Metadata[constants.GRPCInstanceMetadataPortKey])
+			logger.Warningf(constants.GRPCNacosMetadataFailLog, param.ServiceName, port, ctx.Err() == nil, err)
+		}
+		backoff *= 2
+		if backoff > nacosGRPCRetryMaxBackoff {
+			backoff = nacosGRPCRetryMaxBackoff
+		}
+	}
+}
+
+// tryRegisterNacosInstance 按固定间隔尝试注册，成功返回 true，重试耗尽或 ctx 取消返回 false 与最后错误
 func tryRegisterNacosInstance(
+	ctx context.Context,
 	client nacosInstanceRegistrar,
 	paramFn func() vo.RegisterInstanceParam,
 	attempts int,
@@ -494,16 +605,26 @@ func tryRegisterNacosInstance(
 ) (bool, error) {
 	var lastErr error
 	for attempt := 1; attempt <= attempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		param := paramFn()
-		_, err := client.RegisterInstance(param)
-		if err == nil {
-			logger.Infof(constants.NACOS_REGISTERED_MESSAGE, param.Ip, param.Port)
+		ok, err := client.RegisterInstance(param)
+		if err == nil && ok {
+			if logger != nil {
+				logger.Infof(constants.NACOS_REGISTERED_MESSAGE, param.Ip, param.Port)
+			}
 			return true, nil
 		}
+		if err == nil {
+			err = errors.New("nacos register returned false")
+		}
 		lastErr = err
-		logger.Warningf(constants.NACOS_REGISTER_RETRY_WARNING, attempt, attempts, err)
-		if attempt < attempts {
-			sleepBeforeNacosRetry(constants.NacosRegisterRetryInterval)
+		if logger != nil {
+			logger.Warningf(constants.NACOS_REGISTER_RETRY_WARNING, attempt, attempts, err)
+		}
+		if attempt < attempts && !sleepBeforeNacosRetry(ctx, constants.NacosRegisterRetryInterval) {
+			return false, lastErr
 		}
 	}
 

@@ -46,6 +46,7 @@ app/common/constants     常量（messages.go、defaults.go、validations.go、h
 app/common/mq            RabbitMQ 通用发布器、消费者、拓扑声明与消息契约（publisher.go、consumer.go、declarations.go、message.go）
 app/common/keys          context key（未导出类型）
 app/common/client        ServiceDiscovery 统一远程调用（rest/httpc 发送 + Nacos 轮询 + 退避重试）
+app/common/auth          权限校验共享窄接口契约（如 AdminChecker，不依赖 internal 包；HTTP 中间件与 gRPC 拦截器等跨层共用，禁止定义在单个中间件实现文件内）
 app/common/validation    请求参数校验器（httpx.Validator 适配器、自定义规则与中文消息）
 app/common/exceptions    业务异常类型（BadRequest / InternalServerError 等）
 app/common/pubsub        Redis Pub/Sub 跨实例广播（redisPubSub.go）
@@ -58,7 +59,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - **分层方向单向**：`internal/*` 可依赖 `common/*`，`common/*` **不得**依赖 `internal/*`。实时帧类型定义在 `.api` → `internal/types`，hub 因此放在 `internal/hub`；若放 `common/hub` 就会产生反向依赖
 - logic 中禁止 SQL：数据访问全部封装在 `app/model/`，logic 通过 `l.svcCtx.XxxModel.Method(l.ctx, ...)` 调用；model 方法第一个参数是 `ctx`
 - **Model 生成与业务 SQL 分层**：`model/<table>/` 必须保留 goctl 生成的 `*_gen.go` + `vars.go` 和手写 `<table>Model.go`；手写结构嵌入生成的 `*default*Model` 或生成接口，业务 SQL 全部放 model 方法。事务内用 `sqlx.NewSqlConnFromSession(session)` 构造 `txModel` 并调用模型方法，禁止在事务回调里直接写 `session.ExecCtx` / `session.QueryRowsCtx`；错误分支用哨兵错误（`errors.Is`）或 `BusinessError`，禁止比较 `err.Error()` 文案。新增表同时维护 `gozero/script/sql/<table>.sql`（goctl 生成输入）与 `db/mysql/gozero/<table>.sql`，并同步 `common/constants/scripts.go` 启动建表 SQL
-- **定时任务与手动触发**：定时任务统一在 `internal/task/task.go` 注册（锁 key 放 `common/constants/redisKeys.go`，业务实现放 `internal/task/logic/` 或复用的领域逻辑），即使任务暂未启用也必须在 `api/task/task.api` 保留 `/task/*` 内部触发接口；手动触发接口异步执行、立即返回并记录 `TaskRunRecordMessage`，错误只记日志或记录失败状态。现有任务示例：`/task/syncer`、`/task/realtime-audit-cleanup`
+- **定时任务与手动触发**：定时任务统一在 `internal/task/task.go` 注册（锁 key 放 `common/constants/redisKeys.go`，业务实现放 `internal/task/logic/` 或复用的领域逻辑），必须在 `api/task/task.api` 保留 `/task/*` 对外管理员手动触发接口（挂 `UserContextMiddleware,RecoveryMiddleware,RequireAdminMiddleware`）；手动触发接口异步执行、立即返回并记录 `TaskRunRecordMessage`，错误只记日志或记录失败状态。现有任务示例：`/task/syncer`、`/task/realtime-audit-cleanup`
 - svc 分域：`ServiceContext` 匿名嵌入 `RuntimeContext`、`InfrastructureContext`、`ModelContext`、`HubContext`、`ClientContext`、`LoggerContext`、`MiddlewareContext`；新增依赖加入对应分域，在 `serviceComponentsContext.go` 组装，禁止往 ServiceContext 平铺字段
 - **定时任务调度器挂在 `RuntimeContext.TaskScheduler`**（从包级变量收口）：`internal/task` 提供 `NewTaskScheduler(svcCtx, lockFactory) *cron.Cron`，Redis 锁工厂由 `boot/server.go` 传入，任务每次运行通过工厂创建锁对象；返回值由 boot 赋给 `ctx.TaskScheduler`。停止统一由 `ServiceContext.Close()` 承担（先 `TaskScheduler.Stop()` 再 `Cancel()`），`boot/init.go` 的关闭入口调 `ctx.Close()` 而非直接操作调度器。**不要再引入包级调度器变量**（测试无法替换、生命周期不受 Close 管理）。cron 表达式用标准 5 字段（分 时 日 月 周），"每小时"是 `0 * * * *`，写成 `* * */1 * *` 会变成每分钟执行
 - 实时 Hub 由组合根创建：`newHubContext` 创建 `SSEHub` 和 `WSHub`，`WSHub` 持有自己的 `ChatQueue`；禁止恢复包级 Hub、队列或其他运行态单例。需要在连接生命周期中清理状态时，Client 必须持有所属 Hub 引用
@@ -66,7 +67,7 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - 日志：logic 结构体嵌入 `*utils.ZeroLogger`（构造时 `ZeroLogger: svcCtx.Logger.WithContext(ctx)`），调用 `l.Info/l.Errorf/l.Error`；logx 全局方法仅限启动阶段（logx 无 Warn/Warnf）；项目 ZeroLogger 提供 `Warningf`，警告级日志用它，异常一律 `l.Errorf`。`template/api/logic.tpl` 已与这套写法对齐；模板里那行 `var _ = logx.Logger{}` 是为了消化 goctl 无条件注入的 `logx` 导包（不引用会编译报「导入但未使用」），不要当成无用代码清理
 - 并行：`mr.Finish`，每个任务为 `func() error`，结果写入闭包局部变量，任务内部吞错返回 nil（错误在任务外统一处理）
 - context：一切可能阻塞的函数第一个参数接收 `context.Context`，嵌套调用透传同一 ctx；logic 用 `l.ctx`
-- 中间件：`.api` 文件 `@server middleware:` 声明 + `routes.go` 的 `rest.WithMiddlewares`；内部服务接口必须挂 `InternalServiceMiddleware`（校验 `X-Internal-Token`）
+- 中间件：`.api` 文件 `@server middleware:` 声明 + `routes.go` 的 `rest.WithMiddlewares`；内部服务接口必须挂 `InternalServiceMiddleware`（校验 `X-Internal-Token`）；对外管理员手动任务接口挂 `RequireAdminMiddleware`（`app/common/auth.AdminChecker`）
 - 远程调用：统一走 `common/client` 的 `ServiceDiscovery.CallService(ctx, serviceName, path, RequestOptions)`，按目标服务在 `internal/client/` 封装 Client 结构体，logic 里禁止直接发 HTTP。发送层是 go-zero 的 `rest/httpc`，服务发现/负载均衡/重试/响应解析仍由自己实现，详见本技能「远程调用（httpc）」小节
 - 常量：消息进 `app/common/constants/messages.go`，动态部分 `fmt.Sprintf(constants.XXX+": %v", err)` 拼接；**例外是 `ApplyApiLog` / `ApplyApiLogSkipMq` 的接口描述参数**，它属于「只在声明处使用一次」的标注文本，直接写中文字面量，不新增 `API_LOG_*` 描述常量
 - 接口日志中间件：普通接口用 `middleware.ApplyApiLog(rabbitPublisher, logger, handler, "操作描述")`（描述后可按需追加脱敏字段名），测试接口（`/test` 前缀）与挂在 `InternalServiceMiddleware` 路由组上的内部令牌接口用 `middleware.ApplyApiLogSkipMq(...)`，后者只本地打印日志与耗时、不投递 `api-log-queue`；SSE/WebSocket 连接类接口历史上用 `ApplyApiLog` + 各自的连接描述，不要在 hub 内部另行投递；`.api` 路由对应 handler 的日志中间件覆盖与 SkipMq 语义由 `./mix lint gozero` 强制检查
@@ -175,15 +176,15 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 
 ## GoZero gRPC 开发规范
 
-- **生成代码与契约同步**：`app/internal/rpc/` 下按 proto `go_package` 生成的 `*.pb.go` / `*_grpc.pb.go`（带 `DO NOT EDIT`）由根目录 `bash scripts/codegen/gen-grpc.sh` 统一产出，禁止手改或手工执行 `protoc` 绕过统一参数。业务引用强类型消息从 `app/internal/rpc/...` 导入对应 pb 包
+- **生成代码与契约同步**：`app/internal/rpc/` 下按 proto `go_package` 生成的 `*.pb.go` / `*_grpc.pb.go`（带 `DO NOT EDIT`）由根目录 `bash scripts/codegen/gen-grpc.sh` 统一产出，禁止手改或手工执行 `protoc` 绕过统一参数。**每个 `proto/<provider>/<domain>/<domain>.proto` 的 `option go_package` 必须严格为 `app/internal/rpc/<provider>/<domain>pb;<domain>pb`**，禁止将生成包放到不带 provider 子目录的根级位置（历史 `searchpb` 已归位到 `fastapi/searchpb`）；`scripts/quality/proto-layout.py` 会在四个服务的 `./mix lint <service>` 中统一校验 `go_package`、全部 `*.pb.go` 实际目录以及各服务生成产物布局，不合规范直接失败。业务引用强类型消息从 `app/internal/rpc/...` 导入对应 pb 包
 - **服务端实现（`app/internal/rpcserver/`）**：
-  - `grpcServer.go` 的 `NewServer` 中通过 `xxxpb.RegisterXxxInternalServiceServer(grpcServer, ...)` 注册 Service；gRPC 端口同步 `Listen` 成功后才在 `Start` 流程写 Nacos `grpc_port` 元数据（`port` 保持 HTTP 端口）
-  - 具体方法写在 `services.go`（`sqlToolsService`、`taskService` 等结构体）：用强类型 `req.GetBody()` / `req.GetXxx()` 读取参数，转成原请求类型后调用既有 Logic/业务方法（保留内部令牌中间件语义与业务校验，不重写业务 SQL/规则）；成功结果用 `fillProtoDataField` 写入强类型 `Response.data`（空响应为 `{}`），业务错误统一经 `toGRPCError` 映射为 gRPC `codes.Code`（不要把 HTTP 状态码原样当业务字符串抛回）
+  - `grpcServer.go` 的 `NewServer` 中通过 `xxxpb.RegisterXxxInternalServiceServer(grpcServer, ...)` 注册 SQL 工具等内部 Service（定时任务触发不注册 gRPC）；gRPC 端口同步 `Listen` 成功后调 `MergeNacosGRPCMetadata` 写 Nacos `grpc_port` 元数据（`port` 保持 HTTP 端口）：首次补写失败会进入唯一带指数退避的后台重试协程直到成功，生命周期随 `InfrastructureContext.Close()` 的 `ctx` 取消停止，杜绝静默永久缺 `grpc_port` 或协程泄漏
+  - 具体方法写在 `services.go`（`sqlToolsService` 等结构体；定时任务触发无内部 gRPC 客户端调用，只保留 HTTP `/task/*` 不注册 gRPC Service）：用强类型 `req.GetBody()` / `req.GetXxx()` 读取参数，转成原请求类型后调用既有 Logic/业务方法（保留内部令牌中间件语义与业务校验，不重写业务 SQL/规则）；成功结果用 `fillProtoDataField` 写入强类型 `Response.data`（空响应为 `{}`），业务错误统一经 `toGRPCError` 映射为 gRPC `codes.Code`（不要把 HTTP 状态码原样当业务字符串抛回）
   - 鉴权/日志/OTel 拦截器在 `interceptors.go` 统一装配：内部令牌从 incoming metadata `internal-token`（兼容 `x-internal-token`，剥 `Bearer `）读取；新增 Service 不要另起 `grpc.NewServer`
 - **客户端调用（`app/common/rpcclient/` 与 `internal/client/`）**：
   - 出站 gRPC 统一封装在 `app/common/rpcclient/`：`rpcClient.go` 管理按目标服务缓存的 Channel 与连接关闭、`interceptors.go` 统一注入 `internal-token` / OTel `traceparent` / 超时 deadline 与访问日志、`protoValue.go` 负责业务 JSON ↔ 强类型 proto 双向转换（`MapToProto` / `ProtoToMap`，按描述符 `JSONName`、presence、map 与 WKT `structpb` 深拷贝处理）
-  - 三个下游客户端（`internal/client/springClient`、`nestjsClient`、`fastapiClient` 下的 `grpcClient.go`）只做「gRPC 调用 → 失败时按 `CanFallback` 判断是否走原 HTTP 方法」的薄封装：入参用强类型 `*pb.XxxRequest`，非幂等方法一律标不可回退；Logic 层照旧只调 `XxxClient` 接口方法，不直接感知协议细节
+  - 三个下游客户端（`internal/client/springClient`、`nestjsClient`、`fastapiClient` 下的 `grpcClient.go`）只做「gRPC 调用 → 失败时按 `CanFallback` 判断是否走原 HTTP 方法」的薄封装：入参用强类型 `*pb.XxxRequest`，非幂等方法在已发出的 RPC 失败（`UNAVAILABLE`/`DEADLINE_EXCEEDED`/`RESOURCE_EXHAUSTED`）时不回退，仅在寻址失败（无 `grpc_port` 目标）且回退开关开启时回退；Logic 层照旧只调 `XxxClient` 接口方法，不直接感知协议细节
   - 资源释放链路必须挂在 `ServiceContext.Close()` 上（经 `ClientContext` / `ServiceDiscovery` / rpcserver 关闭链），禁止把 Channel 留在包级变量不关闭
 - **配置与 trace 日志（易踩坑）**：
-  - 配置结构体 `config.GrpcClientConfig`（`grpc-client` 段：单一出站配置 `enabled`/`fallbackHttp`/`timeout`/`accessLog`）与 `config.GrpcServerConfig`（`grpc-server` 段：`enabled`/`port`/`accessLog`）；环境变量使用 `etc/application.yaml` 中统一的无前缀键 `GRPC_CLIENT_ENABLED` / `GRPC_CLIENT_FALLBACK_HTTP` / `GRPC_CLIENT_TIMEOUT` / `GRPC_CLIENT_ACCESS_LOG` 与 `GRPC_SERVER_ENABLED` / `GRPC_SERVER_PORT` / `GRPC_SERVER_ACCESS_LOG`（默认 gRPC 端口 `18082`），改键时同步更新 `gozero/app/.env.example` 与 `internal/boot/config_test.go`
+  - 配置结构体 `config.Grpc`（yaml 顶层 `grpc` 段，内含 `server` 子段 `config.GrpcServerConfig` 与 `client` 子段 `config.GrpcClientConfig`，Go 访问路径为 `c.Grpc.Server` / `c.Grpc.Client`；客户端 `timeout` 直接在 yaml 固定写 `30000`ms，`maxMessageSize` 与 `timeout` 均用 yaml 固定数值不进 `.env`）；环境变量使用 `etc/application.yaml` 中统一的无前缀键 `GRPC_CLIENT_ENABLED` / `GRPC_CLIENT_FALLBACK_HTTP` / `GRPC_CLIENT_ACCESS_LOG` 与 `GRPC_SERVER_ENABLED` / `GRPC_SERVER_PORT` / `GRPC_SERVER_ACCESS_LOG`（默认 gRPC 端口 `18082`），客户端与服务端默认消息上限均为 32 MiB；连接池带 5s 目标缓存与下线目标 `ClientConn` 淘汰；metadata 常量统一单处定义在 `common/constants/grpc.go`。改键时同步更新 `gozero/app/.env.example` 与 `internal/boot/config_test.go`
   - **gRPC 链路日志必须用 `logger.WithContext(ctx)` 打印**：go-zero `trace.TraceIDFromContext` 底层取的是 `ctx` 里的 OTel SpanContext，若用不带 ctx 的日志方法会导致 `trace_id` 为空；拦截器已注入的 OTel Span 依赖上游 `grpc` StatsHandler / `otelgrpc` 透传，不要删掉 OTel 拦截器或改用 `context.Background()` 替代请求 `ctx`

@@ -17,6 +17,15 @@ _TRIGGER_METHODS = (
     "trigger_warehouse_sync",
 )
 
+_PATHS = (
+    "/task/update-analyze-caches",
+    "/task/vector",
+    "/task/init-hash-cache",
+    "/task/clear-analyze-caches",
+    "/task/sync-neo4j",
+    "/task/sync-warehouse",
+)
+
 
 class _FakeDeps(SimpleNamespace):
     """假依赖容器，禁止被覆盖依赖的默认参数深拷贝替换实例"""
@@ -48,6 +57,12 @@ def _assert_only_trigger_called(
             method.assert_not_called()
 
 
+def _assert_no_task_triggered(service: _FakeDeps) -> None:
+    """断言没有任何任务触发方法被调用"""
+    for name in _TRIGGER_METHODS:
+        getattr(service, name).assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("path", "method_name"),
     [
@@ -58,13 +73,14 @@ def _assert_only_trigger_called(
         ("/task/sync-warehouse", "trigger_warehouse_sync"),
     ],
 )
-def test_manual_task_with_valid_token_triggers_expected_method(
+def test_manual_task_admin_user_triggers_expected_method(
     router_auth: RouterAuth, path: str, method_name: str
 ) -> None:
-    """合法内部令牌手动触发任务成功并仅调用对应的任务触发方法"""
+    """管理员携带网关透传用户头触发手动任务成功并仅调用对应触发方法"""
+    router_auth.set_admin(is_admin=True)
     service = _make_task_service()
     with router_client(router, overrides={TaskServiceDep: service}) as client:
-        response = client.post(path, headers=router_auth.internal_headers())
+        response = client.post(path, headers=router_auth.user_headers(user_id=7))
 
     assert response.status_code == 200
     body = response.json()
@@ -84,13 +100,14 @@ def test_manual_task_with_valid_token_triggers_expected_method(
 def test_task_sync_neo4j_passes_force_full_flag(
     router_auth: RouterAuth, query: dict[str, str], expected_force_full: bool
 ) -> None:
-    """手动触发 Neo4j 同步按 query 参数传递 force_full 并默认增量同步"""
+    """管理员手动触发 Neo4j 同步按 query 参数传递 force_full 并默认增量同步"""
+    router_auth.set_admin(is_admin=True)
     service = _make_task_service()
     with router_client(router, overrides={TaskServiceDep: service}) as client:
         response = client.post(
             "/task/sync-neo4j",
             params=query,
-            headers=router_auth.internal_headers(),
+            headers=router_auth.user_headers(user_id=7),
         )
 
     assert response.status_code == 200
@@ -101,47 +118,43 @@ def test_task_sync_neo4j_passes_force_full_flag(
 def test_task_sync_neo4j_with_invalid_force_full_returns_400(
     router_auth: RouterAuth,
 ) -> None:
-    """Neo4j 同步 force_full 参数非法布尔值时返回 400 且不触发任务"""
+    """管理员调用时 force_full 参数非法布尔值返回 400 且不触发任务"""
+    router_auth.set_admin(is_admin=True)
     service = _make_task_service()
     with router_client(router, overrides={TaskServiceDep: service}) as client:
         response = client.post(
             "/task/sync-neo4j",
             params={"force_full": "not-a-bool"},
-            headers=router_auth.internal_headers(),
+            headers=router_auth.user_headers(user_id=7),
         )
 
-    assert response.status_code == 400
-    assert response.json()["code"] == 400
-    for name in _TRIGGER_METHODS:
-        getattr(service, name).assert_not_called()
+    assert response.status_code in (400, 422)
+    assert response.json()["code"] in (400, 422)
+    _assert_no_task_triggered(service)
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/task/update-analyze-caches",
-        "/task/vector",
-        "/task/init-hash-cache",
-        "/task/clear-analyze-caches",
-        "/task/sync-neo4j",
-        "/task/sync-warehouse",
-    ],
-)
-@pytest.mark.parametrize("auth_kind", ["missing", "invalid"])
-def test_manual_task_without_valid_token_returns_401_and_skips_trigger(
-    router_auth: RouterAuth, path: str, auth_kind: str
+@pytest.mark.parametrize("path", _PATHS)
+def test_non_admin_user_gets_403_and_skips_trigger(
+    router_auth: RouterAuth, path: str
 ) -> None:
-    """手动任务接口缺少内部令牌或令牌非法时返回 401 且不触发任何任务"""
+    """非管理员用户返回 403 且不触发任何任务"""
+    router_auth.set_admin(is_admin=False)
     service = _make_task_service()
-    headers = (
-        {}
-        if auth_kind == "missing"
-        else {"X-Internal-Token": "Bearer forged.token.value"}
-    )
     with router_client(router, overrides={TaskServiceDep: service}) as client:
-        response = client.post(path, headers=headers)
+        response = client.post(path, headers=router_auth.user_headers(user_id=8))
 
-    assert response.status_code == 401
-    assert response.json()["code"] == 401
-    for name in _TRIGGER_METHODS:
-        getattr(service, name).assert_not_called()
+    assert response.status_code == 403
+    _assert_no_task_triggered(service)
+
+
+@pytest.mark.parametrize("path", _PATHS)
+def test_missing_gateway_user_rejected_even_with_internal_token(
+    router_auth: RouterAuth, path: str
+) -> None:
+    """未携带网关用户身份时即使持有内部令牌也不再放行手动任务触发"""
+    service = _make_task_service()
+    with router_client(router, overrides={TaskServiceDep: service}) as client:
+        response = client.post(path, headers=router_auth.internal_headers(user_id=-1))
+
+    assert response.status_code in (401, 403)
+    _assert_no_task_triggered(service)

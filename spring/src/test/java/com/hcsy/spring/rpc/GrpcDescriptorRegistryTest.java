@@ -3,26 +3,30 @@ package com.hcsy.spring.rpc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.DynamicMessage;
+import io.grpc.MethodDescriptor;
 
 class GrpcDescriptorRegistryTest {
 
     private final GrpcDescriptorRegistry registry = new GrpcDescriptorRegistry();
 
     @Test
-    void loadsElevenSpringServicesAndSeventyTwoMethods() {
-        assertThat(registry.springServiceNames()).hasSize(11);
+    void loadsTenSpringServicesAndSixtyNineMethods() {
+        assertThat(registry.springServiceNames()).hasSize(10);
         int total = registry.springServiceNames().stream()
             .mapToInt(service -> registry.serviceMethods(service).size())
             .sum();
-        assertThat(total).isEqualTo(72);
+        assertThat(total).isEqualTo(69);
     }
 
     @Test
@@ -101,13 +105,30 @@ class GrpcDescriptorRegistryTest {
 
     @Test
     void grpcPathsHelperConvertsBetweenPathAndWireFormats() {
-        assertThat(GrpcPaths.path("spring.task.TaskInternalService", "TriggerTokenCleanup"))
-            .isEqualTo("/spring.task.TaskInternalService/TriggerTokenCleanup");
-        assertThat(GrpcPaths.normalize("spring.task.TaskInternalService/TriggerTokenCleanup"))
-            .isEqualTo("/spring.task.TaskInternalService/TriggerTokenCleanup");
-        assertThat(GrpcPaths.serviceFullName("/spring.task.TaskInternalService/TriggerTokenCleanup"))
-            .isEqualTo("spring.task.TaskInternalService");
-        assertThat(GrpcPaths.methodName("/spring.task.TaskInternalService/TriggerTokenCleanup"))
-            .isEqualTo("TriggerTokenCleanup");
+        assertThat(GrpcPaths.path("spring.warehouse.WarehouseInternalService", "SyncWarehouse"))
+            .isEqualTo("/spring.warehouse.WarehouseInternalService/SyncWarehouse");
+        assertThat(GrpcPaths.normalize("spring.warehouse.WarehouseInternalService/SyncWarehouse"))
+            .isEqualTo("/spring.warehouse.WarehouseInternalService/SyncWarehouse");
+        assertThat(GrpcPaths.serviceFullName("/spring.warehouse.WarehouseInternalService/SyncWarehouse"))
+            .isEqualTo("spring.warehouse.WarehouseInternalService");
+        assertThat(GrpcPaths.methodName("/spring.warehouse.WarehouseInternalService/SyncWarehouse"))
+            .isEqualTo("SyncWarehouse");
+    }
+
+    @Test
+    void concurrentGrpcMethodLookupReturnsSameCachedInstance() throws Exception {
+        Set<MethodDescriptor<DynamicMessage, DynamicMessage>> results = ConcurrentHashMap.newKeySet();
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            Thread thread = new Thread(() -> results.add(registry.grpcMethod(
+                "/spring.user.UserInternalService/GetUserById")));
+            threads.add(thread);
+            thread.start();
+        }
+        for (Thread thread : threads) {
+            thread.join(5000);
+        }
+        assertThat(results).hasSize(1);
+        assertThat(registry.serviceMethods("missing.Service")).isEmpty();
     }
 }
