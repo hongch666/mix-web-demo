@@ -81,6 +81,20 @@ lint_controller_vo() {
     return 0
 }
 
+# 未使用方法检查（四服务共用）：源码与测试代码中声明的方法必须在服务代码中被引用，python 缺失时跳过
+lint_unused_methods() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/unused-methods.py" --check "$@"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/unused-methods.py" --check "$@"
+        return
+    fi
+    print_warn "未检测到 python，跳过未使用方法检查"
+    return 0
+}
+
 # 方法可见性顺序检查（spring）：public/protected 方法在前、private 方法在后，python 缺失时跳过
 lint_method_order() {
     if command -v python >/dev/null 2>&1; then
@@ -273,6 +287,8 @@ lint_spring() {
     lint_constants "$WORKDIR/spring/src/main/java/com/hcsy/spring/common/constants" || return 1
     print_info "检查 Spring 未使用常量（成员引用）..."
     lint_unused_constants "$WORKDIR/spring/src/main/java/com/hcsy/spring/common/constants" || return 1
+    print_info "检查 Spring 未使用方法（含测试源码）..."
+    lint_unused_methods "$WORKDIR/spring/src" || return 1
     print_info "检查 Spring 方法可见性顺序（public/protected 在前、private 在后）..."
     lint_method_order "$WORKDIR/spring/src/main/java" || return 1
     print_info "检查 Spring Java 类型导入（含测试源码）..."
@@ -294,6 +310,8 @@ lint_gozero() {
     lint_constants "$WORKDIR/gozero/app/common/constants" || return 1
     print_info "检查 GoZero 未使用常量（成员引用）..."
     lint_unused_constants "$WORKDIR/gozero/app/common/constants" || return 1
+    print_info "检查 GoZero 未使用方法（含测试源码）..."
+    lint_unused_methods "$WORKDIR/gozero/app" || return 1
     print_info "检查 GoZero 接口日志标注（ApplyApiLog 与 SkipMq）..."
     lint_api_log_annotation gozero || return 1
     command -v golangci-lint >/dev/null 2>&1 || return 2
@@ -334,6 +352,8 @@ lint_nestjs() {
     lint_constants "$WORKDIR/nestjs/src/common/constants" || return 1
     print_info "检查 NestJS 未使用常量（成员引用）..."
     lint_unused_constants "$WORKDIR/nestjs/src/common/constants" || return 1
+    print_info "检查 NestJS 未使用方法（含测试源码）..."
+    lint_unused_methods "$WORKDIR/nestjs/src" || return 1
 }
 
 lint_fastapi() {
@@ -362,6 +382,8 @@ lint_fastapi() {
     lint_constants "$WORKDIR/fastapi/app/core/constants" || return 1
     print_info "检查 FastAPI 未使用常量（成员引用）..."
     lint_unused_constants "$WORKDIR/fastapi/app/core/constants" || return 1
+    print_info "检查 FastAPI 未使用方法（含测试源码）..."
+    lint_unused_methods "$WORKDIR/fastapi/app" "$WORKDIR/fastapi/main.py" || return 1
     print_info "检查 FastAPI 接口日志标注（@log 与 skip_mq）..."
     lint_api_log_annotation fastapi || return 1
     print_info "检查 FastAPI 包导入规范..."
