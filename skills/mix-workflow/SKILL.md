@@ -39,7 +39,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 ### 必须保留的接口（勿当死代码清理）
 
-`/task/*` 手动触发接口一律保留，判定「无效内部接口」时直接排除：
+`/task/*` 手动触发接口一律保留，且现为对外管理员接口，判定「无效内部接口」时直接排除：
 
 | 服务    | 接口                                                                                                | 保留理由                                                                                                     |
 | ------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -69,7 +69,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 凡是新增、修改、删除内部接口的 proto 契约、内部 HTTP DTO/VO 字段或 gRPC 路由映射，除各服务常规代码校验外必须按序走完：
 
 1. 先 `./mix swag <service>` 更新对应服务的 `docs/openapi.json`（`gen-proto.py` 从它读取组件 schema），服务间内部 RPC 路由或幂等属性有变时同步更新 `scripts/codegen/grpc-rpc-routes.json`（仅供外部调度器 HTTP 触发的 `/task/*` 接口不要加入）；若 `proto/fastapi/search/search.proto` 手写契约改动则直接编辑
-2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移
+2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移；四个服务的 `./mix lint <service>` 均执行 `scripts/quality/proto-layout.py` 校验 `go_package` 与生成产物目录布局
 3. 有 `buf` 时跑 `buf lint` 与 `buf breaking --against origin/prod`（`FILE_NO_DELETE` 豁免只放行文件名调整；字段编号、类型或删减字段变更必须按兼容规则处理，不可强推）
 4. 按受影响服务执行 `./mix format <service>` → `./mix lint <service>` → `./mix compile <service>` → `./mix test <service>`，并做一次连续两次 `gen-grpc.sh` 零 diff 检查（CI `docs-consistency` 也会做同样检查）
 5. 文档同步两条通道都要执行：HTTP 侧照常 `./mix swag-check` 与 `./mix apifox <service>`；gRPC 侧额外执行 `./mix apifox --grpc`（要求 `APIFOX_GRPC_PROJECT_ID` 指向 `GRPC` 类型项目，自动按服务目录分组并回读自检）
