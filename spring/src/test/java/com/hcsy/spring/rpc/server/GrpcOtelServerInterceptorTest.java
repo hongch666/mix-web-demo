@@ -67,7 +67,6 @@ class GrpcOtelServerInterceptorTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void closesSpanOnceOnEarlyErrorCloseAndIgnoresLaterCompletion() {
         ServerCall<DynamicMessage, DynamicMessage> call = mockCall(
             new InetSocketAddress("10.1.2.3", 4567));
@@ -136,7 +135,6 @@ class GrpcOtelServerInterceptorTest {
             .isEqualTo(13L);
     }
 
-    @SuppressWarnings("unchecked")
     private ServerCall<DynamicMessage, DynamicMessage> mockCall(SocketAddress remote) {
         ServerCall<DynamicMessage, DynamicMessage> call = mock(ServerCall.class);
         when(call.getMethodDescriptor()).thenReturn(registry.grpcMethod(RPC));

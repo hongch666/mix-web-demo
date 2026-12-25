@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,7 +42,6 @@ class FastAPIClientTest {
         new GrpcDescriptorRegistry(), objectMapper);
 
     @Test
-    @SuppressWarnings("unchecked")
     void grpcPreferredBranchParsesDataArrayIntoSet() {
         when(grpcJsonClient.call(eq("fastapi"), eq("/fastapi.ai.AiInternalService/GetConfiguredUserIds"),
             any(), any(), anyBoolean(), anyString(), any(), any()))
@@ -61,7 +60,6 @@ class FastAPIClientTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void httpFallbackSupplierUsesOriginalHttpPathAndParsingContract() {
         when(serviceWebClient.request(any(HttpMethod.class), anyString(), anyString(), any(), anyString()))
             .thenReturn(Mono.just(Result.success(List.of(5L, 6L))));
@@ -80,7 +78,6 @@ class FastAPIClientTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void invalidGrpcPayloadMapsToBusiness503LikeOriginalContract() {
         when(grpcJsonClient.call(anyString(), anyString(), any(), any(), anyBoolean(),
             anyString(), any(), any())).thenAnswer(invocation -> {

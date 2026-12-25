@@ -181,7 +181,6 @@ class GrpcOtelClientInterceptorTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void handlesNullAuthorityCancelAndSynchronousStartFailure() {
         GrpcDescriptorRegistry registry = new GrpcDescriptorRegistry();
         MethodDescriptor<DynamicMessage, DynamicMessage> method = registry.grpcMethod(RPC);

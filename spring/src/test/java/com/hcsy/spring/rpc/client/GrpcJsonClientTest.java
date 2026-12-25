@@ -628,7 +628,6 @@ class GrpcJsonClientTest {
             }
 
             @Override
-            @SuppressWarnings("unchecked")
             public <ReqT, RespT> ClientCall<ReqT, RespT> newCall(
                 MethodDescriptor<ReqT, RespT> method, CallOptions callOptions) {
                 ClientCall<ReqT, RespT> call = mock(ClientCall.class);
@@ -721,7 +720,6 @@ class GrpcJsonClientTest {
             logger, discoveryProvider());
     }
 
-    @SuppressWarnings("unchecked")
     private ObjectProvider<DiscoveryClient> discoveryProvider() {
         ObjectProvider<DiscoveryClient> provider = mock(ObjectProvider.class);
         lenient().when(provider.getIfAvailable()).thenReturn(discoveryClient);

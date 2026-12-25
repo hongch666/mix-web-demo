@@ -40,7 +40,6 @@ class NestjsClientTest {
         new GrpcDescriptorRegistry(), objectMapper);
 
     @Test
-    @SuppressWarnings("unchecked")
     void grpcSendSmsPassesSnakeBodyDtoAndWrapsCodeMapInResult() {
         when(grpcJsonClient.call(anyString(), anyString(), any(), any(), anyBoolean(),
             anyString(), any(), any())).thenAnswer(invocation -> {
@@ -67,7 +66,6 @@ class NestjsClientTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void grpcSendEmailSerializesExpireMinutesAndReturnsSuccessNullData() {
         when(grpcJsonClient.call(anyString(), anyString(), any(), any(), anyBoolean(),
             anyString(), any(), any())).thenAnswer(invocation -> {
@@ -90,7 +88,6 @@ class NestjsClientTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void httpFallbackPreservesExactOriginalServiceWebClientResult() {
         Result<?> httpResult = Result.error(HttpCode.SERVICE_UNAVAILABLE,
             Messages.NESTJS_SMS_SERVICE_UNAVAILABLE_MSG);

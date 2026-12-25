@@ -69,12 +69,4 @@ public class PasswordEncryptor {
         return bCryptPasswordEncoder.matches(rawPassword, encodedPassword);
     }
 
-    /**
-     * 隐藏密码（返回给前端用）
-     *
-     * @return 隐藏后的密码
-     */
-    public static String maskPassword() {
-        return Defaults.HIDE_PASSWORD;
-    }
 }

@@ -2,7 +2,6 @@ package com.hcsy.spring.common.utils;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
@@ -111,45 +110,10 @@ public class RedisUtil {
     }
 
     /**
-     * 向列表尾部追加元素
-     */
-    public Mono<Long> addToList(String key, String value) {
-        return redisTemplate.opsForList().rightPush(key, value);
-    }
-
-    /**
-     * 从列表中移除首个匹配的元素
-     */
-    public Mono<Long> removeFromList(String key, String value) {
-        return redisTemplate.opsForList().remove(key, 1, value);
-    }
-
-    /**
      * 读取列表全部元素
      */
     public Mono<List<String>> getList(String key) {
         return redisTemplate.opsForList().range(key, 0, -1).collectList();
-    }
-
-    /**
-     * 返回列表长度
-     */
-    public Mono<Long> getListSize(String key) {
-        return redisTemplate.opsForList().size(key).defaultIfEmpty(0L);
-    }
-
-    /**
-     * 删除整个列表
-     */
-    public Mono<Boolean> clearList(String key) {
-        return delete(key);
-    }
-
-    /**
-     * 判断值是否存在于列表中
-     */
-    public Mono<Boolean> existsInList(String key, String value) {
-        return getList(key).map(values -> values.contains(value));
     }
 
     /**
@@ -160,13 +124,6 @@ public class RedisUtil {
     }
 
     /**
-     * 写入哈希字段的值
-     */
-    public Mono<Boolean> putHash(String key, String hashKey, String value) {
-        return redisTemplate.opsForHash().put(key, hashKey, value);
-    }
-
-    /**
      * 读取哈希字段的值
      */
     public Mono<String> getHash(String key, String hashKey) {
@@ -174,39 +131,10 @@ public class RedisUtil {
     }
 
     /**
-     * 读取哈希全部字段与值
-     */
-    public Mono<Map<String, String>> getHashEntries(String key) {
-        return redisTemplate.<String, String>opsForHash().entries(key).collectMap(Map.Entry::getKey,
-            Map.Entry::getValue);
-    }
-
-    /**
-     * 删除哈希指定字段
-     */
-    public Mono<Long> deleteHash(String key, String... hashKeys) {
-        return redisTemplate.<String, String>opsForHash().remove(key, (Object[]) hashKeys);
-    }
-
-    /**
      * 判断 key 是否存在
      */
     public Mono<Boolean> exists(String key) {
         return redisTemplate.hasKey(key);
-    }
-
-    /**
-     * 向集合添加元素
-     */
-    public Mono<Long> addToSet(String key, String value) {
-        return redisTemplate.opsForSet().add(key, value);
-    }
-
-    /**
-     * 从集合移除元素
-     */
-    public Mono<Long> removeFromSet(String key, String value) {
-        return redisTemplate.opsForSet().remove(key, value);
     }
 
     /**
