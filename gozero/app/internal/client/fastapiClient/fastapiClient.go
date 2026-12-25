@@ -11,7 +11,7 @@ import (
 	"app/common/redis"
 	"app/common/rpcclient"
 	"app/common/utils"
-	"app/internal/rpc/searchpb"
+	"app/internal/rpc/fastapi/searchpb"
 	"app/model/search"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"

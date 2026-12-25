@@ -7,7 +7,7 @@ import (
 	"app/common/client"
 	"app/common/constants"
 	"app/common/rpcclient"
-	"app/internal/rpc/searchpb"
+	"app/internal/rpc/fastapi/searchpb"
 	"app/model/search"
 )
 

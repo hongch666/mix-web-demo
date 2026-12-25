@@ -1071,7 +1071,7 @@ const file_fastapi_search_search_proto_rawDesc = "" +
 	"\rEnhanceVector\x12$.fastapi.search.EnhanceVectorRequest\x1a%.fastapi.search.EnhanceVectorResponse\x12e\n" +
 	"\x10GetSearchWeights\x12'.fastapi.search.GetSearchWeightsRequest\x1a(.fastapi.search.GetSearchWeightsResponse\x12b\n" +
 	"\x0fGetSearchScript\x12&.fastapi.search.GetSearchScriptRequest\x1a'.fastapi.search.GetSearchScriptResponse\x12t\n" +
-	"\x15GetSearchScriptParams\x12,.fastapi.search.GetSearchScriptParamsRequest\x1a-.fastapi.search.GetSearchScriptParamsResponseB$Z\"app/internal/rpc/searchpb;searchpbb\x06proto3"
+	"\x15GetSearchScriptParams\x12,.fastapi.search.GetSearchScriptParamsRequest\x1a-.fastapi.search.GetSearchScriptParamsResponseB,Z*app/internal/rpc/fastapi/searchpb;searchpbb\x06proto3"
 
 var (
 	file_fastapi_search_search_proto_rawDescOnce sync.Once

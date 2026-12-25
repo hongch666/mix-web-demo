@@ -20,7 +20,7 @@ import (
 	"app/common/keys"
 	commontestkit "app/common/testkit"
 	"app/common/utils"
-	"app/internal/rpc/searchpb"
+	"app/internal/rpc/fastapi/searchpb"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
