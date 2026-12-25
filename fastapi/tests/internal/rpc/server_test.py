@@ -1,15 +1,17 @@
 import re
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import grpc
 import jwt
 import pytest
+from opentelemetry.instrumentation.grpc import GrpcAioInstrumentorServer
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
+from prometheus_client import REGISTRY
 
 from app.core.base import Logger
 from app.core.config import load_config
@@ -27,7 +29,6 @@ from app.core.telemetry.instrumentation import GrpcAioInstrumentorClient
 from app.internal.rpc import (
     AiInternalServicer,
     AnalyzeInternalServicer,
-    FastapiTaskInternalServicer,
     InternalTokenInterceptor,
     SearchInternalServicer,
     aiPb2 as ai_pb,
@@ -38,8 +39,6 @@ from app.internal.rpc import (
     searchPb2 as pb2,
     searchPb2Grpc as pb2_grpc,
     start_grpc_server,
-    taskPb2 as task_pb,
-    taskPb2Grpc as task_pb_grpc,
 )
 from app.internal.schemas import GraphSearchEnhanceResp, VectorSearchEnhanceResp
 import app.internal.rpc.server as server_mod
@@ -212,9 +211,9 @@ async def test_servicer_registered_directly_on_grpc_server() -> None:
 def test_grpc_config_section_loaded_from_yaml() -> None:
     """验证 application.yaml 的 grpc 配置段默认值可被正确解析"""
     cfg = load_config("grpc")
-    assert int(cfg["port"]) == 18084
-    assert cfg["enabled"] is True
-    assert cfg["access_log"] is True
+    assert int(cfg["server"]["port"]) == 18084
+    assert cfg["server"]["enabled"] is True
+    assert cfg["server"]["access_log"] is True
 
 
 @pytest.mark.anyio
@@ -586,8 +585,8 @@ async def test_otel_auth_abort_ends_server_spans_without_leak() -> None:
 
 
 @pytest.mark.anyio
-async def test_create_grpc_server_serves_all_thirteen_rpcs_over_wire() -> None:
-    """通过真实回环通道调用 FastAPI 全部 13 个内部 gRPC 验证四个 Servicer 均已正确注册并可序列化"""
+async def test_create_grpc_server_serves_seven_rpcs_over_wire() -> None:
+    """通过真实回环通道调用 FastAPI 7 个内部业务 gRPC（不含供调度器走 HTTP 的任务触发）验证三个 Servicer 注册与序列化"""
     vector = _fake_vector_service()
     graph = SimpleNamespace(
         enhance=AsyncMock(return_value=GraphSearchEnhanceResp(items=[]))
@@ -610,30 +609,10 @@ async def test_create_grpc_server_serves_all_thirteen_rpcs_over_wire() -> None:
             get_current_wordcloud_url=AsyncMock(return_value="https://oss/wc.png")
         )
     )
-    task_calls: list[str] = []
-
-    def _trigger(name: str) -> Any:
-        """生成记录任务名并返回 None 的触发桩函数"""
-
-        def run(bt: Any, *args: Any) -> None:
-            """记录被触发的任务名"""
-            task_calls.append(name)
-
-        return run
-
-    task_mock = SimpleNamespace(
-        trigger_update_analyze_caches=_trigger("update"),
-        trigger_vector_sync=_trigger("vector"),
-        trigger_init_hash_cache=_trigger("hash"),
-        trigger_clear_analyze_caches=_trigger("clear"),
-        trigger_neo4j_sync=_trigger("neo4j"),
-        trigger_warehouse_sync=_trigger("warehouse"),
-    )
     server = create_grpc_server(
         servicer=search_servicer,
         ai_servicer=ai_servicer,  # type: ignore[arg-type]
         analyze_servicer=analyze_servicer,  # type: ignore[arg-type]
-        task_servicer=FastapiTaskInternalServicer(task_service=task_mock),  # type: ignore[arg-type]
         token_util=_FakeTokenUtil(),  # type: ignore[arg-type]
         access_log=False,
     )
@@ -674,36 +653,262 @@ async def test_create_grpc_server_serves_all_thirteen_rpcs_over_wire() -> None:
             )
             assert an_resp.HasField("data") is True
             assert an_resp.data == "https://oss/wc.png"
-
-            t_stub = task_pb_grpc.TaskInternalServiceStub(channel)
-            t1 = await t_stub.TriggerUpdateAnalyzeCaches(
-                task_pb.TriggerUpdateAnalyzeCachesRequest(), metadata=md
-            )
-            t2 = await t_stub.TriggerVectorSync(
-                task_pb.TriggerVectorSyncRequest(), metadata=md
-            )
-            t3 = await t_stub.TriggerInitHashCache(
-                task_pb.TriggerInitHashCacheRequest(), metadata=md
-            )
-            t4 = await t_stub.TriggerClearAnalyzeCaches(
-                task_pb.TriggerClearAnalyzeCachesRequest(), metadata=md
-            )
-            t5 = await t_stub.TriggerNeo4jSync(
-                task_pb.TriggerNeo4jSyncRequest(force_full=True),
-                metadata=md,
-            )
-            t6 = await t_stub.TriggerWarehouseSync(
-                task_pb.TriggerWarehouseSyncRequest(), metadata=md
-            )
-            for tr in (t1, t2, t3, t4, t5, t6):
-                assert list(tr.ListFields()) == []
-            assert task_calls == [
-                "update",
-                "vector",
-                "hash",
-                "clear",
-                "neo4j",
-                "warehouse",
-            ]
     finally:
         await server.stop(grace=0)
+
+
+def _server_metric_val(name: str, labels: dict[str, str]) -> float:
+    """读取服务端指标样本值，不存在时返回 0"""
+    v = REGISTRY.get_sample_value(name, labels)
+    return float(v) if v is not None else 0.0
+
+
+@pytest.mark.anyio
+async def test_production_auto_otel_instrument_access_log_has_traceparent_trace_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """生产路径由 GrpcAioInstrumentorServer 自动插桩且 create_grpc_server 不传 tp 时，访问日志 trace_id 与上游 traceparent 一致"""
+    tp = TracerProvider()
+    exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(exporter))
+    instrumentor = GrpcAioInstrumentorServer()
+    instrumentor.instrument(tracer_provider=tp)
+    access_lines: list[str] = []
+
+    def capture_info(msg: str) -> None:
+        """捕获访问日志并按 Logger 格式化器同一来源提取当前 trace_id"""
+        if "[gRPC] server path=" in msg:
+            access_lines.append(f"trace_id={get_current_trace_id() or '-'} {msg}")
+
+    monkeypatch.setattr(Logger, "info", capture_info)
+    monkeypatch.setattr(Logger, "warning", Mock())
+    rpc_path = "/fastapi.search.SearchInternalService/EnhanceVector"
+    ok_labels = {"rpc_method": rpc_path, "grpc_code": "ok"}
+    unauth_labels = {"rpc_method": rpc_path, "grpc_code": "unauthenticated"}
+    before_ok = _server_metric_val("mix_grpc_server_requests_total", ok_labels)
+    before_unauth = _server_metric_val("mix_grpc_server_requests_total", unauth_labels)
+
+    server = create_grpc_server(
+        servicer=SearchInternalServicer(vector_service=_fake_vector_service()),
+        token_util=_FakeTokenUtil(),  # type: ignore[arg-type]
+        access_log=True,
+    )
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = pb2_grpc.SearchInternalServiceStub(channel)
+            with tp.get_tracer("upstream").start_as_current_span(
+                "upstream-root"
+            ) as parent:
+                sc = parent.get_span_context()
+                expected_tid = format(sc.trace_id, "032x")
+                traceparent = f"00-{expected_tid}-{format(sc.span_id, '016x')}-01"
+                resp = await stub.EnhanceVector(
+                    pb2.EnhanceVectorRequest(keyword="otel-auto", article_ids=[1]),
+                    metadata=(
+                        ("internal-token", "Bearer good-token"),
+                        ("traceparent", traceparent),
+                    ),
+                )
+                assert resp.items[0].article_id == 101
+
+            with pytest.raises(grpc.RpcError):
+                await stub.EnhanceVector(
+                    pb2.EnhanceVectorRequest(keyword="no-token"),
+                    metadata=(("traceparent", traceparent),),
+                )
+    finally:
+        await server.stop(grace=0)
+        instrumentor.uninstrument()
+        tp.shutdown()
+
+    assert access_lines, "自动插桩下未捕获到成功访问日志"
+    assert any(f"trace_id={expected_tid} " in line for line in access_lines)
+    assert not any("trace_id=- " in line for line in access_lines)
+    assert (
+        _server_metric_val("mix_grpc_server_requests_total", ok_labels) == before_ok + 1
+    )
+    assert (
+        _server_metric_val("mix_grpc_server_requests_total", unauth_labels)
+        == before_unauth + 1
+    )
+
+
+@pytest.mark.anyio
+async def test_access_log_interceptor_non_ok_context_code_and_helper_branches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 AccessLogServerInterceptor 处理 handler 未抛异常但 context.code 非 OK 的 4xx/5xx 分支与工具函数边界"""
+    warn = Mock()
+    err = Mock()
+    monkeypatch.setattr(Logger, "warning", warn)
+    monkeypatch.setattr(Logger, "error", err)
+
+    interceptor = server_mod.AccessLogServerInterceptor(access_log=True)
+    details = SimpleNamespace(method="/m")
+    resp_sentinel = SimpleNamespace(items=[1, 2, 3])
+
+    class _Ctx:
+        """模拟直接设置返回码而不抛异常的上下文"""
+
+        def __init__(self, code: grpc.StatusCode | None, detail: str) -> None:
+            """保存预置的状态码与详情文本"""
+            self._code = code
+            self._detail = detail
+
+        def peer(self) -> str:
+            """模拟 peer 查询抛错以覆盖 unknown 回退分支"""
+            raise RuntimeError("no peer")
+
+        def code(self) -> grpc.StatusCode | None:
+            """返回预置的状态码"""
+            return self._code
+
+        def details(self) -> str:
+            """返回预置的详情文本"""
+            return self._detail
+
+    for code, detail in (
+        (grpc.StatusCode.NOT_FOUND, "[404] 找不到"),
+        (grpc.StatusCode.INTERNAL, "internal boom"),
+    ):
+
+        async def handler(req: Any, ctx: Any) -> Any:
+            """返回普通响应对象由拦截器检查 context.code"""
+            return resp_sentinel
+
+        cont = AsyncMock(return_value=grpc.unary_unary_rpc_method_handler(handler))
+        wrapped = await interceptor.intercept_service(cont, details)
+        out = await wrapped.unary_unary(None, _Ctx(code, detail))
+        assert out is resp_sentinel
+
+    # context.code() 为 None 按 OK 处理且 response.items 统计
+    async def ok_handler(req: Any, ctx: Any) -> Any:
+        """返回带列表字段的响应"""
+        return resp_sentinel
+
+    info = Mock()
+    monkeypatch.setattr(Logger, "info", info)
+    cont_ok = AsyncMock(return_value=grpc.unary_unary_rpc_method_handler(ok_handler))
+    wrapped_ok = await interceptor.intercept_service(cont_ok, details)
+    assert await wrapped_ok.unary_unary(None, _Ctx(None, "")) is resp_sentinel
+    assert server_mod._response_items(resp_sentinel) == 3
+    assert server_mod._response_items(object()) == 1
+    assert server_mod._response_items(SimpleNamespace(items="str")) == 1
+
+    assert warn.called and err.called
+    assert server_mod._as_bool("false", True) is False
+    assert server_mod._as_bool("1", False) is True
+    assert server_mod._as_bool(123, True) is True
+    assert server_mod._strip_bearer("  ") is None
+    assert server_mod._strip_bearer("raw-token") is None
+    assert server_mod._strip_bearer("Bearer ") is None
+    assert server_mod._strip_bearer("Bearer abc") == "abc"
+    assert server_mod._internal_token_value(None) is None
+    assert server_mod._internal_token_value("  ") is None
+    assert server_mod._internal_token_value("raw") == "raw"
+    assert server_mod._metadata_map([("K", 1), ("empty", None)]) == {"k": "1"}
+    assert server_mod._unverified_user_id(None) is None
+    assert server_mod._unverified_user_id("bad.jwt") is None
+    assert (
+        server_mod._unverified_user_id(
+            jwt.encode(
+                {"a": 1},
+                "unit-test-jwt-secret-32-bytes-padding-key",
+                algorithm="HS256",
+            )
+        )
+        is None
+    )
+
+    def raise_cfg(key: str) -> Any:
+        """抛出配置读取异常"""
+        raise RuntimeError("cfg down")
+
+    monkeypatch.setattr(server_mod, "load_config", raise_cfg)
+    assert server_mod._default_access_log() is True
+
+    # _safe_peer 异常分支
+    assert server_mod._safe_peer(_Ctx(None, "")) == "unknown"
+
+
+@pytest.mark.anyio
+async def test_server_exception_interceptor_without_code_defaults_internal_and_server_32mib(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证拦截器捕获异常时 context.code 为 None 回落 INTERNAL 并输出 error 指标与日志，且 server 工厂传入 32 MiB options"""
+    err = Mock()
+    monkeypatch.setattr(Logger, "error", err)
+    interceptor = server_mod.AccessLogServerInterceptor(access_log=False)
+
+    class _NoneCodeCtx:
+        """模拟 context.code() 与 details() 均为空"""
+
+        def peer(self) -> str:
+            """返回固定对端地址字符串"""
+            return "ipv4:1.1.1.1:1"
+
+        def code(self) -> None:
+            """返回空状态码触发 INTERNAL 兜底"""
+            return None
+
+        def details(self) -> str:
+            """返回空详情字符串"""
+            return ""
+
+    async def boom_handler(req: Any, ctx: Any) -> Any:
+        """抛出普通异常触发拦截器 except 分支"""
+        raise ValueError("unexpected detail")
+
+    cont = AsyncMock(return_value=grpc.unary_unary_rpc_method_handler(boom_handler))
+    wrapped = await interceptor.intercept_service(
+        cont, SimpleNamespace(method="/fastapi.test/X")
+    )
+    with pytest.raises(ValueError):
+        await wrapped.unary_unary(None, _NoneCodeCtx())
+    assert "code=INTERNAL" in str(err.call_args_list[-1].args[0])
+    assert (
+        _server_metric_val(
+            "mix_grpc_server_requests_total",
+            {"rpc_method": "/fastapi.test/X", "grpc_code": "internal"},
+        )
+        >= 1.0
+    )
+
+    real_server_factory = server_mod.grpc.aio.server
+    captured: list[Any] = []
+
+    def spy_server(*args: Any, **kwargs: Any) -> Any:
+        """记录创建参数并委托真实 grpc.aio.server"""
+        captured.append(kwargs.get("options"))
+        return real_server_factory(*args, **kwargs)
+
+    monkeypatch.setattr(server_mod.grpc.aio, "server", spy_server)
+    s = create_grpc_server(
+        servicer=SearchInternalServicer(vector_service=_fake_vector_service())
+    )
+    await s.stop(grace=0)
+    opts = dict(captured[0])
+    assert opts["grpc.max_send_message_length"] == 32 * 1024 * 1024
+    assert opts["grpc.max_receive_message_length"] == 32 * 1024 * 1024
+
+
+@pytest.mark.anyio
+async def test_create_grpc_server_applies_yaml_max_message_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证服务端未显式传参时按 yaml grpc.max_message_size 组装 server options"""
+    monkeypatch.setattr(
+        "app.internal.rpc.server.load_config",
+        lambda key: {"server": {"max_message_size": 23456789}} if key == "grpc" else {},
+    )
+    fake_server = MagicMock()
+    factory = Mock(return_value=fake_server)
+    monkeypatch.setattr("app.internal.rpc.server.grpc.aio.server", factory)
+
+    server = create_grpc_server(max_message_size=None)
+    assert server is fake_server
+    opts = factory.call_args.kwargs["options"]
+    assert ("grpc.max_receive_message_length", 23456789) in opts
+    assert ("grpc.max_send_message_length", 23456789) in opts

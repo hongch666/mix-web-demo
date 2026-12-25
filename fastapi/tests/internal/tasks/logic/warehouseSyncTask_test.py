@@ -1,7 +1,10 @@
 from datetime import datetime
-from unittest.mock import AsyncMock
+from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+
+from app.core.base import Logger
 
 from app.core.constants import RedisKeys
 from app.internal.tasks.logic import warehouseSyncTask as task
@@ -205,14 +208,106 @@ async def test_collect_dirty_partitions_ignores_unregistered_source() -> None:
     assert task._collect_dirty_partitions("ods_articles", items) == set()
 
 
-# 空值与非法日期不产生脏分区
+# 空值不产生脏分区，非空非法日期抛出 ValueError
 @pytest.mark.anyio
-async def test_collect_dirty_partitions_skips_invalid_dates() -> None:
+async def test_collect_dirty_partitions_skips_empty_and_rejects_invalid_dates() -> None:
+    """验证空日期跳过脏分区而非空非法日期抛错"""
     items = [
         {"created_at": None},
-        {"created_at": "not-a-date"},
+        {"created_at": ""},
+        {"created_at": "   "},
     ]
     assert task._collect_dirty_partitions("ods_article_log", items) == set()
+    with pytest.raises(ValueError, match="非法时间格式"):
+        task._collect_dirty_partitions(
+            "ods_article_log", [{"created_at": "Thu Dec 24 2026 10:00:00 GMT+0800"}]
+        )
+
+
+def test_parse_watermark_valid_iso_and_empty_compatibility(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证合法 ISO 正常解析，None 与空白字符串兼容返回纪元时间"""
+    error_log = Mock()
+    monkeypatch.setattr(Logger, "error", error_log)
+    parsed = task._parse_watermark("2026-09-01T10:30:00Z")
+    assert parsed == datetime(2026, 9, 1, 10, 30, 0)
+    assert task._parse_watermark(None) == task.WarehouseScripts.EPOCH_DATETIME
+    assert task._parse_watermark("") == task.WarehouseScripts.EPOCH_DATETIME
+    assert task._to_datetime("") == task.WarehouseScripts.EPOCH_DATETIME
+    assert task._to_datetime("   ") == task.WarehouseScripts.EPOCH_DATETIME
+    error_log.assert_not_called()
+
+
+def test_parse_watermark_invalid_non_empty_logs_and_raises_without_epoch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证非空非 ISO 时间记录截断后的原始值并抛 ValueError，绝不返回 1970"""
+    error_log = Mock()
+    monkeypatch.setattr(Logger, "error", error_log)
+    raw = "Thu Dec 24 2026 10:00:00 GMT+0800 " + "x" * 200
+    with pytest.raises(ValueError):
+        task._parse_watermark(raw)
+    with pytest.raises(ValueError):
+        task._to_datetime(raw)
+    assert error_log.call_count == 2
+    logged = error_log.call_args_list[0].args[0]
+    assert "非法时间格式" in logged
+    assert len(logged) < 200
+
+
+@pytest.mark.anyio
+async def test_sync_remote_source_invalid_datetime_aborts_before_insert(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 ODS 行存在非空非法时间时在任何 ClickHouse 写入与水位推进前失败"""
+    insert_rows = AsyncMock()
+    write_watermark = AsyncMock()
+    monkeypatch.setattr(task, "_insert_rows", insert_rows)
+    monkeypatch.setattr(task, "_write_watermark", write_watermark)
+    monkeypatch.setattr(
+        task, "_read_watermark", AsyncMock(return_value=datetime(2026, 1, 1))
+    )
+    spring_client = AsyncMock()
+    spring_client.sync_warehouse_data.return_value = {
+        "list": [{"id": 1, "create_time": "not-an-iso-time"}],
+        "upper_watermark": "2026-01-02 00:00:00",
+        "has_more": False,
+    }
+
+    with pytest.raises(ValueError, match="非法时间格式"):
+        await task._sync_remote_source(
+            spring_client, "ods_articles", "articles", ["id", "create_time"]
+        )
+    insert_rows.assert_not_awaited()
+    write_watermark.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_sync_warehouse_reraises_value_error_even_when_raise_errors_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证派生层阶段遇到非法时间 ValueError 时即使默认配置也向上抛出使任务标记失败"""
+    refresh_warehouse = AsyncMock()
+    monkeypatch.setattr(task, "create_warehouse_tables_async", AsyncMock())
+    monkeypatch.setattr(
+        task, "_purge_deleted_resources", AsyncMock(return_value=(set(), set()))
+    )
+    monkeypatch.setattr(task, "_refresh_warehouse", refresh_warehouse)
+    monkeypatch.setattr(
+        task, "_sync_remote_source", AsyncMock(return_value=(False, set()))
+    )
+
+    async def boom(*args: Any, **kwargs: Any) -> None:
+        """抛出非法时间 ValueError 模拟日志解析失败"""
+        raise ValueError("非法时间格式: 'bad'")
+
+    monkeypatch.setattr(task, "_sync_article_logs", boom)
+    monkeypatch.setattr(task, "_sync_api_logs", AsyncMock(return_value=(False, set())))
+
+    with pytest.raises(ValueError, match="非法时间格式"):
+        await task._sync_warehouse(AsyncMock(), AsyncMock(), raise_errors=False)
+    refresh_warehouse.assert_not_awaited()
 
 
 # 脏分区对 6 张分区表各执行一次 DROP 与一次 INSERT

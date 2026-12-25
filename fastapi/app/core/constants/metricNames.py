@@ -43,3 +43,16 @@ class MetricNames:
     """聊天流持续时间"""
     SSE_RESULTS = "mix_chat_sse_results_total"
     """聊天流结束结果计数"""
+
+    # ===== gRPC 指标 =====
+
+    GRPC_CLIENT_REQUESTS = "mix_grpc_client_requests_total"
+    """gRPC 客户端调用次数计数器，按下游服务、完整 RPC 路径与小写状态码统计"""
+    GRPC_CLIENT_DURATION = "mix_grpc_client_request_duration_seconds"
+    """gRPC 客户端调用耗时直方图，按下游服务与完整 RPC 路径统计"""
+    GRPC_FALLBACK = "mix_grpc_fallback_total"
+    """gRPC 客户端触发 HTTP 回退次数计数器，按下游服务与完整 RPC 路径统计"""
+    GRPC_SERVER_REQUESTS = "mix_grpc_server_requests_total"
+    """gRPC 服务端请求次数计数器，按完整 RPC 路径与小写状态码统计"""
+    GRPC_SERVER_DURATION = "mix_grpc_server_request_duration_seconds"
+    """gRPC 服务端请求耗时直方图，按完整 RPC 路径统计"""

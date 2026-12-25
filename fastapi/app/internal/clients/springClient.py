@@ -9,6 +9,7 @@ from app.core.client import (
     call_remote_service,
     get_grpc_internal_client,
 )
+from app.core.config import load_config
 from app.internal.rpc.spring import (
     articlePb2 as spring_article_pb,
     categoryPb2 as spring_category_pb,
@@ -20,6 +21,12 @@ from app.internal.rpc.spring import (
     userPb2 as spring_user_pb,
     warehousePb2 as spring_warehouse_pb,
 )
+
+
+def _batch_sync_timeout_seconds() -> float:
+    """读取 remote_call.timeout（HTTP 兜底未显式传 timeout 时的实际取值，默认 30 秒）作为批量同步 RPC 超时"""
+    config: dict[str, Any] = load_config("remote_call") or {}
+    return float(config.get("timeout", 30.0))
 
 
 class SpringClient:
@@ -54,6 +61,7 @@ class SpringClient:
                     },
                 ),
                 idempotent=True,
+                timeout_seconds=_batch_sync_timeout_seconds(),
                 fallback_http=partial(
                     self._sync_warehouse_data_http,
                     resource,

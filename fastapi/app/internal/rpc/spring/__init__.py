@@ -15,8 +15,6 @@ from . import ossPb2 as ossPb2
 from . import ossPb2Grpc as ossPb2Grpc
 from . import sqltoolsPb2 as sqltoolsPb2
 from . import sqltoolsPb2Grpc as sqltoolsPb2Grpc
-from . import taskPb2 as taskPb2
-from . import taskPb2Grpc as taskPb2Grpc
 from . import userPb2 as userPb2
 from . import userPb2Grpc as userPb2Grpc
 from . import warehousePb2 as warehousePb2

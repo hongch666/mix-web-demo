@@ -18,7 +18,7 @@ def _patch_lifespan_dependencies(
     def fake_load_config(section: str | None = None, key: str | None = None) -> Any:
         """读取真实配置并覆盖 grpc 端口、关闭 task 与 telemetry 开关"""
         if section == "grpc":
-            return {"enabled": True, "port": 18084}
+            return {"server": {"enabled": True, "port": 18084}}
         if section == "task":
             return {"enabled": False}
         if section == "telemetry":
@@ -34,9 +34,8 @@ def _patch_lifespan_dependencies(
     monkeypatch.setattr(lifespan_mod, "load_langsmith_config", Mock(return_value={}))
     monkeypatch.setattr(lifespan_mod, "init_langsmith", Mock())
     monkeypatch.setattr(lifespan_mod, "shutdown_langsmith", Mock())
-    monkeypatch.setattr(
-        lifespan_mod, "init_databases_async", AsyncMock(return_value=True)
-    )
+    init_db = AsyncMock(return_value=True)
+    monkeypatch.setattr(lifespan_mod, "init_databases_async", init_db)
     cache = SimpleNamespace(invalidate=AsyncMock())
     monkeypatch.setattr(
         lifespan_mod, "get_ai_user_config_cache", Mock(return_value=cache)
@@ -61,11 +60,17 @@ def _patch_lifespan_dependencies(
     monkeypatch.setattr(
         lifespan_mod, "get_grpc_internal_client", Mock(return_value=grpc_client)
     )
+    dispose_engine = AsyncMock()
+    monkeypatch.setattr(
+        lifespan_mod, "async_engine", SimpleNamespace(dispose=dispose_engine)
+    )
     return {
         "start_grpc": start_grpc,
         "start_nacos": start_nacos,
         "grpc_client": grpc_client,
         "neo4j": neo4j,
+        "init_db": init_db,
+        "dispose_engine": dispose_engine,
     }
 
 
@@ -110,3 +115,31 @@ async def test_lifespan_grpc_start_success_registers_metadata_and_stops_server(
 
     fake_server.stop.assert_awaited_once_with(grace=5)
     mocks["grpc_client"].close.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_lifespan_startup_and_shutdown_ordering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 gRPC 在数据库初始化之后、Nacos 注册之前启动，停机时在数据库释放前清理后台任务"""
+    order: list[str] = []
+    fake_server = SimpleNamespace(
+        stop=AsyncMock(side_effect=lambda grace: order.append("grpc_stop"))
+    )
+    mocks = _patch_lifespan_dependencies(monkeypatch, fake_server)
+    mocks["init_db"].side_effect = lambda: order.append("init_db") or True
+
+    async def fake_start_grpc(**kwargs: Any) -> Any:
+        """记录 gRPC 启动顺序并返回桩服务端"""
+        order.append("grpc_start")
+        return fake_server
+
+    mocks["start_grpc"].side_effect = fake_start_grpc
+    mocks["start_nacos"].side_effect = lambda **kwargs: order.append("nacos")
+    mocks["dispose_engine"].side_effect = lambda: order.append("dispose_db")
+
+    async with lifespan_mod.lifespan(FastAPI()):
+        pass
+
+    assert order.index("init_db") < order.index("grpc_start") < order.index("nacos")
+    assert order.index("grpc_stop") < order.index("dispose_db")

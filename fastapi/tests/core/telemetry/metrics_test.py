@@ -2,8 +2,9 @@ import asyncio
 from contextlib import suppress
 
 import pytest
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, generate_latest
 
+import app.core.telemetry.metrics as telemetry_metrics
 from app.core.constants import MetricNames
 from app.core.telemetry.metrics import (
     client_duration,
@@ -114,3 +115,45 @@ def test_asyncio_event_loop_lag_records_non_negative_delay() -> None:
     assert _sample_value(
         MetricNames.ASYNCIO_EVENT_LOOP_LAG + "_sum", {}
     ) == pytest.approx(before_sum + 0.025)
+
+
+def test_grpc_prometheus_metric_names_and_labels_exported_exactly() -> None:
+    """验证 5 个 gRPC 专属 Prometheus 指标导出名称精确无 _total 重复且标签符合四服务统一规范"""
+    telemetry_metrics.grpc_client_requests.labels(
+        "nestjs", "/nestjs.log.LogInternalService/SyncArticleLogs", "ok"
+    ).inc()
+    telemetry_metrics.grpc_client_duration.labels(
+        "nestjs", "/nestjs.log.LogInternalService/SyncArticleLogs"
+    ).observe(0.01)
+    telemetry_metrics.grpc_fallback.labels(
+        "nestjs", "/nestjs.log.LogInternalService/SyncArticleLogs"
+    ).inc()
+    telemetry_metrics.grpc_server_requests.labels(
+        "/fastapi.search.SearchInternalService/EnhanceVector", "ok"
+    ).inc()
+    telemetry_metrics.grpc_server_duration.labels(
+        "/fastapi.search.SearchInternalService/EnhanceVector"
+    ).observe(0.01)
+
+    text = generate_latest(REGISTRY).decode("utf-8")
+    assert (
+        'mix_grpc_client_requests_total{grpc_code="ok",rpc_method="/nestjs.log.LogInternalService/SyncArticleLogs",target_service="nestjs"}'
+        in text
+    )
+    assert (
+        'mix_grpc_client_request_duration_seconds_bucket{le="0.05",rpc_method="/nestjs.log.LogInternalService/SyncArticleLogs",target_service="nestjs"}'
+        in text
+    )
+    assert (
+        'mix_grpc_fallback_total{rpc_method="/nestjs.log.LogInternalService/SyncArticleLogs",target_service="nestjs"}'
+        in text
+    )
+    assert (
+        'mix_grpc_server_requests_total{grpc_code="ok",rpc_method="/fastapi.search.SearchInternalService/EnhanceVector"}'
+        in text
+    )
+    assert (
+        'mix_grpc_server_request_duration_seconds_bucket{le="0.05",rpc_method="/fastapi.search.SearchInternalService/EnhanceVector"}'
+        in text
+    )
+    assert "_total_total" not in text

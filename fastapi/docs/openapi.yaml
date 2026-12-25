@@ -573,7 +573,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权限访问
           content: &id018
             application/json:
               schema:
@@ -602,7 +602,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权限访问
           content: &id019
             application/json:
               schema:
@@ -632,7 +632,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权限访问
           content: &id020
             application/json:
               schema:
@@ -661,7 +661,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权限访问
           content: &id021
             application/json:
               schema:
@@ -700,7 +700,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权限访问
           content: &id022
             application/json:
               schema:
@@ -729,7 +729,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponse_NoneType_'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权限访问
           content: &id023
             application/json:
               schema:
