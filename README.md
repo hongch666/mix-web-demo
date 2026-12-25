@@ -2238,7 +2238,7 @@ APIFOX_PROJECT_ID=你的项目ID
 # 同步全部 18 个 proto（18 个服务、94 个 RPC）到 .env 配置的 Apifox 项目
 ./mix apifox --grpc
 
-# 只同步指定服务的 proto（例如 spring 11 个 proto / 72 个 RPC）
+# 只同步指定服务的 proto（例如 spring 10 个 proto / 69 个 RPC）
 ./mix apifox --grpc spring
 
 # 直接调用脚本，临时指定目标项目 ID
