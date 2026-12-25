@@ -150,13 +150,6 @@ public class BusinessException extends RuntimeException {
     }
 
     /**
-     * 返回业务错误码
-     */
-    public String getErrorCode() {
-        return errorCode;
-    }
-
-    /**
      * 返回错误信息，为空时回退到异常消息
      */
     public String getErrorMessage() {

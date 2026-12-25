@@ -22,7 +22,6 @@ import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.RedisKeys;
-import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.RedisUtil;
 import com.hcsy.spring.common.utils.Result;
 import com.hcsy.spring.common.utils.SimpleLogger;
@@ -117,11 +116,6 @@ class SmsVerificationServiceImplTest {
         return Mono.just(Result.success(Map.of("code", CODE)));
     }
 
-    private static boolean isServiceUnavailable(Throwable error) {
-        return error instanceof BusinessException businessException
-            && businessException.getHttpStatus() == HttpCode.SERVICE_UNAVAILABLE
-            && Messages.SMS_SEND_FAILED.equals(businessException.getErrorMessage());
-    }
     @Test
     void differentSmsPurposesUseSeparateKeys() {
         String loginKey = RedisKeys.smsVerify(PHONE, "login");

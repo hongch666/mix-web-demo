@@ -85,24 +85,4 @@ export class InternalTokenUtil {
       );
     }
   }
-
-  /**
-   * 从令牌中提取用户ID
-   * @param token JWT令牌字符串
-   * @returns 用户ID
-   */
-  async extractUserId(token: string): Promise<number> {
-    const claims = await this.validateInternalToken(token);
-    return claims.userId;
-  }
-
-  /**
-   * 从令牌中提取服务名称
-   * @param token JWT令牌字符串
-   * @returns 服务名称
-   */
-  async extractServiceName(token: string): Promise<string> {
-    const claims = await this.validateInternalToken(token);
-    return claims.serviceName;
-  }
 }

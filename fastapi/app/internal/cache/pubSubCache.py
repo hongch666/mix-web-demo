@@ -138,14 +138,6 @@ class KeyedPubSubCache[T](BaseCache[T]):
         await self._write_redis_bulk(mapping, ttl)
         self._logger.debug(Messages.CACHE_BATCH_WRITE(len(mapping)))
 
-    async def delete_entry(self, key: str) -> None:
-        """按业务键删除两级缓存"""
-        self._local_entries.pop(self._local_key(key), None)
-        try:
-            await self._redis.delete(f"{self.REDIS_KEY_PREFIX}{key}")
-        except Exception as e:
-            self._logger.error(Messages.CACHE_L2_CLEAR_FAILED(e))
-
     async def invalidate_namespace(self) -> None:
         """失效本缓存命名空间：按 SCAN 分批删除该前缀的全部键、清理本地条目并发布失效广播
 

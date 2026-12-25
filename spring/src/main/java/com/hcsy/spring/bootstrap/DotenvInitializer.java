@@ -19,12 +19,13 @@ public class DotenvInitializer {
     private static final String DOT_ENV_FILE = ".env";
 
     /**
-     * .env 文件候选路径：依次尝试当前目录、spring 子目录、上级目录，
+     * .env 文件候选路径：优先服务自身配置，根目录 .env 仅作为兜底
+     *
      * 兼容从项目根目录、spring 目录或 IDE 默认工作目录启动的情况
      */
     private static final String[] CANDIDATE_PATHS = {
-        DOT_ENV_FILE,
         "spring/" + DOT_ENV_FILE,
+        DOT_ENV_FILE,
         "../" + DOT_ENV_FILE,
     };
 

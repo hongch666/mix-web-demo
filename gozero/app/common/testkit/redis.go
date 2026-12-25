@@ -143,21 +143,6 @@ func RESPError(message string) []byte {
 	return []byte("-" + message + "\r\n")
 }
 
-// RESPBulk 返回批量字符串响应
-func RESPBulk(value string) []byte {
-	return []byte(fmt.Sprintf("$%d\r\n%s\r\n", len(value), value))
-}
-
-// RESPArray 返回由批量字符串组成的数组响应
-func RESPArray(values ...string) []byte {
-	var builder strings.Builder
-	_, _ = fmt.Fprintf(&builder, "*%d\r\n", len(values))
-	for _, value := range values {
-		_, _ = fmt.Fprintf(&builder, "$%d\r\n%s\r\n", len(value), value)
-	}
-	return []byte(builder.String())
-}
-
 // NewRESPClient 创建使用 RESP2 协议的测试 Redis 客户端，禁止重试并设置短超时
 func NewRESPClient(t *testing.T, addr string) *goredis.Client {
 	t.Helper()

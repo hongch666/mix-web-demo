@@ -60,7 +60,6 @@ class GrpcAuthServerInterceptorTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void invalidAndExpiredTokensLogCategoryWithoutPlaintextToken() {
         String fakeInvalidToken = "fake-invalid-secret-token";
         when(tokenUtil.validateInternalToken(fakeInvalidToken))
@@ -144,7 +143,6 @@ class GrpcAuthServerInterceptorTest {
         return headers;
     }
 
-    @SuppressWarnings("unchecked")
     private ServerCall<DynamicMessage, DynamicMessage> mockCall() {
         ServerCall<DynamicMessage, DynamicMessage> call = mock(ServerCall.class);
         MethodDescriptor<DynamicMessage, DynamicMessage> method = registry

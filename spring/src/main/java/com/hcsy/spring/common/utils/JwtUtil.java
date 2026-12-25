@@ -5,7 +5,6 @@ import java.security.Key;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
@@ -84,13 +83,6 @@ public class JwtUtil {
             .setExpiration(new Date(System.currentTimeMillis() + jwtProperties.refreshExpiration()))
             .signWith(key, SignatureAlgorithm.HS256)
             .compact();
-    }
-
-    /**
-     * 生成 sessionId
-     */
-    public String generateSessionId() {
-        return UUID.randomUUID().toString();
     }
 
     /**
@@ -176,20 +168,6 @@ public class JwtUtil {
     }
 
     /**
-     * 返回访问令牌的有效期毫秒数
-     */
-    public long getAccessExpiration() {
-        return jwtProperties.accessExpiration();
-    }
-
-    /**
-     * 返回刷新令牌的有效期毫秒数
-     */
-    public long getRefreshExpiration() {
-        return jwtProperties.refreshExpiration();
-    }
-
-    /**
      * 返回访问令牌的有效期秒数
      */
     public long getAccessExpirationSeconds() {
@@ -219,13 +197,6 @@ public class JwtUtil {
         return remainingMs > 0 ? remainingMs / 1000 : 0;
     }
 
-    /**
-     * 获取 refresh token 剩余秒数
-     */
-    public long getRefreshRemainingSeconds(String token) {
-        long remainingMs = getRemainingTime(token);
-        return remainingMs > 0 ? remainingMs / 1000 : 0;
-    }
     /**
      * 解析令牌并返回签名校验后的 Claims
      */

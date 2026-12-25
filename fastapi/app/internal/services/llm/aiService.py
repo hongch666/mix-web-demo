@@ -847,10 +847,6 @@ class AiService:
         """构建触发模型限流的错误消息"""
         return Messages.LLM_RATE_LIMIT_EXCEEDED(self.service_name)
 
-    def _build_call_failed_error_message(self) -> str:
-        """构建 LLM 调用失败的错误消息"""
-        return Messages.LLM_CALL_FAILED(self.service_name)
-
     def _resolve_service_error_message(self, error_message: str) -> str:
         """把底层模型错误映射成可读的中文提示"""
         lower_error = error_message.lower()

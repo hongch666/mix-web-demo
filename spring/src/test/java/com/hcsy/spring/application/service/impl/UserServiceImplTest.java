@@ -1178,7 +1178,6 @@ class UserServiceImplTest {
 
     @Test
     @DisplayName("读取全部用户名称映射时处理空ID、缓存与空名称")
-    @SuppressWarnings("unchecked")
     void getUserNamesByIdsHandlesEmptyAndCacheLoader() {
         StepVerifier.create(userService.getUserNamesByIds(List.of()))
             .expectNext(Map.of())

@@ -48,7 +48,6 @@ class GrpcCallContextsTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void interceptWithSpanExposesPeerFromRemoteAddressAuthorityAndScopesCallbacks() {
         MethodDescriptor<DynamicMessage, DynamicMessage> method = mock(MethodDescriptor.class);
         ServerCall<DynamicMessage, DynamicMessage> remoteCall = mock(ServerCall.class);
