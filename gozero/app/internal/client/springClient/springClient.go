@@ -20,10 +20,11 @@ import (
 
 // GRPCConfig Spring 客户端 gRPC 开关、超时与回退参数
 type GRPCConfig struct {
-	Enabled      bool
-	FallbackHTTP bool
-	Timeout      time.Duration
-	AccessLog    bool
+	Enabled        bool
+	FallbackHTTP   bool
+	Timeout        time.Duration
+	AccessLog      bool
+	MaxMessageSize int
 }
 
 // SpringClient Spring Boot 服务客户端，提供 MySQL 数据查询能力
@@ -53,6 +54,7 @@ func NewSpringClient(
 		logger:       logger,
 		rpcClient: rpcclient.NewClient(rpcclient.Config{
 			Timeout:           remoteCallConfig.Timeout,
+			HTTPTimeout:       remoteCallConfig.Timeout,
 			ServiceName:       constants.InternalTokenServiceName,
 			TargetServiceName: constants.SpringServiceName,
 			Discovery:         nc,
@@ -83,10 +85,11 @@ func (c *SpringClient) ConfigureGRPC(cfg GRPCConfig) {
 		c.rpcClient = rpcclient.NewClient(rpcclient.Config{Discovery: c.namingClient, Logger: c.logger})
 	}
 	c.rpcClient.Configure(rpcclient.Config{
-		Enabled:      cfg.Enabled,
-		FallbackHTTP: cfg.FallbackHTTP,
-		Timeout:      cfg.Timeout,
-		AccessLog:    cfg.AccessLog,
+		Enabled:        cfg.Enabled,
+		FallbackHTTP:   cfg.FallbackHTTP,
+		Timeout:        cfg.Timeout,
+		AccessLog:      cfg.AccessLog,
+		MaxMessageSize: cfg.MaxMessageSize,
 	})
 }
 

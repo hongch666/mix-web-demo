@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"app/common/constants"
+	"app/common/metrics"
 	"app/common/utils"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
@@ -19,13 +20,19 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 const (
-	defaultGRPCTimeout = 3 * time.Second
+	// defaultGRPCTimeout 在 gRPC 超时与 HTTP remote-call 超时均非正时兜底为 30 秒
+	defaultGRPCTimeout = 30 * time.Second
+	// targetCacheTTL 实例目标列表本地缓存有效期，降低每次 RPC 都查询 Nacos 的开销
+	targetCacheTTL = 5 * time.Second
+	// maxGRPCMessageSize gRPC 单条收发消息上限 32 MiB，避免默认 4 MiB 误伤批量查询结果
+	maxGRPCMessageSize = 32 << 20
 )
 
 // ErrGRPCDisabled 表示 gRPC 客户端开关未启用，调用方应直接走 HTTP 路径
@@ -43,8 +50,10 @@ type TokenGenerator func(userID int64, serviceName string) (string, error)
 type Config struct {
 	Enabled           bool          // 是否启用 gRPC 优先调用
 	FallbackHTTP      bool          // 只读幂等接口在瞬时失败或寻址失败时是否回退 HTTP
-	Timeout           time.Duration // 单次 gRPC 调用超时时间，<=0 时使用默认 3 秒
+	Timeout           time.Duration // 单次 gRPC 调用超时时间，<=0 时沿用 HTTPTimeout，仍非正时兜底 30 秒
+	HTTPTimeout       time.Duration // HTTP remote-call 超时时间，gRPC Timeout<=0 时沿用
 	AccessLog         bool          // 是否打印每次成功调用的访问日志
+	MaxMessageSize    int           // 单条收发消息字节上限，<=0 时取默认 32 MiB
 	ServiceName       string        // 调用方自身服务名，用于内部令牌签发
 	TargetServiceName string        // 默认目标下游服务名，CallUnary 显式传入目标时以入参为准
 	Discovery         Discovery     // Nacos 服务发现查询接口
@@ -99,19 +108,29 @@ func (e *CallError) GRPCStatus() *status.Status {
 	return st
 }
 
+// targetListEntry 保存单个下游服务的短 TTL 实例目标列表缓存
+type targetListEntry struct {
+	targets   []string
+	expiresAt time.Time
+}
+
 // Client 通用 gRPC 客户端底座，负责寻址、长连接缓存、超时、OTel 与令牌拦截器注入
 type Client struct {
-	mu    sync.Mutex
-	cfg   Config
-	conns map[string]*grpc.ClientConn
-	rr    atomic.Uint64
+	mu      sync.Mutex
+	cfg     Config
+	conns   map[string]*grpc.ClientConn
+	targets map[string]targetListEntry
+	now     func() time.Time
+	rr      atomic.Uint64
 }
 
 // NewClient 创建 gRPC 客户端底座，初始连接按需懒创建
 func NewClient(cfg Config) *Client {
 	c := &Client{
-		cfg:   cfg,
-		conns: make(map[string]*grpc.ClientConn),
+		cfg:     cfg,
+		conns:   make(map[string]*grpc.ClientConn),
+		targets: make(map[string]targetListEntry),
+		now:     time.Now,
 	}
 	if cfg.Logger != nil {
 		cfg.Logger.Infof(constants.GRPCClientAssembleLog, c.logTargetService(cfg), cfg.Enabled, cfg.FallbackHTTP, cfg.AccessLog, c.timeoutMs(cfg))
@@ -144,12 +163,26 @@ func (c *Client) Configure(cfg Config) {
 	if cfg.DialOptions == nil {
 		cfg.DialOptions = prev.DialOptions
 	}
+	if cfg.HTTPTimeout <= 0 {
+		cfg.HTTPTimeout = prev.HTTPTimeout
+	}
+	if cfg.MaxMessageSize <= 0 {
+		cfg.MaxMessageSize = prev.MaxMessageSize
+	}
 	c.cfg = cfg
 	c.mu.Unlock()
 
 	if cfg.Logger != nil {
 		cfg.Logger.Infof(constants.GRPCClientAssembleLog, c.logTargetService(cfg), cfg.Enabled, cfg.FallbackHTTP, cfg.AccessLog, c.timeoutMs(cfg))
 	}
+}
+
+// resolveMaxMessageSize 计算生效的单条消息字节上限，未配置或 <=0 时回退默认 32 MiB（纯函数不持锁）
+func resolveMaxMessageSize(size int) int {
+	if size > 0 {
+		return size
+	}
+	return maxGRPCMessageSize
 }
 
 // Snapshot 返回当前配置副本，供业务客户端读取开关状态
@@ -170,13 +203,20 @@ func (c *Client) logTargetService(cfg Config) string {
 	return cfg.ServiceName
 }
 
-// timeoutMs 返回毫秒表示的超时值，非正值回退默认 3 秒
-func (c *Client) timeoutMs(cfg Config) int64 {
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = defaultGRPCTimeout
+// resolveTimeout 计算单次 gRPC 超时：优先显式 gRPC Timeout，<=0 时沿用 HTTP remote-call 超时，仍非正兜底 30 秒
+func resolveTimeout(cfg Config) time.Duration {
+	if cfg.Timeout > 0 {
+		return cfg.Timeout
 	}
-	return timeout.Milliseconds()
+	if cfg.HTTPTimeout > 0 {
+		return cfg.HTTPTimeout
+	}
+	return defaultGRPCTimeout
+}
+
+// timeoutMs 返回毫秒表示的超时值，非正值沿用 HTTPTimeout 后兜底 30 秒
+func (c *Client) timeoutMs(cfg Config) int64 {
+	return resolveTimeout(cfg).Milliseconds()
 }
 
 // CallUnary 在启用状态下寻址并执行一次带超时、令牌与链路追踪的 unary RPC
@@ -188,10 +228,15 @@ func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, 
 	if serviceName == "" {
 		serviceName = cfg.TargetServiceName
 	}
+	metricService := serviceName
+	if metricService == "" {
+		metricService = cfg.ServiceName
+	}
 
 	start := time.Now()
 	target, err := c.pickGRPCTarget(serviceName)
 	if err != nil {
+		observeGRPCAttempt(metricService, fullMethod, codes.Unavailable, time.Since(start))
 		willFallback := c.willFallback(ctx, cfg, opts, err)
 		if lg := contextLogger(cfg.Logger, ctx); lg != nil {
 			action := constants.GRPCActionReturnError
@@ -203,11 +248,7 @@ func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, 
 		return err
 	}
 
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = defaultGRPCTimeout
-	}
-	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	callCtx, cancel := context.WithTimeout(ctx, resolveTimeout(cfg))
 	defer cancel()
 
 	conn, err := c.getConn(target)
@@ -220,11 +261,12 @@ func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, 
 		err = conn.Invoke(callCtx, fullMethod, req, resp)
 	}
 
-	duration := time.Since(start).Milliseconds()
+	duration := time.Since(start)
+	observeGRPCAttempt(metricService, fullMethod, status.Code(err), duration)
 	if err == nil {
 		if cfg.AccessLog {
 			if lg := contextLogger(cfg.Logger, callCtx); lg != nil {
-				lg.Infof(constants.GRPCClientSuccessLog, fullMethod, target, duration, ResponseItemCount(resp))
+				lg.Infof(constants.GRPCClientSuccessLog, fullMethod, target, duration.Milliseconds(), ResponseItemCount(resp))
 			}
 		}
 		return nil
@@ -233,13 +275,25 @@ func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, 
 	code := status.Code(err)
 	willFallback := c.willFallback(ctx, cfg, opts, err)
 	if lg := contextLogger(cfg.Logger, callCtx); lg != nil {
-		if code == codes.Unavailable || code == codes.DeadlineExceeded {
-			lg.Warningf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration, willFallback, status.Convert(err).Message())
+		if code == codes.Unavailable || code == codes.DeadlineExceeded || code == codes.ResourceExhausted {
+			lg.Warningf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration.Milliseconds(), willFallback, status.Convert(err).Message())
 		} else {
-			lg.Errorf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration, willFallback, status.Convert(err).Message())
+			lg.Errorf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration.Milliseconds(), willFallback, status.Convert(err).Message())
 		}
 	}
 	return &CallError{Target: target, Err: err}
+}
+
+// observeGRPCAttempt 记录单次 gRPC 尝试的指标：method="gRPC" 联动告警指标各写一次，专属指标记录完整路径与小写状态码
+func observeGRPCAttempt(targetService, fullMethod string, code codes.Code, duration time.Duration) {
+	outcome := constants.RESULT_SUCCESS
+	if code != codes.OK {
+		outcome = constants.RESULT_FAILURE
+	}
+	metrics.ClientRequests.WithLabelValues(targetService, metrics.MethodLabelGRPC, outcome).Inc()
+	metrics.ClientDuration.WithLabelValues(targetService, metrics.MethodLabelGRPC).Observe(duration.Seconds())
+	metrics.GRPCClientRequests.WithLabelValues(targetService, fullMethod, metrics.GRPCCodeLabel(code)).Inc()
+	metrics.GRPCClientDuration.WithLabelValues(targetService, fullMethod).Observe(duration.Seconds())
 }
 
 // willFallback 判断本次失败是否允许回退 HTTP：仅只读幂等且开关开启、调用方未取消、属于寻址失败或瞬时错误
@@ -258,22 +312,29 @@ func CallWithFallback[T any](ctx context.Context, client *Client, rpcPath string
 		return httpFn(ctx)
 	}
 
+	targetService := cfg.TargetServiceName
+	if targetService == "" {
+		targetService = cfg.ServiceName
+	}
+
 	start := time.Now()
 	result, err := grpcFn(ctx)
 	if err == nil {
 		return result, nil
 	}
 	if errors.Is(err, ErrGRPCDisabled) {
+		metrics.GRPCFallback.WithLabelValues(targetService, rpcPath).Inc()
 		return httpFn(ctx)
 	}
 	if !client.willFallback(ctx, cfg, opts, err) {
 		return zero, err
 	}
 
+	metrics.GRPCFallback.WithLabelValues(targetService, rpcPath).Inc()
 	logger := contextLogger(cfg.Logger, ctx)
 	fallbackPath := opts.fallbackDesc()
 	if logger != nil {
-		logger.Warningf(constants.GRPCClientFallbackLog, rpcPath, TargetFromError(err), status.Code(err).String(), grpcFailureSummary(err), fallbackPath)
+		logger.Warningf(constants.GRPCClientFallbackLog, rpcPath, TargetFromError(err), grpcCodeForLog(err), grpcFailureSummary(err), fallbackPath)
 	}
 
 	httpResult, httpErr := httpFn(ctx)
@@ -290,7 +351,7 @@ func CallWithFallback[T any](ctx context.Context, client *Client, rpcPath string
 	return httpResult, nil
 }
 
-// IsFallbackableError 判断错误是否为寻址失败或 gRPC UNAVAILABLE / DEADLINE_EXCEEDED 瞬时失败
+// IsFallbackableError 判断错误是否为寻址失败或 gRPC UNAVAILABLE / DEADLINE_EXCEEDED / RESOURCE_EXHAUSTED 可回退失败
 func IsFallbackableError(err error) bool {
 	if err == nil {
 		return false
@@ -300,7 +361,16 @@ func IsFallbackableError(err error) bool {
 		return true
 	}
 	code := status.Code(err)
-	return code == codes.Unavailable || code == codes.DeadlineExceeded
+	return code == codes.Unavailable || code == codes.DeadlineExceeded || code == codes.ResourceExhausted
+}
+
+// grpcCodeForLog 返回日志中的状态码文本，非 status 的寻址失败明确写 target_not_found 而非误导性的 Unknown
+func grpcCodeForLog(err error) string {
+	var targetErr *TargetNotFoundError
+	if errors.As(err, &targetErr) {
+		return "target_not_found"
+	}
+	return status.Code(err).String()
 }
 
 // TargetFromError 从包装错误中提取目标地址，寻址失败时返回 none
@@ -336,8 +406,21 @@ func contextLogger(logger *utils.ZeroLogger, ctx context.Context) *utils.ZeroLog
 	return logger.WithContext(ctx)
 }
 
-// pickGRPCTarget 从 Nacos 筛选带合法 grpc_port 的健康实例，去重后原子轮询挑选目标地址
+// pickGRPCTarget 优先命中 5 秒短 TTL 实例缓存，过期刷新健康实例列表、惰性淘汰旧连接并原子轮询挑选目标地址
 func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
+	nowFn := c.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn()
+
+	c.mu.Lock()
+	if entry, ok := c.targets[serviceName]; ok && now.Before(entry.expiresAt) {
+		c.mu.Unlock()
+		return c.pickFromTargets(serviceName, entry.targets)
+	}
+	c.mu.Unlock()
+
 	cfg := c.Snapshot()
 	if cfg.Discovery == nil {
 		return "", &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "Nacos naming client is nil"}
@@ -351,6 +434,30 @@ func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
 		return "", &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: fmt.Sprintf("select instances error: %v", err)}
 	}
 
+	targets := filterGRPCTargets(instances)
+	c.mu.Lock()
+	if c.targets == nil {
+		c.targets = make(map[string]targetListEntry)
+	}
+	oldEntry := c.targets[serviceName]
+	c.targets[serviceName] = targetListEntry{targets: targets, expiresAt: nowFn().Add(targetCacheTTL)}
+	c.evictRemovedConnsLocked(serviceName, oldEntry.targets, targets)
+	c.mu.Unlock()
+
+	return c.pickFromTargets(serviceName, targets)
+}
+
+// pickFromTargets 对非空目标列表做原子轮询，空列表返回寻址失败
+func (c *Client) pickFromTargets(serviceName string, targets []string) (string, error) {
+	if len(targets) == 0 {
+		return "", &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "no healthy instance with valid grpc_port"}
+	}
+	idx := int(c.rr.Add(1)-1) % len(targets)
+	return targets[idx], nil
+}
+
+// filterGRPCTargets 筛选启用且健康、带合法 grpc_port 元数据的实例并去重
+func filterGRPCTargets(instances []model.Instance) []string {
 	targets := make([]string, 0, len(instances))
 	seen := make(map[string]struct{}, len(instances))
 	for _, inst := range instances {
@@ -369,25 +476,60 @@ func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
 		seen[addr] = struct{}{}
 		targets = append(targets, addr)
 	}
-	if len(targets) == 0 {
-		return "", &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "no healthy instance with valid grpc_port"}
-	}
-
-	idx := int(c.rr.Add(1)-1) % len(targets)
-	return targets[idx], nil
+	return targets
 }
 
-// getConn 获取或创建指向目标地址的长连接，并挂上 OTel 与鉴权客户端拦截器
+// evictRemovedConnsLocked 关闭并删除本次刷新后不再属于任何缓存目标列表的旧长连接，调用方须持有 c.mu
+func (c *Client) evictRemovedConnsLocked(serviceName string, oldTargets, newTargets []string) {
+	newSet := make(map[string]struct{}, len(newTargets))
+	for _, t := range newTargets {
+		newSet[t] = struct{}{}
+	}
+	for _, old := range oldTargets {
+		if _, keep := newSet[old]; keep {
+			continue
+		}
+		if c.targetReferencedLocked(serviceName, old) {
+			continue
+		}
+		if conn := c.conns[old]; conn != nil {
+			if err := conn.Close(); err != nil && c.cfg.Logger != nil {
+				c.cfg.Logger.Warningf(constants.GRPCClientChannelWarnLog, old, "evict", err)
+			}
+		}
+		delete(c.conns, old)
+	}
+}
+
+// targetReferencedLocked 判断除当前刷新服务外是否还有其它服务的缓存目标引用该地址，调用方须持有 c.mu
+func (c *Client) targetReferencedLocked(excludeService, target string) bool {
+	for svcName, entry := range c.targets {
+		if svcName == excludeService {
+			continue
+		}
+		for _, t := range entry.targets {
+			if t == target {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// getConn 获取或创建指向目标地址的长连接，统一 32 MiB 消息上限与 keepalive 参数并挂接 OTel 与鉴权拦截器
 func (c *Client) getConn(target string) (*grpc.ClientConn, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if conn, ok := c.conns[target]; ok && conn != nil {
 		return conn, nil
 	}
-	opts := make([]grpc.DialOption, 0, 2+len(c.cfg.DialOptions))
+	opts := make([]grpc.DialOption, 0, 4+len(c.cfg.DialOptions))
+	maxMsgSize := resolveMaxMessageSize(c.cfg.MaxMessageSize)
 	opts = append(opts,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithChainUnaryInterceptor(otelUnaryClientInterceptor, c.authUnaryClientInterceptor),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxMsgSize), grpc.MaxCallSendMsgSize(maxMsgSize)),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 5 * time.Second, PermitWithoutStream: false}),
 	)
 	opts = append(opts, c.cfg.DialOptions...)
 	conn, err := grpc.NewClient(target, opts...)
@@ -418,6 +560,7 @@ func (c *Client) Close() {
 	}
 	c.mu.Lock()
 	logger := c.cfg.Logger
+	c.targets = make(map[string]targetListEntry)
 	for target, conn := range c.conns {
 		if conn == nil {
 			delete(c.conns, target)

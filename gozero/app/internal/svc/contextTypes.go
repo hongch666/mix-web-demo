@@ -90,6 +90,7 @@ type LoggerContext struct {
 type MiddlewareContext struct {
 	UserContextMiddleware     rest.Middleware
 	AllowSelfMiddleware       rest.Middleware
+	RequireAdminMiddleware    rest.Middleware
 	RecoveryMiddleware        rest.Middleware
 	InternalServiceMiddleware rest.Middleware
 }

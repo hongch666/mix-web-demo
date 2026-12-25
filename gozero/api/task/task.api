@@ -4,7 +4,7 @@ syntax = "v2"
 	group:      task
 	tags:       task
 	prefix:     /task
-	middleware: UserContextMiddleware,RecoveryMiddleware,InternalServiceMiddleware
+	middleware: UserContextMiddleware,RecoveryMiddleware,RequireAdminMiddleware
 )
 service App {
 	@doc (

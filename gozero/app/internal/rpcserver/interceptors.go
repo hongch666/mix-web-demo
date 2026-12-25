@@ -11,6 +11,7 @@ import (
 
 	"app/common/constants"
 	"app/common/keys"
+	"app/common/metrics"
 	"app/common/rpcclient"
 	"app/common/utils"
 
@@ -86,6 +87,16 @@ func otelUnaryServerInterceptor(ctx context.Context, req any, info *grpc.UnarySe
 		span.SetStatus(otelcodes.Error, status.Convert(err).Message())
 		span.RecordError(err)
 	}
+	return resp, err
+}
+
+// metricsUnaryServerInterceptor 记录服务端每次 RPC 的计数与耗时，包含鉴权失败与业务异常状态码
+func metricsUnaryServerInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	start := time.Now()
+	resp, err := handler(ctx, req)
+	code := status.Code(err)
+	metrics.GRPCServerRequests.WithLabelValues(info.FullMethod, metrics.GRPCCodeLabel(code)).Inc()
+	metrics.GRPCServerDuration.WithLabelValues(info.FullMethod).Observe(time.Since(start).Seconds())
 	return resp, err
 }
 

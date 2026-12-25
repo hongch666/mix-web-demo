@@ -32,5 +32,5 @@ func RealtimeAuditCleanupHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		}
 		utils.Success(w, resp)
 	}
-	return middleware.ApplyApiLogSkipMq(svcCtx.RabbitMQPublisher, svcCtx.Logger, handler, "手动触发连接审计超时清理任务")
+	return middleware.ApplyApiLog(svcCtx.RabbitMQPublisher, svcCtx.Logger, handler, "手动触发连接审计超时清理任务")
 }

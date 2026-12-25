@@ -38,9 +38,34 @@ var (
 		Help:    constants.METRIC_HELP_SEARCH_DURATION,
 		Buckets: prometheus.DefBuckets,
 	}, []string{LabelMode})
+	GRPCClientRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: NameGRPCClientRequests,
+		Help: constants.METRIC_HELP_GRPC_CLIENT_REQUESTS,
+	}, []string{LabelTargetService, LabelRPCMethod, LabelGRPCCode})
+	GRPCClientDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    NameGRPCClientDuration,
+		Help:    constants.METRIC_HELP_GRPC_CLIENT_DURATION,
+		Buckets: prometheus.DefBuckets,
+	}, []string{LabelTargetService, LabelRPCMethod})
+	GRPCFallback = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: NameGRPCFallback,
+		Help: constants.METRIC_HELP_GRPC_FALLBACK,
+	}, []string{LabelTargetService, LabelRPCMethod})
+	GRPCServerRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: NameGRPCServerRequests,
+		Help: constants.METRIC_HELP_GRPC_SERVER_REQUESTS,
+	}, []string{LabelRPCMethod, LabelGRPCCode})
+	GRPCServerDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    NameGRPCServerDuration,
+		Help:    constants.METRIC_HELP_GRPC_SERVER_DURATION,
+		Buckets: prometheus.DefBuckets,
+	}, []string{LabelRPCMethod})
 )
 
-// Init 将客户端调用、定时任务与搜索等全部 Prometheus 指标注册到默认注册表
+// Init 将客户端调用、定时任务、搜索与 gRPC 等全部 Prometheus 指标注册到默认注册表
 func Init() {
-	prometheus.MustRegister(ClientRequests, ClientDuration, TaskRuns, TaskDuration, TaskLastSuccess, SearchRequests, SearchDuration)
+	prometheus.MustRegister(
+		ClientRequests, ClientDuration, TaskRuns, TaskDuration, TaskLastSuccess, SearchRequests, SearchDuration,
+		GRPCClientRequests, GRPCClientDuration, GRPCFallback, GRPCServerRequests, GRPCServerDuration,
+	)
 }

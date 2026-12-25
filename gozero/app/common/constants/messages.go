@@ -7,6 +7,10 @@ const (
 	USER_IDENTITY_MISSING = "缺少当前登录用户身份"
 	// 只能访问本人数据或使用管理员权限的用户提示
 	SELF_OR_ADMIN_REQUIRED = "只能访问本人数据，或使用管理员权限"
+	// 非管理员访问仅管理员接口时的用户提示
+	ADMIN_REQUIRED = "仅管理员可执行此操作"
+	// 管理员中间件鉴权失败的警告日志格式串
+	REQUIRE_ADMIN_LOG_FAILED = "管理员接口鉴权失败: path=%s, error=%v"
 	// 管理员权限校验失败的日志消息
 	ADMIN_PERMISSION_CHECK_FAILED = "管理员权限校验失败"
 	// allowSelf 越权校验失败的警告日志格式串
@@ -655,4 +659,14 @@ const (
 	METRIC_HELP_SEARCH_REQUESTS = "搜索请求次数"
 	// 搜索请求耗时指标的说明文案
 	METRIC_HELP_SEARCH_DURATION = "搜索请求耗时"
+	// gRPC 客户端请求次数指标的说明文案
+	METRIC_HELP_GRPC_CLIENT_REQUESTS = "gRPC 客户端请求次数"
+	// gRPC 客户端请求耗时指标的说明文案
+	METRIC_HELP_GRPC_CLIENT_DURATION = "gRPC 客户端请求耗时"
+	// gRPC 回退 HTTP 次数指标的说明文案
+	METRIC_HELP_GRPC_FALLBACK = "gRPC 回退 HTTP 次数"
+	// gRPC 服务端请求次数指标的说明文案
+	METRIC_HELP_GRPC_SERVER_REQUESTS = "gRPC 服务端请求次数"
+	// gRPC 服务端请求耗时指标的说明文案
+	METRIC_HELP_GRPC_SERVER_DURATION = "gRPC 服务端请求耗时"
 )

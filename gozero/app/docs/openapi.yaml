@@ -918,7 +918,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/GozeroTaskRealtimeAuditCleanupPostResponse'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权访问该资源
           content:
             application/json:
               schema:
@@ -956,7 +956,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/GozeroTaskSyncerPostResponse'
         '403':
-          description: 内部接口禁止外部访问
+          description: 无权访问该资源
           content:
             application/json:
               schema:

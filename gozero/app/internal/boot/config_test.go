@@ -103,8 +103,8 @@ func TestGRPCClientConfigLoadedFromEnv(t *testing.T) {
 	if err := conf.LoadFromYamlBytes([]byte(expandEnvWithDefaults(string(content))), &c); err != nil {
 		t.Fatalf("解析 gRPC 客户端配置失败: %v", err)
 	}
-	if !c.GrpcClient.Enabled || c.GrpcClient.FallbackHTTP || c.GrpcClient.Timeout != 2500 {
-		t.Fatalf("gRPC 客户端环境变量配置未生效: %+v", c.GrpcClient)
+	if !c.Grpc.Client.Enabled || c.Grpc.Client.FallbackHTTP || c.Grpc.Client.Timeout != 30000 {
+		t.Fatalf("gRPC 客户端开关配置未生效或超时未使用 YAML 固定值 30000: %+v", c.Grpc.Client)
 	}
 }
 
@@ -122,7 +122,29 @@ func TestGRPCServerAndAccessLogConfigLoadedFromEnv(t *testing.T) {
 	if err := conf.LoadFromYamlBytes([]byte(expandEnvWithDefaults(string(content))), &c); err != nil {
 		t.Fatalf("解析 gRPC 配置失败: %v", err)
 	}
-	if !c.GrpcServer.Enabled || c.GrpcServer.Port != 18099 || !c.GrpcServer.AccessLog || !c.GrpcClient.AccessLog {
+	if !c.Grpc.Server.Enabled || c.Grpc.Server.Port != 18099 || !c.Grpc.Server.AccessLog || !c.Grpc.Client.AccessLog {
 		t.Fatalf("gRPC 服务端与 accessLog 环境变量未生效: %+v", c)
+	}
+}
+
+func TestGRPCClientTimeoutFixedInYaml(t *testing.T) {
+	content, err := os.ReadFile("../../etc/application.yaml")
+	if err != nil {
+		t.Fatalf("读取配置文件失败: %v", err)
+	}
+	if strings.Contains(string(content), "${GRPC_CLIENT_TIMEOUT") {
+		t.Fatal("yaml 中 gRPC timeout 应为固定数值 30000，不再使用环境变量占位")
+	}
+
+	t.Setenv("GRPC_CLIENT_TIMEOUT", "2500")
+	var c config.Config
+	if err := conf.LoadFromYamlBytes([]byte(expandEnvWithDefaults(string(content))), &c); err != nil {
+		t.Fatalf("解析固定 gRPC 超时失败: %v", err)
+	}
+	if c.Grpc.Client.Timeout != 30000 {
+		t.Fatalf("gRPC 超时应固定读取 yaml 30000ms，实际 %d", c.Grpc.Client.Timeout)
+	}
+	if c.Grpc.Client.MaxMessageSize != 33554432 || c.Grpc.Server.MaxMessageSize != 33554432 {
+		t.Fatalf("yaml 应显式配置服务端与客户端消息上限 33554432，实际 client=%d server=%d", c.Grpc.Client.MaxMessageSize, c.Grpc.Server.MaxMessageSize)
 	}
 }

@@ -4,16 +4,20 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"app/common/constants"
 	"app/common/keys"
+	"app/common/metrics"
 	"app/common/utils"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"go.opentelemetry.io/otel"
 	otelcodes "go.opentelemetry.io/otel/codes"
@@ -329,4 +333,353 @@ func TestResponseItemCountAndConnCloseIdempotent(t *testing.T) {
 	c.Close()
 	c.Close()
 	assert.Equal(t, 0, c.ConnCount())
+}
+
+func TestResolveTimeoutUsesHTTPRemoteCallFallback(t *testing.T) {
+	assert.Equal(t, 2*time.Second, resolveTimeout(Config{Timeout: 2 * time.Second, HTTPTimeout: 45 * time.Second}))
+	assert.Equal(t, 45*time.Second, resolveTimeout(Config{Timeout: 0, HTTPTimeout: 45 * time.Second}))
+	assert.Equal(t, 45*time.Second, resolveTimeout(Config{Timeout: -time.Second, HTTPTimeout: 45 * time.Second}))
+	assert.Equal(t, 30*time.Second, resolveTimeout(Config{}))
+	assert.Equal(t, int64(30000), NewClient(Config{}).timeoutMs(Config{}))
+
+	// Timeout 为 0 时实际 RPC deadline 沿用 HTTPTimeout，而非固定 3 秒
+	state := &bufServerState{mode: "block"}
+	c, _ := setupBufConnClient(t, Config{
+		Enabled: true, Timeout: 0, HTTPTimeout: 80 * time.Millisecond, ServiceName: "gozero",
+		TokenGenerator: func(int64, string) (string, error) { return "tok", nil },
+	}, state)
+	var out wrapperspb.StringValue
+	start := time.Now()
+	err := c.CallUnary(context.Background(), "spring", "/test.Echo/Ping", wrapperspb.String("x"), &out, CallOptions{})
+	assert.Equal(t, codes.DeadlineExceeded, status.Code(err))
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+func TestIsFallbackableErrorResourceExhaustedAndNonIdempotent(t *testing.T) {
+	assert.True(t, IsFallbackableError(status.Error(codes.ResourceExhausted, "msg size")))
+	assert.True(t, IsFallbackableError(&CallError{Target: "t", Err: status.Error(codes.ResourceExhausted, "msg size")}))
+	assert.False(t, IsFallbackableError(nil))
+	assert.False(t, IsFallbackableError(status.Error(codes.Internal, "err")))
+
+	c := NewClient(Config{Enabled: true, FallbackHTTP: true, TargetServiceName: "spring"})
+	// 只读遇到 ResourceExhausted 回退 HTTP
+	httpCalled := 0
+	res, err := CallWithFallback(context.Background(), c, "/test.Service/Big", CallOptions{Idempotent: true},
+		func(context.Context) (string, error) { return "", status.Error(codes.ResourceExhausted, "big") },
+		func(context.Context) (string, error) { httpCalled++; return "http-ok", nil })
+	assert.NoError(t, err)
+	assert.Equal(t, "http-ok", res)
+	assert.Equal(t, 1, httpCalled)
+
+	// 非幂等即使 ResourceExhausted 也不回退
+	_, err = CallWithFallback(context.Background(), c, "/test.Service/Write", CallOptions{Idempotent: false},
+		func(context.Context) (string, error) { return "", status.Error(codes.ResourceExhausted, "big") },
+		func(context.Context) (string, error) { httpCalled++; return "http-ok", nil })
+	assert.Equal(t, codes.ResourceExhausted, status.Code(err))
+	assert.Equal(t, 1, httpCalled)
+
+	// ErrGRPCDisabled 分支回退 HTTP，client 为 nil 与开关关闭直接走 HTTP
+	res, err = CallWithFallback(context.Background(), c, "/test.Service/Disabled", CallOptions{Idempotent: true},
+		func(context.Context) (string, error) { return "", ErrGRPCDisabled },
+		func(context.Context) (string, error) { return "http-disabled", nil })
+	assert.NoError(t, err)
+	assert.Equal(t, "http-disabled", res)
+	res, err = CallWithFallback(context.Background(), nil, "/test.Service/Nil", CallOptions{}, nil, func(context.Context) (string, error) { return "nil-client", nil })
+	assert.NoError(t, err)
+	assert.Equal(t, "nil-client", res)
+
+	// 普通非 status 错误摘要与寻址错误码文本可读
+	assert.Equal(t, "target_not_found", grpcCodeForLog(&TargetNotFoundError{ServiceName: "spring", Reason: "no instance"}))
+	assert.Equal(t, "no instance", grpcFailureSummary(&TargetNotFoundError{Reason: "no instance"}))
+	plainErr := errors.New("plain failure")
+	assert.Equal(t, "plain failure", grpcFailureSummary(plainErr))
+	assert.Equal(t, "plain failure", (&CallError{Target: "target", Err: plainErr}).Error())
+	assert.Equal(t, "target", TargetFromError(&CallError{Target: "target"}))
+}
+
+func TestTargetCacheTTLRoundRobinAndLazyEviction(t *testing.T) {
+	instA1 := grpcInst("10.0.0.1", "18081", true, true)
+	instA2 := grpcInst("10.0.0.2", "18082", true, true)
+	disc := &fakeDiscovery{instances: []model.Instance{instA1, instA2}}
+	c := NewClient(Config{Discovery: disc})
+	currentTime := time.Now()
+	c.now = func() time.Time { return currentTime }
+
+	got1, err1 := c.pickGRPCTarget("spring")
+	got2, err2 := c.pickGRPCTarget("spring")
+	assert.NoError(t, err1)
+	assert.NoError(t, err2)
+	assert.NotEqual(t, got1, got2)
+	disc.mu.Lock()
+	assert.Len(t, disc.params, 1, "5 秒 TTL 内只查询一次 Nacos")
+	disc.mu.Unlock()
+
+	// TTL 内即使实例变更也不查询 Nacos
+	_, err := c.getConn("10.0.0.1:18081")
+	assert.NoError(t, err)
+	_, err = c.getConn("10.0.0.2:18082")
+	assert.NoError(t, err)
+	assert.Equal(t, 2, c.ConnCount())
+	currentTime = currentTime.Add(4 * time.Second)
+	_, err = c.pickGRPCTarget("spring")
+	assert.NoError(t, err)
+	disc.mu.Lock()
+	assert.Len(t, disc.params, 1)
+	disc.instances = []model.Instance{grpcInst("10.0.0.3", "18083", true, true)}
+	disc.mu.Unlock()
+
+	// 过期刷新后不再出现在新目标集合中的 t1/t2 惰性关闭淘汰
+	currentTime = currentTime.Add(2 * time.Second)
+	newTarget, err := c.pickGRPCTarget("spring")
+	assert.NoError(t, err)
+	assert.Equal(t, "10.0.0.3:18083", newTarget)
+	assert.Equal(t, 0, c.ConnCount(), "旧 target 连接应在刷新后全部淘汰")
+
+	// 空目标刷新会淘汰全部本服务连接并返回 TargetNotFoundError，TTL 内缓存命中同样报错不重复查 Nacos
+	c2 := NewClient(Config{Discovery: &fakeDiscovery{instances: []model.Instance{instA1}}})
+	tNow := time.Now()
+	c2.now = func() time.Time { return tNow }
+	_, err = c2.pickGRPCTarget("spring")
+	assert.NoError(t, err)
+	_, err = c2.getConn("10.0.0.1:18081")
+	assert.NoError(t, err)
+	c2.mu.Lock()
+	c2.cfg.Discovery = &fakeDiscovery{instances: nil}
+	c2.mu.Unlock()
+	tNow = tNow.Add(6 * time.Second)
+	_, err = c2.pickGRPCTarget("spring")
+	assert.Error(t, err)
+	assert.Equal(t, 0, c2.ConnCount())
+	_, err = c2.pickGRPCTarget("spring")
+	var targetErr *TargetNotFoundError
+	assert.True(t, errors.As(err, &targetErr))
+
+	// nil 连接占位在 Close 时清理，now 为 nil 时回退 time.Now 正常寻址
+	c2.mu.Lock()
+	c2.conns["nil-conn"] = nil
+	c2.now = nil
+	c2.mu.Unlock()
+	c2.Close()
+	assert.Equal(t, 0, c2.ConnCount())
+}
+
+func TestTargetEvictionSkipsTargetsSharedWithOtherService(t *testing.T) {
+	shared := grpcInst("10.0.0.9", "18099", true, true)
+	discA := &fakeDiscovery{instances: []model.Instance{grpcInst("10.0.0.1", "18081", true, true), shared}}
+	discB := &fakeDiscovery{instances: []model.Instance{shared}}
+	c := NewClient(Config{Discovery: discA})
+	nowTime := time.Now()
+	c.now = func() time.Time { return nowTime }
+	_, err := c.pickGRPCTarget("spring")
+	assert.NoError(t, err)
+	c.Configure(Config{Discovery: discB})
+	_, err = c.pickGRPCTarget("nestjs")
+	assert.NoError(t, err)
+
+	_, err = c.getConn("10.0.0.1:18081")
+	assert.NoError(t, err)
+	_, err = c.getConn("10.0.0.9:18099")
+	assert.NoError(t, err)
+	assert.Equal(t, 2, c.ConnCount())
+
+	// A 刷新去掉 10.0.0.1，但保留共享的 10.0.0.9 因 B 仍引用而被保留
+	c.mu.Lock()
+	c.cfg.Discovery = discA
+	c.mu.Unlock()
+	discA.mu.Lock()
+	discA.instances = []model.Instance{shared}
+	discA.mu.Unlock()
+	nowTime = nowTime.Add(6 * time.Second)
+	_, err = c.pickGRPCTarget("spring")
+	assert.NoError(t, err)
+	assert.Equal(t, 1, c.ConnCount(), "仍被其它服务缓存引用的共享 target 不应被淘汰")
+
+	// 过期缓存目标同样由 TTL 控制，nil 接收方 Snapshot/ConnCount 安全
+	var nilClient *Client
+	assert.Equal(t, Config{}, nilClient.Snapshot())
+	assert.Equal(t, 0, nilClient.ConnCount())
+	assert.Equal(t, "spring", c.logTargetService(Config{TargetServiceName: "spring"}))
+}
+
+func TestClientConcurrentCacheRefreshAndClose(t *testing.T) {
+	disc := &fakeDiscovery{instances: []model.Instance{grpcInst("127.0.0.1", "18081", true, true), grpcInst("127.0.0.2", "18082", true, true)}}
+	c := NewClient(Config{Enabled: true, FallbackHTTP: true, Discovery: disc, TargetServiceName: "spring"})
+	var clock atomic.Int64
+	clock.Store(time.Now().UnixNano())
+	c.now = func() time.Time { return time.Unix(0, clock.Load()) }
+
+	var wg sync.WaitGroup
+	for g := 0; g < 12; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < 80; i++ {
+				if id%3 == 0 {
+					clock.Add(int64(2 * time.Second))
+					disc.mu.Lock()
+					if (i+id)%2 == 0 {
+						disc.instances = []model.Instance{grpcInst("127.0.0.1", "18081", true, true)}
+					} else {
+						disc.instances = []model.Instance{grpcInst("127.0.0.1", "18081", true, true), grpcInst("127.0.0.2", "18082", true, true)}
+					}
+					disc.mu.Unlock()
+				}
+				target, _ := c.pickGRPCTarget("spring")
+				if target != "" {
+					_, _ = c.getConn(target)
+				}
+				_ = c.Snapshot()
+				if i%17 == 0 {
+					c.Close()
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+	c.Close()
+	c.Close()
+	assert.Equal(t, 0, c.ConnCount())
+}
+
+func gatherFamilyValue(t *testing.T, familyName string, labels map[string]string) (float64, bool) {
+	t.Helper()
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatalf("采集指标失败: %v", err)
+	}
+	for _, fam := range families {
+		if fam.GetName() != familyName {
+			continue
+		}
+		for _, m := range fam.GetMetric() {
+			got := map[string]string{}
+			for _, lp := range m.GetLabel() {
+				got[lp.GetName()] = lp.GetValue()
+			}
+			match := true
+			for k, v := range labels {
+				if got[k] != v {
+					match = false
+					break
+				}
+			}
+			if !match {
+				continue
+			}
+			if m.GetCounter() != nil {
+				return m.GetCounter().GetValue(), true
+			}
+			if m.GetHistogram() != nil {
+				return float64(m.GetHistogram().GetSampleCount()), true
+			}
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+func TestGRPCPrometheusMetricsExportNamesLabelsAndValues(t *testing.T) {
+	rpcMetricsInitOnce.Do(metrics.Init)
+
+	// 确认默认注册表导出的 5 个精确指标名且无 _total_total
+	metrics.GRPCServerRequests.WithLabelValues("/test.Init/Warmup", "ok").Inc()
+	metrics.GRPCServerDuration.WithLabelValues("/test.Init/Warmup").Observe(0.01)
+	families, err := prometheus.DefaultGatherer.Gather()
+	assert.NoError(t, err)
+	seenNames := map[string]bool{}
+	for _, fam := range families {
+		seenNames[fam.GetName()] = true
+		assert.False(t, strings.HasSuffix(fam.GetName(), "_total_total"), "指标名不应叠加 _total_total")
+	}
+	for _, want := range []string{
+		"mix_grpc_client_requests_total",
+		"mix_grpc_client_request_duration_seconds",
+		"mix_grpc_fallback_total",
+		"mix_grpc_server_requests_total",
+		"mix_grpc_server_request_duration_seconds",
+	} {
+		assert.True(t, seenNames[want], "指标 %s 应被正确导出", want)
+	}
+
+	state := &bufServerState{}
+	c, _ := setupBufConnClient(t, Config{Enabled: true, FallbackHTTP: true, ServiceName: "gozero", TargetServiceName: "spring"}, state)
+	var out wrapperspb.StringValue
+	err = c.CallUnary(context.Background(), "spring", "/test.Echo/Ping", wrapperspb.String("ok"), &out, CallOptions{Idempotent: true})
+	assert.NoError(t, err)
+
+	// 失败尝试（NotFound）记 failure 与对应 grpc_code，即使不触发回退
+	state.mu.Lock()
+	state.mode = "fail"
+	state.mu.Unlock()
+	err = c.CallUnary(context.Background(), "spring", "/test.Echo/Ping", wrapperspb.String("x"), &out, CallOptions{Idempotent: true})
+	assert.Error(t, err)
+	state.mu.Lock()
+	state.mode = ""
+	state.mu.Unlock()
+
+	// 寻址失败记 unavailable 并触发回退计数
+	cNoTarget := NewClient(Config{Enabled: true, FallbackHTTP: true, TargetServiceName: "spring", Discovery: &fakeDiscovery{}})
+	err = cNoTarget.CallUnary(context.Background(), "spring", "/test.Metric/NoTarget", wrapperspb.String("x"), &out, CallOptions{Idempotent: true})
+	assert.Error(t, err)
+	_, err = CallWithFallback(context.Background(), cNoTarget, "/test.Metric/NoTarget", CallOptions{Idempotent: true},
+		func(context.Context) (string, error) {
+			return "", &TargetNotFoundError{ServiceName: "spring", Reason: "no healthy instance"}
+		},
+		func(context.Context) (string, error) { return "http-fallback-ok", nil })
+	assert.NoError(t, err)
+
+	succCount, ok := gatherFamilyValue(t, "mix_grpc_client_requests_total", map[string]string{
+		"target_service": "spring", "rpc_method": "/test.Echo/Ping", "grpc_code": "ok",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, succCount, float64(1))
+
+	notFoundCount, ok := gatherFamilyValue(t, "mix_grpc_client_requests_total", map[string]string{
+		"target_service": "spring", "rpc_method": "/test.Echo/Ping", "grpc_code": "not_found",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, notFoundCount, float64(1))
+
+	discoveryCount, ok := gatherFamilyValue(t, "mix_grpc_client_requests_total", map[string]string{
+		"target_service": "spring", "rpc_method": "/test.Metric/NoTarget", "grpc_code": "unavailable",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, discoveryCount, float64(1))
+
+	clientReqGRPC, ok := gatherFamilyValue(t, "mix_client_requests_total", map[string]string{
+		"target_service": "spring", "method": "gRPC", "outcome": "success",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, clientReqGRPC, float64(1))
+	clientFailGRPC, ok := gatherFamilyValue(t, "mix_client_requests_total", map[string]string{
+		"target_service": "spring", "method": "gRPC", "outcome": "failure",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, clientFailGRPC, float64(2), "NotFound 与寻址失败都应记为 gRPC failure")
+
+	durCount, ok := gatherFamilyValue(t, "mix_grpc_client_request_duration_seconds", map[string]string{
+		"target_service": "spring", "rpc_method": "/test.Echo/Ping",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, durCount, float64(1))
+
+	fbCount, ok := gatherFamilyValue(t, "mix_grpc_fallback_total", map[string]string{
+		"target_service": "spring", "rpc_method": "/test.Metric/NoTarget",
+	})
+	assert.True(t, ok)
+	assert.GreaterOrEqual(t, fbCount, float64(1))
+}
+
+var rpcMetricsInitOnce sync.Once
+
+func TestGRPCClientMaxMessageSizeResolutionAndPreserve(t *testing.T) {
+	assert.Equal(t, 32<<20, resolveMaxMessageSize(0))
+	assert.Equal(t, 32<<20, resolveMaxMessageSize(-1))
+	assert.Equal(t, 1024, resolveMaxMessageSize(1024))
+
+	pool := NewClient(Config{MaxMessageSize: 4096})
+	t.Cleanup(pool.Close)
+	pool.Configure(Config{Enabled: true})
+	assert.Equal(t, 4096, pool.Snapshot().MaxMessageSize)
+	assert.Equal(t, 4096, resolveMaxMessageSize(pool.Snapshot().MaxMessageSize))
 }

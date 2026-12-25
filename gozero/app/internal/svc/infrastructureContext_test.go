@@ -115,7 +115,7 @@ func stubNacosRetrySleep(t *testing.T) *int {
 
 	sleeps := 0
 	original := sleepBeforeNacosRetry
-	sleepBeforeNacosRetry = func(time.Duration) { sleeps++ }
+	sleepBeforeNacosRetry = func(context.Context, time.Duration) bool { sleeps++; return true }
 	t.Cleanup(func() { sleepBeforeNacosRetry = original })
 
 	return &sleeps
@@ -718,4 +718,161 @@ func TestMergeNacosGRPCMetadataKeepsIPPortAndSurvivesBackgroundRetry(t *testing.
 	assert.False(t, ic.MergeNacosGRPCMetadata(70000, logger))
 	invalidState := &nacosRegistrationState{valid: false}
 	assert.False(t, (&InfrastructureContext{NamingClient: fakeClient, nacosReg: invalidState}).MergeNacosGRPCMetadata(18082, logger))
+}
+
+// metadataRetryNamingClient 按失败次数控制 RegisterInstance 成败，并通过通道通知成功与调用次数
+type metadataRetryNamingClient struct {
+	naming_client.INamingClient
+	mu        sync.Mutex
+	calls     int
+	failTimes int
+	params    []vo.RegisterInstanceParam
+	okCh      chan struct{}
+}
+
+func (f *metadataRetryNamingClient) RegisterInstance(param vo.RegisterInstanceParam) (bool, error) {
+	f.mu.Lock()
+	f.calls++
+	callNo := f.calls
+	f.params = append(f.params, param)
+	fail := f.failTimes < 0 || callNo <= f.failTimes
+	f.mu.Unlock()
+	if fail {
+		return false, errors.New("nacos register transient error")
+	}
+	select {
+	case f.okCh <- struct{}{}:
+	default:
+	}
+	return true, nil
+}
+
+func (f *metadataRetryNamingClient) CloseClient() {}
+
+func (f *metadataRetryNamingClient) snapshot() (int, vo.RegisterInstanceParam) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls, f.params[len(f.params)-1]
+}
+
+// TestMergeNacosGRPCMetadataRetriesAfterInitialFailure 校验首次补写失败后后台退避重试直至成功且保留 IP、HTTP 端口与原元数据
+func TestMergeNacosGRPCMetadataRetriesAfterInitialFailure(t *testing.T) {
+	logger := newTestLogger(t)
+	origSleep := sleepBeforeNacosRetry
+	sleepBeforeNacosRetry = func(context.Context, time.Duration) bool { return true }
+	t.Cleanup(func() { sleepBeforeNacosRetry = origSleep })
+
+	origRunner := nacosBackgroundRunner
+	nacosBackgroundRunner = func(_ *utils.ZeroLogger, _ string, task func()) { go task() }
+	t.Cleanup(func() { nacosBackgroundRunner = origRunner })
+
+	fakeClient := &metadataRetryNamingClient{failTimes: 2, okCh: make(chan struct{}, 1)}
+	state := &nacosRegistrationState{
+		valid: true,
+		param: vo.RegisterInstanceParam{
+			Ip: "10.1.2.3", Port: 8082, ServiceName: "gozero", Metadata: map[string]string{"zone": "test"},
+		},
+	}
+	ic := &InfrastructureContext{NamingClient: fakeClient, nacosReg: state}
+	defer ic.Close()
+
+	assert.False(t, ic.MergeNacosGRPCMetadata(18082, logger), "首次同步补写失败应立即返回 false")
+	select {
+	case <-fakeClient.okCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("后台退避重试未在超时内补写成功")
+	}
+
+	calls, last := fakeClient.snapshot()
+	assert.Equal(t, 3, calls, "首次失败加两次重试后第三次成功")
+	assert.Equal(t, "10.1.2.3", last.Ip)
+	assert.Equal(t, uint64(8082), last.Port)
+	assert.Equal(t, "18082", last.Metadata[constants.GRPCInstanceMetadataPortKey])
+	assert.Equal(t, "test", last.Metadata["zone"])
+}
+
+// TestServiceContextCloseStopsNacosMetadataRetry 校验补写持续失败时去重启动单个后台任务且 ServiceContext.Close 立即终止重试
+func TestServiceContextCloseStopsNacosMetadataRetry(t *testing.T) {
+	logger := newTestLogger(t)
+	origSleep := sleepBeforeNacosRetry
+	waitEntered := make(chan struct{}, 1)
+	sleepBeforeNacosRetry = func(ctx context.Context, _ time.Duration) bool {
+		select {
+		case waitEntered <- struct{}{}:
+		default:
+		}
+		<-ctx.Done()
+		return false
+	}
+	t.Cleanup(func() { sleepBeforeNacosRetry = origSleep })
+
+	origRunner := nacosBackgroundRunner
+	tasksStarted := 0
+	taskDone := make(chan struct{}, 4)
+	var runnerMu sync.Mutex
+	nacosBackgroundRunner = func(_ *utils.ZeroLogger, _ string, task func()) {
+		runnerMu.Lock()
+		tasksStarted++
+		runnerMu.Unlock()
+		go func() {
+			defer func() { taskDone <- struct{}{} }()
+			task()
+		}()
+	}
+	t.Cleanup(func() { nacosBackgroundRunner = origRunner })
+
+	fakeClient := &metadataRetryNamingClient{failTimes: -1, okCh: make(chan struct{}, 1)}
+	state := &nacosRegistrationState{
+		valid: true,
+		param: vo.RegisterInstanceParam{Ip: "10.1.2.3", Port: 8082, ServiceName: "gozero"},
+	}
+	ic := &InfrastructureContext{NamingClient: fakeClient, nacosReg: state}
+	sc := &ServiceContext{InfrastructureContext: ic}
+
+	assert.False(t, ic.MergeNacosGRPCMetadata(18082, logger))
+	select {
+	case <-waitEntered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("后台重试应已进入退避等待")
+	}
+
+	// 重试进行中再次 Merge 失败不重复启动后台任务，且返回 false 表示尚未就绪
+	assert.False(t, ic.MergeNacosGRPCMetadata(18082, logger))
+	runnerMu.Lock()
+	assert.Equal(t, 1, tasksStarted)
+	runnerMu.Unlock()
+
+	sc.Close()
+	select {
+	case <-taskDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close 后后台重试协程应及时退出")
+	}
+	calls, _ := fakeClient.snapshot()
+	assert.Equal(t, 2, calls, "取消发生在退避等待阶段时不应再发起新的 RegisterInstance")
+
+	// 停止后再次调用 Merge 直接返回 false 不发起注册
+	assert.False(t, ic.MergeNacosGRPCMetadata(18082, logger))
+	callsAfter, _ := fakeClient.snapshot()
+	assert.Equal(t, 2, callsAfter)
+}
+
+func TestTryRegisterNacosInstanceContextCancelledBranches(t *testing.T) {
+	fakeClient := &metadataRetryNamingClient{failTimes: -1, okCh: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ok, err := tryRegisterNacosInstance(ctx, fakeClient, func() vo.RegisterInstanceParam { return vo.RegisterInstanceParam{} }, 5, nil)
+	assert.False(t, ok)
+	assert.Error(t, err)
+	fakeClient.mu.Lock()
+	calls := fakeClient.calls
+	fakeClient.mu.Unlock()
+	assert.Equal(t, 0, calls, "上下文已取消时不应发起 RegisterInstance")
+
+	// 退避等待被取消的分支
+	origSleep := sleepBeforeNacosRetry
+	sleepBeforeNacosRetry = func(context.Context, time.Duration) bool { return false }
+	t.Cleanup(func() { sleepBeforeNacosRetry = origSleep })
+	ok, _ = tryRegisterNacosInstance(context.Background(), fakeClient, func() vo.RegisterInstanceParam { return vo.RegisterInstanceParam{} }, 5, nil)
+	assert.False(t, ok)
 }

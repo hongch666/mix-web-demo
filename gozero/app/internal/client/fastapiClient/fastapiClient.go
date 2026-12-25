@@ -61,6 +61,7 @@ func NewFastapiClient(
 		tokenUtil:    tokenUtil,
 		rpcClient: rpcclient.NewClient(rpcclient.Config{
 			Timeout:           remoteCallConfig.Timeout,
+			HTTPTimeout:       remoteCallConfig.Timeout,
 			ServiceName:       constants.InternalTokenServiceName,
 			TargetServiceName: constants.FastapiServiceName,
 			Discovery:         nc,

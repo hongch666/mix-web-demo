@@ -168,7 +168,7 @@ func copyIntoReflect(dst protoreflect.Message, src proto.Message) {
 	proto.Merge(dst.Interface(), src)
 }
 
-// buildStructValue 将任意 Go 标量、map 或 slice 归一化为 google.protobuf.Value
+// buildStructValue 构造 google.protobuf.Value，动态数字底层为 double，仅 ±(2^53-1) 内整数精确；普通 int64 字段走原生整型不受影响
 func buildStructValue(raw any) (*structpb.Value, error) {
 	return structpb.NewValue(normalizeComposite(raw))
 }
@@ -323,7 +323,7 @@ func singleReflectToAny(fd protoreflect.FieldDescriptor, v protoreflect.Value) a
 	}
 }
 
-// structValueToAny 提取 google.protobuf.Value 为 Go 值，整数值浮点还原为 int64 避免大数与精度弱化
+// structValueToAny 提取 google.protobuf.Value 为 Go 值，double 安全整数范围 ±(2^53-1) 内的整数值还原为 int64，范围外或非整数保留 float64 并受 IEEE754 double 精度上限约束
 func structValueToAny(sv *structpb.Value) any {
 	if sv == nil {
 		return nil

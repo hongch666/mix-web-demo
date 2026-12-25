@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"app/common/auth"
 	"app/common/cache"
 	"app/common/client"
 	"app/common/constants"
@@ -54,22 +55,25 @@ func newClientContext(
 		gc := grpcConfigs[0]
 		timeout := time.Duration(gc.Timeout) * time.Millisecond
 		fc.ConfigureGRPC(fastapiClient.GRPCConfig{
-			Enabled:      gc.Enabled,
-			FallbackHTTP: gc.FallbackHTTP,
-			Timeout:      timeout,
-			AccessLog:    gc.AccessLog,
+			Enabled:        gc.Enabled,
+			FallbackHTTP:   gc.FallbackHTTP,
+			Timeout:        timeout,
+			AccessLog:      gc.AccessLog,
+			MaxMessageSize: gc.MaxMessageSize,
 		})
 		nc.ConfigureGRPC(nestjsClient.GRPCConfig{
-			Enabled:      gc.Enabled,
-			FallbackHTTP: gc.FallbackHTTP,
-			Timeout:      timeout,
-			AccessLog:    gc.AccessLog,
+			Enabled:        gc.Enabled,
+			FallbackHTTP:   gc.FallbackHTTP,
+			Timeout:        timeout,
+			AccessLog:      gc.AccessLog,
+			MaxMessageSize: gc.MaxMessageSize,
 		})
 		sc.ConfigureGRPC(springClient.GRPCConfig{
-			Enabled:      gc.Enabled,
-			FallbackHTTP: gc.FallbackHTTP,
-			Timeout:      timeout,
-			AccessLog:    gc.AccessLog,
+			Enabled:        gc.Enabled,
+			FallbackHTTP:   gc.FallbackHTTP,
+			Timeout:        timeout,
+			AccessLog:      gc.AccessLog,
+			MaxMessageSize: gc.MaxMessageSize,
 		})
 	}
 	return &ClientContext{
@@ -82,12 +86,13 @@ func newClientContext(
 // 创建 MiddlewareContext 实例，初始化服务级中间件依赖
 func newMiddlewareContext(
 	zLogger *utils.ZeroLogger,
-	adminChecker middleware.AdminChecker,
+	adminChecker auth.AdminChecker,
 	tokenUtil *utils.InternalTokenUtil,
 ) *MiddlewareContext {
 	return &MiddlewareContext{
 		UserContextMiddleware:     middleware.NewUserContextMiddleware().Handle,
 		AllowSelfMiddleware:       middleware.NewAllowSelfMiddleware(adminChecker, zLogger).Handle,
+		RequireAdminMiddleware:    middleware.NewRequireAdminMiddleware(adminChecker, zLogger).Handle,
 		RecoveryMiddleware:        middleware.NewRecoveryMiddleware(zLogger).Handle,
 		InternalServiceMiddleware: middleware.NewInternalServiceMiddleware(zLogger, tokenUtil).Handle,
 	}

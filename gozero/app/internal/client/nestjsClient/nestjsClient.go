@@ -16,10 +16,11 @@ import (
 
 // GRPCConfig NestJS 客户端 gRPC 开关、超时与回退参数
 type GRPCConfig struct {
-	Enabled      bool
-	FallbackHTTP bool
-	Timeout      time.Duration
-	AccessLog    bool
+	Enabled        bool
+	FallbackHTTP   bool
+	Timeout        time.Duration
+	AccessLog      bool
+	MaxMessageSize int
 }
 
 // NestjsClient NestJS 服务客户端，提供搜索历史等内部数据查询能力
@@ -49,6 +50,7 @@ func NewNestjsClient(
 		logger:       logger,
 		rpcClient: rpcclient.NewClient(rpcclient.Config{
 			Timeout:           remoteCallConfig.Timeout,
+			HTTPTimeout:       remoteCallConfig.Timeout,
 			ServiceName:       constants.InternalTokenServiceName,
 			TargetServiceName: constants.NestjsServiceName,
 			Discovery:         nc,
@@ -79,10 +81,11 @@ func (c *NestjsClient) ConfigureGRPC(cfg GRPCConfig) {
 		c.rpcClient = rpcclient.NewClient(rpcclient.Config{Discovery: c.namingClient, Logger: c.logger})
 	}
 	c.rpcClient.Configure(rpcclient.Config{
-		Enabled:      cfg.Enabled,
-		FallbackHTTP: cfg.FallbackHTTP,
-		Timeout:      cfg.Timeout,
-		AccessLog:    cfg.AccessLog,
+		Enabled:        cfg.Enabled,
+		FallbackHTTP:   cfg.FallbackHTTP,
+		Timeout:        cfg.Timeout,
+		AccessLog:      cfg.AccessLog,
+		MaxMessageSize: cfg.MaxMessageSize,
 	})
 }
 
