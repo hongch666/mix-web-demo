@@ -60,3 +60,41 @@ tests:
         exp_samples:
           - labels: 'mix:http_5xx:rate5m{service="nestjs"}'
             value: 0
+  - interval: 1m
+    input_series:
+      # 健康客户端标签：不应触发 MixGrpcDownstreamFailures / MixGrpcFallbackHigh
+      - series: 'mix_grpc_client_requests_total{service="fastapi",target_service="spring",rpc_method="/test.Svc/Ok",grpc_code="ok"}'
+        values: '0+20x20'
+      # 高失败与高回退客户端标签：5m 内总请求约 60 >= 10，失败率 25% > 10%，回退率 25% > 20%
+      - series: 'mix_grpc_client_requests_total{service="gozero",target_service="fastapi",rpc_method="/test.Svc/Bad",grpc_code="ok"}'
+        values: '0+9x20'
+      - series: 'mix_grpc_client_requests_total{service="gozero",target_service="fastapi",rpc_method="/test.Svc/Bad",grpc_code="unavailable"}'
+        values: '0+3x20'
+      - series: 'mix_grpc_fallback_total{service="gozero",target_service="fastapi",rpc_method="/test.Svc/Bad"}'
+        values: '0+3x20'
+      # 服务端内部错误：5m 内总请求 100 >= 20，internal 比例 10% > 5%；unauthenticated 不计入内部错误分子
+      - series: 'mix_grpc_server_requests_total{service="spring",rpc_method="/test.Svc/Internal",grpc_code="ok"}'
+        values: '0+18x20'
+      - series: 'mix_grpc_server_requests_total{service="spring",rpc_method="/test.Svc/Internal",grpc_code="internal"}'
+        values: '0+2x20'
+      # 仅参数/鉴权类错误的服务端标签：不应触发 MixGrpcServerInternalErrors
+      - series: 'mix_grpc_server_requests_total{service="fastapi",rpc_method="/test.Svc/AuthOnly",grpc_code="ok"}'
+        values: '0+15x20'
+      - series: 'mix_grpc_server_requests_total{service="fastapi",rpc_method="/test.Svc/AuthOnly",grpc_code="unauthenticated"}'
+        values: '0+20x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MixGrpcDownstreamFailures
+        exp_alerts:
+          - exp_labels: {service: gozero, target_service: fastapi, severity: warning}
+            exp_annotations: {summary: "gozero 调用 fastapi 的 gRPC 失败率超过 10%"}
+      - eval_time: 20m
+        alertname: MixGrpcFallbackHigh
+        exp_alerts:
+          - exp_labels: {service: gozero, target_service: fastapi, severity: warning}
+            exp_annotations: {summary: "gozero 到 fastapi 的 gRPC 回退 HTTP 比例超过 20%"}
+      - eval_time: 20m
+        alertname: MixGrpcServerInternalErrors
+        exp_alerts:
+          - exp_labels: {service: spring, rpc_method: "/test.Svc/Internal", severity: warning}
+            exp_annotations: {summary: "spring 的 /test.Svc/Internal gRPC 内部错误率超过 5%"}

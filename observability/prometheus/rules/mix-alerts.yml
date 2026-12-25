@@ -133,3 +133,42 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.service }} 的 MySQL 连接池持续繁忙"
+      - alert: MixGrpcDownstreamFailures
+        expr: |
+          (
+            sum by (service, target_service) (increase(mix_grpc_client_requests_total{grpc_code!="ok"}[5m]))
+            / clamp_min(sum by (service, target_service) (increase(mix_grpc_client_requests_total[5m])), 1) > 0.1
+          )
+          and on (service, target_service)
+          (sum by (service, target_service) (increase(mix_grpc_client_requests_total[5m])) >= 10)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 调用 {{ $labels.target_service }} 的 gRPC 失败率超过 10%"
+      - alert: MixGrpcFallbackHigh
+        expr: |
+          (
+            sum by (service, target_service) (increase(mix_grpc_fallback_total[5m]))
+            / clamp_min(sum by (service, target_service) (increase(mix_grpc_client_requests_total[5m])), 1) > 0.2
+          )
+          and on (service, target_service)
+          (sum by (service, target_service) (increase(mix_grpc_client_requests_total[5m])) >= 10)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 到 {{ $labels.target_service }} 的 gRPC 回退 HTTP 比例超过 20%"
+      - alert: MixGrpcServerInternalErrors
+        expr: |
+          (
+            sum by (service, rpc_method) (increase(mix_grpc_server_requests_total{grpc_code=~"internal|unknown|data_loss"}[5m]))
+            / clamp_min(sum by (service, rpc_method) (increase(mix_grpc_server_requests_total[5m])), 1) > 0.05
+          )
+          and on (service, rpc_method)
+          (sum by (service, rpc_method) (increase(mix_grpc_server_requests_total[5m])) >= 20)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 的 {{ $labels.rpc_method }} gRPC 内部错误率超过 5%"
