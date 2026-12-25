@@ -71,11 +71,6 @@ class Messages:
         return f"{service_name} API调用频率超限。请稍后重试。"
 
     @staticmethod
-    def LLM_CALL_FAILED(service_name: str) -> str:
-        """构造 LLM 调用失败的错误消息"""
-        return f"{service_name}调用失败"
-
-    @staticmethod
     def LLM_SERVICE_ERROR(service_name: str, error_message: str) -> str:
         """构造 LLM 服务异常的错误消息"""
         return f"{service_name}服务异常: {error_message}"

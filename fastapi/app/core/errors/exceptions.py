@@ -22,10 +22,6 @@ class BusinessException(Exception):
         self.error: str = error
         super().__init__(self.message)
 
-    def get_error_identifier(self) -> str:
-        """获取错误标识"""
-        return self.error
-
     # 便捷构造函数
 
     @staticmethod
