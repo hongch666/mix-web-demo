@@ -140,9 +140,6 @@ mkdir -p "$TMP_DIR/go" "$TMP_DIR/py"
 GO_RPC_ROOT="$WORKDIR/gozero/app/internal/rpc"
 if [ -z "$TARGET_PROVIDER" ]; then
   find "$GO_RPC_ROOT" -type f -name '*.pb.go' -delete 2>/dev/null || true
-elif [ "$TARGET_PROVIDER" = "fastapi" ]; then
-  find "$GO_RPC_ROOT/fastapi" -type f -name '*.pb.go' -delete 2>/dev/null || true
-  rm -f "$GO_RPC_ROOT/searchpb/"*.pb.go 2>/dev/null || true
 else
   find "$GO_RPC_ROOT/$TARGET_PROVIDER" -type f -name '*.pb.go' -delete 2>/dev/null || true
 fi

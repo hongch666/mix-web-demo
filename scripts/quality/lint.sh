@@ -53,6 +53,20 @@ lint_unused_constants() {
     return 0
 }
 
+# Proto go_package 与 GoZero 生成产物目录结构检查（防止契约生成到 <?>/<provider>/<domain>pb 之外）
+lint_proto_go_package() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/proto-go-package.py"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/proto-go-package.py"
+        return
+    fi
+    print_warn "未检测到 python，跳过 Proto 目录结构检查"
+    return 0
+}
+
 # 控制器返回类型检查（spring）：禁止匿名 Map，确需动态结构时须显式豁免，python 缺失时跳过
 lint_controller_vo() {
     if command -v python >/dev/null 2>&1; then
@@ -271,6 +285,8 @@ lint_gozero() {
     lint_internal_client_contracts || return 1
     print_info "检查 GoZero YAML 注释规范（段标题、行内注释格式、中文标点）..."
     lint_yaml_comments gozero || return 1
+    print_info "检查 Proto go_package 与 GoZero 生成产物目录结构..."
+    lint_proto_go_package || return 1
     print_info "检查 GoZero 常量文件规范（成员注释与分类注释）..."
     lint_constants "$WORKDIR/gozero/app/common/constants" || return 1
     print_info "检查 GoZero 未使用常量（成员引用）..."

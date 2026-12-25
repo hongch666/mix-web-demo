@@ -20,3 +20,6 @@ breaking:
       - proto/fastapi/task/task.proto
       - proto/gozero/task/task.proto
       - proto/nestjs/task/task.proto
+    # search.proto 历史 go_package 为 app/internal/rpc/searchpb，现归位到 app/internal/rpc/fastapi/searchpb，仅豁免本次目录归位（proto 包名与 wire 路径不变）
+    FILE_SAME_GO_PACKAGE:
+      - proto/fastapi/search/search.proto
