@@ -20,13 +20,18 @@ export class UploadGrpcRegistrar {
     private readonly uploadService: UploadService,
     registry: GrpcHandlerRegistry,
   ) {
-    registry.register("UploadFile", async (_params, body) => {
-      const dto = (await this.validationPipe.transform(body, {
-        type: "body",
-        metatype: UploadDto,
-        data: undefined,
-      })) as UploadDto;
-      return await this.uploadService.uploadFile(dto.localFile, dto.ossFile);
-    });
+    registry.register(
+      "UploadFile",
+      async (_params, body) => {
+        const dto = (await this.validationPipe.transform(body, {
+          type: "body",
+          metatype: UploadDto,
+          data: undefined,
+        })) as UploadDto;
+        return await this.uploadService.uploadFile(dto.localFile, dto.ossFile);
+      },
+      undefined,
+      "nestjs.file.FileInternalService",
+    );
   }
 }

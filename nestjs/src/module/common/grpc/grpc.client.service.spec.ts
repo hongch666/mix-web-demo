@@ -4,9 +4,11 @@ import { propagation } from "@opentelemetry/api";
 import { ConfigService } from "@nestjs/config";
 import { ClsService } from "nestjs-cls";
 import { BusinessException } from "src/common/exceptions";
+import { GrpcConstants, Messages } from "src/common/constants";
 import { InternalTokenUtil } from "src/common/utils";
 import { LoggerService } from "src/module/common/logger";
 import { NacosService } from "src/module/common/nacos";
+import { metricsRegistry } from "src/module/common/telemetry";
 import type { GrpcClientRequestOptions } from "./grpc.interface";
 import { GrpcClientService } from "./grpc.client.service";
 
@@ -287,9 +289,9 @@ describe("GrpcClientService callJson 回退与错误映射", () => {
     ]);
   });
 
-  it("未显式启用 gRPC 时直接走 HTTP 分支", async () => {
+  it("grpc.client.enabled=false 时直接走 HTTP 分支，未配置时默认 true 与 yaml 一致", async () => {
     const { service, nacosService } = createHarness({
-      "grpc.client.enabled": undefined,
+      "grpc.client.enabled": "false",
     });
     const executeSpy = jest.spyOn(service, "executeUnary");
     const httpFallback = jest.fn().mockResolvedValue({ code: 200, data: 1 });
@@ -301,6 +303,15 @@ describe("GrpcClientService callJson 回退与错误映射", () => {
     });
     expect(executeSpy).not.toHaveBeenCalled();
     expect(nacosService.getServiceInstances).not.toHaveBeenCalled();
+
+    for (const value of ["1", "yes", undefined, true]) {
+      const { service: s } = createHarness({ "grpc.client.enabled": value });
+      expect(s.isClientEnabled()).toBe(true);
+    }
+    for (const value of ["false", "0", "no", "off", false]) {
+      const { service: s } = createHarness({ "grpc.client.enabled": value });
+      expect(s.isClientEnabled()).toBe(false);
+    }
   });
 
   it("只读幂等接口在 UNAVAILABLE 与 DEADLINE_EXCEEDED 时回退 HTTP 并打 L8 WARNING", async () => {
@@ -333,7 +344,7 @@ describe("GrpcClientService callJson 回退与错误映射", () => {
     expect(String(l8Lines[0]?.[0])).toContain("ok=true");
   });
 
-  it("寻址失败时打 L6 WARNING（target=none）并按只读规则回退或抛 503", async () => {
+  it("寻址失败时打 L6 WARNING（reason=discovery_not_found），幂等与非幂等在开关开启时均回退，开关关闭抛 503", async () => {
     const { service, nacosService, logger } = createHarness();
     nacosService.getServiceInstances.mockResolvedValue([
       { ip: "10.0.0.1", healthy: true, enabled: true, metadata: {} },
@@ -351,14 +362,43 @@ describe("GrpcClientService callJson 回退与错误映射", () => {
       )?.[0],
     );
     expect(l6Line).toContain("target=none");
+    expect(l6Line).toContain("reason=discovery_not_found");
     expect(l6Line).toContain("next=fallback_http");
     expect(l6Line).toContain("/spring.user.UserInternalService/GetUserById");
 
-    const writeFallback = jest.fn();
+    // 非幂等写在寻址失败（请求未发出）时同样允许回退 HTTP
+    const writeFallback = jest
+      .fn()
+      .mockResolvedValue({ code: 200, data: "write-http" });
     await expect(
       service.callJson(baseRequest({ idempotent: false }), writeFallback),
+    ).resolves.toEqual({ code: 200, data: "write-http" });
+    expect(writeFallback).toHaveBeenCalledTimes(1);
+
+    // Nacos 查询实例异常导致无目标时，非幂等写同样回退
+    nacosService.getServiceInstances.mockRejectedValueOnce(
+      new Error("nacos timeout"),
+    );
+    await expect(
+      service.callJson(baseRequest({ idempotent: false }), writeFallback),
+    ).resolves.toEqual({ code: 200, data: "write-http" });
+    expect(writeFallback).toHaveBeenCalledTimes(2);
+
+    // fallbackHttp=false 时非幂等寻址失败不回退，直接抛 503
+    const { service: noFallbackService, nacosService: noFallbackNacos } =
+      createHarness({
+        "grpc.client.fallbackHttp": false,
+      });
+    noFallbackNacos.getServiceInstances.mockResolvedValue([
+      { ip: "10.0.0.1", healthy: true, enabled: true, metadata: {} },
+    ]);
+    await expect(
+      noFallbackService.callJson(
+        baseRequest({ idempotent: false }),
+        writeFallback,
+      ),
     ).rejects.toMatchObject({ status: 503 });
-    expect(writeFallback).not.toHaveBeenCalled();
+    expect(writeFallback).toHaveBeenCalledTimes(2);
   });
 
   it("业务 NOT_FOUND 与 INVALID_ARGUMENT 不回退 HTTP，映射为原 HTTP 状态 BusinessException", async () => {
@@ -467,5 +507,361 @@ describe("GrpcClientService callJson 回退与错误映射", () => {
         String(args[0]).includes("ok=false"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("GrpcClientService 补充回退、脱敏、缓存淘汰与指标分支", () => {
+  it("RESOURCE_EXHAUSTED 幂等读可回退 HTTP，非幂等写不回退", async () => {
+    const { service } = createHarness();
+    const fallback = jest
+      .fn()
+      .mockResolvedValue({ code: 200, data: "http-ok" });
+    jest.spyOn(service, "executeUnary").mockRejectedValue(
+      Object.assign(new Error("8 RESOURCE_EXHAUSTED"), {
+        code: grpc.status.RESOURCE_EXHAUSTED,
+        details: "Message size exceeds limit at 10.1.1.1:18081",
+      }),
+    );
+
+    const readRes = await service.callJson(baseRequest(), fallback);
+    expect(readRes.data).toBe("http-ok");
+    expect(fallback).toHaveBeenCalledTimes(1);
+
+    await expect(
+      service.callJson(baseRequest({ idempotent: false }), fallback),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(fallback).toHaveBeenCalledTimes(1);
+
+    const { service: noFb } = createHarness({
+      "grpc.client.fallbackHttp": false,
+    });
+    jest.spyOn(noFb, "executeUnary").mockRejectedValue(
+      Object.assign(new Error("8 RESOURCE_EXHAUSTED"), {
+        code: grpc.status.RESOURCE_EXHAUSTED,
+        details: "quota exceeded",
+      }),
+    );
+    const noFbFallback = jest.fn();
+    await expect(
+      noFb.callJson(baseRequest(), noFbFallback),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(noFbFallback).not.toHaveBeenCalled();
+  });
+
+  it("非幂等写在 UNAVAILABLE 与业务错误时不回退 HTTP，非幂等超时 message 不透传内网 IP 与 ECONNREFUSED", async () => {
+    const { service, logger } = createHarness();
+    const fallback = jest.fn();
+    const secretDetails =
+      "14 UNAVAILABLE: connect ECONNREFUSED 10.77.88.99:18081";
+    jest.spyOn(service, "executeUnary").mockRejectedValue(
+      Object.assign(new Error("14 UNAVAILABLE"), {
+        code: grpc.status.UNAVAILABLE,
+        details: secretDetails,
+      }),
+    );
+    await expect(
+      service.callJson(baseRequest({ idempotent: false }), fallback),
+    ).rejects.toMatchObject({
+      message: Messages.SERVICE_CALL_FAILED_RETRY_LATER("spring"),
+    });
+    expect(fallback).not.toHaveBeenCalled();
+    // 原始 details 写入内部 logger 供排查
+    expect(
+      logger.warning.mock.calls.some((c) =>
+        String(c[0]).includes("ECONNREFUSED 10.77.88.99"),
+      ),
+    ).toBe(true);
+
+    jest.spyOn(service, "executeUnary").mockRejectedValueOnce(
+      Object.assign(new Error("4 DEADLINE_EXCEEDED"), {
+        code: grpc.status.DEADLINE_EXCEEDED,
+        details: "deadline exceeded dialing 10.1.2.3:18081",
+      }),
+    );
+    const deadlineError = await service
+      .callJson(baseRequest({ idempotent: false }), fallback)
+      .catch((err: unknown) => err as BusinessException);
+    expect(deadlineError).toMatchObject({ status: 504 });
+    expect(deadlineError.message).not.toContain("10.1.2.3");
+    expect(deadlineError.message).not.toContain("ECONNREFUSED");
+    expect(deadlineError.message).toBe(
+      Messages.SERVICE_CALL_FAILED_RETRY_LATER("spring"),
+    );
+    expect(fallback).not.toHaveBeenCalled();
+
+    // fallbackHttp=false 时幂等读遇 UNAVAILABLE 也不回退且脱敏
+    const { service: strictService } = createHarness({
+      "grpc.client.fallbackHttp": false,
+    });
+    jest.spyOn(strictService, "executeUnary").mockRejectedValueOnce(
+      Object.assign(new Error("unavail"), {
+        code: grpc.status.UNAVAILABLE,
+        details: "socket hang up 192.168.1.55:18081 ECONNREFUSED",
+      }),
+    );
+    const strictError = await strictService
+      .callJson(baseRequest(), fallback)
+      .catch((err: unknown) => err as BusinessException);
+    expect(strictError.message).not.toContain("192.168.1.55");
+    expect(strictError.message).not.toContain("ECONNREFUSED");
+    expect(strictError.message).not.toContain("socket hang up");
+  });
+
+  it("本地方法描述加载失败两种分支均抛 502 安全文案并记 internal 指标", async () => {
+    const { service, logger } = createHarness();
+    await expect(
+      service.callJson(
+        baseRequest({ serviceFullName: "no.such.Service" }),
+        jest.fn(),
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+    await expect(
+      service.callJson(baseRequest({ rpcName: "NotExistRpc" }), jest.fn()),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(
+      logger.error.mock.calls.filter((c) =>
+        String(c[0]).includes("LOCAL_LOAD_ERROR"),
+      ),
+    ).toHaveLength(2);
+
+    expect(
+      service.getMethodDefinition(
+        "spring.user.UserInternalService",
+        "GetUserById",
+      ),
+    ).toBeDefined();
+    expect(() => service.getMethodDefinition("no.such.Service", "X")).toThrow(
+      /service not found/,
+    );
+    expect(() =>
+      service.getMethodDefinition("spring.user.UserInternalService", "NoRpc"),
+    ).toThrow(/method not found/);
+  });
+
+  it("executeUnary 对回调 error 执行 reject，对 undefined 响应值解析为空对象", async () => {
+    const { service } = createHarness();
+    const methodDef = service.getMethodDefinition(
+      "spring.user.UserInternalService",
+      "GetUserById",
+    );
+    const rpcError = Object.assign(new Error("rpc failed"), {
+      code: grpc.status.INTERNAL,
+    });
+    const makeUnary = jest
+      .fn()
+      .mockImplementationOnce((_m, _s, _d, _p, _md, _o, cb) => cb(rpcError))
+      .mockImplementationOnce((_m, _s, _d, _p, _md, _o, cb) =>
+        cb(null, undefined),
+      );
+    jest.spyOn(service, "getOrCreateClient").mockReturnValue({
+      makeUnaryRequest: makeUnary,
+    } as unknown as grpc.Client);
+    await expect(
+      service.executeUnary("t:1", methodDef, {}, new grpc.Metadata(), 1000),
+    ).rejects.toBe(rpcError);
+    await expect(
+      service.executeUnary("t:1", methodDef, {}, new grpc.Metadata(), 1000),
+    ).resolves.toEqual({});
+  });
+
+  it("buildMetadata 在无用户上下文时生成系统调用令牌并跳过空可选项与非字符串自定义头", async () => {
+    const { service, tokenUtil } = createHarness();
+    const md = await service.buildMetadata(
+      baseRequest({
+        headers: { "x-num": 123 as unknown as string, "x-ok": "yes" },
+      }),
+    );
+    expect(tokenUtil.generateInternalToken).toHaveBeenCalledWith(-1, "nestjs");
+    expect(md.get("x-user-id")).toEqual(["0"]);
+    expect(md.get("x-username")).toEqual(["system"]);
+    expect(md.get("x-session-id")).toEqual([]);
+    expect(md.get("x-num")).toEqual([]);
+    expect(md.get("x-ok")).toEqual(["yes"]);
+  });
+
+  it("消息长度默认 32 MiB 且支持配置覆盖，resolveTarget 在查询异常时抛寻址错误", async () => {
+    const { service } = createHarness();
+    expect(
+      service.getMaxMessageLength(GrpcConstants.CONFIG_CLIENT_MAX_MESSAGE_SIZE),
+    ).toBe(32 * 1024 * 1024);
+    const opts = (
+      service as unknown as { buildChannelOptions(): Record<string, number> }
+    ).buildChannelOptions();
+    expect(opts["grpc.max_receive_message_length"]).toBe(33554432);
+    expect(opts["grpc.max_send_message_length"]).toBe(33554432);
+
+    const { service: custom } = createHarness({
+      [GrpcConstants.CONFIG_CLIENT_MAX_MESSAGE_SIZE]: 64 * 1024 * 1024,
+    });
+    expect(
+      custom.getMaxMessageLength(GrpcConstants.CONFIG_CLIENT_MAX_MESSAGE_SIZE),
+    ).toBe(67108864);
+
+    const { service: failing, nacosService: failingNacos } = createHarness();
+    failingNacos.getServiceInstances.mockRejectedValueOnce(
+      new Error("nacos err"),
+    );
+    await expect(failing.resolveTarget("spring")).rejects.toThrow(
+      /nacos lookup failed/,
+    );
+  });
+
+  it("寻址刷新时关闭不在健康列表的旧 target 客户端并保留活跃客户端，闲置超 10 分钟连接也被清理", async () => {
+    const { service, nacosService } = createHarness();
+    nacosService.getServiceInstances.mockResolvedValue([
+      {
+        ip: "10.0.0.1",
+        healthy: true,
+        enabled: true,
+        metadata: { grpc_port: "18081" },
+      },
+      {
+        ip: "10.0.0.2",
+        healthy: true,
+        enabled: true,
+        metadata: { grpc_port: "18082" },
+      },
+    ]);
+    // 先让 service 解析出两个目标，关联到 spring 服务
+    await service.resolveTarget("spring");
+    const keep = service.getOrCreateClient("10.0.0.1:18081");
+    const stale = service.getOrCreateClient("10.0.0.2:18082");
+    const keepClose = jest.spyOn(keep, "close");
+    const staleClose = jest.spyOn(stale, "close");
+    // 刷新一次使两个已缓存连接均记录归属 service
+    await service.resolveTarget("spring");
+
+    // 实例列表刷新后 10.0.0.2 下线
+    nacosService.getServiceInstances.mockResolvedValue([
+      {
+        ip: "10.0.0.1",
+        healthy: true,
+        enabled: true,
+        metadata: { grpc_port: "18081" },
+      },
+    ]);
+    const resolved = await service.resolveTarget("spring");
+    expect(resolved.target).toBe("10.0.0.1:18081");
+    expect(staleClose).toHaveBeenCalledTimes(1);
+    expect(keepClose).not.toHaveBeenCalled();
+    expect(service.getOrCreateClient("10.0.0.1:18081")).toBe(keep);
+
+    // 闲置过期连接清理（含 close 抛错容错分支），仅 idle 连接过期不影响刚刷新的 keep
+    const idle = service.getOrCreateClient("10.0.0.9:18089");
+    const idleClose = jest.spyOn(idle, "close").mockImplementation(() => {
+      throw new Error("close fail");
+    });
+    await service.resolveTarget("spring");
+    service.pruneClients("other-service", [], Date.now() + 1000);
+    expect(keepClose).not.toHaveBeenCalled();
+    // 手动推进 now 模拟超过 10 分钟未使用
+    const future = Date.now() + GrpcConstants.CHANNEL_IDLE_TIMEOUT_MS + 10_000;
+    service.pruneClients(undefined, undefined, future);
+    expect(idleClose).toHaveBeenCalledTimes(1);
+    expect(keepClose).toHaveBeenCalledTimes(1);
+    keepClose.mockClear();
+
+    // 寻址结果为空时旧连接也被清理（此处 keep 已被闲置清理移除，先重建再验证空列表清理）
+    const keep2 = service.getOrCreateClient("10.0.0.1:18081");
+    const keep2Close = jest.spyOn(keep2, "close");
+    await service.resolveTarget("spring");
+    nacosService.getServiceInstances.mockResolvedValue([]);
+    await expect(service.resolveTarget("spring")).rejects.toThrow(
+      /no healthy instance/,
+    );
+    expect(keep2Close).toHaveBeenCalledTimes(1);
+
+    // onModuleDestroy 对 close 抛错的连接容错
+    const errClient = service.getOrCreateClient("10.0.0.10:18090");
+    jest.spyOn(errClient, "close").mockImplementation(() => {
+      throw new Error("close fail");
+    });
+    expect(() => service.onModuleDestroy()).not.toThrow();
+  });
+
+  it("客户端 5 个专属指标准确命名注册到 metricsRegistry，标签与计数及联动 clientRequests 正确", async () => {
+    const svcName = "grpc-metric-check";
+    const expectedRpcPath = "/spring.user.UserInternalService/GetUserById";
+    const { service, nacosService } = createHarness();
+    jest.spyOn(service, "executeUnary").mockResolvedValue({ data: { ok: 1 } });
+    await service.callJson(baseRequest({ serviceName: svcName }), jest.fn());
+
+    jest.spyOn(service, "executeUnary").mockRejectedValueOnce(
+      Object.assign(new Error("unavail"), {
+        code: grpc.status.UNAVAILABLE,
+        details: "down at 10.0.0.8",
+      }),
+    );
+    const httpFallback = jest.fn().mockResolvedValue({ code: 200, data: "fb" });
+    await service.callJson(baseRequest({ serviceName: svcName }), httpFallback);
+
+    // 寻址失败也记一次 failure / unavailable
+    nacosService.getServiceInstances.mockResolvedValueOnce([]);
+    await service.callJson(baseRequest({ serviceName: svcName }), httpFallback);
+
+    const names = [
+      "mix_grpc_client_requests_total",
+      "mix_grpc_client_request_duration_seconds",
+      "mix_grpc_fallback_total",
+      "mix_grpc_server_requests_total",
+      "mix_grpc_server_request_duration_seconds",
+    ];
+    for (const name of names) {
+      expect(metricsRegistry.getSingleMetric(name)).toBeDefined();
+    }
+
+    const clientMetric = await metricsRegistry
+      .getSingleMetric("mix_grpc_client_requests_total")
+      ?.get();
+    const findVal = (code: string): number =>
+      clientMetric?.values.find(
+        (v) =>
+          v.labels.target_service === svcName &&
+          v.labels.rpc_method === expectedRpcPath &&
+          v.labels.grpc_code === code,
+      )?.value ?? 0;
+    expect(findVal("ok")).toBe(1);
+    expect(findVal("unavailable")).toBe(2);
+
+    const fallbackMetric = await metricsRegistry
+      .getSingleMetric("mix_grpc_fallback_total")
+      ?.get();
+    const fallbackVal =
+      fallbackMetric?.values.find(
+        (v) =>
+          v.labels.target_service === svcName &&
+          v.labels.rpc_method === expectedRpcPath,
+      )?.value ?? 0;
+    expect(fallbackVal).toBe(2);
+
+    // 联动指标 method="gRPC" outcome=success/failure 有写入
+    const linkMetric = await metricsRegistry
+      .getSingleMetric("mix_client_requests_total")
+      ?.get();
+    const linkSuccess =
+      linkMetric?.values.find(
+        (v) =>
+          v.labels.target_service === svcName &&
+          v.labels.method === "gRPC" &&
+          v.labels.outcome === "success",
+      )?.value ?? 0;
+    const linkFailure =
+      linkMetric?.values.find(
+        (v) =>
+          v.labels.target_service === svcName &&
+          v.labels.method === "gRPC" &&
+          v.labels.outcome === "failure",
+      )?.value ?? 0;
+    expect(linkSuccess).toBe(1);
+    expect(linkFailure).toBe(2);
+
+    const text = await metricsRegistry.metrics();
+    expect(text).toContain("mix_grpc_client_requests_total{");
+    expect(text).toContain("mix_grpc_fallback_total{");
+    expect(text).toContain("mix_grpc_client_request_duration_seconds_bucket{");
+    expect(text).not.toContain(
+      "mix_grpc_client_request_duration_seconds_seconds",
+    );
+    expect(text).not.toContain("mix_grpc_client_requests_total_total");
   });
 });

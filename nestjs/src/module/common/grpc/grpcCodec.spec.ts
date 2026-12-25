@@ -1,7 +1,10 @@
 import type * as grpc from "@grpc/grpc-js";
+import { Types } from "mongoose";
+import { transformResponseKeys } from "src/common/utils";
 import {
   fromProtoMessage,
   getGrpcPackageDefinition,
+  normalizeBsonValue,
   resolveGrpcMessageNames,
   toProtoMessage,
   unwrapGrpcListValue,
@@ -173,18 +176,6 @@ const SERVER_RPC_CASES: RpcSampleCase[] = [
       body: { local_file: "/tmp/a.docx", oss_file: "docs/a.docx" },
     },
     responseData: "https://oss.example.com/docs/a.docx",
-  },
-  {
-    fullServiceName: "nestjs.task.TaskInternalService",
-    rpcName: "TriggerApiLogCleanup",
-    requestObj: {},
-    responseData: undefined,
-  },
-  {
-    fullServiceName: "nestjs.task.TaskInternalService",
-    rpcName: "TriggerOssCleanup",
-    requestObj: {},
-    responseData: undefined,
   },
 ];
 
@@ -464,10 +455,8 @@ describe("grpcCodec 基础转换器", () => {
       toProtoMessage("spring.user.GetUserByIdRequest", { id: 12 }),
     ).toEqual({ id: 12 });
     expect(
-      toProtoMessage("fastapi.task.TriggerNeo4jSyncRequest", {
-        force_full: false,
-      }),
-    ).toEqual({ force_full: false });
+      toProtoMessage("spring.user.GetUserByIdRequest", { id: 34 }),
+    ).toEqual({ id: 34 });
 
     // map<string, string>
     const mps = toProtoMessage(
@@ -547,8 +536,8 @@ describe("grpcCodec 基础转换器", () => {
 describe("强类型 gRPC 契约二进制编解码自洽性", () => {
   const pkg = getGrpcPackageDefinition();
 
-  it("5 个 NestJS 服务端 service 共 18 个 RPC 描述符与索引齐全且真实二进制往返成功", () => {
-    expect(SERVER_RPC_CASES).toHaveLength(18);
+  it("4 个 NestJS 服务端 service 共 16 个 RPC 描述符与索引齐全且真实二进制往返成功", () => {
+    expect(SERVER_RPC_CASES).toHaveLength(16);
     for (const item of SERVER_RPC_CASES) {
       const service = pkg[item.fullServiceName] as unknown as Record<
         string,
@@ -689,3 +678,236 @@ describe("强类型 gRPC 契约二进制编解码自洽性", () => {
     expect(wcDecoded.data ?? null).toBeNull();
   });
 });
+
+describe("BSON/Date/Buffer 生产管道归一化与防静默吞数据", () => {
+  const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+  it("SyncArticleLogs 经真实 responseSerialize/Deserialize 管道后 Date 为合法 ISO、ObjectId 为 hex 且 content 无损", () => {
+    const pkg = getGrpcPackageDefinition();
+    const svc = pkg["nestjs.log.LogInternalService"] as unknown as Record<
+      string,
+      grpc.MethodDefinition<Record<string, unknown>, Record<string, unknown>>
+    >;
+    const md = svc.SyncArticleLogs as grpc.MethodDefinition<
+      Record<string, unknown>,
+      Record<string, unknown>
+    >;
+    const createdDate = new Date("2026-12-24T10:20:30.000Z");
+    const objectId = new Types.ObjectId();
+    const content1 = { title: "标题", count: 2, nested: { ok: true } };
+    const content2 = { tags: ["a", "b"] };
+
+    // 模拟生产服务端完整链路：transformResponseKeys → toProtoMessage → responseSerialize/Deserialize → fromProtoMessage
+    const data = {
+      list: [
+        {
+          _id: objectId,
+          article_id: 9,
+          content: content1,
+          createdAt: createdDate,
+        },
+        {
+          _id: new Types.ObjectId().toHexString(),
+          content: content2,
+          createdAt: "2026-12-25T00:00:00.000Z",
+        },
+      ],
+      next_cursor: "cursor-2",
+    };
+    const transformedData = transformResponseKeys(data) as Record<
+      string,
+      unknown
+    >;
+    const wireResp = toProtoMessage("nestjs.log.SyncArticleLogsResponse", {
+      data: {
+        list: transformedData.list,
+        next_cursor: transformedData.next_cursor,
+      },
+    });
+    const buf = md.responseSerialize(wireResp);
+    const decodedWire = md.responseDeserialize(buf);
+    const decoded = fromProtoMessage(
+      "nestjs.log.SyncArticleLogsResponse",
+      decodedWire,
+    );
+    const list = (decoded.data as Record<string, unknown>).list as Array<
+      Record<string, unknown>
+    >;
+
+    expect(typeof list[0]?.created_at).toBe("string");
+    const iso = list[0]?.created_at as string;
+    expect(iso).toContain("T");
+    expect(iso).toContain("Z");
+    expect(iso).not.toContain("GMT");
+    expect(ISO_PATTERN.test(iso)).toBe(true);
+    // 模拟 FastAPI datetime.fromisoformat 解析：非 ISO 会回落 1970-01-01 纪元时间
+    const fastApiParsed = ISO_PATTERN.test(iso)
+      ? new Date(iso)
+      : new Date("1970-01-01T00:00:00.000Z");
+    expect(fastApiParsed.toISOString()).toBe(createdDate.toISOString());
+    expect(fastApiParsed.getFullYear()).toBe(2026);
+    expect(list[0]?._id).toBe(objectId.toHexString());
+    expect(list[0]?.content).toEqual(content1);
+    expect(list[1]?.content).toEqual(content2);
+    expect((decoded.data as Record<string, unknown>).next_cursor).toBe(
+      "cursor-2",
+    );
+  });
+
+  it("ExecuteSqlQuery rows（ListValue）真实二进制管道中 Date/ObjectId/Buffer 分别还原为 ISO/hex/base64 字符串", () => {
+    const pkg = getGrpcPackageDefinition();
+    const svc = pkg["nestjs.tool.ToolInternalService"] as unknown as Record<
+      string,
+      grpc.MethodDefinition<Record<string, unknown>, Record<string, unknown>>
+    >;
+    const md = svc.ExecuteSqlQuery as grpc.MethodDefinition<
+      Record<string, unknown>,
+      Record<string, unknown>
+    >;
+    const dt = new Date("2026-06-01T08:30:00.000Z");
+    const oid = new Types.ObjectId();
+    const raw = Buffer.from("hello-blob", "utf8");
+    const base64 = raw.toString("base64");
+
+    const rows = [
+      [1, dt, oid, raw],
+      [{ at: dt, owner: oid, bin: raw, nestedArr: [dt, oid, raw] }],
+    ];
+    const wire = toProtoMessage("nestjs.tool.ExecuteSqlQueryResponse", {
+      data: {
+        columns: ["id", "created_at", "_id", "blob"],
+        row_count: 2,
+        rows,
+      },
+    });
+    const decoded = fromProtoMessage(
+      "nestjs.tool.ExecuteSqlQueryResponse",
+      md.responseDeserialize(md.responseSerialize(wire)),
+    );
+    const outRows = (decoded.data as Record<string, unknown>)
+      .rows as unknown[][];
+    expect(outRows[0]?.[1]).toBe(dt.toISOString());
+    expect(outRows[0]?.[2]).toBe(oid.toHexString());
+    expect(outRows[0]?.[3]).toBe(base64);
+    expect(outRows[0]?.[3]).not.toBe("");
+
+    const nested = outRows[1]?.[0] as Record<string, unknown>;
+    expect(nested.at).toBe(dt.toISOString());
+    expect(nested.owner).toBe(oid.toHexString());
+    expect(nested.bin).toBe(base64);
+    expect(nested.nestedArr).toEqual([
+      dt.toISOString(),
+      oid.toHexString(),
+      base64,
+    ]);
+
+    // 直接 wrapGrpcValue 也验证不为空对象或数字键对象
+    expect(wrapGrpcValue(dt)).toEqual({ stringValue: dt.toISOString() });
+    expect(wrapGrpcValue(oid)).toEqual({ stringValue: oid.toHexString() });
+    expect(wrapGrpcValue(raw)).toEqual({ stringValue: base64 });
+    expect(unwrapGrpcValue(wrapGrpcValue(oid))).toBe(oid.toHexString());
+    const lv = wrapGrpcListValue([dt, oid, raw]);
+    expect(unwrapGrpcListValue(lv)).toEqual([
+      dt.toISOString(),
+      oid.toHexString(),
+      base64,
+    ]);
+  });
+
+  it("normalizeBsonValue 递归处理普通对象、数组、Map、跨 realm ObjectId 与普通 string 字段中的特殊类型", () => {
+    const dt = new Date("2026-01-02T03:04:05.000Z");
+    const hex = "507f1f77bcf86cd799439011";
+    const crossRealmId = { _bsontype: "ObjectId", toHexString: () => hex };
+    const buf = Buffer.from("ab");
+    const source = new Map<string, unknown>([
+      ["d", dt],
+      ["list", [crossRealmId, buf, { inner: dt }]],
+    ]);
+    const normalized = normalizeBsonValue(source) as Record<string, unknown>;
+    expect(normalized.d).toBe(dt.toISOString());
+    expect(normalized.list).toEqual([
+      hex,
+      buf.toString("base64"),
+      { inner: dt.toISOString() },
+    ]);
+
+    // Map 作为 map 字段值也可编码
+    const mapField = toProtoMessage("nestjs.tool.ExecuteSqlQueryData", {});
+    expect(mapField).toEqual({});
+    const sqlReq = toProtoMessage(
+      "gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest",
+      {
+        params: new Map<string, unknown>([
+          ["k", dt],
+          ["oid", crossRealmId],
+        ]),
+      },
+    );
+    expect(sqlReq.params).toEqual({
+      k: dt.toISOString(),
+      oid: hex,
+    });
+
+    // 非 string 目标或 default 分支中的特殊值归一化
+    expect(toScalarDefaultCheck(dt, crossRealmId, buf)).toEqual([
+      dt.toISOString(),
+      hex,
+      buf.toString("base64"),
+    ]);
+  });
+
+  it("mps/mpv 收到字符串等非普通对象时显式抛错而不是静默编码成空对象，message 字段同理", () => {
+    // content 是 map<string, Value>（mpv），传入字符串必须抛错
+    expect(() =>
+      toProtoMessage("nestjs.log.SyncArticleLogsDataListItem", {
+        content: "oops-string",
+      }),
+    ).toThrow(/map 字段期望普通对象/);
+    expect(() =>
+      toProtoMessage("nestjs.log.SyncArticleLogsDataListItem", {
+        content: [1, 2],
+      }),
+    ).toThrow(/map 字段期望普通对象/);
+
+    // mps: map<string, string>
+    expect(() =>
+      toProtoMessage("gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest", {
+        params: "not-an-object",
+      }),
+    ).toThrow(/map 字段期望普通对象/);
+    expect(
+      toProtoMessage("gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest", {
+        params: null,
+      }),
+    ).toEqual({});
+
+    // m: 嵌套 message 收到原始字符串抛错
+    expect(() =>
+      toProtoMessage("nestjs.tool.QueryMongodbRequest", {
+        body: "raw-string-body",
+      }),
+    ).toThrow(/message 字段期望对象/);
+    // rm: repeated message 元素为非对象抛错
+    expect(() =>
+      toProtoMessage("nestjs.log.SyncArticleLogsData", {
+        list: ["bad-item"],
+      }),
+    ).toThrow(/message 字段期望对象/);
+
+    // Map 与 null 在 map 字段中正常工作
+    expect(
+      toProtoMessage("nestjs.log.SyncArticleLogsDataListItem", {
+        content: new Map([["k", 1]]),
+      }),
+    ).toEqual({ content: { k: { numberValue: 1 } } });
+  });
+});
+
+function toScalarDefaultCheck(dt: Date, oid: unknown, buf: Buffer): unknown[] {
+  const wire = toProtoMessage("nestjs.log.SyncArticleLogsDataListItem", {
+    created_at: dt,
+    updated_at: oid,
+    msg: buf,
+  });
+  return [wire.created_at, wire.updated_at, wire.msg];
+}

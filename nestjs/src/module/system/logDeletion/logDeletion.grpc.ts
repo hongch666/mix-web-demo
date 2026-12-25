@@ -14,13 +14,18 @@ export class LogDeletionGrpcRegistrar {
     private readonly logDeletionService: LogDeletionService,
     registry: GrpcHandlerRegistry,
   ) {
-    registry.register("SyncLogDeletions", async (params) => {
-      const cursorText = toQueryString(params.cursor);
-      const cursor = cursorText === "" ? null : cursorText;
-      return await this.logDeletionService.findByCursor(
-        cursor,
-        Number(params.limit) || 1000,
-      );
-    });
+    registry.register(
+      "SyncLogDeletions",
+      async (params) => {
+        const cursorText = toQueryString(params.cursor);
+        const cursor = cursorText === "" ? null : cursorText;
+        return await this.logDeletionService.findByCursor(
+          cursor,
+          Number(params.limit) || 1000,
+        );
+      },
+      undefined,
+      "nestjs.log.LogInternalService",
+    );
   }
 }

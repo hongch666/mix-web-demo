@@ -21,22 +21,32 @@ export class SqlToolsGrpcRegistrar {
     private readonly sqlToolsService: SqlToolsService,
     registry: GrpcHandlerRegistry,
   ) {
-    registry.register("GetSqlTables", async (params) => {
-      const table = toQueryString(params.table);
-      return await this.sqlToolsService.getTables(
-        table === "" ? undefined : table,
-      );
-    });
-    registry.register("ExecuteSqlQuery", async (_params, body) => {
-      const dto = (await this.validationPipe.transform(body, {
-        type: "body",
-        metatype: SqlQueryDto,
-        data: undefined,
-      })) as SqlQueryDto;
-      return await this.sqlToolsService.executeQuery(
-        dto.query,
-        dto.params ?? {},
-      );
-    });
+    registry.register(
+      "GetSqlTables",
+      async (params) => {
+        const table = toQueryString(params.table);
+        return await this.sqlToolsService.getTables(
+          table === "" ? undefined : table,
+        );
+      },
+      undefined,
+      "nestjs.tool.ToolInternalService",
+    );
+    registry.register(
+      "ExecuteSqlQuery",
+      async (_params, body) => {
+        const dto = (await this.validationPipe.transform(body, {
+          type: "body",
+          metatype: SqlQueryDto,
+          data: undefined,
+        })) as SqlQueryDto;
+        return await this.sqlToolsService.executeQuery(
+          dto.query,
+          dto.params ?? {},
+        );
+      },
+      undefined,
+      "nestjs.tool.ToolInternalService",
+    );
   }
 }

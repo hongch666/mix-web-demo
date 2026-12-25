@@ -6,7 +6,23 @@ export function toBooleanFlag(value: unknown, defaultValue: boolean): boolean {
     return value;
   }
   if (typeof value === "string") {
-    return value.trim().toLowerCase() !== "false";
+    const normalized = value.trim().toLowerCase();
+    if (
+      normalized === "false" ||
+      normalized === "0" ||
+      normalized === "no" ||
+      normalized === "off"
+    ) {
+      return false;
+    }
+    if (
+      normalized === "true" ||
+      normalized === "1" ||
+      normalized === "yes" ||
+      normalized === "on"
+    ) {
+      return true;
+    }
   }
   return defaultValue;
 }

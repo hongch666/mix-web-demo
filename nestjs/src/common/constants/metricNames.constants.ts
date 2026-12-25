@@ -20,4 +20,16 @@ export class MetricNames {
   static readonly TASK_LAST_SUCCESS = "mix_task_last_success_timestamp_seconds";
   /** 微信扫码各阶段计数 */
   static readonly WECHAT_EVENTS = "mix_wechat_login_events_total";
+  /** gRPC 客户端请求量计数器，标签为 target_service、rpc_method、grpc_code */
+  static readonly GRPC_CLIENT_REQUESTS = "mix_grpc_client_requests_total";
+  /** gRPC 客户端请求耗时直方图，导出时带 _bucket 后缀，标签为 target_service、rpc_method */
+  static readonly GRPC_CLIENT_DURATION =
+    "mix_grpc_client_request_duration_seconds";
+  /** gRPC 回退 HTTP 次数计数器，标签为 target_service、rpc_method */
+  static readonly GRPC_FALLBACK = "mix_grpc_fallback_total";
+  /** gRPC 服务端请求量计数器，标签为 rpc_method、grpc_code */
+  static readonly GRPC_SERVER_REQUESTS = "mix_grpc_server_requests_total";
+  /** gRPC 服务端请求耗时直方图，导出时带 _bucket 后缀，标签为 rpc_method */
+  static readonly GRPC_SERVER_DURATION =
+    "mix_grpc_server_request_duration_seconds";
 }

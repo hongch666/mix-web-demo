@@ -17,6 +17,13 @@ import { InternalTokenUtil } from "src/common/utils";
 import { LoggerService } from "src/module/common/logger";
 import { NacosService } from "src/module/common/nacos";
 import {
+  clientDuration,
+  clientRequests,
+  grpcClientDuration,
+  grpcClientRequests,
+  grpcFallbacks,
+} from "src/module/common/telemetry";
+import {
   fromProtoMessage,
   getGrpcPackageDefinition,
   resolveGrpcMessageNames,
@@ -46,6 +53,8 @@ interface ResolvedTarget {
 @Injectable()
 export class GrpcClientService implements OnModuleDestroy {
   private readonly clients = new Map<string, grpc.Client>();
+  private readonly clientLastUsedAt = new Map<string, number>();
+  private readonly clientServiceName = new Map<string, string>();
   private readonly serviceDefs = new Map<
     string,
     protoLoader.ServiceDefinition
@@ -77,23 +86,25 @@ export class GrpcClientService implements OnModuleDestroy {
       }
     });
     this.clients.clear();
+    this.clientLastUsedAt.clear();
+    this.clientServiceName.clear();
     if (count > 0) {
       this.logger.debug(GrpcConstants.CHANNEL_CLOSED(count));
     }
   }
 
   /**
-   * 判断客户端是否开启优先 gRPC 调用，未显式配置时默认关闭以保护存量纯 HTTP 单测
+   * 判断客户端是否开启优先 gRPC 调用，支持 1/yes/on/true 与 0/no/off/false，未配置时默认 true 与 yaml 一致
    */
   isClientEnabled(): boolean {
     const value = this.configService.get<unknown>(
       GrpcConstants.CONFIG_CLIENT_ENABLED,
     );
-    return value === true || value === "true";
+    return toBooleanFlag(value, true);
   }
 
   /**
-   * 判断只读幂等接口是否允许自动回退 HTTP，未配置时默认允许
+   * 判断接口失败时是否允许自动回退 HTTP，未配置时默认允许
    */
   isFallbackHttpEnabled(): boolean {
     const value = this.configService.get<unknown>(
@@ -120,8 +131,7 @@ export class GrpcClientService implements OnModuleDestroy {
       options.timeoutMs && options.timeoutMs > 0
         ? options.timeoutMs
         : this.getTimeoutMs();
-    const fallbackAllowedByFlag =
-      options.idempotent && this.isFallbackHttpEnabled();
+    const fallbackHttpEnabled = this.isFallbackHttpEnabled();
 
     let methodDef: grpc.MethodDefinition<GrpcWireMessage, GrpcWireMessage>;
     try {
@@ -131,6 +141,13 @@ export class GrpcClientService implements OnModuleDestroy {
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this.recordGrpcAttempt(
+        options.serviceName,
+        `/${options.serviceFullName}/${options.rpcName}`,
+        false,
+        "internal",
+        startedAt,
+      );
       this.logger.error(
         GrpcConstants.CLIENT_RPC_FAILED(
           `/${options.serviceFullName}/${options.rpcName}`,
@@ -180,6 +197,13 @@ export class GrpcClientService implements OnModuleDestroy {
         ? (decoded.data ?? null)
         : null;
 
+      this.recordGrpcAttempt(
+        options.serviceName,
+        rpcPath,
+        true,
+        "ok",
+        startedAt,
+      );
       if (this.isAccessLogEnabled()) {
         this.logger.info(
           GrpcConstants.CLIENT_OK(
@@ -197,17 +221,31 @@ export class GrpcClientService implements OnModuleDestroy {
       };
     } catch (error) {
       const isDiscoveryFailure = error instanceof GrpcNoAvailableTargetError;
+      const safeMessage = Messages.SERVICE_CALL_FAILED_RETRY_LATER(
+        options.serviceName,
+      );
       const parsedError = parseGrpcError(
         error,
         isDiscoveryFailure ? grpc.status.UNAVAILABLE : grpc.status.INTERNAL,
+        safeMessage,
       );
       const codeName = grpcCodeName(parsedError.code);
-      const reason = parsedError.message;
+      const logReason = parsedError.details || parsedError.message;
+      this.recordGrpcAttempt(
+        options.serviceName,
+        rpcPath,
+        false,
+        codeName.toLowerCase(),
+        startedAt,
+      );
+      // 寻址失败说明请求确定未发出到服务端，非幂等写在开关开启时也允许回退 HTTP
       const canFallback =
-        fallbackAllowedByFlag &&
+        fallbackHttpEnabled &&
         (isDiscoveryFailure ||
-          parsedError.code === grpc.status.UNAVAILABLE ||
-          parsedError.code === grpc.status.DEADLINE_EXCEEDED);
+          (options.idempotent &&
+            (parsedError.code === grpc.status.UNAVAILABLE ||
+              parsedError.code === grpc.status.DEADLINE_EXCEEDED ||
+              parsedError.code === grpc.status.RESOURCE_EXHAUSTED)));
       const acceptedMatch = options.acceptedHttpStatuses?.includes(
         parsedError.httpStatus,
       );
@@ -217,7 +255,7 @@ export class GrpcClientService implements OnModuleDestroy {
           GrpcConstants.CLIENT_DISCOVERY_FAILED(
             rpcPath,
             options.serviceName,
-            reason,
+            logReason,
             canFallback
               ? GrpcConstants.NEXT_ACTION_FALLBACK_HTTP
               : GrpcConstants.NEXT_ACTION_THROW_ERROR,
@@ -229,21 +267,22 @@ export class GrpcClientService implements OnModuleDestroy {
             rpcPath,
             target,
             codeName,
-            reason,
+            logReason,
             Date.now() - startedAt,
             false,
           ),
         );
       } else if (
         parsedError.code === grpc.status.UNAVAILABLE ||
-        parsedError.code === grpc.status.DEADLINE_EXCEEDED
+        parsedError.code === grpc.status.DEADLINE_EXCEEDED ||
+        parsedError.code === grpc.status.RESOURCE_EXHAUSTED
       ) {
         this.logger.warning(
           GrpcConstants.CLIENT_RPC_FAILED(
             rpcPath,
             target,
             codeName,
-            reason,
+            logReason,
             Date.now() - startedAt,
             canFallback,
           ),
@@ -254,7 +293,7 @@ export class GrpcClientService implements OnModuleDestroy {
             rpcPath,
             target,
             codeName,
-            reason,
+            logReason,
             Date.now() - startedAt,
             false,
           ),
@@ -262,13 +301,14 @@ export class GrpcClientService implements OnModuleDestroy {
       }
 
       if (canFallback) {
+        grpcFallbacks.labels(options.serviceName, rpcPath).inc();
         try {
           const fallbackResult = await httpFallback();
           this.logger.warning(
             GrpcConstants.CLIENT_FALLBACK(
               rpcPath,
               target,
-              `${codeName}: ${reason}`,
+              `${codeName}: ${logReason}`,
               options.httpFallbackPath,
               true,
               Date.now() - startedAt,
@@ -284,7 +324,7 @@ export class GrpcClientService implements OnModuleDestroy {
             GrpcConstants.CLIENT_FALLBACK(
               rpcPath,
               target,
-              `${codeName}: ${reason}; fallbackError=${fallbackMessage}`,
+              `${codeName}: ${logReason}; fallbackError=${fallbackMessage}`,
               options.httpFallbackPath,
               false,
               Date.now() - startedAt,
@@ -310,7 +350,7 @@ export class GrpcClientService implements OnModuleDestroy {
       }
 
       throw new BusinessException(
-        reason || Messages.UNKNOWN_ERROR,
+        parsedError.message || safeMessage,
         parsedError.httpStatus || HttpCode.BAD_GATEWAY,
         ErrorIds.SERVICE_CALL_FAILED,
       );
@@ -380,10 +420,17 @@ export class GrpcClientService implements OnModuleDestroy {
     }
 
     const uniqueTargets = Array.from(new Set(targets));
+    this.pruneClients(serviceName, uniqueTargets);
     if (uniqueTargets.length === 0) {
       throw new GrpcNoAvailableTargetError(
         "no healthy instance with valid grpc_port metadata",
       );
+    }
+
+    for (const item of uniqueTargets) {
+      if (this.clients.has(item)) {
+        this.clientServiceName.set(item, serviceName);
+      }
     }
 
     const currentIndex = this.roundRobinCounters.get(serviceName) || 0;
@@ -392,20 +439,49 @@ export class GrpcClientService implements OnModuleDestroy {
       uniqueTargets[currentIndex % uniqueTargets.length] ??
       uniqueTargets[0] ??
       "";
+    this.clientServiceName.set(selected, serviceName);
     return { target: selected };
   }
 
   /**
-   * 按目标地址获取或创建缓存复用的 gRPC Client 长连接
+   * 按目标地址获取或创建缓存复用的 gRPC Client 长连接，并记录最后使用时间
    */
   getOrCreateClient(target: string): grpc.Client {
+    this.clientLastUsedAt.set(target, Date.now());
     const existing = this.clients.get(target);
     if (existing) {
       return existing;
     }
-    const client = new grpc.Client(target, grpc.credentials.createInsecure());
+    const client = new grpc.Client(
+      target,
+      grpc.credentials.createInsecure(),
+      this.buildChannelOptions(),
+    );
     this.clients.set(target, client);
     return client;
+  }
+
+  /**
+   * 清理指定服务下已不在健康列表中的缓存连接及全局超时闲置连接，关闭底层 channel 并释放缓存
+   */
+  pruneClients(
+    serviceName?: string,
+    activeTargets?: readonly string[],
+    now: number = Date.now(),
+  ): void {
+    for (const target of Array.from(this.clients.keys())) {
+      const lastUsed = this.clientLastUsedAt.get(target) ?? 0;
+      const idleExpired =
+        now - lastUsed > GrpcConstants.CHANNEL_IDLE_TIMEOUT_MS;
+      const removedFromDiscovery =
+        serviceName !== undefined &&
+        activeTargets !== undefined &&
+        this.clientServiceName.get(target) === serviceName &&
+        !activeTargets.includes(target);
+      if (idleExpired || removedFromDiscovery) {
+        this.closeCachedClient(target);
+      }
+    }
   }
 
   /**
@@ -497,7 +573,7 @@ export class GrpcClientService implements OnModuleDestroy {
   }
 
   /**
-   * 读取客户端默认单次超时毫秒数，非法或缺省回退 3000ms
+   * 读取客户端默认单次超时毫秒数，非法或缺省回退 30000ms
    */
   getTimeoutMs(): number {
     const timeout = Number(
@@ -506,6 +582,65 @@ export class GrpcClientService implements OnModuleDestroy {
     return Number.isFinite(timeout) && timeout > 0
       ? timeout
       : GrpcConstants.DEFAULT_CLIENT_TIMEOUT_MS;
+  }
+
+  /**
+   * 读取单次收发消息长度上限（默认 32 MiB），支持通过配置键覆盖
+   */
+  getMaxMessageLength(configKey: string): number {
+    const value = Number(this.configService.get<unknown>(configKey));
+    return Number.isFinite(value) && value > 0
+      ? value
+      : GrpcConstants.DEFAULT_MAX_MESSAGE_LENGTH;
+  }
+
+  /**
+   * 写入本次 gRPC 尝试的联动下游指标与专属 gRPC 指标（与 HTTP 兜底指标互不重复）
+   */
+  private recordGrpcAttempt(
+    serviceName: string,
+    rpcPath: string,
+    ok: boolean,
+    grpcCodeLabel: string,
+    startedAt: number,
+  ): void {
+    const seconds = Math.max(0, Date.now() - startedAt) / 1000;
+    const outcome = ok ? "success" : "failure";
+    clientRequests.labels(serviceName, "gRPC", outcome).inc();
+    clientDuration.labels(serviceName, "gRPC").observe(seconds);
+    grpcClientRequests.labels(serviceName, rpcPath, grpcCodeLabel).inc();
+    grpcClientDuration.labels(serviceName, rpcPath).observe(seconds);
+  }
+
+  /**
+   * 关闭并移除单个缓存 target 的客户端连接
+   */
+  private closeCachedClient(target: string): void {
+    const client = this.clients.get(target);
+    this.clients.delete(target);
+    this.clientLastUsedAt.delete(target);
+    this.clientServiceName.delete(target);
+    if (!client) {
+      return;
+    }
+    try {
+      client.close();
+    } catch {
+      // 单个连接关闭异常不影响其余缓存清理
+    }
+  }
+
+  /**
+   * 构建 grpc-js Channel 选项，默认收发上限均为 32 MiB
+   */
+  private buildChannelOptions(): Record<string, number> {
+    const maxSize = this.getMaxMessageLength(
+      GrpcConstants.CONFIG_CLIENT_MAX_MESSAGE_SIZE,
+    );
+    return {
+      "grpc.max_receive_message_length": maxSize,
+      "grpc.max_send_message_length": maxSize,
+    };
   }
 
   /**

@@ -20,32 +20,45 @@ export class MongoToolsGrpcRegistrar {
     private readonly mongoToolsService: MongoToolsService,
     registry: GrpcHandlerRegistry,
   ) {
-    registry.register("ListMongodbCollections", async () =>
-      this.mongoToolsService.listCollections(),
+    registry.register(
+      "ListMongodbCollections",
+      async () => this.mongoToolsService.listCollections(),
+      undefined,
+      "nestjs.tool.ToolInternalService",
     );
-    registry.register("QueryMongodb", async (_params, body) => {
-      const dto = (await this.validationPipe.transform(body, {
-        type: "body",
-        metatype: QueryMongoDto,
-        data: undefined,
-      })) as QueryMongoDto;
-      return await this.mongoToolsService.query(
-        dto.collectionName,
-        dto.filter ?? {},
-        dto.limit ?? 10,
-      );
-    });
-    registry.register("AggregateMongodb", async (_params, body) => {
-      const dto = (await this.validationPipe.transform(body, {
-        type: "body",
-        metatype: AggregateMongoDto,
-        data: undefined,
-      })) as AggregateMongoDto;
-      return await this.mongoToolsService.aggregate(
-        dto.collectionName,
-        dto.pipeline,
-        dto.limit ?? 20,
-      );
-    });
+    registry.register(
+      "QueryMongodb",
+      async (_params, body) => {
+        const dto = (await this.validationPipe.transform(body, {
+          type: "body",
+          metatype: QueryMongoDto,
+          data: undefined,
+        })) as QueryMongoDto;
+        return await this.mongoToolsService.query(
+          dto.collectionName,
+          dto.filter ?? {},
+          dto.limit ?? 10,
+        );
+      },
+      undefined,
+      "nestjs.tool.ToolInternalService",
+    );
+    registry.register(
+      "AggregateMongodb",
+      async (_params, body) => {
+        const dto = (await this.validationPipe.transform(body, {
+          type: "body",
+          metatype: AggregateMongoDto,
+          data: undefined,
+        })) as AggregateMongoDto;
+        return await this.mongoToolsService.aggregate(
+          dto.collectionName,
+          dto.pipeline,
+          dto.limit ?? 20,
+        );
+      },
+      undefined,
+      "nestjs.tool.ToolInternalService",
+    );
   }
 }

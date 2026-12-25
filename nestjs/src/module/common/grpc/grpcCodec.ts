@@ -1,4 +1,5 @@
 import * as protoLoader from "@grpc/proto-loader";
+import { Types } from "mongoose";
 import {
   GRPC_FIELD_TYPES,
   GRPC_PROTO_ROOT_JSON_BASE64,
@@ -11,20 +12,137 @@ import type { GrpcFieldSpec } from "./grpcDescriptors";
 let cachedPackageDefinition: protoLoader.PackageDefinition | undefined;
 
 /**
- * 判断未知值是否为非数组的普通对象记录
+ * 判断未知值是否为非数组的对象记录
  */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
- * 按标量类型转换基本字段值，double 与 int 统一转成 number
+ * 判断是否为原型为 Object.prototype 或 null 的普通对象，排除类实例与 BSON 特殊类型
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * 判断是否为 Date 实例（兼容跨 realm 场景）
+ */
+function isDateValue(value: unknown): value is Date {
+  return (
+    value instanceof Date ||
+    Object.prototype.toString.call(value) === "[object Date]"
+  );
+}
+
+/**
+ * 判断是否为 BSON ObjectId（优先 mongoose 类型判断，兼容 _bsontype 与跨 realm 实例）
+ */
+function isObjectIdValue(value: unknown): value is { toHexString(): string } {
+  if (value instanceof Types.ObjectId) {
+    return true;
+  }
+  if (!isRecord(value)) {
+    return false;
+  }
+  const candidate = value as {
+    _bsontype?: unknown;
+    toHexString?: unknown;
+  };
+  return (
+    (candidate._bsontype === "ObjectId" ||
+      candidate._bsontype === "ObjectID") &&
+    typeof candidate.toHexString === "function"
+  );
+}
+
+/**
+ * 判断能否作为嵌套 message 对象编码，排除字符串、数组、Date、Buffer 等不匹配类型
+ */
+function isEncodableMessageObject(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    !isDateValue(value) &&
+    !Buffer.isBuffer(value) &&
+    !(value instanceof Map)
+  );
+}
+
+/**
+ * 返回值的类型描述用于编码异常提示
+ */
+function describeValueType(value: unknown): string {
+  if (value === null) {
+    return "null";
+  }
+  if (Array.isArray(value)) {
+    return "array";
+  }
+  if (Buffer.isBuffer(value)) {
+    return "Buffer";
+  }
+  return typeof value === "object"
+    ? value.constructor?.name || "object"
+    : typeof value;
+}
+
+/**
+ * 递归归一化 BSON 特殊类型（Date→ISO 字符串、ObjectId→hex 字符串、Buffer→base64 字符串，Map→普通对象）
+ */
+export function normalizeBsonValue(value: unknown): unknown {
+  if (isDateValue(value)) {
+    return value.toISOString();
+  }
+  if (isObjectIdValue(value)) {
+    return value.toHexString();
+  }
+  if (Buffer.isBuffer(value)) {
+    // Buffer 在动态查询结果中统一按 base64 字符串返回，避免拆成数字键对象
+    return value.toString("base64");
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeBsonValue(item));
+  }
+  if (value instanceof Map) {
+    const record: Record<string, unknown> = {};
+    for (const [key, item] of value.entries()) {
+      record[String(key)] = normalizeBsonValue(item);
+    }
+    return record;
+  }
+  if (isPlainObject(value)) {
+    const record: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      record[key] = normalizeBsonValue(item);
+    }
+    return record;
+  }
+  return value;
+}
+
+/**
+ * 按标量类型转换基本字段值，double 与 int 统一转成 number，string 目标类型下的 Date/ObjectId/Buffer 转字符串
  */
 function toScalarValue(value: unknown, arg: string): unknown {
   if (arg === "double" || arg === "int") {
     return typeof value === "number" ? value : Number(value);
   }
-  return value;
+  if (arg === "string") {
+    if (isDateValue(value)) {
+      return value.toISOString();
+    }
+    if (isObjectIdValue(value)) {
+      return value.toHexString();
+    }
+    if (Buffer.isBuffer(value)) {
+      return value.toString("base64");
+    }
+  }
+  return normalizeBsonValue(value);
 }
 
 /**
@@ -42,6 +160,35 @@ function unwrapStructFields(structWire: unknown): Record<string, unknown> {
 }
 
 /**
+ * 提取 map 字段的键值对，仅允许 null、普通对象或 Map，其余类型显式抛错防静默吞数据
+ */
+function resolveMapEntries(raw: unknown): Array<[string, unknown]> {
+  if (raw === null || raw === undefined) {
+    return [];
+  }
+  if (raw instanceof Map) {
+    return Array.from(raw.entries()).map(([key, item]) => [String(key), item]);
+  }
+  if (!isPlainObject(raw)) {
+    throw new Error(
+      `gRPC 编码失败：map 字段期望普通对象，但收到非对象类型 ${describeValueType(raw)}`,
+    );
+  }
+  return Object.entries(raw);
+}
+
+/**
+ * 校验嵌套 message 字段值，非对象（如字符串或数组）显式抛错而不是编码成空对象
+ */
+function assertMessageObject(raw: unknown): void {
+  if (!isEncodableMessageObject(raw)) {
+    throw new Error(
+      `gRPC 编码失败：message 字段期望对象，但收到不匹配类型 ${describeValueType(raw)}`,
+    );
+  }
+}
+
+/**
  * 按字段描述把业务值编码为 proto-loader 可序列化的字段 wire 值
  */
 function encodeFieldValue(kind: string, arg: string, raw: unknown): unknown {
@@ -53,11 +200,16 @@ function encodeFieldValue(kind: string, arg: string, raw: unknown): unknown {
         ? raw.map((item) => toScalarValue(item, arg))
         : [];
     case "m":
+      assertMessageObject(raw);
       return toProtoMessage(arg, raw);
     case "rm":
-      return Array.isArray(raw)
-        ? raw.map((item) => toProtoMessage(arg, item))
-        : [];
+      if (!Array.isArray(raw)) {
+        return [];
+      }
+      return raw.map((item) => {
+        assertMessageObject(item);
+        return toProtoMessage(arg, item);
+      });
     case "v":
       return wrapGrpcValue(raw);
     case "rv":
@@ -70,26 +222,22 @@ function encodeFieldValue(kind: string, arg: string, raw: unknown): unknown {
         : [];
     case "mps": {
       const mapValue: Record<string, unknown> = {};
-      if (isRecord(raw)) {
-        for (const [key, item] of Object.entries(raw)) {
-          if (item !== undefined && item !== null) {
-            mapValue[key] = toScalarValue(item, arg);
-          }
+      for (const [key, item] of resolveMapEntries(raw)) {
+        if (item !== undefined && item !== null) {
+          mapValue[key] = toScalarValue(item, arg);
         }
       }
       return mapValue;
     }
     case "mpv": {
       const mapValue: Record<string, unknown> = {};
-      if (isRecord(raw)) {
-        for (const [key, item] of Object.entries(raw)) {
-          mapValue[key] = wrapGrpcValue(item);
-        }
+      for (const [key, item] of resolveMapEntries(raw)) {
+        mapValue[key] = wrapGrpcValue(item);
       }
       return mapValue;
     }
     default:
-      return raw;
+      return normalizeBsonValue(raw);
   }
 }
 
@@ -200,8 +348,25 @@ export function wrapGrpcValue(value: unknown): Record<string, unknown> {
   if (typeof value === "string") {
     return { stringValue: value };
   }
+  if (isDateValue(value)) {
+    return { stringValue: value.toISOString() };
+  }
+  if (isObjectIdValue(value)) {
+    return { stringValue: value.toHexString() };
+  }
+  if (Buffer.isBuffer(value)) {
+    // Buffer 在动态查询结果中按 base64 字符串编码返回
+    return { stringValue: value.toString("base64") };
+  }
   if (Array.isArray(value)) {
     return { listValue: { values: value.map(wrapGrpcValue) } };
+  }
+  if (value instanceof Map) {
+    const fields: Record<string, unknown> = {};
+    for (const [key, item] of value.entries()) {
+      fields[String(key)] = wrapGrpcValue(item);
+    }
+    return { structValue: { fields } };
   }
   if (isRecord(value)) {
     const fields: Record<string, unknown> = {};

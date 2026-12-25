@@ -862,7 +862,7 @@ paths:
         - SQL工具
   /task/apilog:
     post:
-      description: 手动触发清理超过3个月的API日志任务
+      description: 管理员手动触发清理超过3个月的API日志任务
       operationId: TaskController_executeCleanupOldApiLogsTask
       parameters: []
       responses:
@@ -885,7 +885,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 内部接口禁止外部访问
+          description: 非管理员无权触发定时任务
           content:
             application/json:
               schema:
@@ -901,7 +901,7 @@ paths:
         - 定时任务模块
   /task/oss-cleanup:
     post:
-      description: 手动触发无引用 OSS 对象清理任务
+      description: 管理员手动触发无引用 OSS 对象清理任务
       operationId: TaskController_executeOssCleanupTask
       parameters: []
       responses:
@@ -924,7 +924,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 内部接口禁止外部访问
+          description: 非管理员无权触发定时任务
           content:
             application/json:
               schema:

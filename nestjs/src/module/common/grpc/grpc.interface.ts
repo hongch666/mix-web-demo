@@ -17,13 +17,8 @@ export type GrpcBusinessHandler = (
 export interface GrpcHandlerRegistration {
   handler: GrpcBusinessHandler;
   requiredServiceName?: string;
-}
-
-/**
- * 服务端需要装配的 proto 服务描述
- */
-export interface GrpcServerServiceSpec {
-  fullServiceName: string;
+  serviceFullName?: string;
+  rpcName?: string;
 }
 
 /**

@@ -32,6 +32,7 @@ export class SmsGrpcRegistrar {
         return { code };
       },
       "spring",
+      "nestjs.message.MessageInternalService",
     );
   }
 }

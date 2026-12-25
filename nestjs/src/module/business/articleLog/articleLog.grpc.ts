@@ -14,27 +14,45 @@ export class ArticleLogGrpcRegistrar {
     private readonly articleLogService: ArticleLogService,
     registry: GrpcHandlerRegistry,
   ) {
-    registry.register("SyncArticleLogs", async (params) => {
-      const cursorText = toQueryString(params.cursor);
-      const cursor = cursorText === "" ? null : cursorText;
-      return await this.articleLogService.findByCursor(
-        cursor,
-        Number(params.limit) || 1000,
-      );
-    });
-    registry.register("GetSearchHistory", async (params) => {
-      const keywords: string[] = await this.articleLogService.getSearchHistory(
-        Number(params.user_id ?? params.userId),
-      );
-      return { keywords };
-    });
-    registry.register("GetArticleViewDistribution", async (params) =>
-      this.articleLogService.getViewDistribution(
-        Number(params.user_id ?? params.userId),
-      ),
+    registry.register(
+      "SyncArticleLogs",
+      async (params) => {
+        const cursorText = toQueryString(params.cursor);
+        const cursor = cursorText === "" ? null : cursorText;
+        return await this.articleLogService.findByCursor(
+          cursor,
+          Number(params.limit) || 1000,
+        );
+      },
+      undefined,
+      "nestjs.log.LogInternalService",
     );
-    registry.register("GetSearchKeywords", async () =>
-      this.articleLogService.getSearchKeywords(),
+    registry.register(
+      "GetSearchHistory",
+      async (params) => {
+        const keywords: string[] =
+          await this.articleLogService.getSearchHistory(
+            Number(params.user_id ?? params.userId),
+          );
+        return { keywords };
+      },
+      undefined,
+      "nestjs.log.LogInternalService",
+    );
+    registry.register(
+      "GetArticleViewDistribution",
+      async (params) =>
+        this.articleLogService.getViewDistribution(
+          Number(params.user_id ?? params.userId),
+        ),
+      undefined,
+      "nestjs.log.LogInternalService",
+    );
+    registry.register(
+      "GetSearchKeywords",
+      async () => this.articleLogService.getSearchKeywords(),
+      undefined,
+      "nestjs.log.LogInternalService",
     );
   }
 }
