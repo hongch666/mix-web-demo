@@ -2835,6 +2835,8 @@ git commit --no-verify             # Git 原生跳过方式
 ./mix token --quiet                                     # 只输出裸令牌
 ./mix token --json                                      # 输出令牌与 Apifox 写入结果
 ./mix token --variable-scope environment                # 改写环境变量而不是全局变量
+./mix token --no-grpc                                   # 只写 HTTP 项目，不写 gRPC 项目的 Apifox 变量
+./mix token --grpc-project 9180326                      # 临时指定 gRPC 项目的 Apifox 项目 ID
 ./mix token --dry-run                                   # 只预览将要写入 Apifox 的内容
 ./mix token --no-apifox                                 # 只打印令牌，不写 Apifox
 ```
@@ -2842,9 +2844,11 @@ git commit --no-verify             # Git 原生跳过方式
 - 只签一枚的原因: 四个服务密钥一致、也没有接口校验 `serviceName`，一枚令牌对四个服务通用，所以随机挑服务只是为了 claims 里能区分来源
 - 密钥查找顺序: `--secret` 参数、环境变量 `INTERNAL_TOKEN_SECRET`、根目录 `.env` 与各服务 `.env`
 - Apifox 侧自动写入变量（根目录 `.env` 配置了 `APIFOX_ACCESS_TOKEN` 与 `APIFOX_PROJECT_ID` 时）
-  - 全局变量: 写入「环境管理 → 全局变量 → 项目内共享」的 `internalToken`（`--variable-name` 可改），写完回读校验；对应的全局参数写 `X-Internal-Token: Bearer {{internalToken}}`
+  - 同时写入 HTTP 项目（`APIFOX_PROJECT_ID`）与 gRPC 项目（`APIFOX_GRPC_PROJECT_ID`）的同名变量；未配置 gRPC 项目 ID、与 HTTP 项目相同、或显式 `--no-grpc` 时自动跳过后者
+  - 全局变量: 写入「环境管理 → 全局变量 → 项目内共享」的 `internalToken`（`--variable-name` 可改），写完回读校验；HTTP 项目全局参数写 `X-Internal-Token: Bearer {{internalToken}}`，gRPC 项目调试时 metadata 写 `internal-token: Bearer {{internalToken}}`
   - `--variable-scope environment`: 改为写环境变量，先导出目标环境已有变量再增量合并，不会动手工维护的其它变量（`environment get` 不返回 `variables`，只有 `apifox export` 带该字段）
-- 生效范围: 四个服务的内部接口，网关的 `block-internal` 仍会拦截外部访问，该令牌只在直连服务端口或 Apifox 调试时使用
+  - `--json` 的 `apifox.http` 与 `apifox.grpc` 分别给出两个项目的写入结果与项目 ID，任一项目失败脚本返回非 0
+- 生效范围: 四个服务的内部 HTTP 接口与内部 gRPC 方法（gRPC 服务端从 metadata `internal-token` / `x-internal-token` 读取同一枚令牌），网关的 `block-internal` 仍会拦截外部 HTTP 访问，该令牌只在直连服务端口或 Apifox 调试时使用
 
 #### 服务间调用工具
 
