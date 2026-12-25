@@ -533,6 +533,20 @@ async function main() {
   }
 
   // 删除多余/陈旧数据源：先删其 rpc-modules（级联清理服务/方法/消息），再删数据源本身，避免留下孤儿 rpcModules
+  // Apifox 在删除数据源最后一个 rpc-module 时可能级联删除数据源，或上一次同步已删除，再次 DELETE 会返回 404；
+  // 清理阶段按「已不存在即已清理」处理，保证 CI 重试与重复执行幂等，不因 404 中断
+  const deleteIfPresent = async (urlPath, label) => {
+    try {
+      await client("DELETE", urlPath, undefined, branchId);
+      logInfo(label);
+    } catch (err) {
+      if (/失败（HTTP 404）/.test(err.message)) {
+        logInfo(`${label}（404，已不存在，视为已清理）`);
+        return;
+      }
+      throw err;
+    }
+  };
   if (prune) {
     const allDs = await listDataSources();
     const allMods = await listRpcModules();
@@ -549,13 +563,17 @@ async function main() {
     for (const mod of allMods) {
       const dsId = mod.dataSourceId ? String(mod.dataSourceId) : "";
       if (dsId && toPruneDs.has(dsId)) {
-        await client("DELETE", `/api/v1/projects/${projectId}/rpc-modules/${mod.id}`, undefined, branchId);
-        logInfo(`[清理模块] 删除待清理数据源的 rpc-module ${mod.id}（${mod.name}）`);
+        await deleteIfPresent(
+          `/api/v1/projects/${projectId}/rpc-modules/${mod.id}`,
+          `[清理模块] 删除待清理数据源的 rpc-module ${mod.id}（${mod.name}）`,
+        );
       }
     }
     for (const [dsId, ds] of toPruneDs) {
-      await client("DELETE", `${dsUrl}/${dsId}`, undefined, branchId);
-      logInfo(`[清理数据源] ${ds.location}（${dsId}）`);
+      await deleteIfPresent(
+        `${dsUrl}/${dsId}`,
+        `[清理数据源] ${ds.location}（${dsId}）`,
+      );
     }
 
     // 清理孤儿 rpc-modules（dataSourceId 非 0 但数据源已不存在）；手工模块 dataSourceId=0 一律保留
@@ -564,8 +582,10 @@ async function main() {
     for (const mod of await listRpcModules()) {
       const dsId = mod.dataSourceId ? String(mod.dataSourceId) : "";
       if (dsId && !validDsIds.has(dsId)) {
-        await client("DELETE", `/api/v1/projects/${projectId}/rpc-modules/${mod.id}`, undefined, branchId);
-        logInfo(`[清理孤儿模块] 删除 rpc-module ${mod.id}（${mod.name}，原数据源 ${dsId} 已不存在）`);
+        await deleteIfPresent(
+          `/api/v1/projects/${projectId}/rpc-modules/${mod.id}`,
+          `[清理孤儿模块] 删除 rpc-module ${mod.id}（${mod.name}，原数据源 ${dsId} 已不存在）`,
+        );
       }
     }
   } else {
