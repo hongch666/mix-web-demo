@@ -22,72 +22,6 @@
     "response_type_override": "optional string"
   },
   {
-    "provider": "fastapi",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerUpdateAnalyzeCaches",
-    "http_method": "POST",
-    "http_path": "/task/update-analyze-caches",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "fastapi",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerVectorSync",
-    "http_method": "POST",
-    "http_path": "/task/vector",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "fastapi",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerInitHashCache",
-    "http_method": "POST",
-    "http_path": "/task/init-hash-cache",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "fastapi",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerClearAnalyzeCaches",
-    "http_method": "POST",
-    "http_path": "/task/clear-analyze-caches",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "fastapi",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerNeo4jSync",
-    "http_method": "POST",
-    "http_path": "/task/sync-neo4j",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "fastapi",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerWarehouseSync",
-    "http_method": "POST",
-    "http_path": "/task/sync-warehouse",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
     "provider": "gozero",
     "domain": "sqltools",
     "service": "SqlToolsInternalService",
@@ -106,28 +40,6 @@
     "http_method": "POST",
     "http_path": "/sql-tools/internal/query",
     "idempotent": true,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "gozero",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerSyncer",
-    "http_method": "POST",
-    "http_path": "/task/syncer",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "gozero",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerRealtimeAuditCleanup",
-    "http_method": "POST",
-    "http_path": "/task/realtime-audit-cleanup",
-    "idempotent": false,
     "required_service_name": "",
     "response_type_override": ""
   },
@@ -250,28 +162,6 @@
     "http_path": "/sms/internal/send-code",
     "idempotent": false,
     "required_service_name": "spring",
-    "response_type_override": ""
-  },
-  {
-    "provider": "nestjs",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerApiLogCleanup",
-    "http_method": "POST",
-    "http_path": "/task/apilog",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "nestjs",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerOssCleanup",
-    "http_method": "POST",
-    "http_path": "/task/oss-cleanup",
-    "idempotent": false,
-    "required_service_name": "",
     "response_type_override": ""
   },
   {
@@ -876,39 +766,6 @@
     "http_method": "POST",
     "http_path": "/sql-tools/internal/query",
     "idempotent": true,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "spring",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerTokenCleanup",
-    "http_method": "POST",
-    "http_path": "/task/clean",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "spring",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerNotificationOutbox",
-    "http_method": "POST",
-    "http_path": "/task/notification-outbox",
-    "idempotent": false,
-    "required_service_name": "",
-    "response_type_override": ""
-  },
-  {
-    "provider": "spring",
-    "domain": "task",
-    "service": "TaskInternalService",
-    "rpc": "TriggerSyncOutbox",
-    "http_method": "POST",
-    "http_path": "/task/sync-outbox",
-    "idempotent": false,
     "required_service_name": "",
     "response_type_override": ""
   },
