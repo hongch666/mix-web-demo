@@ -18,12 +18,15 @@
 #   --json                    以 JSON 输出令牌与 Apifox 写入结果
 #   --quiet                   只输出裸令牌
 #   --no-apifox               不写 Apifox 变量
+#   --no-grpc                 只写 HTTP 项目，不写 gRPC 项目的 Apifox 变量
+#   --grpc-project ID         临时指定 gRPC 项目的 Apifox 项目 ID，默认取根目录 .env 的 APIFOX_GRPC_PROJECT_ID
 #   --variable-name NAME      写入的 Apifox 变量名（默认 internalToken）
 #   --variable-scope SCOPE    global（默认，写项目全局变量）或 environment（写指定环境的环境变量）
 #   --apifox-env NAME|ID      scope=environment 时的目标环境，默认取根目录 .env 的 APIFOX_ENVIRONMENT_NAME，否则「单服务环境」
 #   --dry-run                 只预览将写入 Apifox 的内容，不实际写入
 #
-# Apifox 侧用法：环境管理的「全局参数」里配 X-Internal-Token = Bearer {{internalToken}}，
+# Apifox 侧用法：同时写入 HTTP 项目（APIFOX_PROJECT_ID）与 gRPC 项目（APIFOX_GRPC_PROJECT_ID）的同名变量，
+# 两处都在「全局参数」里配 X-Internal-Token = Bearer {{internalToken}} / metadata internal-token = Bearer {{internalToken}}，
 # 本脚本负责把 internalToken 刷新成新令牌；值本身不含 Bearer 前缀，前缀写在全局参数里
 # 请求头格式：X-Internal-Token: Bearer <token>，四个服务都会剥掉 Bearer 前缀再校验
 # 返回码约定：0 表示成功；1 表示参数或签发失败、或 Apifox 已配置但写入失败；2 表示未找到可用的 Python 解释器
@@ -64,6 +67,8 @@ show_usage() {
     echo "  --json                    以 JSON 输出令牌与 Apifox 写入结果"
     echo "  --quiet                   只输出裸令牌"
     echo "  --no-apifox               不写 Apifox 变量"
+    echo "  --no-grpc                 只写 HTTP 项目，不写 gRPC 项目的 Apifox 变量"
+    echo "  --grpc-project ID         临时指定 gRPC 项目的 Apifox 项目 ID（默认取 .env 的 APIFOX_GRPC_PROJECT_ID）"
     echo "  --variable-name NAME      写入的 Apifox 变量名（默认 $DEFAULT_VARIABLE_NAME）"
     echo "  --variable-scope SCOPE    global（默认）或 environment"
     echo "  --apifox-env NAME|ID      scope=environment 时的目标环境"
@@ -79,6 +84,8 @@ SECRET=""
 ENV_FILE=""
 OUTPUT_MODE="table"
 APIFOX_ENABLED="true"
+GRPC_APIFOX_ENABLED="true"
+GRPC_PROJECT_OVERRIDE=""
 APIFOX_ENV=""
 VARIABLE_NAME="$DEFAULT_VARIABLE_NAME"
 VARIABLE_SCOPE="global"
@@ -100,6 +107,9 @@ while [ $# -gt 0 ]; do
         --json) OUTPUT_MODE="json"; shift ;;
         --quiet) OUTPUT_MODE="quiet"; shift ;;
         --no-apifox) APIFOX_ENABLED="false"; shift ;;
+        --no-grpc) GRPC_APIFOX_ENABLED="false"; shift ;;
+        --grpc-project) GRPC_PROJECT_OVERRIDE="$2"; shift 2 ;;
+        --grpc-project=*) GRPC_PROJECT_OVERRIDE="${1#*=}"; shift ;;
         --variable-name) VARIABLE_NAME="$2"; shift 2 ;;
         --variable-name=*) VARIABLE_NAME="${1#*=}"; shift ;;
         --variable-scope) VARIABLE_SCOPE="$2"; shift 2 ;;
@@ -299,6 +309,14 @@ print_token() {
 
 APIFOX_RESULT="skipped"
 APIFOX_DETAIL=""
+APIFOX_HTTP_RESULT="skipped"
+APIFOX_HTTP_DETAIL=""
+APIFOX_GRPC_RESULT="skipped"
+APIFOX_GRPC_DETAIL=""
+MIX_HTTP_PROJECT_ID=""
+MIX_GRPC_PROJECT_ID=""
+TARGET_RESULT="skipped"
+TARGET_DETAIL=""
 
 # 在 environment list 的结果里解析目标环境，输出 "id<TAB>名称"
 resolve_environment() {
@@ -350,7 +368,7 @@ fetch_existing_variables() {
     local token="$2"
     local env_id="$3"
     local output_file="$4"
-    local export_file="$TMP_DIR/apifox-export.json"
+    local export_file="$TMP_DIR/apifox-export-$project_id.json"
 
     if ! apifox export --project "$project_id" --format apifox --scope all --no-include-api-cases \
         --environment-ids "$env_id" --output "$export_file" --access-token "$token" >/dev/null 2>&1; then
@@ -446,22 +464,24 @@ PY
 }
 
 # ==================== Apifox 变量写入 ====================
+# 每次写入的目标结果记在 TARGET_RESULT / TARGET_DETAIL，由 sync_apifox 汇总到 HTTP 与 gRPC 两个项目
 
 # 写项目全局变量（环境管理 → 全局变量 → 项目内共享）
 set_global_variable() {
     local project_id="$1"
     local token="$2"
+    local label="$3"
 
     if ! apifox variables set --project "$project_id" --scope global \
         --key "$VARIABLE_NAME" --value "$TOKEN" --access-token "$token" >/dev/null 2>&1; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="写入 Apifox 全局变量 $VARIABLE_NAME 失败"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="写入 ${label}全局变量 $VARIABLE_NAME 失败"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
     # 回读校验，避免写了个空值还以为成功
-    local detail_file="$TMP_DIR/global-variable.json"
+    local detail_file="$TMP_DIR/global-variable-$project_id.json"
     if apifox variables get --project "$project_id" --scope global \
         --key "$VARIABLE_NAME" --access-token "$token" >"$detail_file" 2>/dev/null; then
         if ! "$PYTHON_BIN" - "$detail_file" "$TOKEN" <<'PY'
@@ -476,13 +496,18 @@ with open(detail_file, encoding="utf-8") as handle:
 sys.exit(0 if data.get("value") == expected else 1)
 PY
         then
-            print_warn "全局变量 $VARIABLE_NAME 回读值与本枚令牌不一致，请到 Apifox 里确认"
+            print_warn "${label}全局变量 $VARIABLE_NAME 回读值与本枚令牌不一致，请到 Apifox 里确认"
         fi
     fi
 
-    APIFOX_RESULT="ok"
-    APIFOX_DETAIL="全局变量 $VARIABLE_NAME"
-    note "[INFO] 已写入 Apifox 全局变量「$VARIABLE_NAME」（全局参数里写 X-Internal-Token = Bearer {{$VARIABLE_NAME}} 即可）"
+    local param_hint="X-Internal-Token = Bearer {{$VARIABLE_NAME}}"
+    if [ "$label" = "Apifox gRPC 项目" ]; then
+        param_hint="metadata internal-token = Bearer {{$VARIABLE_NAME}}"
+    fi
+
+    TARGET_RESULT="ok"
+    TARGET_DETAIL="全局变量 $VARIABLE_NAME"
+    note "[INFO] 已写入 ${label}（项目 ID $project_id）的全局变量「$VARIABLE_NAME」（全局参数里配 $param_hint 即可）"
     return 0
 }
 
@@ -490,75 +515,96 @@ PY
 set_environment_variable() {
     local project_id="$1"
     local token="$2"
+    local label="$3"
 
-    local list_file="$TMP_DIR/environments.json"
+    local list_file="$TMP_DIR/environments-$project_id.json"
     if ! apifox environment list --project "$project_id" --access-token "$token" >"$list_file" 2>/dev/null; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="获取 Apifox 环境列表失败"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="获取 ${label}环境列表失败"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
     local target env_id env_name
     target=$(resolve_environment "$list_file")
     if [ -z "$target" ]; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="Apifox 中找不到环境：${APIFOX_ENV:-$DEFAULT_ENVIRONMENT_NAME}"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="${label}中找不到环境：${APIFOX_ENV:-$DEFAULT_ENVIRONMENT_NAME}"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
     IFS=$'\t' read -r env_id env_name <<< "$target"
 
-    local detail_file="$TMP_DIR/environment-detail.json"
+    local detail_file="$TMP_DIR/environment-detail-$project_id.json"
     if ! apifox environment get "$env_id" --project "$project_id" --access-token "$token" >"$detail_file" 2>/dev/null; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="获取环境「$env_name」详情失败"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="获取 ${label}环境「$env_name」详情失败"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
-    local existing_file="$TMP_DIR/environment-variables.json"
+    local existing_file="$TMP_DIR/environment-variables-$project_id.json"
     if ! fetch_existing_variables "$project_id" "$token" "$env_id" "$existing_file"; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="导出环境「$env_name」已有变量失败，已中止写入以免覆盖手工维护的变量"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="导出 ${label}环境「$env_name」已有变量失败，已中止写入以免覆盖手工维护的变量"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
-    local payload_file="$TMP_DIR/environment-payload.json"
+    local payload_file="$TMP_DIR/environment-payload-$project_id.json"
     local merge_summary
     if ! merge_summary=$(merge_environment_payload "$detail_file" "$existing_file" \
         "$VARIABLE_NAME" "$TOKEN" "$payload_file"); then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="构造环境变量更新内容失败"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="构造 ${label}环境变量更新内容失败"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
     if [ "$DRY_RUN" = "true" ]; then
-        APIFOX_RESULT="dry-run"
-        APIFOX_DETAIL="环境「$env_name」变量 $VARIABLE_NAME"
-        note "[INFO] dry-run：将向 Apifox 环境「$env_name」写入变量 $VARIABLE_NAME（$merge_summary）"
+        TARGET_RESULT="dry-run"
+        TARGET_DETAIL="环境「$env_name」变量 $VARIABLE_NAME"
+        note "[INFO] dry-run：将向 ${label}环境「$env_name」写入变量 $VARIABLE_NAME（$merge_summary）"
         return 0
     fi
 
     if ! apifox cli-schema validate environment-update --file "$payload_file" >/dev/null 2>&1; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="环境变量更新内容未通过 Apifox 结构校验"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="${label}环境变量更新内容未通过 Apifox 结构校验"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
     if ! apifox environment update "$env_id" --project "$project_id" --access-token "$token" --file "$payload_file" >/dev/null 2>&1; then
-        APIFOX_RESULT="failed"
-        APIFOX_DETAIL="写入 Apifox 环境「$env_name」失败"
-        print_error "$APIFOX_DETAIL"
+        TARGET_RESULT="failed"
+        TARGET_DETAIL="写入 ${label}环境「$env_name」失败"
+        print_error "$TARGET_DETAIL"
         return 1
     fi
 
-    APIFOX_RESULT="ok"
-    APIFOX_DETAIL="环境「$env_name」变量 $VARIABLE_NAME"
-    note "[INFO] 已写入 Apifox 环境「$env_name」的变量 $VARIABLE_NAME（$merge_summary）"
+    TARGET_RESULT="ok"
+    TARGET_DETAIL="环境「$env_name」变量 $VARIABLE_NAME"
+    note "[INFO] 已写入 ${label}（项目 ID $project_id）环境「$env_name」的变量 $VARIABLE_NAME（$merge_summary）"
+    return 0
+}
+
+write_variable() {
+    local project_id="$1"
+    local token="$2"
+    local label="$3"
+
+    if [ "$DRY_RUN" = "true" ] && [ "$VARIABLE_SCOPE" = "global" ]; then
+        TARGET_RESULT="dry-run"
+        TARGET_DETAIL="全局变量 $VARIABLE_NAME"
+        note "[INFO] dry-run：将把令牌写入 ${label}（项目 ID $project_id）的全局变量「$VARIABLE_NAME」"
+        return 0
+    fi
+
+    if [ "$VARIABLE_SCOPE" = "global" ]; then
+        set_global_variable "$project_id" "$token" "$label" || return 1
+    else
+        set_environment_variable "$project_id" "$token" "$label" || return 1
+    fi
     return 0
 }
 
@@ -570,9 +616,14 @@ sync_apifox() {
 
     load_env
 
-    local token project_id
+    local token project_id grpc_project_id
     token=$(env_value APIFOX_ACCESS_TOKEN "")
     project_id=$(env_value APIFOX_PROJECT_ID "")
+    MIX_HTTP_PROJECT_ID="$project_id"
+    grpc_project_id="$GRPC_PROJECT_OVERRIDE"
+    if [ -z "$grpc_project_id" ]; then
+        grpc_project_id=$(env_value APIFOX_GRPC_PROJECT_ID "")
+    fi
     if [ -z "$token" ] || [ -z "$project_id" ]; then
         APIFOX_DETAIL="根目录 .env 缺少 APIFOX_ACCESS_TOKEN 或 APIFOX_PROJECT_ID"
         print_warn "跳过 Apifox 写入：$APIFOX_DETAIL"
@@ -585,20 +636,51 @@ sync_apifox() {
         return 0
     fi
 
-    if [ "$DRY_RUN" = "true" ] && [ "$VARIABLE_SCOPE" = "global" ]; then
-        APIFOX_RESULT="dry-run"
-        APIFOX_DETAIL="全局变量 $VARIABLE_NAME"
-        note "[INFO] dry-run：将把令牌写入 Apifox 全局变量「$VARIABLE_NAME」（项目 ID $project_id）"
-        return 0
-    fi
-
-    if [ "$VARIABLE_SCOPE" = "global" ]; then
-        set_global_variable "$project_id" "$token" || return 1
+    # gRPC 契约导入在独立的 GRPC 项目，令牌也需同步写入，供 metadata internal-token 引用
+    local grpc_target="false"
+    if [ "$GRPC_APIFOX_ENABLED" != "true" ]; then
+        APIFOX_GRPC_RESULT="skipped"
+        APIFOX_GRPC_DETAIL="已通过 --no-grpc 关闭"
+    elif [ -z "$grpc_project_id" ]; then
+        APIFOX_GRPC_RESULT="skipped"
+        APIFOX_GRPC_DETAIL="未配置 APIFOX_GRPC_PROJECT_ID"
+    elif [ "$grpc_project_id" = "$project_id" ]; then
+        APIFOX_GRPC_RESULT="skipped"
+        APIFOX_GRPC_DETAIL="与 HTTP 项目相同（$project_id），无需重复写入"
     else
-        set_environment_variable "$project_id" "$token" || return 1
+        grpc_target="true"
+        MIX_GRPC_PROJECT_ID="$grpc_project_id"
     fi
 
-    return 0
+    local status=0
+    TARGET_RESULT="skipped"
+    TARGET_DETAIL=""
+    if ! write_variable "$project_id" "$token" "Apifox HTTP 项目"; then
+        status=1
+    fi
+    APIFOX_HTTP_RESULT="$TARGET_RESULT"
+    APIFOX_HTTP_DETAIL="$TARGET_DETAIL"
+
+    if [ "$grpc_target" = "true" ]; then
+        TARGET_RESULT="skipped"
+        TARGET_DETAIL=""
+        if ! write_variable "$grpc_project_id" "$token" "Apifox gRPC 项目"; then
+            status=1
+        fi
+        APIFOX_GRPC_RESULT="$TARGET_RESULT"
+        APIFOX_GRPC_DETAIL="$TARGET_DETAIL"
+    fi
+
+    if [ "$status" -ne 0 ]; then
+        APIFOX_RESULT="failed"
+    elif [ "$APIFOX_HTTP_RESULT" = "dry-run" ] || [ "$APIFOX_GRPC_RESULT" = "dry-run" ]; then
+        APIFOX_RESULT="dry-run"
+    else
+        APIFOX_RESULT="ok"
+    fi
+    APIFOX_DETAIL="HTTP：$APIFOX_HTTP_DETAIL；gRPC：$APIFOX_GRPC_DETAIL"
+
+    return "$status"
 }
 
 print_token
@@ -610,6 +692,10 @@ sync_apifox || APIFOX_STATUS=$?
 
 if [ "$OUTPUT_MODE" = "json" ]; then
     MIX_APIFOX_RESULT="$APIFOX_RESULT" MIX_APIFOX_DETAIL="$APIFOX_DETAIL" \
+        MIX_APIFOX_HTTP_RESULT="$APIFOX_HTTP_RESULT" MIX_APIFOX_HTTP_DETAIL="$APIFOX_HTTP_DETAIL" \
+        MIX_APIFOX_HTTP_PROJECT_ID="$MIX_HTTP_PROJECT_ID" \
+        MIX_APIFOX_GRPC_RESULT="$APIFOX_GRPC_RESULT" MIX_APIFOX_GRPC_DETAIL="$APIFOX_GRPC_DETAIL" \
+        MIX_APIFOX_GRPC_PROJECT_ID="$MIX_GRPC_PROJECT_ID" \
         MIX_VARIABLE_NAME="$VARIABLE_NAME" MIX_VARIABLE_SCOPE="$VARIABLE_SCOPE" \
         "$PYTHON_BIN" - "$TOKEN" "$SERVICE" "$USER_ID" "$SECRET_SOURCE" "$EXPIRES_AT" "$EXPIRES_IN" "$RANDOM_PICKED" <<'PY'
 import json
@@ -634,6 +720,16 @@ print(
                 "detail": os.environ.get("MIX_APIFOX_DETAIL", ""),
                 "variableName": os.environ.get("MIX_VARIABLE_NAME", ""),
                 "variableScope": os.environ.get("MIX_VARIABLE_SCOPE", ""),
+                "http": {
+                    "projectId": os.environ.get("MIX_APIFOX_HTTP_PROJECT_ID", ""),
+                    "result": os.environ.get("MIX_APIFOX_HTTP_RESULT", "skipped"),
+                    "detail": os.environ.get("MIX_APIFOX_HTTP_DETAIL", ""),
+                },
+                "grpc": {
+                    "projectId": os.environ.get("MIX_APIFOX_GRPC_PROJECT_ID", ""),
+                    "result": os.environ.get("MIX_APIFOX_GRPC_RESULT", "skipped"),
+                    "detail": os.environ.get("MIX_APIFOX_GRPC_DETAIL", ""),
+                },
             },
         },
         ensure_ascii=False,
