@@ -320,7 +320,7 @@ NestJS 模块按职责划分为四个顶层聚合：
 网关的几条关键约束：
 
 1. **认证外置**：业务路由统一挂 `forward-auth`，回调 Spring 的 `/users/auth/validate`，由网关注入 `X-User-Id`、`X-Username`、`X-Session-Id`，下游服务不自行解析 JWT。
-2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，按 `/<资源>/internal/*` 资源前缀整体拦截，覆盖 articles、users、comments、category、likes、collects、focus、warehouse、sql-tools、mongo-tools、api-logs、article-logs、log-deletions、email、sms、upload、oss、analyze 等资源，并保留 `/task/*`、`/logs`、`/ai_history` 等历史专用路径。新增内部接口应使用统一路径格式，不要把 `internal` 加在某段路径的第三段；准确清单以 `gateway/apisix/apisix.yaml` 为准。
+2. **内部接口黑名单**：`block-internal` 路由用 `mocking` 插件对内部接口直接返回 403，按 `/<资源>/internal/*` 资源前缀整体拦截，覆盖 articles、users、comments、category、likes、collects、focus、warehouse、sql-tools、mongo-tools、api-logs、article-logs、log-deletions、email、sms、upload、oss、analyze 等资源，并保留 `/logs`、`/ai_history` 等历史专用路径；`/task/*` 已从黑名单放开给管理员外部手动触发接口。新增内部接口应使用统一路径格式，不要把 `internal` 加在某段路径的第三段；准确清单以 `gateway/apisix/apisix.yaml` 为准。
 3. **长连接**：`/ws`、`/sse` 与 `/ai-chat/stream` 使用独立 upstream，读超时放宽到 3600 秒。
 4. **业务服务端口收敛**：根 `docker-compose.yml` 只给网关映射宿主机端口，四个业务服务只在容器网络内可达。
 5. **限流不依赖 Redis**：`limit-req` 用 `policy: local`，与 `nginx_config.worker_processes: 1` 配套，进程内计数即全局配额；扩多 worker 或多副本时配额会按实例数放大，须改回 `policy: redis` 并补齐 `redis_*` 与密码配置。
@@ -1485,7 +1485,7 @@ Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 Powe
 | `apifox-readme-sync.sh`     | scripts/docs/          | 将根目录 README.md 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI 的 doc create/update）         | Linux/macOS         |
 | `apifox-grpc-sync.sh`       | scripts/docs/          | `apifox-grpc-sync.mjs` 的 bash 包装，供 `./mix apifox --grpc` 与 CI 统一调用                      | Linux/macOS/Windows |
 | `apifox-grpc-sync.mjs`      | scripts/docs/          | 用 protobufjs 把根 `proto/` 构造为 CustomSpec，经 Apifox 原生 `project-data-sources` 导入为原生 gRPC 模块并回读自检（幂等 PUT/POST 与受控清理） | 有 Node >= 20 与 nestjs 依赖的环境 |
-| `gen-proto.py`              | scripts/codegen/       | 根据 `grpc-rpc-routes.json` 路由映射与四服务 `docs/openapi.json` 自动生成 21 个强类型非搜索 proto（原 5 个搜索强类型 proto 保持不变），支持 `--check` 只读校验 | 有 Python 的环境 |
+| `gen-proto.py`              | scripts/codegen/       | 根据 `grpc-rpc-routes.json` 路由映射与四服务 `docs/openapi.json` 自动生成 17 个强类型非搜索 proto（不含仅供 HTTP 调度的 `/task/*`）（原 5 个搜索强类型 proto 保持不变），支持 `--check` 只读校验 | 有 Python 的环境 |
 | `gen-grpc.sh`               | scripts/codegen/       | 先执行 `gen-proto.py` 更新强类型 proto，再生成 Go pb、Python 驼峰 pb/`.pyi`/grpc 桩、Spring 合并描述符集 `internal.protoset` 与 NestJS 单文件描述符模块 `grpcDescriptors.ts`（不复制 `.proto` 镜像，支持 `--service <provider>`），生成代码提交进仓库并由 CI `docs-consistency` 检查 | Linux/macOS/Windows |
 | `goctl-api-init.sh`         | scripts/codegen/       | 生成 GoZero API 代码，参数透传给`genApi.sh`                                                       | Linux/macOS         |
 | `goctl-orm-init.sh`         | scripts/codegen/       | 生成 GoZero ORM 代码，参数透传给`genOrm.sh`                                                       | Linux/macOS         |
@@ -1911,6 +1911,19 @@ Prometheus 指标端口可通过环境变量覆盖：
 - `METRICS_ENABLED`（Spring）：Prometheus 端点独立开关，默认 `false`；生产环境可在 Nacos 的 `spring.env.docker` 中设置为 `true`
 - `PROMETHEUS_PORT` / `PROMETHEUS_PATH`（GoZero）：go-zero 内置指标服务的端口（默认 9102）与路径（默认 `/metrics`）
 
+**gRPC 指标与告警**：四个服务在接入内部 gRPC 后，除原有 HTTP 客户端指标外还会上报统一的 gRPC Prometheus 指标，同时每次真实 gRPC 客户端尝试会写入 `mix_client_requests_total` / `mix_client_request_duration_seconds`（`method="gRPC"`、`outcome` 为 `success`/`failure`），保证原有 `MixDownstreamFailures` 下游失败告警对 gRPC 链路同样生效：
+
+| 指标名 | 类型 | 标签 | 用途 |
+| --- | --- | --- | --- |
+| `mix_grpc_client_requests_total` | Counter | `target_service`, `rpc_method`, `grpc_code` | 客户端 gRPC 尝试按 RPC 全路径与状态码计数 |
+| `mix_grpc_client_request_duration_seconds` | Histogram | `target_service`, `rpc_method` | 客户端 gRPC 调用耗时分布 |
+| `mix_grpc_fallback_total` | Counter | `target_service`, `rpc_method` | gRPC 回退到 HTTP 的次数 |
+| `mix_grpc_server_requests_total` | Counter | `rpc_method`, `grpc_code` | 服务端按 RPC 全路径与 gRPC 状态码计数（含鉴权失败 `unauthenticated`） |
+| `mix_grpc_server_request_duration_seconds` | Histogram | `rpc_method` | 服务端 gRPC 请求耗时分布 |
+
+- Prometheus 新增告警：`MixGrpcDownstreamFailures`（gRPC 失败率 >10% 且 5m 调用 ≥10 次）、`MixGrpcFallbackHigh`（gRPC 回退 HTTP 比例 >20%）、`MixGrpcServerInternalErrors`（服务端 `internal`/`unknown`/`data_loss` 错误率 >5% 且调用 ≥20 次，不含鉴权/参数错误）。规则测试位于 `observability/prometheus/rules.test.yml`，修改规则后需用 `promtool test rules` 验证。
+- Grafana `mix-runtime` 大盘新增 gRPC 客户端调用速率、P95 延迟、回退速率和服务端非 OK 速率四个面板；`grpc_code` 为小写状态码（成功 `ok`），Prometheus 抓取配置自动附带调用方外部标签 `service`。
+
 > `.env.docker` 不会被脚本自动创建，需要从对应的 `.env.example` 复制后按容器环境填写（容器内主机名与本地不同，如 `mysql`、`redis`、`nacos`、`pgvector-db`）。
 
 ##### NestJS 文件目录解析（`FILES_WORD_PATH`）
@@ -2208,7 +2221,7 @@ APIFOX_PROJECT_ID=你的项目ID
 - 入口为 `./mix apifox --grpc [service...]`，或直接运行 `./scripts/docs/apifox-grpc-sync.sh`；底层脚本是 `scripts/docs/apifox-grpc-sync.mjs`
 - **不复制 `.proto`、不依赖抓包网页代码**：直接用 `nestjs` 依赖中已有的 `protobufjs` 解析根目录 `proto/**/*.proto`，生成每个 proto 一个数据源的 `CustomSpec`（`content` 为 `Type.toJSON()` 含 `json_name` 选项，`jsonSchema` 与 Apifox 官方 `JsonSchemaParser` 结构一致，`x-apifox-orders` 保持字段顺序，嵌套消息通过 `#/definitions/<fullName>` 关联 `rpc-messages.path`）。前置条件仅为已安装 Node >= 20 且执行过 `npm --prefix nestjs ci`
 - **目标项目必须是 `GRPC`（gRPC）类型项目才能在左侧目录树看到**：经实测核对前端目录树接口 `api-tree-list`，只有 `GRPC` 类型项目才会把 `rpcModule` 作为目录树根节点返回；`HTTP` 类型项目即使通过接口把数据写进了 `rpc-modules`，左侧「接口」目录树也不会展示它们（只会在「项目设置 → 数据源」里看到数据源记录）。脚本会自动检测目标项目类型，非 `GRPC` 类型会打印明确告警
-- **查看位置与当前已导入的项目**：脚本默认已配好指向个人团队下的独立 gRPC 项目 **`mix-web-demo-grpc`（项目 ID `9180326`，类型 `GRPC`）**，本地 `.env` 写入了 `APIFOX_GRPC_PROJECT_ID=9180326`，直接跑 `./mix apifox --grpc` 即同步到这个项目。在 Apifox 左侧目录树展开即可看到按被调服务分组的四层结构：**4 个服务目录（`fastapi`、`gozero`、`nestjs`、`spring`）→ 22 个 Proto 模块（`fastapi.ai`、`spring.user` 等）→ 22 个 Service → 107 个 RPC 方法**（服务目录为 `rpcFolder`，由脚本自动创建/复用并按 `folderId` 挂载，重复同步幂等不重复建目录），点击顶层 Proto 节点还能直接查看 `.proto` 原始文件内容与数据源信息；HTTP 类型项目 `mix-web-demo`（`7768936`）中原先导入的隐藏 gRPC 记录已全部清理，HTTP 接口（275）与模型（322）完全未动
+- **查看位置与当前已导入的项目**：脚本默认已配好指向个人团队下的独立 gRPC 项目 **`mix-web-demo-grpc`（项目 ID `9180326`，类型 `GRPC`）**，本地 `.env` 写入了 `APIFOX_GRPC_PROJECT_ID=9180326`，直接跑 `./mix apifox --grpc` 即同步到这个项目。在 Apifox 左侧目录树展开即可看到按被调服务分组的四层结构：**4 个服务目录（`fastapi`、`gozero`、`nestjs`、`spring`）→ 18 个 Proto 模块（`fastapi.ai`、`spring.user` 等）→ 18 个 Service → 94 个 RPC 方法（不含仅供 HTTP 调度的 `/task/*`）**（服务目录为 `rpcFolder`，由脚本自动创建/复用并按 `folderId` 挂载，重复同步幂等不重复建目录），点击顶层 Proto 节点还能直接查看 `.proto` 原始文件内容与数据源信息；HTTP 类型项目 `mix-web-demo`（`7768936`）中原先导入的隐藏 gRPC 记录已全部清理，HTTP 接口（275）与模型（322）完全未动
 - **幂等同步与受控清理**：
   - 按数据源 `location`（如 `spring/user/user.proto`）匹配：已存在则 `PUT` 原地更新（服务端同步收敛服务/方法/消息，不会重复新增），不存在则 `POST` 新增；同一 `location` 的重复副本会被清理
   - 默认开启全量对齐（`APIFOX_GRPC_DELETE_UNMATCHED_RESOURCES=true`）：清理所选服务范围内已删除 proto 对应的 proto 数据源、以及 `dataSourceId` 指向已不存在数据源的孤儿 `rpc-modules`；**`dataSourceId = 0` 的手工 gRPC 模块与全部 HTTP 资源一律不动**
@@ -2219,10 +2232,10 @@ APIFOX_PROJECT_ID=你的项目ID
 常用命令：
 
 ```bash
-# 离线解析全部 22 个 proto 构造 CustomSpec 并校验（不联网、不要求令牌）
+# 离线解析全部 18 个 proto 构造 CustomSpec 并校验（不联网、不要求令牌）
 ./mix apifox --grpc --dry-run
 
-# 同步全部 22 个 proto（22 个服务、107 个 RPC）到 .env 配置的 Apifox 项目
+# 同步全部 18 个 proto（18 个服务、94 个 RPC）到 .env 配置的 Apifox 项目
 ./mix apifox --grpc
 
 # 只同步指定服务的 proto（例如 spring 11 个 proto / 72 个 RPC）
@@ -2519,7 +2532,7 @@ gh workflow run smoke.yml
 
 统一使用 Cron 表达式，复杂逻辑放 `logic`，需要分布式锁时 Key 用 `lock:task:<业务>:<动作>`。同步类任务走「AOP 精确触发 + 定时全量兜底」两条路径，共用同一套下游接口，按入参是否携带变更事件分流。
 
-四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务即使当前未使用，也必须在 `/task/*` 保留内部触发接口**（如 GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/notification-outbox`、`/task/sync-outbox`），触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。同步类任务接口保留但不再接收增量参数（`ids`、`events`、`change_type`、`resources` 等），只触发全量/默认兜底同步；正常增量事件经 MQ 投递。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
+四个服务的本地定时任务开关均为 `TASK_ENABLED`，默认 `true`。设为 `false` 时不注册本地调度器：Spring 不启用 `@Scheduled`，NestJS 不注册 `@Cron`，GoZero 不启动任务调度器，FastAPI 不加载 APScheduler；各服务保留 `/task/*` 手动接口供外部触发。**所有定时任务必须在 `/task/*` 保留手动触发 HTTP 接口，且统一为外部管理员接口**（Spring `@RequirePermission(roles = { "admin" })`、NestJS `@RequireAdmin()`、FastAPI `@requireAdmin`、GoZero `RequireAdminMiddleware`，不再使用内部令牌；网关在 `block-internal` 中不拦截 `/task/*`，并为四个服务分别配了 `task-admin-spring/gozero/nestjs/fastapi` 路由：挂 `forward-auth` 校验登录态并注入 `X-User-Id`/`X-Username`，共用 `&task_admin_limit` 限流锚点 `rate: 1, burst: 2` 按 token/IP 限流防重复调用，`policy: local`）。触发后异步执行并记录 `TaskRunRecordMessage`（有任务记录体系的服务）。同步类任务接口保留但不再接收增量参数（`ids`、`events`、`change_type`、`resources` 等），只触发全量/默认兜底同步；正常增量事件经 MQ 投递。NestJS 的 OSS 清理另有 `OSS_CLEANUP_DRY_RUN`，默认只扫描不删除，确认后再显式置为 `false`。
 
 #### Agent 技能包（skills/mix-\*）
 
@@ -3432,7 +3445,7 @@ GoZero 的 `realtime_user_cursors` 使用自增 `id` 主键与 `uk_user_stream (
 
 NestJS 的 `ApiLogConsumerService` 消费队列后经 `BatchBuffer` 攒批写入 MongoDB：每批 100 条或每 1 秒刷新一次，缓冲上限 5000 条，失败最多重试 3 次，关闭时刷新余量。日志落在 `apilogs` 与 `articlelogs` 集合，删除操作先写 `logdeletions` 墓碑再删正文。FastAPI 的 `warehouse-sync` 任务每 10 分钟以 MongoDB ObjectId 为游标从 NestJS 内部接口拉取日志，写入 ClickHouse `ods_api_log`，水位保存在 `sync_watermark`。
 
-MongoDB 与 ClickHouse 存的是可查询的业务日志，Loki 存的是运行日志，两者用途不同。测试接口、内部令牌接口和 `/task/*` 通道使用 `skip_mq` 开关跳过投递，避免探活与服务间调用淹没日志；密码、验证码、令牌等字段必须通过 `excludeFields` 排除，各服务在投递前还会递归脱敏。
+MongoDB 与 ClickHouse 存的是可查询的业务日志，Loki 存的是运行日志，两者用途不同。测试接口与内部令牌接口使用 `skip_mq` 开关跳过投递，避免探活与服务间调用淹没日志；外部管理员手动触发的 `/task/*` 接口正常投递审计日志，且受网关严格限流不会高频刷入；密码、验证码、令牌等字段必须通过 `excludeFields` 排除，各服务在投递前还会递归脱敏。
 
 ### 数据同步与最终一致
 
@@ -3442,7 +3455,7 @@ MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 C
 
 删除传播走墓碑机制：NestJS 删除日志前先写 `logdeletions`（`eventId + logType` 唯一，90 天 TTL），FastAPI 按游标拉取墓碑，清理 ClickHouse ODS 中的已删记录并重建受影响的 DWS/ADS 分区。业务数据的删除通过同步事件下发，因此读模型在同步完成前可能短暂滞后，属于最终一致而非事务一致。
 
-同步事件的每个目标独立确认和重试，失败采用最多 300 秒的指数退避，累计 10 次后标记 failed。sent 保留 7 天，failed 保留 30 天，每轮各清理最多 1000 条。浏览事件按文章和目标合并，窗口由 `sync.outbox.view-window-seconds` 配置，默认 60 秒。内部接口 `POST /task/sync-outbox` 可后台触发投递与清理，文章操作日志继续由 `@ArticleSync` 投递。建表脚本见 [sync_event_outbox.sql](db/mysql/spring/sync_event_outbox.sql)。
+同步事件的每个目标独立确认和重试，失败采用最多 300 秒的指数退避，累计 10 次后标记 failed。sent 保留 7 天，failed 保留 30 天，每轮各清理最多 1000 条。浏览事件按文章和目标合并，窗口由 `sync.outbox.view-window-seconds` 配置，默认 60 秒。管理员接口 `POST /task/sync-outbox` 可后台触发投递与清理，文章操作日志继续由 `@ArticleSync` 投递。建表脚本见 [sync_event_outbox.sql](db/mysql/spring/sync_event_outbox.sql)。
 
 定时任务与手动同步任务的每次执行结果统一通过 RabbitMQ `task-record-queue` 上报，由 NestJS `TaskConsumerService` 写入 MySQL `task` 表；GoZero 的消息契约与发布函数集中在 `common/mq/message.go`，各服务队列名使用各自常量类维护。
 
