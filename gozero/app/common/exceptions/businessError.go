@@ -65,19 +65,9 @@ func NewBadRequestErrorSame(message string) *BusinessError {
 	return NewBusinessErrorSame(constants.HttpBadRequest, message)
 }
 
-// NewUnauthorizedError 创建 401 Unauthorized 业务异常
-func NewUnauthorizedError(message string, err string) *BusinessError {
-	return NewBusinessError(constants.HttpUnauthorized, message, err)
-}
-
 // NewUnauthorizedErrorSame 创建 401 Unauthorized 业务异常(相同消息和错误)
 func NewUnauthorizedErrorSame(message string) *BusinessError {
 	return NewBusinessErrorSame(constants.HttpUnauthorized, message)
-}
-
-// NewForbiddenError 创建 403 Forbidden 业务异常
-func NewForbiddenError(message string, err string) *BusinessError {
-	return NewBusinessError(constants.HttpForbidden, message, err)
 }
 
 // NewForbiddenErrorSame 创建 403 Forbidden 业务异常(相同消息和错误)
@@ -93,24 +83,4 @@ func NewInternalServerError(message string, err string) *BusinessError {
 // NewInternalServerErrorSame 创建 500 Internal Server Error 业务异常(相同消息和错误)
 func NewInternalServerErrorSame(message string) *BusinessError {
 	return NewBusinessErrorSame(constants.HttpInternalServerError, message)
-}
-
-// NewBadGatewayError 创建 502 Bad Gateway 业务异常
-func NewBadGatewayError(message string, err string) *BusinessError {
-	return NewBusinessError(constants.HttpBadGateway, message, err)
-}
-
-// NewBadGatewayErrorSame 创建 502 Bad Gateway 业务异常(相同消息和错误)
-func NewBadGatewayErrorSame(message string) *BusinessError {
-	return NewBusinessErrorSame(constants.HttpBadGateway, message)
-}
-
-// NewServiceUnavailableError 创建 503 Service Unavailable 业务异常
-func NewServiceUnavailableError(message string, err string) *BusinessError {
-	return NewBusinessError(constants.HttpServiceUnavailable, message, err)
-}
-
-// NewServiceUnavailableErrorSame 创建 503 Service Unavailable 业务异常(相同消息和错误)
-func NewServiceUnavailableErrorSame(message string) *BusinessError {
-	return NewBusinessErrorSame(constants.HttpServiceUnavailable, message)
 }
