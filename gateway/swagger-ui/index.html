@@ -2177,7 +2177,7 @@
                 var service = match ? match[1] : null;
                 var port = service ? servicePorts[service] : null;
                 if (port) {
-                  displaySpec = Object.assign({}, spec, {
+                  displaySpec = Object.assign({}, displaySpec, {
                     servers: [{ url: "http://localhost:" + port }],
                   });
                 }
