@@ -2941,7 +2941,7 @@
     <script src="/swagger-ui/protobuf.min.js?v=20261226" charset="UTF-8"></script>
     <script src="/swagger-ui/grpc-debug.js?v=20261226b" charset="UTF-8"></script>
     <script src="/swagger-ui/marked.min.js?v=20261226" charset="UTF-8"></script>
-    <script src="/swagger-ui/realtime-debug.js?v=20261226b" charset="UTF-8"></script>
+    <script src="/swagger-ui/realtime-debug.js?v=20261226c" charset="UTF-8"></script>
     <script>
       (function () {
         // 禁止浏览器自动恢复上次的滚动位置
@@ -3376,6 +3376,15 @@
           if (env) {
             if (typeof req.url === "string") {
               req.url = env.replace(req.url, { urlEncode: true });
+              // 内部接口代理历史上可能被浏览器缓存过旧 HTML 响应（如未反代时的 SPA 首页），
+              // 附加无意义查询参数绕过旧缓存条目；后端 Spring MVC 会忽略未声明的 query 参数，响应端已配 no-store
+              if (
+                currentMode === "internal" &&
+                /\/internal-proxy\//.test(req.url) &&
+                !/[?&]__sw=/.test(req.url)
+              ) {
+                req.url += (req.url.indexOf("?") >= 0 ? "&" : "?") + "__sw=1";
+              }
             }
             Object.keys(headers).forEach(function (key) {
               if (typeof headers[key] === "string") {

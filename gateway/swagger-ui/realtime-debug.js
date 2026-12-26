@@ -548,7 +548,7 @@
     sseSetStatus("连接中...", false);
     sseUpdateButtons();
     var headers = { Accept: "text/event-stream", Authorization: "Bearer " + token };
-    fetch(sseCurrentUrl(), { headers: headers, signal: controller.signal })
+    fetch(sseCurrentUrl(), { headers: headers, signal: controller.signal, cache: "no-store" })
       .then(function (res) {
         if (!res.ok) {
           return res.text().then(function (text) {

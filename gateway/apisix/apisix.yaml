@@ -469,25 +469,40 @@ routes:
     upstream_id: spring-grpc
     plugins:
       <<: *auth
-      grpc-web: {}
+      # APISIX 3.11 grpc-web 插件只用 req_set_uri 改写 $uri，不会同步 $upstream_uri；
+      # nginx 模板 proxy_pass 使用 $upstream_uri（为空时回退原始请求 URI），会把 /grpc-web/spring/... 整段发给 gRPC 上游导致 Method not found
+      # 用 proxy-rewrite 剥离服务前缀，把 $upstream_uri 设为真实的 <package.Service>/<Method> 路径
+      proxy-rewrite:
+        regex_uri: ["^/grpc-web/spring/(.*)", "/$1"]
+      grpc-web:
+        cors_allow_headers: "content-type,x-grpc-web,x-user-agent,authorization,internal-token,x-internal-token"
   - id: grpc-web-gozero
     uri: /grpc-web/gozero/*
     upstream_id: gozero-grpc
     plugins:
       <<: *auth
-      grpc-web: {}
+      proxy-rewrite:
+        regex_uri: ["^/grpc-web/gozero/(.*)", "/$1"]
+      grpc-web:
+        cors_allow_headers: "content-type,x-grpc-web,x-user-agent,authorization,internal-token,x-internal-token"
   - id: grpc-web-nestjs
     uri: /grpc-web/nestjs/*
     upstream_id: nestjs-grpc
     plugins:
       <<: *auth
-      grpc-web: {}
+      proxy-rewrite:
+        regex_uri: ["^/grpc-web/nestjs/(.*)", "/$1"]
+      grpc-web:
+        cors_allow_headers: "content-type,x-grpc-web,x-user-agent,authorization,internal-token,x-internal-token"
   - id: grpc-web-fastapi
     uri: /grpc-web/fastapi/*
     upstream_id: fastapi-grpc
     plugins:
       <<: *auth
-      grpc-web: {}
+      proxy-rewrite:
+        regex_uri: ["^/grpc-web/fastapi/(.*)", "/$1"]
+      grpc-web:
+        cors_allow_headers: "content-type,x-grpc-web,x-user-agent,authorization,internal-token,x-internal-token"
 
   # Swagger 内部接口调试代理（compose 模式使用）：生产 compose 不暴露业务服务端口，经网关同源路径转发内部接口
   # forward-auth 校验网关登录态，proxy-rewrite 去掉前缀还原 /<资源>/internal/* 真实路径，X-Internal-Token 由后端内部接口校验
