@@ -256,6 +256,8 @@ services:
     entrypoint: ["/bin/sh", "/usr/local/apisix/scripts/render-config.sh"]
     environment:
       APISIX_OTEL_ENABLED: "true"
+      # compose 模式：业务服务在容器网络内，Swagger 内部接口走网关 /internal-proxy 代理，不暴露业务端口
+      GATEWAY_MODE: compose
       # Nacos 开启鉴权时填 http://用户名:密码@nacos:8848，凭据只放部署机 .env，不写入本文件
       NACOS_DISCOVERY_HOST: ${NACOS_DISCOVERY_HOST:-http://nacos:8848}
     depends_on:

@@ -1682,6 +1682,893 @@
           background: #1e293b !important;
         }
       }
+      /* ============== gRPC 调试面板 ============== */
+      .grpc-debug {
+        min-height: calc(100vh - var(--navbar-h));
+        padding: 20px 24px 32px;
+        color: #1e293b;
+      }
+      .grpc-debug[hidden] {
+        display: none !important;
+      }
+      .grpc-debug-header {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .grpc-debug-title {
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .grpc-debug-hint {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.6;
+      }
+      .grpc-debug-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      .grpc-debug-toolbar label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: #475569;
+      }
+      .grpc-debug-toolbar select,
+      .grpc-debug-toolbar input {
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        background: #fff;
+        color: #1e293b;
+        font-size: 13px;
+        min-width: 150px;
+      }
+      .grpc-debug-toolbar select#grpcMethod {
+        min-width: 260px;
+      }
+      .grpc-debug-toolbar input#grpcInternalToken {
+        min-width: 320px;
+      }
+      .grpc-debug-toolbar button {
+        height: 34px;
+        padding: 0 18px;
+        border-radius: 6px;
+        border: 1px solid #3b82f6;
+        background: #3b82f6;
+        color: #fff;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .grpc-debug-toolbar button#grpcClear {
+        background: #fff;
+        color: #475569;
+        border-color: #d1d5db;
+      }
+      .grpc-debug-toolbar button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .grpc-debug-endpoint {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin-bottom: 12px;
+        word-break: break-all;
+      }
+      .grpc-debug-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+      }
+      .grpc-debug-pane {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .grpc-debug-pane-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #334155;
+      }
+      .grpc-debug-pane textarea,
+      .grpc-debug-response {
+        width: 100%;
+        min-height: 280px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        background: #fff;
+        color: #1e293b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        padding: 12px;
+        resize: vertical;
+      }
+      .grpc-debug-response {
+        margin: 0;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .grpc-debug-fields {
+        max-height: 180px;
+        overflow: auto;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        padding: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #64748b;
+        white-space: pre-wrap;
+      }
+      .grpc-debug-status {
+        min-height: 20px;
+        font-size: 13px;
+        color: #64748b;
+      }
+      .grpc-debug-status.ok {
+        color: #16a34a;
+      }
+      .grpc-debug-status.error {
+        color: #dc2626;
+        white-space: pre-wrap;
+      }
+      @media (max-width: 1100px) {
+        .grpc-debug-body {
+          grid-template-columns: 1fr;
+        }
+      }
+      body[data-theme="dark"] .grpc-debug {
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .grpc-debug-title {
+        color: #f1f5f9;
+      }
+      body[data-theme="dark"] .grpc-debug-hint,
+      body[data-theme="dark"] .grpc-debug-toolbar label,
+      body[data-theme="dark"] .grpc-debug-fields {
+        color: #94a3b8;
+      }
+      body[data-theme="dark"] .grpc-debug-toolbar select,
+      body[data-theme="dark"] .grpc-debug-toolbar input,
+      body[data-theme="dark"] .grpc-debug-pane textarea,
+      body[data-theme="dark"] .grpc-debug-response {
+        background: #1e293b;
+        border-color: #475569;
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .grpc-debug-endpoint {
+        background: #1e293b;
+        border-color: #334155;
+        color: #cbd5e1;
+      }
+      body[data-theme="dark"] .grpc-debug-pane-title {
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .grpc-debug-toolbar button#grpcClear {
+        background: #334155;
+        color: #cbd5e1;
+        border-color: #475569;
+      }
+      body[data-theme="dark"] .grpc-debug-fields {
+        border-color: #475569;
+      }
+
+      /* ============== 长连接调试面板 ============== */
+      .realtime-debug {
+        min-height: calc(100vh - var(--navbar-h));
+        padding: 20px 24px 32px;
+        color: #1e293b;
+      }
+      .realtime-debug[hidden] {
+        display: none !important;
+      }
+      .realtime-header {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .realtime-title {
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .realtime-hint {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.6;
+      }
+      .realtime-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+      .realtime-tab {
+        background: #f3f4f6;
+        color: #64748b;
+        border: 1px solid #e5e7eb;
+        border-radius: 6px;
+        padding: 7px 16px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .realtime-tab.active {
+        background: #3b82f6;
+        color: #fff;
+        border-color: #3b82f6;
+      }
+      .realtime-panel[hidden] {
+        display: none !important;
+      }
+      .rt-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      .rt-toolbar label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: #475569;
+      }
+      .rt-toolbar input,
+      .rt-toolbar select {
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        background: #fff;
+        color: #1e293b;
+        font-size: 13px;
+        min-width: 120px;
+      }
+      .rt-toolbar button,
+      .rt-actions button {
+        height: 34px;
+        padding: 0 16px;
+        border-radius: 6px;
+        border: 1px solid #3b82f6;
+        background: #3b82f6;
+        color: #fff;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .rt-toolbar button.secondary,
+      .rt-actions button.secondary {
+        background: #fff;
+        color: #475569;
+        border-color: #d1d5db;
+      }
+      .rt-toolbar button:disabled,
+      .rt-actions button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .rt-endpoint {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin-bottom: 12px;
+        word-break: break-all;
+      }
+      .rt-status {
+        min-height: 20px;
+        font-size: 13px;
+        color: #64748b;
+        margin-bottom: 8px;
+        white-space: pre-wrap;
+      }
+      .rt-status.ok {
+        color: #16a34a;
+      }
+      .rt-status.error {
+        color: #dc2626;
+      }
+      .rt-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+      }
+      .rt-pane {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .rt-pane-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #334155;
+      }
+      .rt-textarea {
+        width: 100%;
+        min-height: 150px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        background: #fff;
+        color: #1e293b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        padding: 12px;
+        resize: vertical;
+      }
+      .rt-log {
+        height: 420px;
+        overflow: auto;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        background: #fff;
+        padding: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+      }
+      .rt-log-line {
+        padding: 4px 0;
+        border-bottom: 1px dashed #e2e8f0;
+      }
+      .rt-log-head {
+        color: #64748b;
+        font-weight: 600;
+      }
+      .rt-log-body {
+        margin: 2px 0 0;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .rt-log-send .rt-log-head {
+        color: #2563eb;
+      }
+      .rt-log-recv .rt-log-head {
+        color: #16a34a;
+      }
+      .rt-log-error .rt-log-head {
+        color: #dc2626;
+      }
+      .rt-log-system .rt-log-head {
+        color: #94a3b8;
+      }
+      .rt-log-ping .rt-log-head {
+        color: #a855f7;
+      }
+      .rt-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .rt-ai-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+        gap: 16px;
+      }
+      .rt-ai-config {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .rt-ai-config label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: #475569;
+      }
+      .rt-ai-config input,
+      .rt-ai-config select {
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        background: #fff;
+        color: #1e293b;
+        font-size: 13px;
+      }
+      .rt-ai-chat {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+      }
+      .rt-ai-messages {
+        height: 420px;
+        overflow: auto;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        background: #fff;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .rt-msg {
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 13px;
+        line-height: 1.7;
+        max-width: 100%;
+        word-break: break-word;
+      }
+      .rt-msg-user {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        align-self: flex-end;
+      }
+      .rt-msg-assistant {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+      }
+      .rt-msg-role {
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .rt-thinking {
+        margin-bottom: 6px;
+        font-size: 12px;
+        color: #64748b;
+      }
+      .rt-thinking summary {
+        cursor: pointer;
+      }
+      .rt-thinking-text {
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 4px 0 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .rt-msg-body p {
+        margin: 4px 0;
+      }
+      .rt-msg-body pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 10px;
+        border-radius: 6px;
+        overflow: auto;
+        font-size: 12px;
+      }
+      .rt-msg-body code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .rt-msg-error {
+        color: #dc2626;
+        font-size: 12px;
+        margin-top: 6px;
+      }
+      .rt-ai-form {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .gateway-mode-badge {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid #d1d5db;
+        color: #64748b;
+        background: #f8fafc;
+        white-space: nowrap;
+      }
+      .gateway-mode-badge.compose {
+        border-color: #86efac;
+        color: #15803d;
+        background: #f0fdf4;
+      }
+      .token-area[hidden] {
+        display: none !important;
+      }
+      @media (max-width: 1100px) {
+        .rt-grid,
+        .rt-ai-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+      body[data-theme="dark"] .realtime-debug {
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .realtime-title {
+        color: #f1f5f9;
+      }
+      body[data-theme="dark"] .realtime-hint,
+      body[data-theme="dark"] .rt-toolbar label,
+      body[data-theme="dark"] .rt-ai-config label {
+        color: #94a3b8;
+      }
+      body[data-theme="dark"] .realtime-tab {
+        background: #334155;
+        color: #94a3b8;
+        border-color: #475569;
+      }
+      body[data-theme="dark"] .realtime-tab.active {
+        background: #3b82f6;
+        color: #fff;
+        border-color: #3b82f6;
+      }
+      body[data-theme="dark"] .rt-toolbar input,
+      body[data-theme="dark"] .rt-toolbar select,
+      body[data-theme="dark"] .rt-ai-config input,
+      body[data-theme="dark"] .rt-ai-config select,
+      body[data-theme="dark"] .rt-textarea,
+      body[data-theme="dark"] .rt-log,
+      body[data-theme="dark"] .rt-ai-messages {
+        background: #1e293b;
+        border-color: #475569;
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .rt-endpoint {
+        background: #1e293b;
+        border-color: #334155;
+        color: #cbd5e1;
+      }
+      body[data-theme="dark"] .rt-log-line {
+        border-color: #334155;
+      }
+      body[data-theme="dark"] .rt-pane-title {
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .rt-toolbar button.secondary,
+      body[data-theme="dark"] .rt-actions button.secondary {
+        background: #334155;
+        color: #cbd5e1;
+        border-color: #475569;
+      }
+      body[data-theme="dark"] .rt-msg-user {
+        background: #1e3a8a;
+        border-color: #1d4ed8;
+      }
+      body[data-theme="dark"] .rt-msg-assistant {
+        background: #1e293b;
+        border-color: #334155;
+      }
+      body[data-theme="dark"] .gateway-mode-badge {
+        background: #1e293b;
+        border-color: #475569;
+        color: #94a3b8;
+      }
+      body[data-theme="dark"] .gateway-mode-badge.compose {
+        background: #052e16;
+        border-color: #166534;
+        color: #86efac;
+      }
+
+      /* ============== 环境变量面板 / 图片预览 / Toast ============== */
+      .env-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #0f766e;
+        border: 1px solid #0f766e;
+        border-radius: 6px;
+        padding: 7px 12px;
+        cursor: pointer;
+        font-size: 13px;
+        color: #fff;
+        font-weight: 500;
+        transition: all 0.25s ease;
+        font-family: inherit;
+        white-space: nowrap;
+      }
+      .env-toggle:hover {
+        background: #0d9488;
+        border-color: #0d9488;
+      }
+      .env-toggle .env-count {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 999px;
+        padding: 1px 7px;
+        font-size: 11px;
+      }
+      body[data-theme="dark"] .env-toggle {
+        background: #14b8a6;
+        border-color: #14b8a6;
+        color: #042f2e;
+      }
+      .env-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.45);
+        z-index: 1200;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity 0.2s ease,
+          visibility 0.2s ease;
+      }
+      .env-backdrop.show {
+        opacity: 1;
+        visibility: visible;
+      }
+      .env-panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        height: 100vh;
+        width: min(580px, 100vw);
+        background: #fff;
+        color: #1e293b;
+        z-index: 1300;
+        display: flex;
+        flex-direction: column;
+        box-shadow: -8px 0 24px rgba(15, 23, 42, 0.18);
+        transform: translateX(100%);
+        transition: transform 0.25s ease;
+      }
+      .env-panel.open {
+        transform: translateX(0);
+      }
+      .env-panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .env-panel-title {
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .env-panel-close {
+        background: transparent;
+        border: none;
+        font-size: 16px;
+        cursor: pointer;
+        color: #64748b;
+        padding: 4px 8px;
+        border-radius: 6px;
+      }
+      .env-panel-close:hover {
+        background: #f1f5f9;
+        color: #1e293b;
+      }
+      .env-panel-body {
+        padding: 14px 20px 24px;
+        overflow: auto;
+        flex: 1;
+      }
+      .env-tip {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.7;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+      }
+      .env-tip code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .env-actions {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .env-actions button {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 6px;
+        border: 1px solid #d1d5db;
+        background: #fff;
+        color: #334155;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .env-actions .env-add {
+        border-color: #0f766e;
+        color: #0f766e;
+      }
+      .env-row {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+      .env-row-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+      .env-row-name {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f766e;
+      }
+      .env-row-name-input {
+        height: 26px;
+        padding: 0 8px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        font-size: 13px;
+        width: 150px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .env-row-desc {
+        flex: 1;
+        min-width: 180px;
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.5;
+      }
+      .env-row-del {
+        height: 24px;
+        padding: 0 8px;
+        border-radius: 6px;
+        border: 1px solid #fca5a5;
+        background: #fff;
+        color: #dc2626;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .env-row-input {
+        display: flex;
+        gap: 8px;
+      }
+      .env-row-input input {
+        flex: 1;
+        min-width: 0;
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        font-size: 13px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .env-row-eye {
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: 1px solid #d1d5db;
+        background: #fff;
+        color: #475569;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .image-preview {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 1400;
+        width: 240px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+        color: #1e293b;
+      }
+      .image-preview[hidden] {
+        display: none !important;
+      }
+      .image-preview-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .image-preview-close {
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        color: #64748b;
+        font-size: 14px;
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .image-preview-close:hover {
+        background: #f1f5f9;
+        color: #1e293b;
+      }
+      .image-preview img {
+        display: block;
+        width: 100%;
+        max-height: 220px;
+        object-fit: contain;
+        background: #f8fafc;
+        border-radius: 8px;
+      }
+      .image-preview-caption {
+        margin-top: 8px;
+        font-size: 11px;
+        color: #64748b;
+        word-break: break-all;
+      }
+      .env-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 28px;
+        transform: translate(-50%, 12px);
+        z-index: 1500;
+        background: #1e293b;
+        color: #f8fafc;
+        font-size: 13px;
+        padding: 9px 16px;
+        border-radius: 999px;
+        max-width: 80vw;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity 0.2s ease,
+          transform 0.2s ease,
+          visibility 0.2s ease;
+      }
+      .env-toast.show {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(-50%, 0);
+      }
+      body[data-theme="dark"] .env-panel,
+      body[data-theme="dark"] .image-preview {
+        background: #1e293b;
+        color: #e2e8f0;
+        border-color: #334155;
+      }
+      body[data-theme="dark"] .env-panel-header {
+        border-color: #334155;
+      }
+      body[data-theme="dark"] .env-tip {
+        background: #0f172a;
+        border-color: #334155;
+        color: #94a3b8;
+      }
+      body[data-theme="dark"] .env-row {
+        border-color: #334155;
+      }
+      body[data-theme="dark"] .env-row-desc {
+        color: #94a3b8;
+      }
+      body[data-theme="dark"] .env-row-name {
+        color: #5eead4;
+      }
+      body[data-theme="dark"] .env-row-input input,
+      body[data-theme="dark"] .env-row-name-input,
+      body[data-theme="dark"] .env-row-eye,
+      body[data-theme="dark"] .env-actions button {
+        background: #0f172a;
+        border-color: #475569;
+        color: #e2e8f0;
+      }
+      body[data-theme="dark"] .env-row-del {
+        background: #0f172a;
+        border-color: #7f1d1d;
+        color: #fca5a5;
+      }
+      body[data-theme="dark"] .env-panel-close:hover,
+      body[data-theme="dark"] .image-preview-close:hover {
+        background: #334155;
+        color: #f1f5f9;
+      }
     </style>
   </head>
   <body>
@@ -1723,18 +2610,37 @@
           <span class="dot ok"></span>FastAPI 服务
         </button>
       </div>
-      <div class="mode-switch" id="modeSwitch" title="外部模式只展示非 internal 接口并走网关地址；内部模式只展示 /<资源>/internal/* 接口，直连 localhost 对应服务端口并携带内部令牌（配合 ./mix dev seq 使用）">
+      <div class="mode-switch" id="modeSwitch" title="外部模式只展示非 internal 接口并走网关地址；内部模式只展示 /<资源>/internal/* 接口（dev 直连 localhost 端口，compose 经网关 /internal-proxy 代理）；gRPC 调试经网关 grpc-web 路由；长连接调试涵盖 WebSocket/SSE/AI 聊天流">
         <button type="button" class="active" data-mode="external">外部接口</button>
         <button type="button" data-mode="internal">内部接口</button>
+        <button type="button" data-mode="grpc">gRPC 调试</button>
+        <button type="button" data-mode="realtime">长连接调试</button>
       </div>
       <div class="nav-actions">
-        <div class="token-area">
+        <span class="gateway-mode-badge" id="gatewayModeBadge" title="当前网关运行模式：dev=服务运行在宿主机（./mix dev seq），compose=服务运行在容器网络（CICD 部署）">模式：加载中</span>
+        <button
+          class="env-toggle"
+          id="envToggle"
+          type="button"
+          title="环境变量：类似 Apifox，支持 {{变量名}} 语法，登录/验证码/二维码响应自动写入，可手动修改">
+          环境变量 <span class="env-count" id="envCount">0/15</span>
+        </button>
+        <div class="token-area" id="gatewayTokenArea">
           <label id="tokenLabel">网关 Token</label>
           <input
             type="text"
             id="tokenInput"
-            placeholder="粘贴 ./mix token 生成的令牌后回车" />
+            placeholder="登录后自动写入 devToken，也可手动粘贴" />
           <span class="token-status empty" id="tokenStatus"></span>
+        </div>
+        <div class="token-area" id="internalTokenArea" hidden>
+          <label id="internalTokenLabel">内部令牌</label>
+          <input
+            type="text"
+            id="internalTokenInput"
+            placeholder="internal-token（./mix token 生成）"
+            autocomplete="off" />
+          <span class="token-status empty" id="internalTokenStatus"></span>
         </div>
         <button
           class="export-md"
@@ -1820,6 +2726,52 @@
         </div>
       </div>
     </div>
+
+    <div class="env-backdrop" id="envBackdrop"></div>
+    <div class="env-panel" id="envPanel" role="dialog" aria-label="环境变量">
+      <div class="env-panel-header">
+        <span class="env-panel-title">环境变量</span>
+        <button
+          class="env-panel-close"
+          id="envClose"
+          type="button"
+          aria-label="关闭环境变量面板">
+          &#x2715;
+        </button>
+      </div>
+      <div class="env-panel-body">
+        <div class="env-tip">
+          变量保存在当前浏览器 localStorage，修改即时生效。接口参数/请求头/请求体、gRPC 请求 JSON、长连接消息中可用
+          <code>{{变量名}}</code> 引用（如 <code>{{captchaId}}</code>、<code>{{wxTicket}}</code>、<code>{{refreshToken}}</code>）；
+          公共请求头 Authorization 自动使用 <code>{{devToken}}</code>（别名 token），
+          内部接口与 gRPC metadata 自动使用手动粘贴的 <code>{{internalToken}}</code>（./mix token 生成）。
+          登录/验证码/微信二维码/登出响应会自动写入或清理对应变量，也可在此手动替换。
+          登录、注册、改密、重置密码等接口的密码字段直接填明文即可，发送前会自动计算 64 位 SHA256 摘要
+          （已填 64 位摘要或留空则保持原样）。
+        </div>
+        <div class="env-actions">
+          <button type="button" class="env-add" id="envAddBtn">+ 新增变量</button>
+          <button type="button" class="env-reset" id="envResetBtn">清空全部</button>
+        </div>
+        <div class="env-rows" id="envRows"></div>
+      </div>
+    </div>
+    <div class="image-preview" id="imagePreview" hidden>
+      <div class="image-preview-header">
+        <span class="image-preview-title" id="imagePreviewTitle">图片预览</span>
+        <button
+          class="image-preview-close"
+          id="imagePreviewClose"
+          type="button"
+          aria-label="关闭图片预览">
+          &#x2715;
+        </button>
+      </div>
+      <img id="imagePreviewImg" alt="图片预览" />
+      <div class="image-preview-caption" id="imagePreviewCaption"></div>
+    </div>
+    <div class="env-toast" id="envToast"></div>
+
     <div class="app-layout">
       <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
@@ -1836,6 +2788,152 @@
       </nav>
       <div class="main-content">
         <div id="swagger-ui"></div>
+        <div id="grpc-debug" class="grpc-debug" hidden>
+          <div class="grpc-debug-header">
+            <div class="grpc-debug-title">gRPC 调试</div>
+            <div class="grpc-debug-hint">
+              经网关 /grpc-web/&lt;服务&gt;/* 发起真实 gRPC 调用：先在顶部填写网关 Token（forward-auth 校验），
+              再在下方填写 internal-token（./mix token 生成，gRPC metadata 鉴权）；请求体为消息 JSON，
+              字段名与 proto json_name 一致，服务与方法来自 proto/ 生成的描述符
+            </div>
+          </div>
+          <div class="grpc-debug-toolbar">
+            <label>
+              服务
+              <select id="grpcService"></select>
+            </label>
+            <label>
+              方法
+              <select id="grpcMethod"></select>
+            </label>
+            <label>
+              内部令牌
+              <input
+                type="text"
+                id="grpcInternalToken"
+                placeholder="internal-token（./mix token 生成）"
+                autocomplete="off" />
+            </label>
+            <button id="grpcSend" type="button">发送</button>
+            <button id="grpcClear" type="button">清空</button>
+          </div>
+          <div class="grpc-debug-endpoint" id="grpcEndpoint"></div>
+          <div class="grpc-debug-body">
+            <div class="grpc-debug-pane">
+              <div class="grpc-debug-pane-title">请求消息（JSON）</div>
+              <textarea id="grpcRequest" spellcheck="false"></textarea>
+              <div class="grpc-debug-pane-title">请求字段定义</div>
+              <div class="grpc-debug-fields" id="grpcFields"></div>
+            </div>
+            <div class="grpc-debug-pane">
+              <div class="grpc-debug-pane-title">响应</div>
+              <div class="grpc-debug-status" id="grpcStatus"></div>
+              <pre id="grpcResponse" class="grpc-debug-response"></pre>
+            </div>
+          </div>
+        </div>
+        <div id="realtime-debug" class="realtime-debug" hidden>
+          <div class="realtime-header">
+            <div class="realtime-title">长连接调试</div>
+            <div class="realtime-hint">
+              经网关同源地址调试长连接：WebSocket /ws 与 SSE /sse 使用顶部网关 Token（WS 走 query token，SSE 走 Authorization 头）；
+              AI 聊天 POST /ai-chat/stream 必须使用 Authorization 头（不在 query token 白名单），支持 native 与 openai 两种流式帧格式
+            </div>
+          </div>
+          <div class="realtime-tabs">
+            <button type="button" class="realtime-tab active" data-rt="ws">WebSocket 聊天</button>
+            <button type="button" class="realtime-tab" data-rt="sse">SSE 通知</button>
+            <button type="button" class="realtime-tab" data-rt="ai">AI 聊天流</button>
+          </div>
+
+          <div class="realtime-panel" data-panel="ws">
+            <div class="rt-toolbar">
+              <label>user_id（可选）<input type="text" id="rtWsUserId" placeholder="正整数" /></label>
+              <label>last_message_seq（可选）<input type="text" id="rtWsLastMsgSeq" placeholder="0" /></label>
+              <label>last_notification_seq（可选）<input type="text" id="rtWsLastNtfSeq" placeholder="0" /></label>
+              <button type="button" id="rtWsConnect">连接</button>
+              <button type="button" class="secondary" id="rtWsClear">清空日志</button>
+            </div>
+            <div class="rt-endpoint" id="rtWsUrl"></div>
+            <div class="rt-status" id="rtWsStatus"></div>
+            <div class="rt-grid">
+              <div class="rt-pane">
+                <div class="rt-pane-title">发送帧（ChatWsMessage JSON）</div>
+                <div class="rt-toolbar">
+                  <label>帧类型
+                    <select id="rtWsType">
+                      <option value="message">message</option>
+                      <option value="ping">ping</option>
+                      <option value="pong">pong</option>
+                      <option value="read">read</option>
+                      <option value="read_ack">read_ack</option>
+                    </select>
+                  </label>
+                  <button type="button" id="rtWsSend" disabled>发送</button>
+                </div>
+                <textarea class="rt-textarea" id="rtWsPayload" spellcheck="false"></textarea>
+              </div>
+              <div class="rt-pane">
+                <div class="rt-pane-title">消息记录</div>
+                <div class="rt-log" id="rtWsLog"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="realtime-panel" data-panel="sse" hidden>
+            <div class="rt-toolbar">
+              <label>user_id（可选）<input type="text" id="rtSseUserId" placeholder="正整数" /></label>
+              <label>last_message_seq（可选）<input type="text" id="rtSseLastMsgSeq" placeholder="0" /></label>
+              <label>last_notification_seq（可选）<input type="text" id="rtSseLastNtfSeq" placeholder="0" /></label>
+              <label>帧类型过滤<input type="text" id="rtSseFilter" placeholder="如 notice / read" /></label>
+              <button type="button" id="rtSseConnect">连接</button>
+              <button type="button" class="secondary" id="rtSseClear">清空日志</button>
+            </div>
+            <div class="rt-endpoint" id="rtSseUrl"></div>
+            <div class="rt-status" id="rtSseStatus"></div>
+            <div class="rt-log" id="rtSseLog"></div>
+          </div>
+
+          <div class="realtime-panel" data-panel="ai" hidden>
+            <div class="rt-ai-layout">
+              <div class="rt-ai-config">
+                <label>模型（service）
+                  <select id="rtAiModel"><option value="">（使用服务端默认模型）</option></select>
+                </label>
+                <div class="rt-actions">
+                  <button type="button" class="secondary" id="rtAiRefreshModels">刷新模型列表</button>
+                </div>
+                <label>手动 service（优先于下拉）
+                  <input type="text" id="rtAiService" placeholder="留空则用下拉选中的模型" />
+                </label>
+                <label>streamFormat
+                  <select id="rtAiFormat">
+                    <option value="native">native（项目自定义帧）</option>
+                    <option value="openai">openai（Chat Completions 兼容分片）</option>
+                  </select>
+                </label>
+                <label>conversationId（可选）
+                  <input type="text" id="rtAiConversation" placeholder="留空自动创建新会话" />
+                </label>
+                <label>userId（可选）
+                  <input type="text" id="rtAiUserId" value="default" />
+                </label>
+              </div>
+              <div class="rt-ai-chat">
+                <div class="rt-status" id="rtAiStatus"></div>
+                <div class="rt-ai-messages" id="rtAiMessages"></div>
+                <div class="rt-ai-form">
+                  <textarea class="rt-textarea" id="rtAiInput" placeholder="输入消息，Ctrl+Enter 发送" spellcheck="false"></textarea>
+                  <div class="rt-actions">
+                    <button type="button" id="rtAiSend">发送</button>
+                    <button type="button" class="secondary" id="rtAiStop" disabled>停止</button>
+                    <button type="button" class="secondary" id="rtAiClear">清空对话</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
     </div>
@@ -1844,7 +2942,12 @@
     <script
       src="/swagger-ui/swagger-ui-standalone-preset.js?v=20261226"
       charset="UTF-8"></script>
-    <script src="/swagger-ui/markdown-export.js?v=20261226" charset="UTF-8"></script>
+    <script src="/swagger-ui/markdown-export.js?v=20261226e" charset="UTF-8"></script>
+    <script src="/swagger-ui/env-store.js?v=20261226a" charset="UTF-8"></script>
+    <script src="/swagger-ui/protobuf.min.js?v=20261226" charset="UTF-8"></script>
+    <script src="/swagger-ui/grpc-debug.js?v=20261226a" charset="UTF-8"></script>
+    <script src="/swagger-ui/marked.min.js?v=20261226" charset="UTF-8"></script>
+    <script src="/swagger-ui/realtime-debug.js?v=20261226a" charset="UTF-8"></script>
     <script>
       (function () {
         // 禁止浏览器自动恢复上次的滚动位置
@@ -1877,16 +2980,41 @@
         var currentUI = null;
         var tabs = document.querySelectorAll(".tab");
         var container = document.getElementById("swagger-ui");
+        var grpcDebugPanel = document.getElementById("grpc-debug");
+        var realtimeDebugPanel = document.getElementById("realtime-debug");
         var tokenInput = document.getElementById("tokenInput");
+        var internalTokenInput = document.getElementById("internalTokenInput");
         var exportBtn = document.getElementById("exportMd");
         var tokenStatus = document.getElementById("tokenStatus");
+        var internalTokenStatus = document.getElementById("internalTokenStatus");
+        var gatewayTokenArea = document.getElementById("gatewayTokenArea");
+        var internalTokenArea = document.getElementById("internalTokenArea");
+        var gatewayModeBadge = document.getElementById("gatewayModeBadge");
         var sidebar = document.getElementById("sidebar");
         var sidebarTagList = document.getElementById("sidebarTagList");
-        var currentToken = "";
+        var env = window.MixSwaggerEnv;
+        if (env) {
+          env.load();
+        }
+        var currentToken = env ? env.get("devToken") || "" : "";
+        var currentInternalToken = env ? env.get("internalToken") || "" : "";
         var currentMode = "external";
         var modeSwitch = document.getElementById("modeSwitch");
-        var tokenLabel = document.getElementById("tokenLabel");
         var servicePorts = { spring: 8081, gozero: 8082, nestjs: 8083, fastapi: 8084 };
+        var gatewayMode = "compose";
+        // 网关运行模式由网关注入的 X-Gateway-Mode 响应头给出，用于内部接口调试二选一：
+        // dev 直连 localhost 端口（./mix dev seq），compose 走网关 /internal-proxy 代理（CICD 部署）
+        var gatewayModePromise = fetch("/swagger-ui/", { method: "HEAD", cache: "no-store" })
+          .then(function (res) {
+            var mode = res.headers.get("X-Gateway-Mode");
+            if (mode === "dev" || mode === "compose") {
+              gatewayMode = mode;
+            }
+          })
+          .catch(function () {})
+          .then(function () {
+            updateModeUi();
+          });
         var scrollTimer = null;
         var navbar = document.querySelector(".swagger-navbar");
         var backdrop = document.getElementById("sidebarBackdrop");
@@ -2175,11 +3303,21 @@
               if (currentMode === "internal") {
                 var match = /\/swagger\/([^.]+)\.json/.exec(url);
                 var service = match ? match[1] : null;
-                var port = service ? servicePorts[service] : null;
-                if (port) {
-                  displaySpec = Object.assign({}, displaySpec, {
-                    servers: [{ url: "http://localhost:" + port }],
-                  });
+                if (service) {
+                  if (gatewayMode === "dev") {
+                    // dev 模式：业务服务跑在宿主机，直连 localhost 对应端口（配合 ./mix dev seq）
+                    var port = servicePorts[service];
+                    if (port) {
+                      displaySpec = Object.assign({}, displaySpec, {
+                        servers: [{ url: "http://localhost:" + port }],
+                      });
+                    }
+                  } else {
+                    // compose 模式：业务服务不暴露宿主机端口，经网关同源 /internal-proxy 代理转发
+                    displaySpec = Object.assign({}, displaySpec, {
+                      servers: [{ url: window.location.origin + "/internal-proxy/" + service }],
+                    });
+                  }
                 }
               }
               buildSidebar(displaySpec);
@@ -2192,14 +3330,17 @@
                 layout: "StandaloneLayout",
                 validatorUrl: null,
                 requestInterceptor: function (req) {
-                  if (currentToken) {
-                    if (currentMode === "internal") {
-                      req.headers["X-Internal-Token"] = "Bearer " + currentToken;
-                    } else {
-                      req.headers["Authorization"] = "Bearer " + currentToken;
+                  return prepareHttpRequest(req);
+                },
+                responseInterceptor: function (res) {
+                  try {
+                    if (env && res && res.url !== undefined) {
+                      env.handleResponse(res.url, res.status, res.data);
                     }
+                  } catch (error) {
+                    // 自动提取异常不影响响应返回
                   }
-                  return req;
+                  return res;
                 },
                 onComplete: function () {
                   // Swagger UI 渲染完成后，绑定滚动监听
@@ -2220,16 +3361,150 @@
             });
         }
 
+        // 发送前替换 {{变量}} 占位符并注入公共请求头（Authorization / X-Internal-Token）
+        function prepareHttpRequest(req) {
+          var headers = req.headers || {};
+          if (env) {
+            if (typeof req.url === "string") {
+              req.url = env.replace(req.url, { urlEncode: true });
+            }
+            Object.keys(headers).forEach(function (key) {
+              if (typeof headers[key] === "string") {
+                headers[key] = env.replace(headers[key]);
+              }
+            });
+            if (typeof req.body === "string") {
+              req.body = env.replace(req.body);
+              // 登录/注册/改密/重置密码等接口：把明文密码前置为 64 位 SHA256 摘要（已为摘要或空值保持原样）
+              req.body = env.hashPasswordPayload(req.method, req.url, req.body);
+            } else if (
+              typeof window.FormData !== "undefined" &&
+              req.body instanceof window.FormData
+            ) {
+              // multipart/form-data（文件上传）：文件保持原样，仅替换文本字段中的 {{变量}}
+              var changedFields = [];
+              req.body.forEach(function (value, key) {
+                if (typeof value === "string") {
+                  var replaced = env.replace(value);
+                  if (replaced !== value) {
+                    changedFields.push([key, replaced]);
+                  }
+                }
+              });
+              changedFields.forEach(function (pair) {
+                req.body.set(pair[0], pair[1]);
+              });
+            }
+          }
+          function hasHeader(name) {
+            var lower = name.toLowerCase();
+            return Object.keys(headers).some(function (key) {
+              return key.toLowerCase() === lower;
+            });
+          }
+          function bearer(value) {
+            var text = String(value || "").trim();
+            if (!text) {
+              return "";
+            }
+            return /^Bearer\s+/i.test(text) ? text : "Bearer " + text;
+          }
+          var devToken = env ? env.get("devToken") : currentToken;
+          var internalToken = env ? env.get("internalToken") : currentInternalToken;
+          // 登录令牌：外部接口与 compose 内部代理自动注入 Authorization（未手动设置时）
+          if (
+            devToken &&
+            !hasHeader("Authorization") &&
+            (currentMode !== "internal" || gatewayMode === "compose")
+          ) {
+            headers["Authorization"] = bearer(devToken);
+          }
+          // 内部令牌：内部接口自动注入 X-Internal-Token（未手动设置时）
+          if (currentMode === "internal" && internalToken && !hasHeader("X-Internal-Token")) {
+            headers["X-Internal-Token"] = bearer(internalToken);
+          }
+          req.headers = headers;
+          return req;
+        }
+
+        // 环境变量变更同步到顶部快捷输入框与状态显示
+        function syncTokensFromEnv() {
+          currentToken = env ? env.get("devToken") || "" : "";
+          currentInternalToken = env ? env.get("internalToken") || "" : "";
+          if (tokenInput && document.activeElement !== tokenInput) {
+            tokenInput.value = currentToken;
+          }
+          if (internalTokenInput && document.activeElement !== internalTokenInput) {
+            internalTokenInput.value = currentInternalToken;
+          }
+          updateTokenStatus();
+        }
+
         // 更新 token 状态显示
         function updateTokenStatus() {
-          if (currentToken) {
-            tokenStatus.className = "token-status set";
-          } else {
-            tokenStatus.className = "token-status empty";
+          tokenStatus.className = currentToken ? "token-status set" : "token-status empty";
+          if (internalTokenStatus) {
+            internalTokenStatus.className = currentInternalToken
+              ? "token-status set"
+              : "token-status empty";
           }
         }
 
-        // 切换外部/内部模式，更新标签并重新加载当前规范
+        // 按当前模式与网关运行模式（dev / compose）显示 token 输入框与模式徽标
+        // 内部接口两条调试链路互斥：dev 直连 localhost 只需内部令牌；compose 走网关代理需网关 Token + 内部令牌
+        function updateModeUi() {
+          if (gatewayModeBadge) {
+            gatewayModeBadge.textContent = gatewayMode === "dev" ? "dev 模式" : "compose 模式";
+            gatewayModeBadge.className =
+              "gateway-mode-badge" + (gatewayMode === "compose" ? " compose" : "");
+            gatewayModeBadge.title =
+              gatewayMode === "dev"
+                ? "当前网关为 dev 模式：内部接口直连 localhost 端口（服务运行在宿主机）"
+                : "当前网关为 compose 模式：内部接口经 /internal-proxy 网关代理转发（不暴露业务端口）";
+          }
+          var internal = currentMode === "internal";
+          var showGatewayToken = !internal || gatewayMode === "compose";
+          if (gatewayTokenArea) {
+            gatewayTokenArea.hidden = !showGatewayToken;
+          }
+          if (internalTokenArea) {
+            internalTokenArea.hidden = !internal;
+          }
+          if (modeSwitch) {
+            if (currentMode === "internal") {
+              modeSwitch.title =
+                gatewayMode === "dev"
+                  ? "dev 模式：内部接口直连 localhost 对应服务端口并携带内部令牌（配合 ./mix dev seq 使用）"
+                  : "compose 模式：内部接口经网关 /internal-proxy 代理转发，需网关 Token（forward-auth）与内部令牌";
+            } else if (currentMode === "grpc") {
+              modeSwitch.title = "gRPC 调试：经网关 /grpc-web 路由发起真实 gRPC 调用";
+            } else if (currentMode === "realtime") {
+              modeSwitch.title = "长连接调试：WebSocket /ws、SSE /sse、AI 聊天 /ai-chat/stream 实时交互";
+            } else {
+              modeSwitch.title =
+                "外部接口：只展示非 internal 接口并走网关地址；内部接口、gRPC 与长连接各有独立调试视图";
+            }
+          }
+        }
+
+        // 切换主视图：外部/内部接口显示 Swagger UI，gRPC 与长连接显示各自面板
+        function setPanelMode(mode) {
+          var showGrpc = mode === "grpc";
+          var showRealtime = mode === "realtime";
+          if (grpcDebugPanel) {
+            grpcDebugPanel.hidden = !showGrpc;
+          }
+          if (realtimeDebugPanel) {
+            realtimeDebugPanel.hidden = !showRealtime;
+          }
+          container.style.display = showGrpc || showRealtime ? "none" : "";
+          if (showGrpc || showRealtime) {
+            sidebar.classList.remove("visible");
+            closeDrawer();
+            document.body.classList.remove("has-sidebar");
+          }
+        }
+
         if (modeSwitch) {
           Array.prototype.forEach.call(modeSwitch.querySelectorAll("button"), function (btn) {
             btn.addEventListener("click", function () {
@@ -2239,34 +3514,100 @@
               Array.prototype.forEach.call(modeSwitch.querySelectorAll("button"), function (item) {
                 item.classList.toggle("active", item === btn);
               });
-              if (tokenLabel) {
-                tokenLabel.textContent = mode === "internal" ? "内部令牌" : "网关 Token";
+              updateModeUi();
+              if (mode === "grpc") {
+                setPanelMode("grpc");
+                if (window.MixGrpcDebug) {
+                  window.MixGrpcDebug.init({
+                    getGatewayToken: function () {
+                      return env ? env.get("devToken") : currentToken;
+                    },
+                  });
+                  window.MixGrpcDebug.show();
+                }
+                return;
               }
+              if (mode === "realtime") {
+                setPanelMode("realtime");
+                if (window.MixRealtimeDebug) {
+                  window.MixRealtimeDebug.init({
+                    getGatewayToken: function () {
+                      return env ? env.get("devToken") : currentToken;
+                    },
+                  });
+                  window.MixRealtimeDebug.show();
+                }
+                return;
+              }
+              setPanelMode(mode);
               var activeTab = document.querySelector(".tab.active");
-              if (activeTab) {
-                loadSpec(activeTab.getAttribute("data-url"));
+              if (!activeTab) return;
+              if (mode === "internal") {
+                // 内部模式需先确定网关运行模式（dev/compose），避免加载出与当前环境冲突的链路
+                gatewayModePromise.then(function () {
+                  updateModeUi();
+                  loadSpec(activeTab.getAttribute("data-url"));
+                });
+                return;
               }
+              loadSpec(activeTab.getAttribute("data-url"));
             });
           });
         }
 
-        // Token 输入完成（回车键触发）
+        // Token 输入即时写入环境变量（可手动替换），回车时刷新当前 Swagger 视图
+        tokenInput.addEventListener("input", function () {
+          if (env) {
+            env.set("devToken", tokenInput.value.trim());
+          }
+        });
         tokenInput.addEventListener("keydown", function (e) {
           if (e.key === "Enter" || e.keyCode === 13) {
             currentToken = tokenInput.value.trim();
+            if (env) {
+              env.set("devToken", currentToken);
+            }
             updateTokenStatus();
 
-            // 如果有当前 UI，重新加载让它带上新 token
-            var activeTab = document.querySelector(".tab.active");
-            if (activeTab) {
-              loadSpec(activeTab.getAttribute("data-url"));
+            // 外部/内部模式重新加载让请求带上新 token；gRPC 与长连接面板发送时实时读取最新 token
+            if (currentMode === "external" || currentMode === "internal") {
+              var activeTab = document.querySelector(".tab.active");
+              if (activeTab) {
+                loadSpec(activeTab.getAttribute("data-url"));
+              }
             }
           }
         });
 
+        if (internalTokenInput) {
+          internalTokenInput.addEventListener("input", function () {
+            if (env) {
+              env.set("internalToken", internalTokenInput.value.trim());
+            }
+          });
+          internalTokenInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.keyCode === 13) {
+              currentInternalToken = internalTokenInput.value.trim();
+              if (env) {
+                env.set("internalToken", currentInternalToken);
+              }
+              updateTokenStatus();
+              if (currentMode === "internal") {
+                var activeTab = document.querySelector(".tab.active");
+                if (activeTab) {
+                  loadSpec(activeTab.getAttribute("data-url"));
+                }
+              }
+            }
+          });
+        }
+
         // 点击 Tab 切换
         tabs.forEach(function (tab) {
           tab.addEventListener("click", function () {
+            if (currentMode === "grpc" || currentMode === "realtime") {
+              return;
+            }
             tabs.forEach(function (t) {
               t.classList.remove("active");
             });
@@ -2548,25 +3889,52 @@
           exportBtn.disabled = true;
           exportBtn.textContent = "导出中...";
 
-          Promise.all(
-            services.map(function (service) {
-              return fetchSpec(service.url)
-                .then(function (spec) {
-                  return { name: service.name, spec: spec };
-                })
-                .catch(function (error) {
-                  return { name: service.name, error: error };
-                });
-            }),
-          )
-            .then(function (results) {
+          // 导出时同时加载 gRPC 描述符，生成「gRPC 接口」章节；失败不阻断其他章节导出
+          var grpcRequest = fetch("/swagger-ui/grpc-descriptors.json", { cache: "no-store" })
+            .then(function (res) {
+              if (!res.ok) {
+                throw new Error("HTTP " + res.status);
+              }
+              return res.json();
+            })
+            .then(function (json) {
+              if (!window.protobuf || !window.protobuf.Root) {
+                return null;
+              }
+              var grpcRoot = window.protobuf.Root.fromJSON(json);
+              grpcRoot.resolveAll();
+              return grpcRoot;
+            })
+            .catch(function () {
+              return null;
+            });
+
+          Promise.all([
+            Promise.all(
+              services.map(function (service) {
+                return fetchSpec(service.url)
+                  .then(function (spec) {
+                    return { name: service.name, spec: spec };
+                  })
+                  .catch(function (error) {
+                    return { name: service.name, error: error };
+                  });
+              }),
+            ),
+            grpcRequest,
+          ])
+            .then(function (combined) {
+              var results = combined[0];
+              var grpcRoot = combined[1];
               var loaded = results.filter(function (item) {
                 return item.spec;
               });
               if (!loaded.length) {
                 throw new Error("所有服务的 OpenAPI 规范都未取到");
               }
-              downloadMarkdown(window.SwaggerMarkdownExport.build(loaded));
+              downloadMarkdown(
+                window.SwaggerMarkdownExport.build(loaded, { grpcRoot: grpcRoot }),
+              );
 
               var failed = results.filter(function (item) {
                 return !item.spec;
@@ -2603,6 +3971,29 @@
         if (defaultTab) {
           loadSpec(defaultTab.getAttribute("data-url"));
         }
+
+        // 初始化环境变量面板，并把变量同步到顶部快捷输入框与状态显示
+        if (env) {
+          env.initUi({ onApply: syncTokensFromEnv });
+        }
+        syncTokensFromEnv();
+
+        // 初始化 gRPC 与长连接调试面板（描述符/模型在首次使用时懒加载）
+        if (window.MixGrpcDebug) {
+          window.MixGrpcDebug.init({
+            getGatewayToken: function () {
+              return env ? env.get("devToken") : currentToken;
+            },
+          });
+        }
+        if (window.MixRealtimeDebug) {
+          window.MixRealtimeDebug.init({
+            getGatewayToken: function () {
+              return env ? env.get("devToken") : currentToken;
+            },
+          });
+        }
+        updateModeUi();
       })();
     </script>
   </body>

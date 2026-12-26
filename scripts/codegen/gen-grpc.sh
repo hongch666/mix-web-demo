@@ -312,6 +312,9 @@ fs.writeFileSync(outFile, JSON.stringify(root.toJSON()), "utf8");
 console.log("NestJS proto Root JSON 已生成，字节数：", fs.statSync(outFile).size);
 JS
 
+# 5. Swagger UI gRPC 调试面板描述符：复用 Root JSON 供浏览器 protobufjs 动态构建消息与编解码
+cp "$TMP_DIR/root.json" "$WORKDIR/gateway/swagger-ui/grpc-descriptors.json"
+
 "$PY_BIN" - "$(native_path "$TMP_DIR/internal.protoset")" "$(native_path "$TMP_DIR/root.json")" "$(native_path "$WORKDIR/nestjs/src/module/common/grpc/grpcDescriptors.ts")" <<'PY'
 import json
 import pathlib

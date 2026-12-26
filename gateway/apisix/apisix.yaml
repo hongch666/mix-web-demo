@@ -30,6 +30,32 @@ upstreams:
     service_name: fastapi
     type: roundrobin
     timeout: { connect: 5, send: 3600, read: 3600 }
+  # gRPC-Web 调试上游：gRPC 端口不在 Nacos 主端口里，按服务名直连 18081~18084
+  # dev 模式由 gateway/docker-compose.yml 的 extra_hosts 把服务名映射到宿主机
+  - id: spring-grpc
+    type: roundrobin
+    scheme: grpc
+    nodes:
+      "spring:18081": 1
+    timeout: { connect: 5, send: 30, read: 30 }
+  - id: gozero-grpc
+    type: roundrobin
+    scheme: grpc
+    nodes:
+      "gozero:18082": 1
+    timeout: { connect: 5, send: 30, read: 30 }
+  - id: nestjs-grpc
+    type: roundrobin
+    scheme: grpc
+    nodes:
+      "nestjs:18083": 1
+    timeout: { connect: 5, send: 30, read: 30 }
+  - id: fastapi-grpc
+    type: roundrobin
+    scheme: grpc
+    nodes:
+      "fastapi:18084": 1
+    timeout: { connect: 5, send: 30, read: 30 }
 
 global_rules:
   - id: global-cors
@@ -434,5 +460,65 @@ routes:
     priority: 20
     upstream_id: fastapi
     plugins: *task_admin_limit
+
+  # Swagger UI 的 gRPC 调试面板：grpc-web 插件把浏览器的 gRPC-Web 帧转成 gRPC 发往各服务 gRPC 端口
+  # 路由前缀需按服务区分且保留 * 前缀匹配（APISIX 3.11 仅前缀匹配路由可剥离前缀后得到 package.Service/Method）
+  # 与业务路由一样挂 forward-auth 校验网关登录令牌，后端 gRPC 仍校验 internal-token metadata
+  - id: grpc-web-spring
+    uri: /grpc-web/spring/*
+    upstream_id: spring-grpc
+    plugins:
+      <<: *auth
+      grpc-web: {}
+  - id: grpc-web-gozero
+    uri: /grpc-web/gozero/*
+    upstream_id: gozero-grpc
+    plugins:
+      <<: *auth
+      grpc-web: {}
+  - id: grpc-web-nestjs
+    uri: /grpc-web/nestjs/*
+    upstream_id: nestjs-grpc
+    plugins:
+      <<: *auth
+      grpc-web: {}
+  - id: grpc-web-fastapi
+    uri: /grpc-web/fastapi/*
+    upstream_id: fastapi-grpc
+    plugins:
+      <<: *auth
+      grpc-web: {}
+
+  # Swagger 内部接口调试代理（compose 模式使用）：生产 compose 不暴露业务服务端口，经网关同源路径转发内部接口
+  # forward-auth 校验网关登录态，proxy-rewrite 去掉前缀还原 /<资源>/internal/* 真实路径，X-Internal-Token 由后端内部接口校验
+  # dev 模式页面不会使用这些路由（dev 走 localhost 端口直连），两条链路按 X-Gateway-Mode 互斥选择
+  - id: internal-proxy-spring
+    uri: /internal-proxy/spring/*
+    upstream_id: spring
+    plugins:
+      <<: *auth
+      proxy-rewrite:
+        regex_uri: ["^/internal-proxy/spring/(.*)", "/$1"]
+  - id: internal-proxy-gozero
+    uri: /internal-proxy/gozero/*
+    upstream_id: gozero
+    plugins:
+      <<: *auth
+      proxy-rewrite:
+        regex_uri: ["^/internal-proxy/gozero/(.*)", "/$1"]
+  - id: internal-proxy-nestjs
+    uri: /internal-proxy/nestjs/*
+    upstream_id: nestjs
+    plugins:
+      <<: *auth
+      proxy-rewrite:
+        regex_uri: ["^/internal-proxy/nestjs/(.*)", "/$1"]
+  - id: internal-proxy-fastapi
+    uri: /internal-proxy/fastapi/*
+    upstream_id: fastapi
+    plugins:
+      <<: *auth
+      proxy-rewrite:
+        regex_uri: ["^/internal-proxy/fastapi/(.*)", "/$1"]
 
 #END

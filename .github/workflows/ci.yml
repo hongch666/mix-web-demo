@@ -502,6 +502,7 @@ jobs:
             fastapi/app/internal/rpc/
             spring/src/main/resources/grpc/internal.protoset
             nestjs/src/module/common/grpc/grpcDescriptors.ts
+            gateway/swagger-ui/grpc-descriptors.json
           )
           STATUS="$(git status --porcelain -- "${GEN_PATHS[@]}")"
           if [ -n "$STATUS" ]; then
