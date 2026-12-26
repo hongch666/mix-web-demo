@@ -3056,14 +3056,14 @@ SQL 工具按服务做了完全隔离：FastAPI Agent 会为每个服务加载�
 
 | 工具名称                    | 所属服务 | 功能          | 可访问表                                                                                     |
 | --------------------------- | -------- | ------------- | -------------------------------------------------------------------------------------------- |
-| `get_fastapi_table_schema`  | FastAPI  | 获取表结构    | `ai_history`、`ai_user_summary`                                                              |
-| `execute_fastapi_sql_query` | FastAPI  | 执行 SQL 查询 | `ai_history`、`ai_user_summary`                                                              |
-| `get_spring_table_schema`   | Spring   | 获取表结构    | articles、user、comments、likes、collects、focus、category、sub_category、category_reference |
-| `execute_spring_sql_query`  | Spring   | 执行 SQL 查询 | 同上                                                                                         |
-| `get_gozero_table_schema`   | GoZero   | 获取表结构    | `chat_messages`                                                                              |
-| `execute_gozero_sql_query`  | GoZero   | 执行 SQL 查询 | `chat_messages`                                                                              |
-| `get_nestjs_table_schema`   | NestJS   | 获取表结构    | `user_table_settings`、`oss_object`                                                          |
-| `execute_nestjs_sql_query`  | NestJS   | 执行 SQL 查询 | `user_table_settings`、`oss_object`                                                          |
+| `get_fastapi_table_schema`  | FastAPI  | 获取表结构    | `ai_history`、`ai_user_summary`、`ai_call`、`ai_user_config`、`mcp_server_config`（返回时过滤 `env_json`、`headers_json`、`args_json`） |
+| `execute_fastapi_sql_query` | FastAPI  | 执行 SQL 查询 | 同上（`mcp_server_config` 禁止查询 `env_json`、`headers_json`、`args_json`）                                       |
+| `get_spring_table_schema`   | Spring   | 获取表结构    | articles、user、comments、likes、collects、focus、category、sub_category、category_reference、authorization、notification_outbox、sync_event_outbox |
+| `execute_spring_sql_query`  | Spring   | 执行 SQL 查询 | 同上                                                                                                  |
+| `get_gozero_table_schema`   | GoZero   | 获取表结构    | `chat_messages`、`user_notifications`、`realtime_connections`、`realtime_user_cursors`               |
+| `execute_gozero_sql_query`  | GoZero   | 执行 SQL 查询 | 同上                                                                                                  |
+| `get_nestjs_table_schema`   | NestJS   | 获取表结构    | `user_table_settings`、`oss_object`、`download`、`oauth2`、`task`、`verification_code`               |
+| `execute_nestjs_sql_query`  | NestJS   | 执行 SQL 查询 | 同上                                                                                                  |
 
 安全约束（所有服务统一生效）：
 
@@ -3071,12 +3071,13 @@ SQL 工具按服务做了完全隔离：FastAPI Agent 会为每个服务加载�
 - 表名必须在该服务对应的白名单内，否则拒绝执行
 - 强制 `LIMIT` 子句，且上限为 100 行
 - 支持参数化占位符（`:paramName`），先移除字符串字面量再做校验，避免误判
+- 查询敏感表 `mcp_server_config` 时禁止引用 `env_json`、`headers_json`、`args_json` 私密字段，禁止使用 `*` 或 `别名.*` 通配符（`COUNT(*)` 除外），必须显式列出非敏感字段；`GetTables` 返回该表结构时也会过滤掉这三个字段；管理接口返回时同样对 `env_json`、`headers_json`、`args_json` 做掩码处理
 
 其中：
 
-- FastAPI 工具本地直连自己的 `ai_history`、`ai_user_summary` 表
-- Spring、GoZero、NestJS 工具通过各服务暴露的内部 SQL 代理接口远程执行，表结构信息在对应服务侧维护
-- 明确不纳入 Agent SQL 工具的表：FastAPI 的 `mcp_server_config`（`env_json` / `headers_json` 存放 MCP 凭据与令牌，且无 `user_id` 列无法做行级过滤）；MongoDB 的 `logdeletions`（删除墓碑，只服务数仓删除传播，不含日志正文）
+- FastAPI 工具本地直连自己的 `ai_history`、`ai_user_summary`、`ai_call`、`ai_user_config`、`mcp_server_config` 表
+- Spring、GoZero、NestJS 以及 FastAPI 本地 SQL 工具均通过各自服务的白名单与 MySQL `information_schema` 动态读取表结构，新增表后只需维护对应服务白名单
+- MongoDB 的 `logdeletions` 不纳入 Agent SQL 工具（删除墓碑，只服务数仓删除传播，不含日志正文）
 
 #### 2.RAG 向量搜索工具
 
