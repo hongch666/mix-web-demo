@@ -61,6 +61,8 @@ nginx_config:
         alias /usr/local/apisix/html/swagger-ui/;
         index index.html;
         try_files $uri $uri/ /swagger-ui/index.html;
+        # 静态页面与脚本每次使用前都向服务端验证（未变更返回 304），避免更新后浏览器长期沿用旧缓存
+        add_header Cache-Control "no-cache";
     }
   # 只记录 error：warn 里全是插件加载清单与 http 明文 TLS 提示，每个 worker 启动都重复刷一遍
   error_log_level: error
