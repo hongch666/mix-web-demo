@@ -2623,7 +2623,7 @@
           id="envToggle"
           type="button"
           title="环境变量：类似 Apifox，支持 {{变量名}} 语法，登录/验证码/二维码响应自动写入，可手动修改">
-          环境变量 <span class="env-count" id="envCount">0/15</span>
+          环境变量 <span class="env-count" id="envCount">0/16</span>
         </button>
         <div class="token-area" id="gatewayTokenArea">
           <label id="tokenLabel">网关 Token</label>
@@ -2897,16 +2897,10 @@
           <div class="realtime-panel" data-panel="ai" hidden>
             <div class="rt-ai-layout">
               <div class="rt-ai-config">
-                <label>模型（service）
-                  <select id="rtAiModel"><option value="">（使用服务端默认模型）</option></select>
+                <label>模型 service（手填，可留空）
+                  <input type="text" id="rtAiService" placeholder="如 qwen-plus；留空使用服务端默认模型" autocomplete="off" />
                 </label>
-                <div class="rt-actions">
-                  <button type="button" class="secondary" id="rtAiRefreshModels">刷新模型列表</button>
-                </div>
-                <label>手动 service（优先于下拉）
-                  <input type="text" id="rtAiService" placeholder="留空则用下拉选中的模型" />
-                </label>
-                <label>streamFormat
+                <label>streamFormat（输出格式，前端会按实际帧自动识别渲染）
                   <select id="rtAiFormat">
                     <option value="native">native（项目自定义帧）</option>
                     <option value="openai">openai（Chat Completions 兼容分片）</option>
@@ -2943,11 +2937,11 @@
       src="/swagger-ui/swagger-ui-standalone-preset.js?v=20261226"
       charset="UTF-8"></script>
     <script src="/swagger-ui/markdown-export.js?v=20261226e" charset="UTF-8"></script>
-    <script src="/swagger-ui/env-store.js?v=20261226a" charset="UTF-8"></script>
+    <script src="/swagger-ui/env-store.js?v=20261226b" charset="UTF-8"></script>
     <script src="/swagger-ui/protobuf.min.js?v=20261226" charset="UTF-8"></script>
-    <script src="/swagger-ui/grpc-debug.js?v=20261226a" charset="UTF-8"></script>
+    <script src="/swagger-ui/grpc-debug.js?v=20261226b" charset="UTF-8"></script>
     <script src="/swagger-ui/marked.min.js?v=20261226" charset="UTF-8"></script>
-    <script src="/swagger-ui/realtime-debug.js?v=20261226a" charset="UTF-8"></script>
+    <script src="/swagger-ui/realtime-debug.js?v=20261226b" charset="UTF-8"></script>
     <script>
       (function () {
         // 禁止浏览器自动恢复上次的滚动位置
@@ -3300,6 +3294,10 @@
           fetchSpec(url)
             .then(function (spec) {
               var displaySpec = filterSpecByMode(spec, currentMode);
+              // 放宽 Path/Query/Header 参数类型校验，允许在 integer/enum 等参数里直接写 {{变量}}
+              if (env && env.relaxParameterSchemasForVariables) {
+                displaySpec = env.relaxParameterSchemasForVariables(displaySpec);
+              }
               if (currentMode === "internal") {
                 var match = /\/swagger\/([^.]+)\.json/.exec(url);
                 var service = match ? match[1] : null;
@@ -3313,9 +3311,14 @@
                       });
                     }
                   } else {
-                    // compose 模式：业务服务不暴露宿主机端口，经网关同源 /internal-proxy 代理转发
+                    // compose 模式：业务服务不暴露宿主机端口，经网关 /internal-proxy 代理转发
+                    // gatewayBase 环境变量为空时使用当前页面同源地址
+                    var proxyBase =
+                      env && env.gatewayUrl
+                        ? env.gatewayUrl("/internal-proxy/" + service)
+                        : window.location.origin + "/internal-proxy/" + service;
                     displaySpec = Object.assign({}, displaySpec, {
-                      servers: [{ url: window.location.origin + "/internal-proxy/" + service }],
+                      servers: [{ url: proxyBase }],
                     });
                   }
                 }
@@ -3335,10 +3338,16 @@
                 responseInterceptor: function (res) {
                   try {
                     if (env && res && res.url !== undefined) {
+                      var responseText = typeof res.data === "string" ? res.data : "";
+                      if (/^\s*<(?:!doctype|html)/i.test(responseText)) {
+                        env.showToast(
+                          "响应是 HTML 页面而不是 JSON：当前访问域名可能未把该路径反代到网关，可在环境变量 gatewayBase 填写网关地址或补充 Nginx 代理",
+                        );
+                      }
                       env.handleResponse(res.url, res.status, res.data);
                     }
                   } catch (error) {
-                    // 自动提取异常不影响响应返回
+                    // 自动提取不影响响应返回
                   }
                   return res;
                 },
@@ -3427,7 +3436,8 @@
           return req;
         }
 
-        // 环境变量变更同步到顶部快捷输入框与状态显示
+        // 环境变量变更同步到顶部快捷输入框与状态显示；gatewayBase 变更时内部模式自动重载规范
+        var lastGatewayBase = null;
         function syncTokensFromEnv() {
           currentToken = env ? env.get("devToken") || "" : "";
           currentInternalToken = env ? env.get("internalToken") || "" : "";
@@ -3437,6 +3447,14 @@
           if (internalTokenInput && document.activeElement !== internalTokenInput) {
             internalTokenInput.value = currentInternalToken;
           }
+          var gatewayBase = env ? String(env.get("gatewayBase") || "").trim() : "";
+          if (lastGatewayBase !== null && gatewayBase !== lastGatewayBase && currentMode === "internal") {
+            var activeTab = document.querySelector(".tab.active");
+            if (activeTab) {
+              loadSpec(activeTab.getAttribute("data-url"));
+            }
+          }
+          lastGatewayBase = gatewayBase;
           updateTokenStatus();
         }
 
