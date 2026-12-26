@@ -26,7 +26,7 @@ if _version_not_supported:
 
 
 class SearchInternalServiceStub(object):
-    """内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
+    """SearchInternalService 承载 fastapi 服务 search 域内部强类型接口契约
     """
 
     def __init__(self, channel):
@@ -63,39 +63,39 @@ class SearchInternalServiceStub(object):
 
 
 class SearchInternalServiceServicer(object):
-    """内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
+    """SearchInternalService 承载 fastapi 服务 search 域内部强类型接口契约
     """
 
     def EnhanceGraph(self, request, context):
-        """图谱搜索增强召回
+        """EnhanceGraph 对应内部 HTTP 接口：POST /graph-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def EnhanceVector(self, request, context):
-        """向量搜索增强召回
+        """EnhanceVector 对应内部 HTTP 接口：POST /vector-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetSearchWeights(self, request, context):
-        """获取搜索排序权重配置
+        """GetSearchWeights 对应内部 HTTP 接口：GET /algorithm/internal/search/weights（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetSearchScript(self, request, context):
-        """获取 ES Painless 搜索脚本模板
+        """GetSearchScript 对应内部 HTTP 接口：GET /algorithm/internal/search/script（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetSearchScriptParams(self, request, context):
-        """获取脚本参数名映射
+        """GetSearchScriptParams 对应内部 HTTP 接口：GET /algorithm/internal/search/script-params（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

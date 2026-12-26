@@ -14,13 +14,6 @@ from prometheus_client import REGISTRY, generate_latest
 
 import app.core.client.grpcClient as grpc_client_mod
 from app.core.base import Logger
-from app.core.telemetry.instrumentation import GrpcAioInstrumentorClient
-from app.internal.rpc import (
-    aiPb2 as ai_pb,
-    aiPb2Grpc as ai_pb_grpc,
-    searchPb2 as search_pb,
-    searchPb2Grpc as search_pb_grpc,
-)
 from app.core.client import (
     GrpcChannelPool,
     GrpcClientSettings,
@@ -42,6 +35,13 @@ from app.core.middleware.contextMiddleware import (
     token_ctx_var,
     user_id_ctx_var,
     username_ctx_var,
+)
+from app.core.telemetry.instrumentation import GrpcAioInstrumentorClient
+from app.internal.rpc import (
+    aiPb2 as ai_pb,
+    aiPb2Grpc as ai_pb_grpc,
+    searchPb2 as search_pb,
+    searchPb2Grpc as search_pb_grpc,
 )
 from app.internal.rpc.spring import userPb2 as user_pb
 
@@ -645,7 +645,9 @@ async def test_grpc_client_real_loopback_call_serializes_and_propagates_otel(
             for k, v in context.invocation_metadata() or ():
                 received_md[str(k)] = str(v)
             received_count.append(1)
-            return search_pb.GetSearchScriptResponse(es_script="loopback_ok")
+            return search_pb.GetSearchScriptResponse(
+                data=search_pb.SearchScriptResponse(es_script="loopback_ok")
+            )
 
     server = grpc.aio.server()
     search_pb_grpc.add_SearchInternalServiceServicer_to_server(_Server(), server)
@@ -676,7 +678,7 @@ async def test_grpc_client_real_loopback_call_serializes_and_propagates_otel(
         client_instr.uninstrument()
         await server.stop(grace=0)
 
-    assert result is None
+    assert result == {"es_script": "loopback_ok"}
     assert received_count == [1]
     assert received_md["internal-token"].startswith("Bearer unit-fake-jwt-")
     assert "traceparent" in received_md
