@@ -21,19 +21,19 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 
 本规范已按主题拆分为多个 `mix-*` 技能，全部随仓库版本管理并经 `./mix skills` 同步到本机 Agent 技能目录。本入口只保留跨服务通用规则，专项细节按任务加载下列技能：
 
-| 技能 | 何时加载 |
-| ---- | -------- |
-| `mix-db` | 建表、查询、索引设计与变更、`db/**` 脚本 |
-| `mix-spring` | 修改 `spring/` 下代码 |
-| `mix-gozero` | 修改 `gozero/` 下代码，含 `.api`/goctl 生成、搜索与实时链路 |
-| `mix-nestjs` | 修改 `nestjs/` 下代码 |
-| `mix-fastapi` | 修改 `fastapi/` 下代码 |
-| `mix-gateway` | 修改 `gateway/` 下 APISIX 配置 |
-| `mix-engineering` | 仓库工程、工具链、`mix` 命令、令牌与本地依赖环境 |
-| `mix-docker` | Dockerfile、`.dockerignore`、镜像构建与分发 |
-| `mix-workflow` | 接口变更收尾、内部接口清理、验证命令、测试、格式化与交付顺序 |
+| 技能              | 何时加载                                                     |
+| ----------------- | ------------------------------------------------------------ |
+| `mix-db`          | 建表、查询、索引设计与变更、`db/**` 脚本                     |
+| `mix-spring`      | 修改 `spring/` 下代码                                        |
+| `mix-gozero`      | 修改 `gozero/` 下代码，含 `.api`/goctl 生成、搜索与实时链路  |
+| `mix-nestjs`      | 修改 `nestjs/` 下代码                                        |
+| `mix-fastapi`     | 修改 `fastapi/` 下代码                                       |
+| `mix-gateway`     | 修改 `gateway/` 下 APISIX 配置                               |
+| `mix-engineering` | 仓库工程、工具链、`mix` 命令、令牌与本地依赖环境             |
+| `mix-docker`      | Dockerfile、`.dockerignore`、镜像构建与分发                  |
+| `mix-workflow`    | 接口变更收尾、内部接口清理、验证命令、测试、格式化与交付顺序 |
 
-补充路由：**`proto/**`、`buf.yaml`、内部接口 gRPC 改造或新增内部 gRPC 方法** → 本文件通用规则 26（Proto 契约通用规范）+ 对应被调/调用服务技能（`mix-spring` / `mix-gozero` / `mix-nestjs` / `mix-fastapi` 各自的 gRPC 开发规范小节）+ `mix-workflow`（契约变更收尾、Buf 门禁与 Apifox 双通道同步）
+补充路由：**`proto/**`、`buf.yaml`、内部接口 gRPC 改造或新增内部 gRPC 方法** → 本文件通用规则 26（Proto 契约通用规范）+ 对应被调/调用服务技能（`mix-spring`/`mix-gozero`/`mix-nestjs`/`mix-fastapi`各自的 gRPC 开发规范小节）+`mix-workflow`（契约变更收尾、Buf 门禁与 Apifox 双通道同步）
 
 配套通用 skills（本仓库规范未覆盖的细节查阅它们，冲突时以本仓库专项技能为准）：
 
@@ -153,44 +153,49 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 19. **接口层只处理协议边界**：Controller、Handler、Router 负责参数绑定与校验、读取请求身份、调用面向用例的 Service/Logic、包装响应；可保留分页包装、简单 DTO/VO 转换、重定向和连接升级。关联查询、业务条件判断、多个业务服务的顺序编排、落库决策、缓存批量操作和异步任务执行放在应用服务、Logic 或任务组件。检查方法体内多个业务依赖调用、直接访问 Repository/Model/Cache、手工创建 DB 会话或自行维护聊天状态的情况
 
 20. **YAML 配置注释规范（四个服务的 `application.yaml` 与 `bootstrap.yaml`）**：配置文件是运维与排查的第一入口，注释按下面的统一格式书写，键与值本身不做风格改造
-   - **段标题**：每个顶层配置组上方写一行 `# 段名`，段与段之间空一行；段名用中文加通用缩写（`# MySQL 配置`、`# RabbitMQ 配置`、`# OpenTelemetry 链路追踪`）。GoZero 的配置是扁平结构（`Name`、`Host`、`Port` 同为顶层键），一组连续顶层键共用一个段标题即可
-   - **行内注释优先**：单行说明写成 `key: value # 说明`，`#` 前后各一个空格，不写 `value  # 说明` 或 `value#说明`；需要并列多条规则、分步流程或逐个字段说明时才改用上方注释，且与配置项紧邻
-   - **只注释有信息量的项**：单位、默认行为、关闭后的效果、与其他服务的对齐关系必须写清（`# 慢查询阈值（毫秒）`、`# 关闭后不注册本地 @Scheduled 任务`）；`host`、`port`、`username`、`password`、`uri` 这类自解释字段不逐行复述字段名
-   - **标点与空格**：中文与英文或数字之间留一个空格（`# 是否打印 SQL 语句`、`# 每次取连接前 ping 检查`），括号用全角，注释结尾不写中文句号（与通用规则 13 一致）
-   - **占位符**：FastAPI 与 GoZero 先对 YAML 文本做 `${ENV:default}` 替换再解析，注释中禁止出现 `${...}`，否则加载时会被替换成空值
-   - 该规范由 `./mix lint <service>` 里的 `scripts/quality/yaml-comments.py` 检查，覆盖四个服务对应的配置文件；新增段、调整注释后必须跑一次 lint，检查项含段标题缺失、段间缺空行、行内注释格式、半角括号、结尾句号、中英文未加空格与注释内占位符
+
+- **段标题**：每个顶层配置组上方写一行 `# 段名`，段与段之间空一行；段名用中文加通用缩写（`# MySQL 配置`、`# RabbitMQ 配置`、`# OpenTelemetry 链路追踪`）。GoZero 的配置是扁平结构（`Name`、`Host`、`Port` 同为顶层键），一组连续顶层键共用一个段标题即可
+- **行内注释优先**：单行说明写成 `key: value # 说明`，`#` 前后各一个空格，不写 `value  # 说明` 或 `value#说明`；需要并列多条规则、分步流程或逐个字段说明时才改用上方注释，且与配置项紧邻
+- **只注释有信息量的项**：单位、默认行为、关闭后的效果、与其他服务的对齐关系必须写清（`# 慢查询阈值（毫秒）`、`# 关闭后不注册本地 @Scheduled 任务`）；`host`、`port`、`username`、`password`、`uri` 这类自解释字段不逐行复述字段名
+- **标点与空格**：中文与英文或数字之间留一个空格（`# 是否打印 SQL 语句`、`# 每次取连接前 ping 检查`），括号用全角，注释结尾不写中文句号（与通用规则 13 一致）
+- **占位符**：FastAPI 与 GoZero 先对 YAML 文本做 `${ENV:default}` 替换再解析，注释中禁止出现 `${...}`，否则加载时会被替换成空值
+- 该规范由 `./mix lint <service>` 里的 `scripts/quality/yaml-comments.py` 检查，覆盖四个服务对应的配置文件；新增段、调整注释后必须跑一次 lint，检查项含段标题缺失、段间缺空行、行内注释格式、半角括号、结尾句号、中英文未加空格与注释内占位符
 
 21. **内部接口路径统一写成 `/<资源>/internal/<子路径>`**：`internal` 紧跟资源前缀成为内部命名空间，例如 `/articles/internal/batch`、`/users/internal/ai`、`/likes/internal/statistics/user/{userId}`、`/category/internal/reference/sub/{id}`、`/sql-tools/internal/query`、`/graph-search/internal/enhance`、`/upload/internal`。`internal` 不能只加在第三段（`/category/reference/internal/sub` 这种写法按本规则应为 `/category/internal/reference/sub`）
-   - 判定内部接口只看鉴权标记，不看路径：Spring `@RequireInternalToken`、NestJS `@RequireInternalToken()`、FastAPI `@requireInternalToken`、GoZero 挂在 `InternalServiceMiddleware` 路由组上的 handler
-   - `/task/*` 是面向外部管理员的手动运维触发通道（手动补跑、修数据、紧急刷缓存），保持不带 `internal`，但鉴权已从内部令牌改为网关登录态 + 服务侧管理员权限校验；网关 `forward-auth` 回调的 `/users/auth/validate` 只校验访问令牌、不校验内部令牌，同样不带 `internal`
-   - 网关 `block-internal` 按资源前缀整体拦截，不再逐条列具体路径：`/articles/internal/*`、`/users/internal/*`、`/comments/internal/*`、`/category/internal/*`、`/likes/internal/*`、`/collects/internal/*`、`/focus/internal/*`、`/warehouse/internal/*`、`/sql-tools/internal/*`、`/mongo-tools/internal/*`、`/api-logs/internal/*`、`/article-logs/internal/*`、`/log-deletions/internal/*`、`/email/internal/*`、`/sms/internal/*`、`/upload/internal`、`/oss/internal/*`、`/analyze/internal/*`，再加历史专用的 `/logs`、`/ai_history`（`/task/*` 已改为外部管理员接口并从 `block-internal` 移除）
-   - 新增或调整内部接口时四处同步：接口声明、调用方客户端封装（FastAPI `internal/clients/`、Spring `infra/client/`、NestJS `module/common/client/`、GoZero `internal/client/`）、网关黑名单、`docs/` 与 Apifox；改完跑 `./mix swag` 与 `./mix swag-check`
-   - `internal` 只写进接口路径，不要写进路由前缀：GoZero 的 `@server prefix` 只写资源名（`prefix: /sql-tools` + `get /internal/tables`），FastAPI 的 `APIRouter(prefix=...)` 与 NestJS 的 `@Controller(...)`、Spring 的类级 `@RequestMapping` 同样只写资源名，否则同资源后续新增对外接口时前缀被锁死
+
+- 判定内部接口只看鉴权标记，不看路径：Spring `@RequireInternalToken`、NestJS `@RequireInternalToken()`、FastAPI `@requireInternalToken`、GoZero 挂在 `InternalServiceMiddleware` 路由组上的 handler
+- `/task/*` 是面向外部管理员的手动运维触发通道（手动补跑、修数据、紧急刷缓存），保持不带 `internal`，但鉴权已从内部令牌改为网关登录态 + 服务侧管理员权限校验；网关 `forward-auth` 回调的 `/users/auth/validate` 只校验访问令牌、不校验内部令牌，同样不带 `internal`
+- 网关 `block-internal` 按资源前缀整体拦截，不再逐条列具体路径：`/articles/internal/*`、`/users/internal/*`、`/comments/internal/*`、`/category/internal/*`、`/likes/internal/*`、`/collects/internal/*`、`/focus/internal/*`、`/warehouse/internal/*`、`/sql-tools/internal/*`、`/mongo-tools/internal/*`、`/api-logs/internal/*`、`/article-logs/internal/*`、`/log-deletions/internal/*`、`/email/internal/*`、`/sms/internal/*`、`/upload/internal`、`/oss/internal/*`、`/analyze/internal/*`，再加历史专用的 `/logs`、`/ai_history`（`/task/*` 已改为外部管理员接口并从 `block-internal` 移除）
+- 新增或调整内部接口时四处同步：接口声明、调用方客户端封装（FastAPI `internal/clients/`、Spring `infra/client/`、NestJS `module/common/client/`、GoZero `internal/client/`）、网关黑名单、`docs/` 与 Apifox；改完跑 `./mix swag` 与 `./mix swag-check`
+- `internal` 只写进接口路径，不要写进路由前缀：GoZero 的 `@server prefix` 只写资源名（`prefix: /sql-tools` + `get /internal/tables`），FastAPI 的 `APIRouter(prefix=...)` 与 NestJS 的 `@Controller(...)`、Spring 的类级 `@RequestMapping` 同样只写资源名，否则同资源后续新增对外接口时前缀被锁死
 
 22. **HTTP 接口路径参数统一放在末尾**：动作、状态或子资源写成固定路径段在前，资源 ID 作为最后一段收尾，例如 `/users/status/{id}`、`/users/force-logout/{user_id}`、`/articles/publish/{id}`、`/search/history/:user_id`、`/article-logs/internal/search-history/:user_id`；不要写成 `/users/{id}/status`、`/ai-users/{user_id}/enabled` 这种 ID 在中间、动作在后面的形式，多个固定段可叠加（`/ai-users/config/binding/{config_id}`）。CRUD 主资源路径（如 `PUT /users/{id}`）天然符合本规则
-   - 四个服务的接口路径已全部收敛为该写法，新增及调整接口一律按此写法，不要再引入参数在中间的形式
-   - 修改已上线接口路径属于破坏性变更：必须列出新旧路径对照同步给前端并一起发版，再按通用规则 16 重生成 OpenAPI、同步 Apifox；网关按资源前缀通配时无需改动
+
+- 四个服务的接口路径已全部收敛为该写法，新增及调整接口一律按此写法，不要再引入参数在中间的形式
+- 修改已上线接口路径属于破坏性变更：必须列出新旧路径对照同步给前端并一起发版，再按通用规则 16 重生成 OpenAPI、同步 Apifox；网关按资源前缀通配时无需改动
 
 23. **RabbitMQ 队列自动声明必须收发双方各自具备**：不能依赖接收方先启动；新增或调整队列时，发送方与接收方都要在本服务内幂等声明队列，并保持跨语言队列名与 `durable` 一致；当前不启用死信交换机、死信队列与 `x-dead-letter-*` 参数：
-   - GoZero：统一走 `gozero/app/common/mq/declarations.go` 的 `topologySpec` / `declareTopology`；`NewPublisher` 声明生产队列（`api-log-queue`、`article-log-queue`、`task-record-queue`），`NewConsumer` 声明文章通知与 ES 同步主队列并关闭库内重复声明；监听生命周期放 `internal/mq`
-   - Spring：统一在 `RabbitMQConfig` 用 `QueueBuilder.durable(...).build()` 声明全部持久主队列，由 RabbitAdmin 自动声明
-   - NestJS：统一在 `RabbitMQModule` 声明全部消费队列（`api-log-queue`、`article-log-queue`、`task-record-queue`）
-   - FastAPI：统一经 `RabbitMQClient.send_message_async` 发送，发送前 `declare_queue(queue_name, durable=True)`；监听 `vector/neo4j/warehouse-sync-queue` 时由 `internal/mq/SyncEventConsumerManager` 声明主队列并在重连后重新声明
-   - 文档字段或事件命名与跨服务契约不一致时，消费方兼容或发送方显式声明命名策略；新增队列必须补拓扑契约测试
+
+- GoZero：统一走 `gozero/app/common/mq/declarations.go` 的 `topologySpec` / `declareTopology`；`NewPublisher` 声明生产队列（`api-log-queue`、`article-log-queue`、`task-record-queue`），`NewConsumer` 声明文章通知与 ES 同步主队列并关闭库内重复声明；监听生命周期放 `internal/mq`
+- Spring：统一在 `RabbitMQConfig` 用 `QueueBuilder.durable(...).build()` 声明全部持久主队列，由 RabbitAdmin 自动声明
+- NestJS：统一在 `RabbitMQModule` 声明全部消费队列（`api-log-queue`、`article-log-queue`、`task-record-queue`）
+- FastAPI：统一经 `RabbitMQClient.send_message_async` 发送，发送前 `declare_queue(queue_name, durable=True)`；监听 `vector/neo4j/warehouse-sync-queue` 时由 `internal/mq/SyncEventConsumerManager` 声明主队列并在重连后重新声明
+- 文档字段或事件命名与跨服务契约不一致时，消费方兼容或发送方显式声明命名策略；新增队列必须补拓扑契约测试
 
 24. **定时任务保留管理员手动触发接口**：所有定时任务必须在 `/task/*` 保留手动触发 HTTP 接口（GoZero `task.api`、Spring `TaskController`、FastAPI task router、NestJS task controller），路径不带 `internal`；**鉴权统一为管理员外部接口而非内部令牌**（Spring `@RequirePermission(roles = { "admin" })`、NestJS `@RequireAdmin()`、FastAPI `@requireAdmin`、GoZero `.api` `RequireAdminMiddleware` 挂 `UserContextMiddleware` 之后），不信任内部令牌头直接调用。网关 `block-internal` 不拦截 `/task/*`，并为 spring/gozero/nestjs/fastapi 各配一条 `task-admin-*` 外部路由（挂 `forward-auth` 注入用户头并挂共享锚点 `&task_admin_limit` 限流：`rate: 1, burst: 2`、按 `$http_authorization$arg_token$remote_addr` 组合 key、`policy: local`）防止重复点击或并发重复调用；限流策略保持 `local` 不接 Redis。手动触发采用后台异步执行并立即返回，记录 `TaskRunRecordMessage`（有任务记录体系的服务），错误只记日志或记录失败状态，不吞掉异常语义。示例：GoZero `/task/syncer`、`/task/realtime-audit-cleanup`，Spring `/task/clean`、`/task/notification-outbox`?`/task/sync-outbox`。同步兜底接口不接收增量事件参数（`ids`/`events`/`change_type`/`resources`），正常增量事件经对应同步 MQ 队列传递（统一 `SyncEventMessage`，snake_case 字段，含 `event_id`、`schema_version`、`target`、`resource`、`change_type`、`ids`、`action`、`trigger_user_id`、`trigger_username`、`occurred_at`）。
 
 25. **存量数据库结构变更不随 `db/mysql/migrations` 分发**：已有库新增列、索引、回填和存量表结构修复不保留在 `db/` 迁移目录，按环境直接执行并验证；`db/mysql/<service>/*.sql` 与 GoZero `gozero/script/sql/*.sql` 仍作为建表 DDL 镜像同步维护。GoZero 新表通过启动期 `CREATE TABLE IF NOT EXISTS` 自动创建，`realtime_user_cursors` 固定使用自增 `id` 主键 + `uk_user_stream (user_id, stream_type)`；已有 `chat_messages` 补列后需回填 `receiver_seq` 并初始化游标。
 
 26. **内部 gRPC 与 Proto 契约通用规范（四服务统一）**：服务间有内部客户端调用的内部令牌接口（94 个）已全量实现强类型 gRPC（`/task/*` 定时任务触发接口已改为仅面向管理员的 HTTP 外部接口，无内部 gRPC 客户端调用，**不纳入 gRPC 契约、不进 `grpc-rpc-routes.json`**）；新增或修改内部接口/proto 时必须遵守以下跨服务红线：
-   - **契约唯一源与命名**：根目录 `proto/` 是唯一 `.proto` 契约源。文件路径严格为 `proto/<被调服务名>/<业务域>/<业务域>.proto`（即 `<domain>.proto`），**不加 `_internal` 后缀、不加 `v1` 版本目录**；被调服务目录仅限 `spring`、`gozero`、`nestjs`、`fastapi`。`package` 为 `<被调服务名>.<业务域>`（如 `spring.user`），service 名沿用 `<业务>InternalService`（如 `UserInternalService`），RPC 全路径 `/<package>.<Service>/<Method>` 发布后不得改名或换包名
-   - **字段级强类型与 `json_name` 映射**：每个 RPC 使用独立 `<RpcName>Request` / `<RpcName>Response`，禁止退回 JSON 字符串信封或 `Struct` 万能载荷。proto 字段名统一 `lower_snake_case`，并通过 `[json_name = "<原HTTP键名>"]` 保留原 HTTP 键名（如 `rowCount` → 字段 `row_count [json_name = "rowCount"]`，`_id` → 字段 `mongo_id [json_name = "_id"]`）。`<Rpc>Request` 中路径/查询参数平铺为强类型标量（HTTP 非必填查询参数用 `optional` 保留 presence），HTTP 请求体放在唯一的强类型 `body` 消息字段里；`<Rpc>Response` 业务结果放在唯一的强类型 `data` 字段（HTTP `data` 恒为 `null` 时声明空消息 `message XxxResponse {}`）。嵌套 VO/DTO 生成具名 `message`；只有天然运行时动态的子字段允许使用 `google.protobuf` WKT（`map<string, Value>`、`repeated Value`、`map<string, string>`、`repeated ListValue` 二维行等）。`int64` 以原生整数传递，不走 proto3 JSON 字符串格式。**BSON/非 JSON 原始值归一化**：NestJS 等桥接层直接处理 Service 返回值，必须在 `toProtoMessage`/`wrapGrpcValue` 等编码入口把 `Date` 统一转为 ISO 字符串（`toISOString()`，禁止走 `String(Date)` 的 GMT 格式导致下游解析失败）、`ObjectId` 转 hex 字符串、`Buffer` 转 base64 字符串；动态 map/消息收到非预期标量时显式抛编码错误，禁止静默吞成 `{}`
-   - **代码生成与生成物边界**：`gen-proto.py` 从四服务 `docs/openapi.json` 与 `scripts/codegen/grpc-rpc-routes.json` 自动生成 17 个非搜索 `.proto`（`proto/fastapi/search/search.proto` 手写维护）；`bash scripts/codegen/gen-grpc.sh`（支持 `--service <provider>`）一键完成 proto 生成与 Go `.pb.go`、Python 驼峰 `<camel>Pb2.py/.pyi`、Spring 合并描述符 `spring/src/main/resources/grpc/internal.protoset`、NestJS 单文件描述符 `nestjs/src/module/common/grpc/grpcDescriptors.ts` 的生成。带 `DO NOT EDIT` 的文件一律不改手、不手删后忘记重生成；连续运行两次 `gen-grpc.sh` 产物必须 0 差异；四个服务的 `./mix lint <service>` 均执行 `scripts/quality/proto-layout.py`，检查所有 proto 的 `go_package`、Go 包目录及各服务生成产物布局，不合规范直接失败
-   - **Proto 治理门禁**：`buf.yaml` lint 为 `STANDARD` + `except: [PACKAGE_VERSION_SUFFIX]`；breaking 为 `use: [FILE]` 且**无任何 `ignore_only` 豁免**（早期重命名/删除 task proto 与 `searchpb` 归位的历史豁免已在合并后移除），对所有 proto 文件删除、字段改类型/改编号与 `go_package` 变更均严格拦截。`gen-proto.py` 实行**字段编号持久化**：自动读取已提交同名 `.proto` 中的 `字段名=编号` 与字段顺序，已存在字段严格保留原编号与原文件顺序、按原顺序输出，新字段排在老字段之后并从 `max(已有编号, reserved编号)+1` 起分配；被删字段的原编号自动写入 `reserved` 永不复用（严禁恢复按字段名字典序 `enumerate` 分配编号的做法）。CI `docs-consistency` job 会固定 `protoc 4.33.2` 与 Go 插件版本重跑 `buf lint`、`buf breaking`（按 commit hash 对比）与 `gen-grpc.sh` 并做零 diff 检查
-   - **运行期双协议并存与回退红线**：原 HTTP `/internal/*` 接口与内部令牌鉴权**长期保留**，作为 gRPC 的回退/兜底通道（`/task/*` 已对外化为管理员接口且不走内部 gRPC）；新增内部接口默认要求同步具备 gRPC（含服务端实现与有调用方的客户端接入）与 HTTP。出站 gRPC 回退按「请求是否可能已被服务端执行」区分：① **寻址失败（Nacos 无健康 `grpc_port` 实例或查询不到目标）** 属于请求未发出，只要客户端回退开关开启（含对端 gRPC bind 失败降级纯 HTTP、滚动升级窗口），**允许非幂等写与只读一起回退原 HTTP**；② **请求可能已发出的失败（`UNAVAILABLE`/`DEADLINE_EXCEEDED`/`RESOURCE_EXHAUSTED` 等）** 仅对**只读幂等接口**且回退开关开启时允许回退（`RESOURCE_EXHAUSTED` 为 32 MiB 消息超限兜底），非幂等写（发送邮件/短信、绑定、任务触发、上传、删除等）绝不回退或重发；4xx 业务错误码绝不回退。四服务 gRPC 服务端与客户端默认消息上限均为 32 MiB
-   - **统一 gRPC 环境变量与配置粒度**：四个服务共用**同一套无服务名前缀**的 gRPC 环境变量（与各服务 `.env.example` 的 `# gRPC 配置` 段一致），不要写成 `SPRING_GRPC_*` / `GOZERO_GRPC_*`：
-     - 服务端（统一对应 yaml 的 `grpc.server` 段，四服务层级一致）：`GRPC_SERVER_ENABLED`（默认 `true`）、`GRPC_SERVER_PORT`（默认 Spring `18081` / GoZero `18082` / NestJS `18083` / FastAPI `18084`）、`GRPC_SERVER_ACCESS_LOG`（默认 `true`）
-     - 出站客户端（统一对应 yaml 的 `grpc.client` 段，每个服务只有一套出站配置，不按下游拆分独立开关）：`GRPC_CLIENT_ENABLED`、`GRPC_CLIENT_FALLBACK_HTTP`、`GRPC_CLIENT_ACCESS_LOG`。注意 **gRPC 单次调用超时 `timeout` 与消息大小上限不走 `.env`**，直接在四个服务的 yaml 中写固定数值：`timeout` 四服务统一为 `30000`ms（毫秒），消息上限固定为 `33554432`（32 MiB，Spring yaml 键 `grpc.max-inbound-message-size`/`grpc.client.max-inbound-message-size`；GoZero 用 `maxMessageSize`、NestJS 用 `maxMessageSize`、FastAPI 用 `max_message_size`，均显式写在各服务 yaml 的服务端 `grpc.server` 段与客户端 `grpc.client` 子段，环境变量 `${GRPC_*}` 占位键保持不变）
-   - **服务发现与 Nacos 元数据**：内部 gRPC 寻址走 Nacos 服务名（或配置的寻址地址），服务实例 `port` 元数据保持 HTTP 端口，额外写 `grpc_port`；`grpc_port` 仅在本地 gRPC 端口同步 bind 成功后写入，gRPC 启动失败降级纯 HTTP 不影响 HTTP 启动。服务端默认监听 `0.0.0.0`（不能写死 `127.0.0.1`）
-   - **鉴权、日志与链路追踪**：gRPC 服务端从 Metadata 读取内部令牌（主键 `internal-token`、兼容 `x-internal-token`，值兼容 `Bearer ` 前缀与裸令牌），鉴权失败返回 `UNAUTHENTICATED`；内部令牌 gRPC 调用不投递 `api-log-queue`。gRPC 成功访问日志统一带 `[gRPC]` 标识受 `access_log`/`accessLog` 开关控制，异常/鉴权失败/回退日志常开。**日志输出必须携带请求 `ctx`** 以保留 `trace_id`（详见各服务技能的具体 OTel 接入约束）。内部 gRPC 流量不经过 APISIX 网关，新增或调整内部 gRPC 接口**不要改 `gateway/` 的 `block-internal` 名单**（避免污染 HTTP OpenAPI 的 403 描述导致 `swag-check` 失败）
-   - **Prometheus 指标与告警联动（四服务统一）**：gRPC 客户端每次真实尝试都会写入现有 `mix_client_requests_total`/`mix_client_request_duration_seconds`（`target_service` 为下游服务名、`method` 固定为 `"gRPC"`、`outcome` 为 `success`/`failure`），确保原有 `MixDownstreamFailures` 下游失败告警对 gRPC 不失明；同时统一导出 5 个专属指标：`mix_grpc_client_requests_total{target_service,rpc_method,grpc_code}`、`mix_grpc_client_request_duration_seconds{target_service,rpc_method}`、`mix_grpc_fallback_total{target_service,rpc_method}`、`mix_grpc_server_requests_total{rpc_method,grpc_code}`、`mix_grpc_server_request_duration_seconds{rpc_method}`（`rpc_method` 为完整 RPC 路径 `/pkg.Service/Method`，`grpc_code` 为小写状态码如 `ok`/`unavailable`）。Prometheus 已配 `MixGrpcDownstreamFailures`、`MixGrpcFallbackHigh`、`MixGrpcServerInternalErrors` 三条告警；改指标或告警规则必须同步更新 `observability/prometheus/rules.test.yml` 并用 `promtool test rules` 验证
+
+- **契约唯一源与命名**：根目录 `proto/` 是唯一 `.proto` 契约源。文件路径严格为 `proto/<被调服务名>/<业务域>/<业务域>.proto`（即 `<domain>.proto`），**不加 `_internal` 后缀、不加 `v1` 版本目录**；被调服务目录仅限 `spring`、`gozero`、`nestjs`、`fastapi`。`package` 为 `<被调服务名>.<业务域>`（如 `spring.user`），service 名沿用 `<业务>InternalService`（如 `UserInternalService`），RPC 全路径 `/<package>.<Service>/<Method>` 发布后不得改名或换包名
+- **字段级强类型与 `json_name` 映射**：每个 RPC 使用独立 `<RpcName>Request` / `<RpcName>Response`，禁止退回 JSON 字符串信封或 `Struct` 万能载荷。proto 字段名统一 `lower_snake_case`，并通过 `[json_name = "<原HTTP键名>"]` 保留原 HTTP 键名（如 `rowCount` → 字段 `row_count [json_name = "rowCount"]`，`_id` → 字段 `mongo_id [json_name = "_id"]`）。`<Rpc>Request` 中路径/查询参数平铺为强类型标量（HTTP 非必填查询参数用 `optional` 保留 presence），HTTP 请求体放在唯一的强类型 `body` 消息字段里；`<Rpc>Response` 业务结果放在唯一的强类型 `data` 字段（HTTP `data` 恒为 `null` 时声明空消息 `message XxxResponse {}`）。嵌套 VO/DTO 生成具名 `message`；只有天然运行时动态的子字段允许使用 `google.protobuf` WKT（`map<string, Value>`、`repeated Value`、`map<string, string>`、`repeated ListValue` 二维行等）。`int64` 以原生整数传递，不走 proto3 JSON 字符串格式。**BSON/非 JSON 原始值归一化**：NestJS 等桥接层直接处理 Service 返回值，必须在 `toProtoMessage`/`wrapGrpcValue` 等编码入口把 `Date` 统一转为 ISO 字符串（`toISOString()`，禁止走 `String(Date)` 的 GMT 格式导致下游解析失败）、`ObjectId` 转 hex 字符串、`Buffer` 转 base64 字符串；动态 map/消息收到非预期标量时显式抛编码错误，禁止静默吞成 `{}`
+- **代码生成与生成物边界**：`gen-proto.py` 从四服务 `docs/openapi.json` 与 `scripts/codegen/grpc-rpc-routes.json` 自动生成全部 18 个 `.proto`（含 `proto/fastapi/search/search.proto` 搜索域 5 个 RPC，已统一为 `body`/`data` 标准契约，不再手写维护）；`bash scripts/codegen/gen-grpc.sh`（支持 `--service <provider>`）一键完成 proto 生成与 Go `.pb.go`、Python 驼峰 `<camel>Pb2.py/.pyi`、Spring 合并描述符 `spring/src/main/resources/grpc/internal.protoset`、NestJS 单文件描述符 `nestjs/src/module/common/grpc/grpcDescriptors.ts` 的生成。带 `DO NOT EDIT` 的文件一律不改手、不手删后忘记重生成；连续运行两次 `gen-grpc.sh` 产物必须 0 差异；四个服务的 `./mix lint <service>` 均执行 `scripts/quality/proto-layout.py`，检查所有 proto 的 `go_package`、Go 包目录及各服务生成产物布局，不合规范直接失败
+- **Proto 治理门禁**：`buf.yaml` lint 为 `STANDARD` + `except: [PACKAGE_VERSION_SUFFIX]`；breaking 为 `use: [FILE]` 且**无任何 `ignore_only` 豁免**（早期重命名/删除 task proto 与 `searchpb` 归位的历史豁免已在合并后移除），对所有 proto 文件删除、字段改类型/改编号与 `go_package` 变更均严格拦截。`gen-proto.py` 实行**字段编号持久化**：自动读取已提交同名 `.proto` 中的 `字段名=编号` 与字段顺序，已存在字段严格保留原编号与原文件顺序、按原顺序输出，新字段排在老字段之后并从 `max(已有编号, reserved编号)+1` 起分配；被删字段的原编号自动写入 `reserved` 永不复用（严禁恢复按字段名字典序 `enumerate` 分配编号的做法）。CI `docs-consistency` job 会固定 `protoc 4.33.2` 与 Go 插件版本重跑 `buf lint`、`buf breaking`（按 commit hash 对比）与 `gen-grpc.sh` 并做零 diff 检查
+- **运行期双协议并存与回退红线**：原 HTTP `/internal/*` 接口与内部令牌鉴权**长期保留**，作为 gRPC 的回退/兜底通道（`/task/*` 已对外化为管理员接口且不走内部 gRPC）；新增内部接口默认要求同步具备 gRPC（含服务端实现与有调用方的客户端接入）与 HTTP。出站 gRPC 回退按「请求是否可能已被服务端执行」区分：① **寻址失败（Nacos 无健康 `grpc_port` 实例或查询不到目标）** 属于请求未发出，只要客户端回退开关开启（含对端 gRPC bind 失败降级纯 HTTP、滚动升级窗口），**允许非幂等写与只读一起回退原 HTTP**；② **请求可能已发出的失败（`UNAVAILABLE`/`DEADLINE_EXCEEDED`/`RESOURCE_EXHAUSTED` 等）** 仅对**只读幂等接口**且回退开关开启时允许回退（`RESOURCE_EXHAUSTED` 为 32 MiB 消息超限兜底），非幂等写（发送邮件/短信、绑定、任务触发、上传、删除等）绝不回退或重发；4xx 业务错误码绝不回退。四服务 gRPC 服务端与客户端默认消息上限均为 32 MiB
+- **统一 gRPC 环境变量与配置粒度**：四个服务共用**同一套无服务名前缀**的 gRPC 环境变量（与各服务 `.env.example` 的 `# gRPC 配置` 段一致），不要写成 `SPRING_GRPC_*` / `GOZERO_GRPC_*`：
+  - 服务端（统一对应 yaml 的 `grpc.server` 段，四服务层级一致）：`GRPC_SERVER_ENABLED`（默认 `true`）、`GRPC_SERVER_PORT`（默认 Spring `18081` / GoZero `18082` / NestJS `18083` / FastAPI `18084`）、`GRPC_SERVER_ACCESS_LOG`（默认 `true`）
+  - 出站客户端（统一对应 yaml 的 `grpc.client` 段，每个服务只有一套出站配置，不按下游拆分独立开关）：`GRPC_CLIENT_ENABLED`、`GRPC_CLIENT_FALLBACK_HTTP`、`GRPC_CLIENT_ACCESS_LOG`。注意 **gRPC 单次调用超时 `timeout` 与消息大小上限不走 `.env`**，直接在四个服务的 yaml 中写固定数值：`timeout` 四服务统一为 `30000`ms（毫秒），消息上限固定为 `33554432`（32 MiB，Spring yaml 键 `grpc.max-inbound-message-size`/`grpc.client.max-inbound-message-size`；GoZero 用 `maxMessageSize`、NestJS 用 `maxMessageSize`、FastAPI 用 `max_message_size`，均显式写在各服务 yaml 的服务端 `grpc.server` 段与客户端 `grpc.client` 子段，环境变量 `${GRPC_*}` 占位键保持不变）
+- **服务发现与 Nacos 元数据**：内部 gRPC 寻址走 Nacos 服务名（或配置的寻址地址），服务实例 `port` 元数据保持 HTTP 端口，额外写 `grpc_port`；`grpc_port` 仅在本地 gRPC 端口同步 bind 成功后写入，gRPC 启动失败降级纯 HTTP 不影响 HTTP 启动。服务端默认监听 `0.0.0.0`（不能写死 `127.0.0.1`）
+- **鉴权、日志与链路追踪**：gRPC 服务端从 Metadata 读取内部令牌（主键 `internal-token`、兼容 `x-internal-token`，值兼容 `Bearer ` 前缀与裸令牌），鉴权失败返回 `UNAUTHENTICATED`；内部令牌 gRPC 调用不投递 `api-log-queue`。gRPC 成功访问日志统一带 `[gRPC]` 标识受 `access_log`/`accessLog` 开关控制，异常/鉴权失败/回退日志常开。**日志输出必须携带请求 `ctx`** 以保留 `trace_id`（详见各服务技能的具体 OTel 接入约束）。内部 gRPC 流量不经过 APISIX 网关，新增或调整内部 gRPC 接口**不要改 `gateway/` 的 `block-internal` 名单**（避免污染 HTTP OpenAPI 的 403 描述导致 `swag-check` 失败）
+- **Prometheus 指标与告警联动（四服务统一）**：gRPC 客户端每次真实尝试都会写入现有 `mix_client_requests_total`/`mix_client_request_duration_seconds`（`target_service` 为下游服务名、`method` 固定为 `"gRPC"`、`outcome` 为 `success`/`failure`），确保原有 `MixDownstreamFailures` 下游失败告警对 gRPC 不失明；同时统一导出 5 个专属指标：`mix_grpc_client_requests_total{target_service,rpc_method,grpc_code}`、`mix_grpc_client_request_duration_seconds{target_service,rpc_method}`、`mix_grpc_fallback_total{target_service,rpc_method}`、`mix_grpc_server_requests_total{rpc_method,grpc_code}`、`mix_grpc_server_request_duration_seconds{rpc_method}`（`rpc_method` 为完整 RPC 路径 `/pkg.Service/Method`，`grpc_code` 为小写状态码如 `ok`/`unavailable`）。Prometheus 已配 `MixGrpcDownstreamFailures`、`MixGrpcFallbackHigh`、`MixGrpcServerInternalErrors` 三条告警；改指标或告警规则必须同步更新 `observability/prometheus/rules.test.yml` 并用 `promtool test rules` 验证
