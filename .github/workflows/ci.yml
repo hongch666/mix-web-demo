@@ -457,13 +457,6 @@ jobs:
           if [ -z "$BASE_REF" ]; then BASE_REF="prod"; fi
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
           if [ -z "$BASE_SHA" ]; then BASE_SHA="origin/${BASE_REF}"; fi
-          # 一次性迁移覆盖：proto/fastapi/search/search.proto 从手写旧契约切换为 gen-proto.py 生成的统一契约，
-          # 与 prod 基线 d4d2edf4 存在预期破坏性变更；本次以引入新契约的 74eefa5b 作为基线，
-          # 合入 prod 后删除本段，恢复严格对比 origin/prod
-          if [ "${BASE_SHA}" = "d4d2edf40efca46006e3d83481dcd1e0cf678b66" ]; then
-            echo "::warning::一次性 proto 契约迁移：临时使用 74eefa5b 作为 breaking 基线，合入 prod 后移除本覆盖"
-            BASE_SHA="74eefa5b8fe9b187c6863e6e32f2c93c1ff3ceb4"
-          fi
           if git cat-file -e "${BASE_SHA}:buf.yaml" 2>/dev/null && git rev-parse --verify "${BASE_SHA}:proto" >/dev/null 2>&1; then
             if ! git rev-parse --verify "${BASE_SHA}" >/dev/null 2>&1; then
               git fetch --no-tags origin "${BASE_REF}"
