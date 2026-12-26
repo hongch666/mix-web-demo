@@ -455,7 +455,7 @@
   }
 
   function renderOperation(serviceName, path, method, operation, spec) {
-    var lines = ["#### `" + method.toUpperCase() + " " + path + "`", ""];
+    var lines = ["##### `" + method.toUpperCase() + " " + path + "`", ""];
     var summary = (operation.summary || "").trim();
     var description = (operation.description || "").trim();
 
@@ -574,15 +574,27 @@
     return /^\/[^/]+\/internal(?:\/|$)/.test(path || "");
   }
 
-  function renderService(service, spec) {
+  function renderService(service, spec, section) {
     var info = spec.info || {};
     var paths = spec.paths || {};
-    var operations = collectOperations(spec);
+    var internal = section === "internal";
+    var operations = collectOperations(spec).filter(function (item) {
+      return isInternalPath(item.path) === internal;
+    });
+    if (!operations.length) {
+      return [];
+    }
     var modules = groupOperationsByModule(spec, operations);
 
-    var lines = ["## " + service.name, ""];
+    var lines = ["### " + service.name, ""];
     if (info.description || info.title) {
       lines.push("> " + escapeCell(info.description || info.title), "");
+    }
+    if (internal) {
+      lines.push(
+        "> 内部接口直连服务本地端口（8081~8084），携带 `X-Internal-Token: Bearer <token>`，不经过网关",
+        "",
+      );
     }
     pushTable(lines, ["项目", "值"], [
       ["服务标识", "`" + (info.title || service.name) + "`"],
@@ -592,30 +604,16 @@
     ]);
 
     modules.forEach(function (module) {
-      lines.push("### " + module.name, "");
+      lines.push("#### " + module.name, "");
       if (module.description) {
         lines.push("> " + escapeCell(module.description), "");
       }
-      lines.push("模块接口数：" + module.operations.length + " 个", "");
-      var normalOps = module.operations.filter(function (item) {
-        return !isInternalPath(item.path);
-      });
-      var internalOps = module.operations.filter(function (item) {
-        return isInternalPath(item.path);
-      });
-      normalOps.forEach(function (item) {
+      lines.push((internal ? "内部接口数：" : "模块接口数：") + module.operations.length + " 个", "");
+      module.operations.forEach(function (item) {
         lines = lines.concat(
           renderOperation(service.name, item.path, item.method, item.operation, spec),
         );
       });
-      if (internalOps.length) {
-        lines.push("**internal 内部接口（直连服务本地端口，携带 `X-Internal-Token`）**", "");
-        internalOps.forEach(function (item) {
-          lines = lines.concat(
-            renderOperation(service.name, item.path, item.method, item.operation, spec),
-          );
-        });
-      }
     });
     return lines;
   }
@@ -633,23 +631,36 @@
       ":" +
       pad(now.getMinutes());
 
-    var total = 0;
+    var totalNormal = 0;
+    var totalInternal = 0;
     var totalModules = 0;
     var overview = [];
-    var body = [];
+    var normalBody = [];
+    var internalBody = [];
 
     services.forEach(function (service) {
       var spec = service.spec || {};
-      var modules = collectModules(spec);
-      var count = 0;
-      modules.forEach(function (module) {
-        count += module.operations.length;
+      var operations = collectOperations(spec);
+      var normalOps = operations.filter(function (item) {
+        return !isInternalPath(item.path);
       });
-      total += count;
+      var internalOps = operations.filter(function (item) {
+        return isInternalPath(item.path);
+      });
+      var modules = collectModules(spec);
+      totalNormal += normalOps.length;
+      totalInternal += internalOps.length;
       totalModules += modules.length;
       var specTitle = (spec.info || {}).title || "-";
-      overview.push([service.name, "`" + specTitle + "`", String(modules.length), String(count)]);
-      body = body.concat(renderService(service, spec));
+      overview.push([
+        service.name,
+        "`" + specTitle + "`",
+        String(normalOps.length),
+        String(internalOps.length),
+        String(modules.length),
+      ]);
+      normalBody = normalBody.concat(renderService(service, spec, "normal"));
+      internalBody = internalBody.concat(renderService(service, spec, "internal"));
     });
 
     var header = [
@@ -657,15 +668,15 @@
       "",
       "> 由网关 Swagger 页面导出（" + timestamp + "），数据来源为各服务实时 OpenAPI 规范",
       ">",
-      "> 导出全部接口；内部接口按模块归入各自模块下的 `internal` 分类，与外部接口区分",
+      "> 导出全部接口，分为「一、普通接口」与「二、内部接口」两部分，每部分下按「服务 → 模块 → 接口」分点",
       "",
       "## 使用说明",
       "",
-      "1. 外部接口走网关统一入口，调用方只需传 `Authorization`；`X-User-Id` 等身份头由网关注入。",
+      "1. 普通接口走网关统一入口，调用方只需传 `Authorization`；`X-User-Id` 等身份头由网关注入。",
       "2. 内部接口（`/<资源>/internal/*`）直连对应服务本地端口（8081~8084），携带 `X-Internal-Token: Bearer <token>`，不经过网关。",
       "3. 响应统一为 `{\"code\": 200, \"msg\": \"success\", \"data\": ...}`，`code` 为 3 位 HTTP 状态码。",
       "4. 字段类型若显示为 `` `XxxVO`（对象） ``，表示引用规范 `components/schemas` 中的结构，字段表已展开常用层级。",
-      "5. 文档按「服务 → 模块 → 接口」三级分层，模块对应 OpenAPI 的接口分组（tag），模块内内部接口统一置于 `internal` 分类下。",
+      "5. 文档分为「一、普通接口」与「二、内部接口」两部分，每部分下按「服务 → 模块 → 接口」逐级分点，模块对应 OpenAPI 的接口分组（tag）。",
       "",
       "## 公共请求头",
       "",
@@ -679,9 +690,27 @@
       ),
     );
     header.push("", "## 服务概览", "");
-    header = header.concat(table(["服务", "标识", "模块数", "接口数"], overview));
-    header.push("", "合计 " + totalModules + " 个模块、" + total + " 个接口。", "", "---", "");
-    return header.concat(body).join("\n") + "\n";
+    header = header.concat(
+      table(["服务", "标识", "普通接口", "内部接口", "模块数"], overview),
+    );
+    header.push(
+      "",
+      "合计 " +
+        totalModules +
+        " 个模块、" +
+        totalNormal +
+        " 个普通接口、" +
+        totalInternal +
+        " 个内部接口。",
+      "",
+      "---",
+      "",
+      "## 一、普通接口",
+      "",
+    );
+    header = header.concat(normalBody);
+    header.push("", "---", "", "## 二、内部接口", "");
+    return header.concat(internalBody).join("\n") + "\n";
   }
 
   function pad(value) {
