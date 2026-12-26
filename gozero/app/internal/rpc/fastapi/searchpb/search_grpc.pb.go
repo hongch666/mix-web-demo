@@ -30,17 +30,17 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// 内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
+// SearchInternalService 承载 fastapi 服务 search 域内部强类型接口契约
 type SearchInternalServiceClient interface {
-	// 图谱搜索增强召回
+	// EnhanceGraph 对应内部 HTTP 接口：POST /graph-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
 	EnhanceGraph(ctx context.Context, in *EnhanceGraphRequest, opts ...grpc.CallOption) (*EnhanceGraphResponse, error)
-	// 向量搜索增强召回
+	// EnhanceVector 对应内部 HTTP 接口：POST /vector-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
 	EnhanceVector(ctx context.Context, in *EnhanceVectorRequest, opts ...grpc.CallOption) (*EnhanceVectorResponse, error)
-	// 获取搜索排序权重配置
+	// GetSearchWeights 对应内部 HTTP 接口：GET /algorithm/internal/search/weights（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchWeights(ctx context.Context, in *GetSearchWeightsRequest, opts ...grpc.CallOption) (*GetSearchWeightsResponse, error)
-	// 获取 ES Painless 搜索脚本模板
+	// GetSearchScript 对应内部 HTTP 接口：GET /algorithm/internal/search/script（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchScript(ctx context.Context, in *GetSearchScriptRequest, opts ...grpc.CallOption) (*GetSearchScriptResponse, error)
-	// 获取脚本参数名映射
+	// GetSearchScriptParams 对应内部 HTTP 接口：GET /algorithm/internal/search/script-params（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchScriptParams(ctx context.Context, in *GetSearchScriptParamsRequest, opts ...grpc.CallOption) (*GetSearchScriptParamsResponse, error)
 }
 
@@ -106,17 +106,17 @@ func (c *searchInternalServiceClient) GetSearchScriptParams(ctx context.Context,
 // All implementations must embed UnimplementedSearchInternalServiceServer
 // for forward compatibility.
 //
-// 内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
+// SearchInternalService 承载 fastapi 服务 search 域内部强类型接口契约
 type SearchInternalServiceServer interface {
-	// 图谱搜索增强召回
+	// EnhanceGraph 对应内部 HTTP 接口：POST /graph-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
 	EnhanceGraph(context.Context, *EnhanceGraphRequest) (*EnhanceGraphResponse, error)
-	// 向量搜索增强召回
+	// EnhanceVector 对应内部 HTTP 接口：POST /vector-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
 	EnhanceVector(context.Context, *EnhanceVectorRequest) (*EnhanceVectorResponse, error)
-	// 获取搜索排序权重配置
+	// GetSearchWeights 对应内部 HTTP 接口：GET /algorithm/internal/search/weights（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchWeights(context.Context, *GetSearchWeightsRequest) (*GetSearchWeightsResponse, error)
-	// 获取 ES Painless 搜索脚本模板
+	// GetSearchScript 对应内部 HTTP 接口：GET /algorithm/internal/search/script（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchScript(context.Context, *GetSearchScriptRequest) (*GetSearchScriptResponse, error)
-	// 获取脚本参数名映射
+	// GetSearchScriptParams 对应内部 HTTP 接口：GET /algorithm/internal/search/script-params（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchScriptParams(context.Context, *GetSearchScriptParamsRequest) (*GetSearchScriptParamsResponse, error)
 	mustEmbedUnimplementedSearchInternalServiceServer()
 }

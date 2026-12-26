@@ -70,18 +70,20 @@ func (s *fakeSearchGRPServer) recordMeta(ctx context.Context) {
 func (s *fakeSearchGRPServer) EnhanceVector(ctx context.Context, req *searchpb.EnhanceVectorRequest) (*searchpb.EnhanceVectorResponse, error) {
 	s.vectorCalls.Add(1)
 	s.recordMeta(ctx)
-	s.lastVector.Store(req.Keyword)
+	s.lastVector.Store(req.GetBody().GetKeyword())
 	if s.forceErr.Load() {
 		return nil, status.Error(codes.Unavailable, "forced vector failure")
 	}
 	return &searchpb.EnhanceVectorResponse{
-		Items: []*searchpb.VectorEnhanceItem{
-			{
-				ArticleId:   101,
-				VectorScore: 0.91,
-				Reason:      "向量匹配",
-				MatchedChunks: []*searchpb.VectorMatchedChunk{
-					{ArticleId: 101, Title: "文章A", ChunkIndex: 1, Score: 0.88, Content: "片段内容"},
+		Data: &searchpb.VectorSearchEnhanceResp{
+			Items: []*searchpb.VectorSearchEnhanceItemDTO{
+				{
+					ArticleId:   101,
+					VectorScore: 0.91,
+					Reason:      optionalString("向量匹配"),
+					MatchedChunks: []*searchpb.VectorMatchedChunkDTO{
+						{ArticleId: 101, Title: optionalString("文章A"), ChunkIndex: optionalInt64(1), Score: 0.88, Content: optionalString("片段内容")},
+					},
 				},
 			},
 		},
@@ -95,14 +97,16 @@ func (s *fakeSearchGRPServer) EnhanceGraph(ctx context.Context, req *searchpb.En
 		return nil, status.Error(codes.Unavailable, "forced graph failure")
 	}
 	return &searchpb.EnhanceGraphResponse{
-		Items: []*searchpb.GraphEnhanceItem{
-			{
-				ArticleId:    201,
-				GraphScore:   0.77,
-				Reason:       "图谱匹配",
-				Relations:    []*searchpb.GraphRelation{{Type: "TAG", Name: "Go", Score: 0.5, Reason: "同标签"}},
-				MatchedTags:  []string{"Go", "云原生"},
-				MatchedPaths: []string{"a-b"},
+		Data: &searchpb.GraphSearchEnhanceResp{
+			Items: []*searchpb.GraphSearchEnhanceItemDTO{
+				{
+					ArticleId:    201,
+					GraphScore:   0.77,
+					Reason:       "图谱匹配",
+					Relations:    []*searchpb.GraphRelationDTO{{Type: "TAG", Name: "Go", Score: 0.5, Reason: "同标签"}},
+					MatchedTags:  []string{"Go", "云原生"},
+					MatchedPaths: []string{"a-b"},
+				},
 			},
 		},
 	}, nil
@@ -115,9 +119,11 @@ func (s *fakeSearchGRPServer) GetSearchWeights(ctx context.Context, req *searchp
 		return nil, status.Error(codes.Unavailable, "forced search config failure")
 	}
 	return &searchpb.GetSearchWeightsResponse{
-		Weights: []*searchpb.ScoreWeightItem{
-			{Key: "es_score_weight", Value: 1.4, Description: "ES权重"},
-			{Key: "vector_score_weight", Value: 0.35, Description: "向量权重"},
+		Data: &searchpb.SearchWeightsResponse{
+			Weights: []*searchpb.ScoreWeightItem{
+				{Key: "es_score_weight", Value: 1.4, Description: optionalString("ES权重")},
+				{Key: "vector_score_weight", Value: 0.35, Description: optionalString("向量权重")},
+			},
 		},
 	}, nil
 }
@@ -129,7 +135,7 @@ func (s *fakeSearchGRPServer) GetSearchScript(ctx context.Context, req *searchpb
 	if s.forceErr.Load() {
 		return nil, status.Error(codes.Unavailable, "forced search config failure")
 	}
-	return &searchpb.GetSearchScriptResponse{EsScript: "return doc['score'].value"}, nil
+	return &searchpb.GetSearchScriptResponse{Data: &searchpb.SearchScriptResponse{EsScript: "return doc['score'].value"}}, nil
 }
 
 func (s *fakeSearchGRPServer) GetSearchScriptParams(ctx context.Context, req *searchpb.GetSearchScriptParamsRequest) (*searchpb.GetSearchScriptParamsResponse, error) {
@@ -137,8 +143,15 @@ func (s *fakeSearchGRPServer) GetSearchScriptParams(ctx context.Context, req *se
 		return nil, status.Error(codes.Unavailable, "forced search config failure")
 	}
 	return &searchpb.GetSearchScriptParamsResponse{
-		ScriptParams: []*searchpb.ScriptParamItem{{WeightKey: "es_score_weight", ParamName: "esW", Description: "参数"}},
+		Data: &searchpb.ScriptParamsResponse{
+			ScriptParams: []*searchpb.ScriptParamItem{{WeightKey: "es_score_weight", ParamName: "esW", Description: optionalString("参数")}},
+		},
 	}, nil
+}
+
+// optionalString 把字符串装箱为 proto optional 字段指针，空串同样按已设置传递
+func optionalString(v string) *string {
+	return &v
 }
 
 func startFakeSearchGRPCServer(t *testing.T) (*fakeSearchGRPServer, int) {
