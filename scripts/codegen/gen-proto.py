@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""根据各服务已提交的 OpenAPI schema 与 RPC 路由表生成强类型 gRPC proto 契约
+"""直接扫描各服务已提交的 OpenAPI schema 生成强类型 gRPC proto 契约，无需维护路由登记表
 
 数据源：
-  - scripts/codegen/grpc-rpc-routes.json（内部服务间 gRPC 路由的 RPC 名、HTTP 方法路径、幂等与调用方约束（不含供外部调度器 HTTP 触发的 /task/*））
   - spring/docs/openapi.json、nestjs/docs/openapi.json、fastapi/docs/openapi.json、gozero/app/docs/openapi.json
+  - 已发布 proto 快照（proto/**）中的「路径+方法 -> RPC 名」与 service 名，保证已发布契约命名永不漂移
 
 约定：
+  - 路由枚举：OpenAPI 中路径含 /internal/（或以 /internal 结尾）的全部 operation 自动纳入 gRPC 契约，
+    /task/* 已对外化为管理员接口不含 internal 自然排除；无 internal 标记的对外接口一律不生成
   - 全部 18 个 proto（含 fastapi/search 搜索域 5 个 RPC）均由本生成器产出，禁止手工编辑
+  - RPC 命名：已发布接口沿用 proto 快照中的名字；新增接口按各服务 operationId 推导
+    （Spring 首字母大写、NestJS 去 Controller 前缀、GoZero 去 Handler 后缀、FastAPI 登记例外）
+  - 幂等性：GET 恒为只读幂等；POST 默认非幂等写，仅 READONLY_POST_PATHS 中人工确认的只读查询标记为幂等，
+    宁可少回退也不让非幂等写被自动重发
   - <Rpc>Request：路径/查询参数平铺为强类型标量字段（非必填查询参数用 optional），请求体 DTO 以强类型 body 消息字段承载
   - <Rpc>Response：业务 data 为强类型消息/数组/标量字段 data（HTTP data 恒为 null 时生成空消息）
   - 字段名统一 lower_snake_case，并通过 [json_name = "<原HTTP键名>"] 保留原始 JSON 键名映射
@@ -24,7 +30,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-ROUTES_FILE = ROOT / "scripts" / "codegen" / "grpc-rpc-routes.json"
 DOCS = {
     "spring": ROOT / "spring" / "docs" / "openapi.json",
     "nestjs": ROOT / "nestjs" / "docs" / "openapi.json",
@@ -39,6 +44,79 @@ SCHEMA_FIELD_OVERRIDES: dict[tuple[str, str, str], dict[str, Any]] = {
         "type": "array",
         "items": {"type": "object", "description": "聚合管道阶段对象"},
     },
+}
+
+# 各服务内部接口资源前缀到 gRPC 业务域的映射（prefix 为 /internal/ 之前的资源路径）
+DOMAIN_BY_PREFIX: dict[str, dict[str, str]] = {
+    "fastapi": {
+        "/ai-users": "ai",
+        "/analyze": "analyze",
+        "/algorithm": "search",
+        "/graph-search": "search",
+        "/vector-search": "search",
+    },
+    "gozero": {"/sql-tools": "sqltools"},
+    "nestjs": {
+        "/upload": "file",
+        "/api-logs": "log",
+        "/article-logs": "log",
+        "/log-deletions": "log",
+        "/email": "message",
+        "/sms": "message",
+        "/mongo-tools": "tool",
+        "/sql-tools": "tool",
+    },
+    "spring": {
+        "/articles": "article",
+        "/category": "category",
+        "/collects": "collect",
+        "/comments": "comment",
+        "/focus": "focus",
+        "/likes": "like",
+        "/oss": "oss",
+        "/sql-tools": "sqltools",
+        "/users": "user",
+        "/warehouse": "warehouse",
+    },
+}
+
+# 人工确认的只读 POST 查询路径（POST 默认按非幂等写处理，只有登记在此处的查询才允许瞬时失败回退 HTTP）
+READONLY_POST_PATHS: set[tuple[str, str]] = {
+    ("gozero", "/sql-tools/internal/query"),
+    ("nestjs", "/mongo-tools/internal/query"),
+    ("nestjs", "/mongo-tools/internal/aggregate"),
+    ("nestjs", "/sql-tools/internal/query"),
+    ("spring", "/sql-tools/internal/query"),
+    ("spring", "/articles/internal/batch"),
+    ("spring", "/articles/internal/stats/batch"),
+    ("spring", "/category/internal/batch"),
+    ("spring", "/category/internal/sub/batch"),
+    ("spring", "/comments/internal/batch"),
+    ("spring", "/users/internal/batch"),
+    ("fastapi", "/graph-search/internal/enhance"),
+    ("fastapi", "/vector-search/internal/enhance"),
+}
+
+# FastAPI 自动生成的 operationId 是「函数名_路径_方法」拼接，无法反推出稳定 RPC 名，逐个登记语义化命名
+FASTAPI_RPC_NAME_OVERRIDES: dict[tuple[str, str], str] = {
+    ("/graph-search/internal/enhance", "POST"): "EnhanceGraph",
+    ("/vector-search/internal/enhance", "POST"): "EnhanceVector",
+    ("/algorithm/internal/search/weights", "GET"): "GetSearchWeights",
+    ("/algorithm/internal/search/script", "GET"): "GetSearchScript",
+    ("/algorithm/internal/search/script-params", "GET"): "GetSearchScriptParams",
+    ("/analyze/internal/wordcloud-url", "GET"): "GetWordcloudUrl",
+    ("/ai-users/internal/configured-user-ids", "GET"): "GetConfiguredUserIds",
+}
+
+# 响应 data 类型的个别覆盖（OpenAPI 标注与实际返回结构不一致时使用）
+RESPONSE_TYPE_OVERRIDES: dict[tuple[str, str, str], str] = {
+    ("fastapi", "/analyze/internal/wordcloud-url", "GET"): "optional string",
+}
+
+# 调用方约束：要求特定来源服务名才能调用的内部接口（其余接口不校验来源）
+REQUIRED_SERVICE_NAMES: dict[tuple[str, str, str], str] = {
+    ("nestjs", "/email/internal/code", "POST"): "spring",
+    ("nestjs", "/sms/internal/code", "POST"): "spring",
 }
 
 PROTO_KEYWORDS = {
@@ -666,13 +744,143 @@ def norm_http_path(path: str) -> str:
     return re.sub(r":(\w+)", r"{\1}", path)
 
 
+def _route_key(path: str) -> str:
+    """路由匹配键：路径参数统一为 {}，忽略 proto 快照与 OpenAPI 之间的参数名差异"""
+    return re.sub(r"\{[^}]+\}", "{}", norm_http_path(path))
+
+
+def load_published_rpc_names() -> dict[tuple[str, str, str], str]:
+    """从已发布 proto 快照提取「provider+路径+方法 -> RPC 名」，冻结已发布契约的命名"""
+    names: dict[tuple[str, str, str], str] = {}
+    for provider in DOMAIN_BY_PREFIX:
+        for proto_path in sorted((ROOT / "proto" / provider).rglob("*.proto")):
+            text = proto_path.read_text(encoding="utf-8")
+            for m in re.finditer(
+                r"//\s*(\w+)\s*对应内部 HTTP 接口：(\w+)\s+([^\s（(]+)", text
+            ):
+                rpc, method, path = m.group(1), m.group(2), m.group(3)
+                names[(provider, _route_key(path), method)] = rpc
+    return names
+
+
+def load_published_rpc_order() -> dict[tuple[str, str], list[str]]:
+    """从已发布 proto 快照提取各 service 块内 RPC 声明顺序，保证重生成时声明顺序与已发布一致"""
+    order: dict[tuple[str, str], list[str]] = {}
+    for provider in DOMAIN_BY_PREFIX:
+        for proto_path in sorted((ROOT / "proto" / provider).rglob("*.proto")):
+            text = proto_path.read_text(encoding="utf-8")
+            rpcs = re.findall(r"^\s*rpc\s+(\w+)\(", text, re.MULTILINE)
+            if rpcs:
+                order[(provider, proto_path.stem)] = rpcs
+    return order
+
+
+def load_published_service_names() -> dict[tuple[str, str], str]:
+    """从已发布 proto 快照提取各业务域的 service 名（如 ArticleLikeInternalService），冻结命名"""
+    names: dict[tuple[str, str], str] = {}
+    for provider in DOMAIN_BY_PREFIX:
+        for proto_path in sorted((ROOT / "proto" / provider).rglob("*.proto")):
+            text = proto_path.read_text(encoding="utf-8")
+            m = re.search(r"service\s+(\w+)\s*\{", text)
+            if m:
+                names[(provider, proto_path.stem)] = m.group(1)
+    return names
+
+
+def derive_rpc_name(provider: str, path: str, method: str, op: dict[str, Any]) -> str:
+    """按各服务 operationId 约定推导新增接口的 RPC 名"""
+    if provider == "fastapi":
+        override = FASTAPI_RPC_NAME_OVERRIDES.get((path, method))
+        if override:
+            return override
+        raise ValueError(
+            f"FastAPI 新增内部接口需在 FASTAPI_RPC_NAME_OVERRIDES 登记语义化 RPC 名: {method} {path}"
+        )
+    oid = op.get("operationId") or ""
+    if provider == "spring":
+        if not oid:
+            raise ValueError(f"Spring operationId 缺失: {method} {path}")
+        return oid[:1].upper() + oid[1:]
+    if provider == "nestjs":
+        name = oid.split("_", 1)[-1]
+        if not name:
+            raise ValueError(f"NestJS operationId 无法推导: {method} {path} oid={oid}")
+        return name[:1].upper() + name[1:]
+    if provider == "gozero":
+        m = re.search(r"([A-Za-z0-9]+)Handler$", oid)
+        if m:
+            return m.group(1)[:1].upper() + m.group(1)[1:]
+        raise ValueError(f"GoZero operationId 无法推导: {method} {path} oid={oid}")
+    raise ValueError(f"未知 provider: {provider}")
+
+
+def derive_routes(
+    docs: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """扫描 OpenAPI 派生全部内部 gRPC 路由：枚举 internal 接口、映射业务域、推导命名与幂等性"""
+    published = load_published_rpc_names()
+    service_names = load_published_service_names()
+    routes: list[dict[str, Any]] = []
+    for provider, doc in docs.items():
+        for raw_path, item in doc["paths"].items():
+            if "/internal/" not in raw_path and not raw_path.endswith("/internal"):
+                continue
+            path = norm_http_path(raw_path)
+            prefix = (
+                path.split("/internal/")[0]
+                if "/internal/" in path
+                else path[: -len("/internal")]
+            )
+            domain = DOMAIN_BY_PREFIX[provider].get(prefix)
+            if not domain:
+                raise ValueError(
+                    f"内部接口资源前缀未在 DOMAIN_BY_PREFIX 登记: {provider} {prefix}（{path}）"
+                )
+            for m, op in item.items():
+                if m not in ("get", "post", "put", "delete", "patch"):
+                    continue
+                method = m.upper()
+                rpc = published.get((provider, _route_key(path), method))
+                if rpc is None:
+                    rpc = derive_rpc_name(provider, path, method, op)
+                idempotent = (
+                    True if method == "GET" else (provider, path) in READONLY_POST_PATHS
+                )
+                routes.append(
+                    {
+                        "provider": provider,
+                        "domain": domain,
+                        "service": service_names.get(
+                            (provider, domain), f"{domain.capitalize()}InternalService"
+                        ),
+                        "rpc": rpc,
+                        "http_method": method,
+                        "http_path": path,
+                        "idempotent": idempotent,
+                        "required_service_name": REQUIRED_SERVICE_NAMES.get(
+                            (provider, path, method), ""
+                        ),
+                        "response_type_override": RESPONSE_TYPE_OVERRIDES.get(
+                            (provider, path, method), ""
+                        ),
+                    }
+                )
+    return routes
+
+
 def generate_all() -> dict[Path, str]:
-    routes = json.loads(ROUTES_FILE.read_text(encoding="utf-8"))
     docs = {k: json.loads(v.read_text(encoding="utf-8")) for k, v in DOCS.items()}
+    routes = derive_routes(docs)
+    published_order = load_published_rpc_order()
     grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for r in routes:
         key = (r["provider"], r["domain"], r["service"])
         grouped.setdefault(key, []).append(r)
+    # 各 service 内 RPC 按已发布快照的声明顺序排列，新增 RPC 追加在末尾，保证已发布契约零 diff
+    for (provider, domain, _service), group in grouped.items():
+        order = published_order.get((provider, domain), [])
+        rank = {rpc: i for i, rpc in enumerate(order)}
+        group.sort(key=lambda r: rank.get(r["rpc"], len(rank)))
 
     outputs: dict[Path, str] = {}
     for (provider, domain, service), group in sorted(grouped.items()):
@@ -737,7 +945,8 @@ def main() -> int:
         for p in changed:
             print(f"[ERROR] proto 契约与 OpenAPI 生成器不同步: {p}")
         return 1
-    route_count = len(json.loads(ROUTES_FILE.read_text(encoding="utf-8")))
+    docs = {k: json.loads(v.read_text(encoding="utf-8")) for k, v in DOCS.items()}
+    route_count = len(derive_routes(docs))
     print(
         f"[INFO] 强类型 proto 生成{'检查通过' if args.check else '完成'}：{len(outputs)} 个文件，{route_count} 个 RPC"
         + (f"，更新 {len(changed)} 个" if changed else "")
