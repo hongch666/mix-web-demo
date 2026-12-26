@@ -4,124 +4,213 @@ package fastapi.search;
 
 option go_package = "app/internal/rpc/fastapi/searchpb;searchpb";
 
-// 内部搜索服务：GoZero 与 FastAPI 之间的只读内部搜索接口契约
+// SearchInternalService 承载 fastapi 服务 search 域内部强类型接口契约
 service SearchInternalService {
-  // 图谱搜索增强召回
+  // EnhanceGraph 对应内部 HTTP 接口：POST /graph-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
   rpc EnhanceGraph(EnhanceGraphRequest) returns (EnhanceGraphResponse);
-  // 向量搜索增强召回
+  // EnhanceVector 对应内部 HTTP 接口：POST /vector-search/internal/enhance（只读幂等，允许瞬时故障回退 HTTP）
   rpc EnhanceVector(EnhanceVectorRequest) returns (EnhanceVectorResponse);
-  // 获取搜索排序权重配置
+  // GetSearchWeights 对应内部 HTTP 接口：GET /algorithm/internal/search/weights（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetSearchWeights(GetSearchWeightsRequest) returns (GetSearchWeightsResponse);
-  // 获取 ES Painless 搜索脚本模板
+  // GetSearchScript 对应内部 HTTP 接口：GET /algorithm/internal/search/script（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetSearchScript(GetSearchScriptRequest) returns (GetSearchScriptResponse);
-  // 获取脚本参数名映射
+  // GetSearchScriptParams 对应内部 HTTP 接口：GET /algorithm/internal/search/script-params（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetSearchScriptParams(GetSearchScriptParamsRequest) returns (GetSearchScriptParamsResponse);
 }
 
-// 图谱增强请求
+// EnhanceGraph 强类型请求参数（POST /graph-search/internal/enhance）
 message EnhanceGraphRequest {
-  int64 user_id = 1;
-  string keyword = 2;
-  repeated int64 article_ids = 3;
-  string category_name = 4;
-  string sub_category_name = 5;
-  repeated string tags = 6;
-  int32 limit = 7;
-  string mode = 8;
+  // 原 HTTP JSON 请求体对应的强类型消息
+  GraphSearchEnhanceReq body = 9 [json_name = "body"];
 }
 
-// 图谱关系证据
-message GraphRelation {
-  string type = 1;
-  string name = 2;
-  double score = 3;
-  string reason = 4;
-}
-
-// 图谱增强条目
-message GraphEnhanceItem {
-  int64 article_id = 1;
-  double graph_score = 2;
-  string reason = 3;
-  repeated GraphRelation relations = 4;
-  repeated string matched_tags = 5;
-  repeated string matched_paths = 6;
-}
-
-// 图谱增强响应
-message EnhanceGraphResponse {
-  repeated GraphEnhanceItem items = 1;
-}
-
-// 向量增强请求
+// EnhanceVector 强类型请求参数（POST /vector-search/internal/enhance）
 message EnhanceVectorRequest {
-  int64 user_id = 1;
-  string keyword = 2;
-  repeated int64 article_ids = 3;
-  string category_name = 4;
-  string sub_category_name = 5;
-  repeated string tags = 6;
-  int32 limit = 7;
-  int32 top_k = 8;
-  string mode = 9;
+  // 原 HTTP JSON 请求体对应的强类型消息
+  VectorSearchEnhanceReq body = 10 [json_name = "body"];
+}
+
+// GetSearchWeights 强类型请求参数（GET /algorithm/internal/search/weights）
+message GetSearchWeightsRequest {}
+
+// GetSearchScript 强类型请求参数（GET /algorithm/internal/search/script）
+message GetSearchScriptRequest {}
+
+// GetSearchScriptParams 强类型请求参数（GET /algorithm/internal/search/script-params）
+message GetSearchScriptParamsRequest {}
+
+// EnhanceGraph 强类型响应（POST /graph-search/internal/enhance，成功直接返回 data）
+message EnhanceGraphResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  GraphSearchEnhanceResp data = 1 [json_name = "data"];
+}
+
+// EnhanceVector 强类型响应（POST /vector-search/internal/enhance，成功直接返回 data）
+message EnhanceVectorResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  VectorSearchEnhanceResp data = 2 [json_name = "data"];
+}
+
+// GetSearchWeights 强类型响应（GET /algorithm/internal/search/weights，成功直接返回 data）
+message GetSearchWeightsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SearchWeightsResponse data = 2 [json_name = "data"];
+}
+
+// GetSearchScript 强类型响应（GET /algorithm/internal/search/script，成功直接返回 data）
+message GetSearchScriptResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  SearchScriptResponse data = 1 [json_name = "data"];
+}
+
+// GetSearchScriptParams 强类型响应（GET /algorithm/internal/search/script-params，成功直接返回 data）
+message GetSearchScriptParamsResponse {
+  // 业务结果数据（不套外层 code/msg 包装）
+  ScriptParamsResponse data = 2 [json_name = "data"];
+}
+
+// 图谱关系
+message GraphRelationDTO {
+  // 关系名称
+  string name = 1 [json_name = "name"];
+  // 推荐原因
+  string reason = 2 [json_name = "reason"];
+  // 关系得分
+  double score = 3 [json_name = "score"];
+  // 关系类型
+  string type = 4 [json_name = "type"];
+}
+
+// 图谱增强单项结果
+message GraphSearchEnhanceItemDTO {
+  // 文章ID
+  int64 article_id = 1 [json_name = "article_id"];
+  // 图谱得分
+  double graph_score = 2 [json_name = "graph_score"];
+  // 命中路径
+  repeated string matched_paths = 3 [json_name = "matched_paths"];
+  // 命中标签
+  repeated string matched_tags = 4 [json_name = "matched_tags"];
+  // 推荐原因
+  string reason = 5 [json_name = "reason"];
+  // 关系证据
+  repeated GraphRelationDTO relations = 6 [json_name = "relations"];
+}
+
+// 图谱搜索增强请求
+message GraphSearchEnhanceReq {
+  // 候选文章ID列表
+  repeated int64 article_ids = 1 [json_name = "article_ids"];
+  // 分类名称
+  optional string category_name = 2 [json_name = "category_name"];
+  // 搜索关键词
+  optional string keyword = 3 [json_name = "keyword"];
+  // 返回条数上限
+  optional int64 limit = 4 [json_name = "limit"];
+  // 搜索模式，keyword、hybrid，默认 hybrid
+  optional string mode = 5 [json_name = "mode"];
+  // 子分类名称
+  optional string sub_category_name = 6 [json_name = "sub_category_name"];
+  // 标签列表
+  repeated string tags = 7 [json_name = "tags"];
+  // 用户ID
+  optional int64 user_id = 8 [json_name = "user_id"];
+}
+
+// 图谱搜索增强响应
+message GraphSearchEnhanceResp {
+  // 增强结果列表
+  repeated GraphSearchEnhanceItemDTO items = 1 [json_name = "items"];
+}
+
+// 单个搜索权重项
+message ScoreWeightItem {
+  // 权重说明
+  optional string description = 1 [json_name = "description"];
+  // 权重键
+  string key = 2 [json_name = "key"];
+  // 权重值
+  double value = 3 [json_name = "value"];
+}
+
+// 脚本参数名映射项 — 将权重 key 映射到 Painless 脚本中的实际参数名
+message ScriptParamItem {
+  // 参数说明
+  optional string description = 1 [json_name = "description"];
+  // 脚本参数名
+  string param_name = 2 [json_name = "param_name"];
+  // 权重键
+  string weight_key = 3 [json_name = "weight_key"];
+}
+
+// 返回搜索脚本参数映射的响应模型
+message ScriptParamsResponse {
+  // 脚本参数映射
+  repeated ScriptParamItem script_params = 1 [json_name = "script_params"];
+}
+
+// ES 搜索脚本响应 — 包含使用 params.xxx 占位符的 Painless 脚本，由调用方传入权重参数后使用
+message SearchScriptResponse {
+  // ES Painless 搜索脚本
+  string es_script = 1 [json_name = "es_script"];
+}
+
+// 搜索权重列表的响应模型
+message SearchWeightsResponse {
+  // 搜索权重列表
+  repeated ScoreWeightItem weights = 1 [json_name = "weights"];
 }
 
 // 向量匹配片段
-message VectorMatchedChunk {
-  int64 article_id = 1;
-  string title = 2;
-  int32 chunk_index = 3;
-  double score = 4;
-  string content = 5;
+message VectorMatchedChunkDTO {
+  // 文章ID
+  int64 article_id = 1 [json_name = "article_id"];
+  // 片段序号
+  optional int64 chunk_index = 2 [json_name = "chunk_index"];
+  // 片段内容
+  optional string content = 3 [json_name = "content"];
+  // 相似度
+  double score = 4 [json_name = "score"];
+  // 文章标题
+  optional string title = 5 [json_name = "title"];
 }
 
-// 向量增强条目
-message VectorEnhanceItem {
-  int64 article_id = 1;
-  double vector_score = 2;
-  string reason = 3;
-  repeated VectorMatchedChunk matched_chunks = 4;
+// 向量增强单项结果
+message VectorSearchEnhanceItemDTO {
+  // 文章ID
+  int64 article_id = 1 [json_name = "article_id"];
+  // 匹配片段
+  repeated VectorMatchedChunkDTO matched_chunks = 2 [json_name = "matched_chunks"];
+  // 推荐原因
+  optional string reason = 3 [json_name = "reason"];
+  // 语义得分
+  double vector_score = 4 [json_name = "vector_score"];
 }
 
-// 向量增强响应
-message EnhanceVectorResponse {
-  repeated VectorEnhanceItem items = 1;
+// 向量搜索增强请求
+message VectorSearchEnhanceReq {
+  // 候选文章ID列表
+  repeated int64 article_ids = 1 [json_name = "article_ids"];
+  // 分类名称
+  optional string category_name = 2 [json_name = "category_name"];
+  // 搜索关键词
+  optional string keyword = 3 [json_name = "keyword"];
+  // 返回条数上限
+  optional int64 limit = 4 [json_name = "limit"];
+  // 搜索模式，keyword、hybrid，默认 hybrid
+  optional string mode = 5 [json_name = "mode"];
+  // 子分类名称
+  optional string sub_category_name = 6 [json_name = "sub_category_name"];
+  // 标签列表
+  repeated string tags = 7 [json_name = "tags"];
+  // 向量召回条数
+  optional int64 top_k = 8 [json_name = "top_k"];
+  // 用户ID
+  optional int64 user_id = 9 [json_name = "user_id"];
 }
 
-// 获取搜索权重请求
-message GetSearchWeightsRequest {}
-
-// 单个权重项
-message ScoreWeightItem {
-  string key = 1;
-  double value = 2;
-  string description = 3;
-}
-
-// 搜索权重响应
-message GetSearchWeightsResponse {
-  repeated ScoreWeightItem weights = 1;
-}
-
-// 获取搜索脚本请求
-message GetSearchScriptRequest {}
-
-// 搜索脚本响应
-message GetSearchScriptResponse {
-  string es_script = 1;
-}
-
-// 获取脚本参数映射请求
-message GetSearchScriptParamsRequest {}
-
-// 脚本参数映射项
-message ScriptParamItem {
-  string weight_key = 1;
-  string param_name = 2;
-  string description = 3;
-}
-
-// 脚本参数映射响应
-message GetSearchScriptParamsResponse {
-  repeated ScriptParamItem script_params = 1;
+// 向量搜索增强响应
+message VectorSearchEnhanceResp {
+  // 增强结果列表
+  repeated VectorSearchEnhanceItemDTO items = 1 [json_name = "items"];
 }
