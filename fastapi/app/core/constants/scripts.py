@@ -15,6 +15,17 @@ class Scripts:
             f"FROM {table}"
         )
 
+    # ===== SQL 工具元数据查询 =====
+
+    SQL_TOOL_TABLE_COLUMNS_QUERY: str = (
+        "SELECT TABLE_NAME AS table_name, COLUMN_NAME AS name, COLUMN_TYPE AS type, "
+        "COLUMN_KEY AS col_key, COLUMN_COMMENT AS comment "
+        "FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN :tables "
+        "ORDER BY TABLE_NAME, ORDINAL_POSITION"
+    )
+    """SQL 工具按白名单动态读取表结构的查询模板"""
+
     # ===== 数据脱敏规则 =====
 
     SANITIZER_MAX_STRING_LENGTH: int = 500

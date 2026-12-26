@@ -108,6 +108,17 @@ def test_mask_and_credentials_handle_none_mask_and_empty_values() -> None:
         "TOKEN": "old-secret"
     }
     assert module._credentials(old, {}) == {}
+    assert module._mask_args(None) is None
+    assert module._mask_args([]) is None
+    assert module._mask_args(["-y", "@demo/server"]) == [_MASK, _MASK]
+    old_args = ["-y", "@demo/server"]
+    assert module._args_credentials(old_args, None) is old_args
+    assert module._args_credentials(None, ["-y", "@new"]) == ["-y", "@new"]
+    assert module._args_credentials(old_args, [_MASK, "@new"]) == [
+        "-y",
+        "@new",
+    ]
+    assert module._args_credentials(old_args, []) == []
 
 
 # 分页列表按关键字大小写不敏感过滤并对环境变量与请求头脱敏
@@ -137,6 +148,7 @@ async def test_list_filters_keyword_case_insensitively_and_masks_credentials() -
     assert page.items[0].env is None
     assert page.items[0].headers == {"Authorization": _MASK}
     assert page.items[1].env == {"TOKEN": _MASK}
+    assert page.items[1].args == [_MASK, _MASK]
 
     empty_page = await service.list(db, "不匹配的关键字")
     assert empty_page.total == 0
@@ -166,11 +178,12 @@ async def test_write_creates_stdio_row_with_cleaned_fields_and_invalidates_cache
     assert item.server_name == "alpha"
     assert item.enabled == 0
     assert item.command == "npx"
-    assert item.args == ["-y"]
+    assert item.args == [_MASK]
     assert item.env == {"TOKEN": _MASK}
     assert item.url is None
     assert item.headers is None
     added_row = db.add.call_args.args[0]
+    assert added_row.args_json == ["-y"]
     assert added_row.env_json == {"TOKEN": "secret-token"}
     assert added_row.headers_json is None
     assert added_row.updated_at is not None
@@ -223,6 +236,30 @@ async def test_write_updates_remote_row_merges_masked_headers_and_clears_stdio()
     }
     assert item.headers == {"Authorization": _MASK, "X-New": _MASK}
     assert item.enabled == 1
+    cache.invalidate.assert_awaited_once()
+
+
+# 更新 stdio 档案时掩码参数按位置保留旧值并替换新值
+@pytest.mark.anyio
+async def test_write_updates_stdio_row_merges_masked_args() -> None:
+    existing = _row(
+        8,
+        server_name="alpha",
+        transport_type="stdio",
+        args_json=["-y", "@old/server"],
+        env_json={"TOKEN": "old-secret"},
+    )
+    db = _make_db()
+    db.get.return_value = existing
+    service, cache, _tools = _make_service()
+    request = _stdio_input(args=[_MASK, "@new/server"], env={"TOKEN": _MASK})
+
+    item = await service.write(db, request, row_id=8)
+
+    assert existing.args_json == ["-y", "@new/server"]
+    assert existing.env_json == {"TOKEN": "old-secret"}
+    assert item.args == [_MASK, _MASK]
+    assert item.env == {"TOKEN": _MASK}
     cache.invalidate.assert_awaited_once()
 
 

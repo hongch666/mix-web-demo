@@ -24,6 +24,11 @@ def _mask(fields: dict[str, str] | None) -> dict[str, str] | None:
     return {key: _MASK for key in fields} if fields else None
 
 
+def _mask_args(args: list[str] | None) -> list[str] | None:
+    """命令参数非空时逐项替换为掩码"""
+    return [_MASK for _ in args] if args else None
+
+
 def _credentials(
     old: dict[str, str] | None, new: dict[str, str] | None
 ) -> dict[str, str] | None:
@@ -34,6 +39,17 @@ def _credentials(
         for key, value in new.items()
     }
     return {key: value for key, value in values.items() if value}
+
+
+def _args_credentials(old: list[str] | None, new: list[str] | None) -> list[str] | None:
+    """合并命令参数，掩码项按位置沿用旧值，其余使用新值"""
+    if new is None:
+        return old
+    old_values = old or []
+    return [
+        old_values[index] if value == _MASK and index < len(old_values) else value
+        for index, value in enumerate(new)
+    ]
 
 
 class McpAdminService:
@@ -72,7 +88,9 @@ class McpAdminService:
         row.updated_at = datetime.now()
         stdio = request.transport_type == "stdio"
         row.command = request.command if stdio else None
-        row.args_json = request.args if stdio else None
+        row.args_json = (
+            _args_credentials(row.args_json, request.args) if stdio else None
+        )
         row.env_json = _credentials(row.env_json, request.env) if stdio else None
         row.url = request.url if not stdio else None
         row.headers_json = (
@@ -145,7 +163,7 @@ class McpAdminService:
             server_name=row.server_name,
             transport_type=row.transport_type,
             command=row.command,
-            args=row.args_json,
+            args=_mask_args(row.args_json),
             url=row.url,
             description=row.description,
             env=_mask(row.env_json),
