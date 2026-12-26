@@ -100,12 +100,28 @@ describe("SqlToolsService", () => {
     await expect(service.getTables()).resolves.toEqual([
       { table: "user_table_settings", rowCount: -1 },
       { table: "oss_object", rowCount: -1 },
+      { table: "download", rowCount: -1 },
+      { table: "oauth2", rowCount: -1 },
+      { table: "task", rowCount: -1 },
+      { table: "verification_code", rowCount: -1 },
     ]);
     expect(query).toHaveBeenCalledWith(
       "SELECT COUNT(*) AS cnt FROM `user_table_settings` WHERE 1 LIMIT 1",
     );
     expect(query).toHaveBeenCalledWith(
       "SELECT COUNT(*) AS cnt FROM `oss_object` WHERE 1 LIMIT 1",
+    );
+    expect(query).toHaveBeenCalledWith(
+      "SELECT COUNT(*) AS cnt FROM `download` WHERE 1 LIMIT 1",
+    );
+    expect(query).toHaveBeenCalledWith(
+      "SELECT COUNT(*) AS cnt FROM `oauth2` WHERE 1 LIMIT 1",
+    );
+    expect(query).toHaveBeenCalledWith(
+      "SELECT COUNT(*) AS cnt FROM `task` WHERE 1 LIMIT 1",
+    );
+    expect(query).toHaveBeenCalledWith(
+      "SELECT COUNT(*) AS cnt FROM `verification_code` WHERE 1 LIMIT 1",
     );
   });
 
@@ -116,5 +132,14 @@ describe("SqlToolsService", () => {
       service.executeQuery("SELECT id FROM oss_object LIMIT 1", {}),
     ).resolves.toEqual({ columns: [], rows: [], rowCount: 0 });
     expect(query).toHaveBeenCalledWith("SELECT id FROM oss_object LIMIT 1", []);
+  });
+
+  it("允许查询新增审计表", async () => {
+    query.mockResolvedValue([]);
+
+    await expect(
+      service.executeQuery("SELECT id FROM download LIMIT 1", {}),
+    ).resolves.toEqual({ columns: [], rows: [], rowCount: 0 });
+    expect(query).toHaveBeenCalledWith("SELECT id FROM download LIMIT 1", []);
   });
 });
