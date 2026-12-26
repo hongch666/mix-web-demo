@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""根据各服务已提交的 OpenAPI schema 与 RPC 路由表生成强类型非搜索 gRPC proto 契约
+"""根据各服务已提交的 OpenAPI schema 与 RPC 路由表生成强类型 gRPC proto 契约
 
 数据源：
   - scripts/codegen/grpc-rpc-routes.json（内部服务间 gRPC 路由的 RPC 名、HTTP 方法路径、幂等与调用方约束（不含供外部调度器 HTTP 触发的 /task/*））
   - spring/docs/openapi.json、nestjs/docs/openapi.json、fastapi/docs/openapi.json、gozero/app/docs/openapi.json
 
 约定：
-  - proto/fastapi/search/search.proto（5 个已有搜索 RPC）保持手写强类型不改动
+  - 全部 18 个 proto（含 fastapi/search 搜索域 5 个 RPC）均由本生成器产出，禁止手工编辑
   - <Rpc>Request：路径/查询参数平铺为强类型标量字段（非必填查询参数用 optional），请求体 DTO 以强类型 body 消息字段承载
   - <Rpc>Response：业务 data 为强类型消息/数组/标量字段 data（HTTP data 恒为 null 时生成空消息）
   - 字段名统一 lower_snake_case，并通过 [json_name = "<原HTTP键名>"] 保留原始 JSON 键名映射
@@ -42,11 +42,46 @@ SCHEMA_FIELD_OVERRIDES: dict[tuple[str, str, str], dict[str, Any]] = {
 }
 
 PROTO_KEYWORDS = {
-    "syntax", "import", "weak", "public", "package", "option", "optional", "required",
-    "repeated", "group", "oneof", "map", "extensions", "to", "max", "reserved", "enum",
-    "message", "extend", "service", "rpc", "returns", "stream", "true", "false",
-    "string", "bytes", "int32", "int64", "uint32", "uint64", "sint32", "sint64",
-    "fixed32", "fixed64", "sfixed32", "sfixed64", "float", "double", "bool",
+    "syntax",
+    "import",
+    "weak",
+    "public",
+    "package",
+    "option",
+    "optional",
+    "required",
+    "repeated",
+    "group",
+    "oneof",
+    "map",
+    "extensions",
+    "to",
+    "max",
+    "reserved",
+    "enum",
+    "message",
+    "extend",
+    "service",
+    "rpc",
+    "returns",
+    "stream",
+    "true",
+    "false",
+    "string",
+    "bytes",
+    "int32",
+    "int64",
+    "uint32",
+    "uint64",
+    "sint32",
+    "sint64",
+    "fixed32",
+    "fixed64",
+    "sfixed32",
+    "sfixed64",
+    "float",
+    "double",
+    "bool",
 }
 
 
@@ -111,7 +146,8 @@ def clean_nullable(schema: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     for uk in ("anyOf", "oneOf"):
         if uk in s:
             opts = [
-                x for x in s[uk]
+                x
+                for x in s[uk]
                 if not (isinstance(x, dict) and x.get("type") == "null")
             ]
             has_null = len(opts) != len(s[uk])
@@ -125,7 +161,14 @@ def clean_nullable(schema: dict[str, Any]) -> tuple[dict[str, Any], bool]:
 class ProtoDomainBuilder:
     """单个 proto 文件（provider + domain）的强类型消息与 service 构建器"""
 
-    def __init__(self, provider: str, domain: str, service: str, doc: dict[str, Any], routes: list[dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        provider: str,
+        domain: str,
+        service: str,
+        doc: dict[str, Any],
+        routes: list[dict[str, Any]],
+    ) -> None:
         self.provider = provider
         self.domain = domain
         self.service = service
@@ -135,7 +178,9 @@ class ProtoDomainBuilder:
         self.messages: dict[str, list[dict[str, Any]]] = {}
         self.msg_comments: dict[str, str] = {}
         self.schema_to_msg: dict[str, str] = {}
-        self.reserved_names = {f"{r['rpc']}Request" for r in routes} | {f"{r['rpc']}Response" for r in routes}
+        self.reserved_names = {f"{r['rpc']}Request" for r in routes} | {
+            f"{r['rpc']}Response" for r in routes
+        }
         self.used_names: set[str] = set(self.reserved_names)
         self.needs_struct = False
         self.enum_ids: list[str] = []
@@ -169,16 +214,33 @@ class ProtoDomainBuilder:
         self.schema_to_msg[ref_name] = msg_name
         self.messages[msg_name] = []
         raw_schema = self.doc["components"]["schemas"][ref_name]
-        self.msg_comments[msg_name] = clean_comment(raw_schema.get("description", ""), f"{ref_name} 契约结构")
+        self.msg_comments[msg_name] = clean_comment(
+            raw_schema.get("description", ""), f"{ref_name} 契约结构"
+        )
 
         props = raw_schema.get("properties") or {}
         required = set(raw_schema.get("required") or [])
         for pname in sorted(props.keys()):
-            field_schema = SCHEMA_FIELD_OVERRIDES.get((self.provider, ref_name, pname), props[pname])
-            self._add_field(msg_name, pname, field_schema, pname in required, f"{msg_name}{pascal_from_label(pname)}")
+            field_schema = SCHEMA_FIELD_OVERRIDES.get(
+                (self.provider, ref_name, pname), props[pname]
+            )
+            self._add_field(
+                msg_name,
+                pname,
+                field_schema,
+                pname in required,
+                f"{msg_name}{pascal_from_label(pname)}",
+            )
         return msg_name
 
-    def _add_field(self, msg_name: str, raw_key: str, raw_schema: dict[str, Any], is_required: bool, inline_hint: str) -> None:
+    def _add_field(
+        self,
+        msg_name: str,
+        raw_key: str,
+        raw_schema: dict[str, Any],
+        is_required: bool,
+        inline_hint: str,
+    ) -> None:
         base_field = to_snake(raw_key)
         existing_fields = self.messages[msg_name]
         existing_names = {f["name"] for f in existing_fields}
@@ -194,15 +256,19 @@ class ProtoDomainBuilder:
         if raw_key in used_json_names:
             raise ValueError(f"[{self.pkg}.{msg_name}] 重复 json_name: {raw_key}")
         desc = raw_schema.get("description", "") if isinstance(raw_schema, dict) else ""
-        existing_fields.append({
-            "name": fname,
-            "type": type_str,
-            "optional": optional,
-            "json_name": raw_key,
-            "comment": clean_comment(desc, f"字段 {raw_key}"),
-        })
+        existing_fields.append(
+            {
+                "name": fname,
+                "type": type_str,
+                "optional": optional,
+                "json_name": raw_key,
+                "comment": clean_comment(desc, f"字段 {raw_key}"),
+            }
+        )
 
-    def schema_type(self, raw_schema: dict[str, Any], is_required: bool, inline_hint: str) -> tuple[str, bool]:
+    def schema_type(
+        self, raw_schema: dict[str, Any], is_required: bool, inline_hint: str
+    ) -> tuple[str, bool]:
         """把 OpenAPI schema 映射为 proto 类型字符串与是否使用 optional 标量修饰"""
         if isinstance(raw_schema, dict) and "$ref" in raw_schema:
             _, nullable = clean_nullable(raw_schema)
@@ -222,7 +288,12 @@ class ProtoDomainBuilder:
         opt = (not is_required) or nullable
 
         if t in ("string", "boolean", "integer", "number"):
-            mapping = {"string": "string", "boolean": "bool", "integer": "int64", "number": "double"}
+            mapping = {
+                "string": "string",
+                "boolean": "bool",
+                "integer": "int64",
+                "number": "double",
+            }
             return mapping[t], opt
         if t == "null" or not s:
             return "string", True
@@ -231,13 +302,22 @@ class ProtoDomainBuilder:
             is_clean, _ = clean_nullable(item_schema)
             # 二维数组（如 SQL rows [][]string / 动态行）用 ListValue 保留原生二维列表语义
             it = is_clean
-            if "$ref" not in it and (it.get("type") == "array" or (isinstance(it.get("type"), list) and "array" in it["type"])):
+            if "$ref" not in it and (
+                it.get("type") == "array"
+                or (isinstance(it.get("type"), list) and "array" in it["type"])
+            ):
                 self.needs_struct = True
                 return "repeated google.protobuf.ListValue", False
             it_clean, _ = clean_nullable(item_schema)
-            if "$ref" not in it_clean and (it_clean.get("type") == "object" or "properties" in it_clean or "additionalProperties" in it_clean):
+            if "$ref" not in it_clean and (
+                it_clean.get("type") == "object"
+                or "properties" in it_clean
+                or "additionalProperties" in it_clean
+            ):
                 if it_clean.get("properties"):
-                    item_type, _ = self.schema_type(item_schema, True, f"{inline_hint}Item")
+                    item_type, _ = self.schema_type(
+                        item_schema, True, f"{inline_hint}Item"
+                    )
                     return f"repeated {item_type}", False
                 self.needs_struct = True
                 return "repeated google.protobuf.Value", False
@@ -256,7 +336,12 @@ class ProtoDomainBuilder:
             if isinstance(ap, dict) and ap:
                 ap_c, _ = clean_nullable(ap)
                 ap_type = ap_c.get("type")
-                prim = {"string": "string", "integer": "int64", "number": "double", "boolean": "bool"}.get(ap_type)
+                prim = {
+                    "string": "string",
+                    "integer": "int64",
+                    "number": "double",
+                    "boolean": "bool",
+                }.get(ap_type)
                 if prim:
                     return f"map<string, {prim}>", False
             self.needs_struct = True
@@ -274,20 +359,32 @@ class ProtoDomainBuilder:
             idx += 1
         self.used_names.add(msg_name)
         self.messages[msg_name] = []
-        self.msg_comments[msg_name] = clean_comment(schema.get("description", ""), f"{msg_name} 内联对象结构")
+        self.msg_comments[msg_name] = clean_comment(
+            schema.get("description", ""), f"{msg_name} 内联对象结构"
+        )
         props = schema.get("properties") or {}
         required = set(schema.get("required") or [])
         for pname in sorted(props.keys()):
-            self._add_field(msg_name, pname, props[pname], pname in required, f"{msg_name}{pascal_from_label(pname)}")
+            self._add_field(
+                msg_name,
+                pname,
+                props[pname],
+                pname in required,
+                f"{msg_name}{pascal_from_label(pname)}",
+            )
         return msg_name
 
     def build_request(self, route: dict[str, Any], op: dict[str, Any]) -> str:
         req_name = f"{route['rpc']}Request"
         self.messages[req_name] = []
-        self.msg_comments[req_name] = f"{route['rpc']} 强类型请求参数（{route['http_method']} {route['http_path']}）"
+        self.msg_comments[req_name] = (
+            f"{route['rpc']} 强类型请求参数（{route['http_method']} {route['http_path']}）"
+        )
 
         params = list(op.get("parameters") or [])
-        params.sort(key=lambda p: (0 if p.get("in") == "path" else 1, str(p.get("name", ""))))
+        params.sort(
+            key=lambda p: (0 if p.get("in") == "path" else 1, str(p.get("name", "")))
+        )
         existing_names: set[str] = set()
         param_names_for_check: list[str] = []
         for p in params:
@@ -300,15 +397,21 @@ class ProtoDomainBuilder:
             existing_names.add(fname)
             param_names_for_check.append(fname)
             t = (p.get("schema") or {}).get("type")
-            prim = {"integer": "int64", "number": "double", "boolean": "bool"}.get(t, "string")
+            prim = {"integer": "int64", "number": "double", "boolean": "bool"}.get(
+                t, "string"
+            )
             optional = not p.get("required", False)
-            self.messages[req_name].append({
-                "name": fname,
-                "type": prim,
-                "optional": optional,
-                "json_name": raw_name,
-                "comment": clean_comment(p.get("description", ""), f"{p.get('in')} 参数 {raw_name}"),
-            })
+            self.messages[req_name].append(
+                {
+                    "name": fname,
+                    "type": prim,
+                    "optional": optional,
+                    "json_name": raw_name,
+                    "comment": clean_comment(
+                        p.get("description", ""), f"{p.get('in')} 参数 {raw_name}"
+                    ),
+                }
+            )
 
         rb_content = (op.get("requestBody") or {}).get("content") or {}
         rb_schema = (rb_content.get("application/json") or {}).get("schema")
@@ -317,31 +420,41 @@ class ProtoDomainBuilder:
         if rb_schema:
             body_type, _ = self.schema_type(rb_schema, True, f"{route['rpc']}Body")
             if body_type not in self.messages:
-                raise ValueError(f"[{self.pkg}.{req_name}] 请求体应为具体对象消息而非 {body_type}")
-            self.messages[req_name].append({
-                "name": "body",
-                "type": body_type,
-                "optional": False,
-                "json_name": "body",
-                "comment": "原 HTTP JSON 请求体对应的强类型消息",
-            })
+                raise ValueError(
+                    f"[{self.pkg}.{req_name}] 请求体应为具体对象消息而非 {body_type}"
+                )
+            self.messages[req_name].append(
+                {
+                    "name": "body",
+                    "type": body_type,
+                    "optional": False,
+                    "json_name": "body",
+                    "comment": "原 HTTP JSON 请求体对应的强类型消息",
+                }
+            )
         return req_name
 
     def build_response(self, route: dict[str, Any], op: dict[str, Any]) -> str:
         resp_name = f"{route['rpc']}Response"
         self.messages[resp_name] = []
-        self.msg_comments[resp_name] = f"{route['rpc']} 强类型响应（{route['http_method']} {route['http_path']}，成功直接返回 data）"
+        self.msg_comments[resp_name] = (
+            f"{route['rpc']} 强类型响应（{route['http_method']} {route['http_path']}，成功直接返回 data）"
+        )
 
         override = route.get("response_type_override") or ""
         if override:
-            s, opt = clean_nullable({"type": "string"} if override == "optional string" else {})
-            self.messages[resp_name].append({
-                "name": "data",
-                "type": s.get("type", "string"),
-                "optional": True if override.startswith("optional") else opt,
-                "json_name": "data",
-                "comment": "业务结果 data（字符串值，未设置表示 null）",
-            })
+            s, opt = clean_nullable(
+                {"type": "string"} if override == "optional string" else {}
+            )
+            self.messages[resp_name].append(
+                {
+                    "name": "data",
+                    "type": s.get("type", "string"),
+                    "optional": True if override.startswith("optional") else opt,
+                    "json_name": "data",
+                    "comment": "业务结果 data（字符串值，未设置表示 null）",
+                }
+            )
             return resp_name
 
         content = op.get("responses", {}).get("200", {}).get("content", {})
@@ -368,16 +481,27 @@ class ProtoDomainBuilder:
                 return resp_name
 
         type_str, opt = self.schema_type(d_raw, not d_nullable, f"{route['rpc']}Data")
-        self.messages[resp_name].append({
-            "name": "data",
-            "type": type_str,
-            "optional": opt if not type_str.startswith(("repeated ", "map<")) else False,
-            "json_name": "data",
-            "comment": "业务结果数据（不套外层 code/msg 包装）",
-        })
+        self.messages[resp_name].append(
+            {
+                "name": "data",
+                "type": type_str,
+                "optional": opt
+                if not type_str.startswith(("repeated ", "map<"))
+                else False,
+                "json_name": "data",
+                "comment": "业务结果数据（不套外层 code/msg 包装）",
+            }
+        )
         return resp_name
 
-    def load_existing_layout(self) -> tuple[dict[str, dict[str, int]], dict[str, list[str]], dict[str, int], dict[str, set[int]]]:
+    def load_existing_layout(
+        self,
+    ) -> tuple[
+        dict[str, dict[str, int]],
+        dict[str, list[str]],
+        dict[str, int],
+        dict[str, set[int]],
+    ]:
         """读取已提交同名 proto 文件中各消息的字段编号、字段顺序与 reserved 编号，用于编号持久化"""
         out_path = ROOT / "proto" / self.provider / self.domain / f"{self.domain}.proto"
         nums: dict[str, dict[str, int]] = {}
@@ -387,12 +511,12 @@ class ProtoDomainBuilder:
         if not out_path.exists():
             return nums, orders, max_num, reserved
         text = out_path.read_text(encoding="utf-8")
-        for m in re.finditer(r"message\s+(\w+)\s*\{(.*?)\n\}", text, re.S):
+        for m in re.finditer(r"message\s+(\w+)\s*\{(.*?)\n\}", text, re.DOTALL):
             name, body = m.group(1), m.group(2)
             nmap: dict[str, int] = {}
             order: list[str] = []
             rset: set[int] = set()
-            for rm in re.finditer(r"^\s*reserved\s+([^;]+);", body, re.M):
+            for rm in re.finditer(r"^\s*reserved\s+([^;]+);", body, re.MULTILINE):
                 for part in rm.group(1).split(","):
                     part = part.strip()
                     if not part:
@@ -406,7 +530,11 @@ class ProtoDomainBuilder:
                             rset.update(range(int(a), min(int(b), int(a) + 10000) + 1))
                     elif part.isdigit():
                         rset.add(int(part))
-            for fm in re.finditer(r"^\s*(?:optional\s+|repeated\s+|required\s+)?[\w.<> ,]+\s+(\w+)\s*=\s*(\d+)\s*(?:\[|;)", body, re.M):
+            for fm in re.finditer(
+                r"^\s*(?:optional\s+|repeated\s+|required\s+)?[\w.<> ,]+\s+(\w+)\s*=\s*(\d+)\s*(?:\[|;)",
+                body,
+                re.MULTILINE,
+            ):
                 fname, fnum = fm.group(1), int(fm.group(2))
                 if fname not in nmap:
                     nmap[fname] = fnum
@@ -441,8 +569,14 @@ class ProtoDomainBuilder:
             resp_name = f"{r['rpc']}Response"
             req_names.append(req_name)
             resp_names.append(resp_name)
-            kind_label = "只读幂等，允许瞬时故障回退 HTTP" if r["idempotent"] else "非幂等写/操作，禁止运行时自动回退 HTTP"
-            lines.append(f"  // {r['rpc']} 对应内部 HTTP 接口：{r['http_method']} {r['http_path']}（{kind_label}）")
+            kind_label = (
+                "只读幂等，允许瞬时故障回退 HTTP"
+                if r["idempotent"]
+                else "非幂等写/操作，禁止运行时自动回退 HTTP"
+            )
+            lines.append(
+                f"  // {r['rpc']} 对应内部 HTTP 接口：{r['http_method']} {r['http_path']}（{kind_label}）"
+            )
             lines.append(f"  rpc {r['rpc']}({req_name}) returns ({resp_name});")
         lines.append("}")
         lines.append("")
@@ -466,9 +600,13 @@ class ProtoDomainBuilder:
             reserved_set = ex_reserved.get(name, set())
             if name in ex_nums:
                 # 已存在的字段严格保留原编号并按原文件字段顺序排列；新字段排在老字段之后
-                order_index = {fname: i for i, fname in enumerate(ex_orders.get(name, []))}
+                order_index = {
+                    fname: i for i, fname in enumerate(ex_orders.get(name, []))
+                }
                 old_fields = [f for f in raw_fields if f["name"] in nums]
-                old_fields.sort(key=lambda f: order_index.get(f["name"], len(order_index)))
+                old_fields.sort(
+                    key=lambda f: order_index.get(f["name"], len(order_index))
+                )
                 new_fields = [f for f in raw_fields if f["name"] not in nums]
                 fields = old_fields + new_fields
             else:
@@ -487,7 +625,9 @@ class ProtoDomainBuilder:
                 if f["name"] in nums:
                     fnum = nums[f["name"]]
                 else:
-                    while next_new_num in reserved_set or next_new_num in assigned_numbers:
+                    while (
+                        next_new_num in reserved_set or next_new_num in assigned_numbers
+                    ):
                         next_new_num += 1
                     fnum = next_new_num
                     next_new_num += 1
@@ -495,7 +635,9 @@ class ProtoDomainBuilder:
                 pending.append((f, fnum))
 
             # 已删除老字段释放的编号写入 reserved，防止未来新字段复用造成 wire 误读
-            removed_nums = sorted(set(ex_nums.get(name, {}).values()) - assigned_numbers)
+            removed_nums = sorted(
+                set(ex_nums.get(name, {}).values()) - assigned_numbers
+            )
             if removed_nums:
                 reserved_stmt = ", ".join(str(n) for n in removed_nums)
                 lines.append(f"  reserved {reserved_stmt};")
@@ -505,10 +647,16 @@ class ProtoDomainBuilder:
                     f["type"].startswith(("repeated ", "map<"))
                     or f["type"] in self.messages
                 )
-                opt_kw = "optional " if (f["optional"] and not is_message_or_map_or_rep) else ""
+                opt_kw = (
+                    "optional "
+                    if (f["optional"] and not is_message_or_map_or_rep)
+                    else ""
+                )
                 jn = json.dumps(f["json_name"], ensure_ascii=False)
                 lines.append(f"  // {f['comment']}")
-                lines.append(f"  {opt_kw}{f['type']} {f['name']} = {fnum} [json_name = {jn}];")
+                lines.append(
+                    f"  {opt_kw}{f['type']} {f['name']} = {fnum} [json_name = {jn}];"
+                )
             lines.append("}")
             lines.append("")
         return "\n".join(lines).rstrip() + "\n"
@@ -533,9 +681,13 @@ def generate_all() -> dict[Path, str]:
         meta = []
         for r in group:
             http_path = norm_http_path(r["http_path"])
-            op = (docs[provider]["paths"].get(http_path) or {}).get(r["http_method"].lower())
+            op = (docs[provider]["paths"].get(http_path) or {}).get(
+                r["http_method"].lower()
+            )
             if not op:
-                raise ValueError(f"OpenAPI 未找到 {provider} {r['http_method']} {http_path}（RPC {r['rpc']}）")
+                raise ValueError(
+                    f"OpenAPI 未找到 {provider} {r['http_method']} {http_path}（RPC {r['rpc']}）"
+                )
             # 构造阶段也同步生成 Request/Response 字段并缓存
             req_name = f"{r['rpc']}Request"
             resp_name = f"{r['rpc']}Response"
@@ -563,8 +715,12 @@ def generate_all() -> dict[Path, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="从 OpenAPI schema 生成强类型非搜索 proto 契约")
-    parser.add_argument("--check", action="store_true", help="只检查产物是否与生成器一致，不写文件")
+    parser = argparse.ArgumentParser(
+        description="从 OpenAPI schema 生成强类型 proto 契约"
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="只检查产物是否与生成器一致，不写文件"
+    )
     args = parser.parse_args()
 
     outputs = generate_all()
@@ -582,7 +738,10 @@ def main() -> int:
             print(f"[ERROR] proto 契约与 OpenAPI 生成器不同步: {p}")
         return 1
     route_count = len(json.loads(ROUTES_FILE.read_text(encoding="utf-8")))
-    print(f"[INFO] 强类型非搜索 proto 生成{'检查通过' if args.check else '完成'}：{len(outputs)} 个文件，{route_count} 个 RPC" + (f"，更新 {len(changed)} 个" if changed else ""))
+    print(
+        f"[INFO] 强类型 proto 生成{'检查通过' if args.check else '完成'}：{len(outputs)} 个文件，{route_count} 个 RPC"
+        + (f"，更新 {len(changed)} 个" if changed else "")
+    )
     return 0
 
 

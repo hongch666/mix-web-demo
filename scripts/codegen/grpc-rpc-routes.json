@@ -977,5 +977,60 @@
     "idempotent": true,
     "required_service_name": "",
     "response_type_override": ""
+  },
+  {
+    "provider": "fastapi",
+    "domain": "search",
+    "service": "SearchInternalService",
+    "rpc": "EnhanceGraph",
+    "http_method": "POST",
+    "http_path": "/graph-search/internal/enhance",
+    "idempotent": true,
+    "required_service_name": "",
+    "response_type_override": ""
+  },
+  {
+    "provider": "fastapi",
+    "domain": "search",
+    "service": "SearchInternalService",
+    "rpc": "EnhanceVector",
+    "http_method": "POST",
+    "http_path": "/vector-search/internal/enhance",
+    "idempotent": true,
+    "required_service_name": "",
+    "response_type_override": ""
+  },
+  {
+    "provider": "fastapi",
+    "domain": "search",
+    "service": "SearchInternalService",
+    "rpc": "GetSearchWeights",
+    "http_method": "GET",
+    "http_path": "/algorithm/internal/search/weights",
+    "idempotent": true,
+    "required_service_name": "",
+    "response_type_override": ""
+  },
+  {
+    "provider": "fastapi",
+    "domain": "search",
+    "service": "SearchInternalService",
+    "rpc": "GetSearchScript",
+    "http_method": "GET",
+    "http_path": "/algorithm/internal/search/script",
+    "idempotent": true,
+    "required_service_name": "",
+    "response_type_override": ""
+  },
+  {
+    "provider": "fastapi",
+    "domain": "search",
+    "service": "SearchInternalService",
+    "rpc": "GetSearchScriptParams",
+    "http_method": "GET",
+    "http_path": "/algorithm/internal/search/script-params",
+    "idempotent": true,
+    "required_service_name": "",
+    "response_type_override": ""
   }
 ]
