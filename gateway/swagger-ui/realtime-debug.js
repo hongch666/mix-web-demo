@@ -99,6 +99,24 @@
       streamState.error = String(dataText || "无法解析的流帧");
       return "error";
     }
+    // 自动识别帧格式：openai 分片带 choices 数组 / object=chat.completion.chunk；native 帧带 data 对象
+    // 这样即使 streamFormat 选错或后端返回与所选不一致的格式，也能正确渲染思考与正文
+    var isOpenAI = Array.isArray(obj.choices) || obj.object === "chat.completion.chunk";
+    var isNative =
+      !isOpenAI &&
+      obj.data !== undefined &&
+      obj.data !== null &&
+      typeof obj.data === "object";
+    if (isOpenAI) {
+      format = "openai";
+    } else if (isNative) {
+      format = "native";
+    }
+    if (obj.error && obj.data === undefined && !isOpenAI) {
+      streamState.error =
+        (obj.error && (obj.error.message || obj.error.msg)) || JSON.stringify(obj.error);
+      return "error";
+    }
     if (format === "openai") {
       if (obj.error) {
         streamState.error =
@@ -290,8 +308,13 @@
       ["last_notification_seq", byId("rtWsLastNtfSeq").value],
     ];
     var query = buildQuery(pairs).join("&");
+    var path = "/ws" + (query ? "?" + query : "");
+    var envApi = root.MixSwaggerEnv;
+    if (envApi && envApi.gatewayWsUrl) {
+      return envApi.gatewayWsUrl(path);
+    }
     var scheme = root.location.protocol === "https:" ? "wss:" : "ws:";
-    return scheme + "//" + root.location.host + "/ws" + (query ? "?" + query : "");
+    return scheme + "//" + root.location.host + path;
   }
 
   function wsSetStatus(text, isError) {
@@ -433,7 +456,12 @@
       ["last_notification_seq", byId("rtSseLastNtfSeq").value],
     ];
     var query = buildQuery(pairs).join("&");
-    return "/sse" + (query ? "?" + query : "");
+    var path = "/sse" + (query ? "?" + query : "");
+    var envApi = root.MixSwaggerEnv;
+    if (envApi && envApi.gatewayUrl) {
+      return envApi.gatewayUrl(path);
+    }
+    return path;
   }
 
   function sseSetStatus(text, isError) {
@@ -525,6 +553,17 @@
         if (!res.ok) {
           return res.text().then(function (text) {
             throw new Error("HTTP " + res.status + (text ? "：" + text.slice(0, 300) : ""));
+          });
+        }
+        var contentType = (res.headers.get("content-type") || "").toLowerCase();
+        if (contentType.indexOf("text/event-stream") < 0) {
+          return res.text().then(function (text) {
+            if (/^\s*<(?:!doctype|html)/i.test(text)) {
+              throw new Error(
+                "响应是 HTML 页面而不是 SSE：当前访问域名可能未把 /sse 反代到网关（可在环境变量 gatewayBase 填网关地址）",
+              );
+            }
+            throw new Error("响应类型不是 text/event-stream：" + (text ? text.slice(0, 300) : contentType));
           });
         }
         if (!res.body) {
@@ -623,6 +662,11 @@
       if (streamState.thinking) {
         thinkingEl.hidden = false;
         thinkingText.textContent = streamState.thinking;
+        // 思考内容首次出现时自动展开，之后尊重用户手动折叠/展开
+        if (!thinkingEl.dataset.autoOpened) {
+          thinkingEl.open = true;
+          thinkingEl.dataset.autoOpened = "1";
+        }
       }
     }
     if (bodyEl) {
@@ -646,43 +690,6 @@
     aiScrollBottom();
   }
 
-  function aiRefreshModels() {
-    var token = tokenText();
-    if (!token) {
-      aiSetStatus("请先填写顶部网关 Token", true);
-      return;
-    }
-    fetch("/ai-chat/models", { headers: { Authorization: "Bearer " + token } })
-      .then(function (res) {
-        if (!res.ok) {
-          throw new Error("HTTP " + res.status);
-        }
-        return res.json();
-      })
-      .then(function (body) {
-        var select = byId("rtAiModel");
-        if (!select) {
-          return;
-        }
-        var models = (body && Array.isArray(body.data) && body.data) || [];
-        select.innerHTML = "";
-        var empty = document.createElement("option");
-        empty.value = "";
-        empty.textContent = models.length ? "（使用服务端默认模型）" : "（未获取到模型列表，可手动填 service）";
-        select.appendChild(empty);
-        models.forEach(function (model) {
-          var option = document.createElement("option");
-          option.value = String(model);
-          option.textContent = String(model);
-          select.appendChild(option);
-        });
-        aiSetStatus("已加载 " + models.length + " 个模型", false);
-      })
-      .catch(function (error) {
-        aiSetStatus("加载模型列表失败: " + (error && error.message ? error.message : error), true);
-      });
-  }
-
   function aiSend() {
     if (state.ai.active) {
       return;
@@ -699,9 +706,7 @@
       return;
     }
     var format = byId("rtAiFormat").value === "openai" ? "openai" : "native";
-    var service = String(
-      replaceVars((byId("rtAiService").value || "").trim() || byId("rtAiModel").value || ""),
-    ).trim();
+    var service = String(replaceVars((byId("rtAiService").value || "").trim())).trim();
     var userId =
       String(replaceVars(byId("rtAiUserId").value.trim() || "default")).trim() || "default";
     var conversationId = String(replaceVars(byId("rtAiConversation").value.trim())).trim();
@@ -741,7 +746,10 @@
       });
     }
 
-    fetch("/ai-chat/stream", {
+    var envApi = root.MixSwaggerEnv;
+    var aiUrl =
+      envApi && envApi.gatewayUrl ? envApi.gatewayUrl("/ai-chat/stream") : "/ai-chat/stream";
+    fetch(aiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -755,6 +763,19 @@
         if (!res.ok) {
           return res.text().then(function (text) {
             throw new Error("HTTP " + res.status + (text ? "：" + text.slice(0, 400) : ""));
+          });
+        }
+        var contentType = (res.headers.get("content-type") || "").toLowerCase();
+        if (contentType.indexOf("text/event-stream") < 0) {
+          return res.text().then(function (text) {
+            if (/^\s*<(?:!doctype|html)/i.test(text)) {
+              throw new Error(
+                "响应是 HTML 页面而不是 SSE：当前访问域名可能未把 /ai-chat/ 反代到网关（可在环境变量 gatewayBase 填网关地址）",
+              );
+            }
+            throw new Error(
+              "响应类型不是 text/event-stream：" + (text ? text.slice(0, 400) : contentType),
+            );
           });
         }
         if (!res.body) {
@@ -885,7 +906,6 @@
       aiSendBtn.addEventListener("click", aiSend);
       byId("rtAiStop").addEventListener("click", aiStop);
       byId("rtAiClear").addEventListener("click", aiClear);
-      byId("rtAiRefreshModels").addEventListener("click", aiRefreshModels);
       byId("rtAiInput").addEventListener("keydown", function (event) {
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
           event.preventDefault();

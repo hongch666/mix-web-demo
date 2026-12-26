@@ -355,8 +355,9 @@
       return /^Bearer\s+/i.test(text) ? text : "Bearer " + text;
     }
 
-    var url =
+    var grpcPath =
       "/grpc-web/" + selection.provider + "/" + selection.service + "/" + selection.method.name;
+    var url = envApi && envApi.gatewayUrl ? envApi.gatewayUrl(grpcPath) : grpcPath;
     var headers = {
       "Content-Type": "application/grpc-web+proto",
       "X-Grpc-Web": "1",
@@ -393,16 +394,28 @@
         var status = headerStatus !== null ? headerStatus : trailer["grpc-status"];
         var grpcMessage = headerMessage || trailer["grpc-message"] || "";
 
-        if (result.res.status !== 200) {
+        var contentType = result.res.headers.get("content-type") || "";
+        if (result.res.status !== 200 || /text\/html/i.test(contentType)) {
           var text = new TextDecoder("utf-8").decode(body);
-          var hint =
-            result.res.status === 401
-              ? "（网关鉴权未通过，请在上方填写网关 Token）"
-              : result.res.status === 403
-                ? "（无权限：请确认已登录管理员账号）"
-                : "";
-          showError("HTTP " + result.res.status + hint + (text ? "\n" + text : ""));
-          return;
+          if (/^\s*<(?:!doctype|html)/i.test(text)) {
+            showError(
+              "HTTP " +
+                result.res.status +
+                "：响应是 HTML 页面而不是 gRPC-Web：当前访问域名可能未把 /grpc-web/ 反代到网关（可在环境变量 gatewayBase 填网关地址）" +
+                (text ? "\n" + text.slice(0, 500) : ""),
+            );
+            return;
+          }
+          if (result.res.status !== 200) {
+            var hint =
+              result.res.status === 401
+                ? "（网关鉴权未通过，请确认顶部网关 Token 是登录后的 devToken；内部令牌另填 ./mix token 生成值）"
+                : result.res.status === 403
+                  ? "（无权限：请确认已登录管理员账号）"
+                  : "";
+            showError("HTTP " + result.res.status + hint + (text ? "\n" + text : ""));
+            return;
+          }
         }
 
         var outputs = frames.messages.map(function (chunk) {

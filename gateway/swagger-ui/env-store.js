@@ -66,6 +66,11 @@
       description: "微信小程序扫码确认令牌，POST /wechat/miniprogram/login 后自动写入",
       secret: true,
     },
+    {
+      name: "gatewayBase",
+      description:
+        "网关访问基地址，留空使用当前页面同源；页面域名未反代 /internal-proxy、/grpc-web、/ai-chat 时填浏览器可达的网关地址（如 https://gw.example.com）",
+    },
   ];
 
   // 变量别名：支持 Apifox 常用名与后端字段原名（snake_case）
@@ -750,6 +755,118 @@
     return result;
   }
 
+  // ==================== 网关基地址与请求路径拼接 ====================
+
+  function gatewayBase() {
+    ensureLoaded();
+    var base = String(state.values.gatewayBase || "").trim().replace(/\/+$/, "");
+    if (!base && root.location && root.location.origin) {
+      base = String(root.location.origin).replace(/\/+$/, "");
+    }
+    return base;
+  }
+
+  // 拼接网关 HTTP 请求地址：gatewayBase 为空时使用当前页面同源地址
+  function gatewayUrl(path) {
+    var raw = String(path == null ? "" : path);
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+      return raw;
+    }
+    var target = raw.charAt(0) === "/" ? raw : "/" + raw;
+    var base = gatewayBase();
+    return base ? base + target : target;
+  }
+
+  // 拼接网关 WebSocket 地址：http/https 自动转换为 ws/wss
+  function gatewayWsUrl(path) {
+    var raw = String(path == null ? "" : path);
+    if (/^wss?:\/\//i.test(raw)) {
+      return raw;
+    }
+    var target = raw.charAt(0) === "/" ? raw : "/" + raw;
+    var base = gatewayBase();
+    if (!base) {
+      return target;
+    }
+    return base.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:") + target;
+  }
+
+  // ==================== 参数 {{变量}} 校验放宽 ====================
+
+  // Swagger UI 会按 OpenAPI 参数类型校验 Path/Query/Header 输入值，integer/number/boolean/enum 等类型
+  // 输入 {{变量}} 会被拦下；这里仅针对传给 Swagger UI 的展示规范，把这些标量参数放宽为 string 并保留原类型说明
+  function relaxParameterSchemasForVariables(spec) {
+    if (!spec || typeof spec !== "object" || !spec.paths || typeof spec.paths !== "object") {
+      return spec;
+    }
+    var nextPaths = {};
+    Object.keys(spec.paths).forEach(function (path) {
+      var pathItem = spec.paths[path];
+      if (!pathItem || typeof pathItem !== "object") {
+        nextPaths[path] = pathItem;
+        return;
+      }
+      var nextItem = Object.assign({}, pathItem);
+      Object.keys(pathItem).forEach(function (method) {
+        var operation = pathItem[method];
+        if (!operation || typeof operation !== "object" || !Array.isArray(operation.parameters)) {
+          return;
+        }
+        var nextParams = operation.parameters.map(function (param) {
+          if (
+            !param ||
+            typeof param !== "object" ||
+            !param.schema ||
+            typeof param.schema !== "object" ||
+            param.in === "body"
+          ) {
+            return param;
+          }
+          var schema = param.schema;
+          if (schema.$ref || schema.type === "array" || schema.type === "object" || schema.items) {
+            return param;
+          }
+          var rawType = schema.type;
+          var scalarType = Array.isArray(rawType)
+            ? rawType
+                .filter(function (type) {
+                  return type && type !== "null";
+                })
+                .join("|")
+            : typeof rawType === "string"
+              ? rawType
+              : "";
+          var hasEnum = Array.isArray(schema.enum) && schema.enum.length > 0;
+          var hasComposite = Boolean(schema.anyOf || schema.oneOf || schema.allOf);
+          if (!scalarType && !hasEnum && !hasComposite) {
+            return param;
+          }
+          if (scalarType === "string" && !hasEnum && !hasComposite) {
+            return param;
+          }
+          var nextParam = Object.assign({}, param);
+          var hints = [];
+          if (scalarType) {
+            hints.push("原类型 " + scalarType);
+          }
+          if (hasEnum) {
+            hints.push("可选值 " + schema.enum.join(" / "));
+          }
+          var description = String(param.description || "");
+          if (hints.length && description.indexOf("支持 {{变量}}") < 0) {
+            description = (description ? description + "；" : "") + hints.join("；") + "；支持 {{变量}}";
+          }
+          nextParam.description = description;
+          nextParam.schema = { type: "string" };
+          return nextParam;
+        });
+        nextItem[method] = Object.assign({}, operation, { parameters: nextParams });
+      });
+      nextPaths[path] = nextItem;
+    });
+    return Object.assign({}, spec, { paths: nextPaths });
+  }
+
   // ==================== 页面 UI（变量面板 / 图片预览 / Toast） ====================
 
   var toastTimer = null;
@@ -1050,6 +1167,10 @@
     passwordFieldsForRequest: passwordFieldsForRequest,
     isSha256Digest: isSha256Digest,
     hashPasswordPayload: hashPasswordPayload,
+    gatewayBase: gatewayBase,
+    gatewayUrl: gatewayUrl,
+    gatewayWsUrl: gatewayWsUrl,
+    relaxParameterSchemasForVariables: relaxParameterSchemasForVariables,
     normalizeImageDataUrl: normalizeImageDataUrl,
     extractFromResponse: extractFromResponse,
     handleResponse: handleResponse,
