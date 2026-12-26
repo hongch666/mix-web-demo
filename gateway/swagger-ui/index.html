@@ -2552,7 +2552,7 @@
             services.map(function (service) {
               return fetchSpec(service.url)
                 .then(function (spec) {
-                  return { name: service.name, spec: filterSpecByMode(spec, currentMode) };
+                  return { name: service.name, spec: spec };
                 })
                 .catch(function (error) {
                   return { name: service.name, error: error };

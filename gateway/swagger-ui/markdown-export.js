@@ -569,6 +569,11 @@
     return lines;
   }
 
+  // 内部 HTTP 接口路径统一形如 /<资源>/internal/...
+  function isInternalPath(path) {
+    return /^\/[^/]+\/internal(?:\/|$)/.test(path || "");
+  }
+
   function renderService(service, spec) {
     var info = spec.info || {};
     var paths = spec.paths || {};
@@ -592,17 +597,30 @@
         lines.push("> " + escapeCell(module.description), "");
       }
       lines.push("模块接口数：" + module.operations.length + " 个", "");
-      module.operations.forEach(function (item) {
+      var normalOps = module.operations.filter(function (item) {
+        return !isInternalPath(item.path);
+      });
+      var internalOps = module.operations.filter(function (item) {
+        return isInternalPath(item.path);
+      });
+      normalOps.forEach(function (item) {
         lines = lines.concat(
           renderOperation(service.name, item.path, item.method, item.operation, spec),
         );
       });
+      if (internalOps.length) {
+        lines.push("**internal 内部接口（直连服务本地端口，携带 `X-Internal-Token`）**", "");
+        internalOps.forEach(function (item) {
+          lines = lines.concat(
+            renderOperation(service.name, item.path, item.method, item.operation, spec),
+          );
+        });
+      }
     });
     return lines;
   }
 
-  function build(services, options) {
-    options = options || {};
+  function build(services) {
     var now = new Date();
     var timestamp =
       now.getFullYear() +
@@ -639,18 +657,17 @@
       "",
       "> 由网关 Swagger 页面导出（" + timestamp + "），数据来源为各服务实时 OpenAPI 规范",
       ">",
-      "> 统一入口：网关地址，认证相关请求头见下方「公共请求头」",
+      "> 导出全部接口；内部接口按模块归入各自模块下的 `internal` 分类，与外部接口区分",
       "",
       "## 使用说明",
       "",
-      "1. 所有请求走网关统一入口，按各接口路径直接拼接网关地址。",
-      "2. 响应统一为 `{\"code\": 200, \"msg\": \"success\", \"data\": ...}`，`code` 为 3 位 HTTP 状态码。",
-      "3. 字段类型若显示为 `` `XxxVO`（对象） ``，表示引用规范 `components/schemas` 中的结构，字段表已展开常用层级。",
-      "4. 文档按「服务 → 模块 → 接口」三级分层，模块对应 OpenAPI 的接口分组（tag）。",
+      "1. 外部接口走网关统一入口，调用方只需传 `Authorization`；`X-User-Id` 等身份头由网关注入。",
+      "2. 内部接口（`/<资源>/internal/*`）直连对应服务本地端口（8081~8084），携带 `X-Internal-Token: Bearer <token>`，不经过网关。",
+      "3. 响应统一为 `{\"code\": 200, \"msg\": \"success\", \"data\": ...}`，`code` 为 3 位 HTTP 状态码。",
+      "4. 字段类型若显示为 `` `XxxVO`（对象） ``，表示引用规范 `components/schemas` 中的结构，字段表已展开常用层级。",
+      "5. 文档按「服务 → 模块 → 接口」三级分层，模块对应 OpenAPI 的接口分组（tag），模块内内部接口统一置于 `internal` 分类下。",
       "",
       "## 公共请求头",
-      "",
-      "调用方只需传 `Authorization`；`X-Internal-Token` 用于服务间调用；`X-User-Id` 等身份头由网关注入，调用方无需传。",
       "",
     ];
     header = header.concat(
