@@ -31,7 +31,20 @@ case "$nacos_discovery_host" in
 esac
 nacos_discovery_host_escaped="$(printf '%s' "$nacos_discovery_host" | sed -e 's/[\\&|]/\\&/g')"
 
-sed "s|__NACOS_DISCOVERY_HOST__|$nacos_discovery_host_escaped|" \
+# 网关运行模式：dev=业务服务在宿主机（./mix dev seq），compose=业务服务在容器网络（CICD 部署）
+# 写入 Swagger 页面响应的 X-Gateway-Mode 头，页面据此在内部接口调试中只启用对应一条链路
+gateway_mode="${GATEWAY_MODE:-compose}"
+case "$gateway_mode" in
+    dev | compose) ;;
+    *)
+        echo "GATEWAY_MODE 仅支持 dev 或 compose，当前: $gateway_mode" >&2
+        exit 1
+        ;;
+esac
+gateway_mode_escaped="$(printf '%s' "$gateway_mode" | sed -e 's/[\\&|]/\\&/g')"
+
+sed -e "s|__NACOS_DISCOVERY_HOST__|$nacos_discovery_host_escaped|" \
+    -e "s|__GATEWAY_MODE__|$gateway_mode_escaped|g" \
     /usr/local/apisix/conf/config.yaml.template \
     > /usr/local/apisix/conf/config.yaml
 

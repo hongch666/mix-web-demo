@@ -14,6 +14,8 @@ services:
     entrypoint: ["/bin/sh", "/usr/local/apisix/scripts/render-config.sh"]
     environment:
       APISIX_OTEL_ENABLED: ${APISIX_OTEL_ENABLED:-false}
+      # dev 模式：业务服务运行在宿主机，Swagger 内部接口直连 localhost 端口调试
+      GATEWAY_MODE: dev
       # Nacos 开启鉴权时填 http://用户名:密码@nacos:8848，凭据只放本机 .env，不写入本文件
       NACOS_DISCOVERY_HOST: ${NACOS_DISCOVERY_HOST:-http://nacos:8848}
     depends_on:
@@ -22,6 +24,10 @@ services:
     extra_hosts:
       - "nacos:host-gateway"
       - "spring:host-gateway"
+      # dev 模式下 gRPC-Web 调试上游的服务名直连宿主机 gRPC 端口（18081~18084）
+      - "gozero:host-gateway"
+      - "nestjs:host-gateway"
+      - "fastapi:host-gateway"
     ports:
       - "${GATEWAY_PORT:-8080}:9080"
     volumes:

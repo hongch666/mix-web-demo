@@ -21,11 +21,13 @@
   var COMMON_HEADERS = [
     {
       name: "Authorization",
-      description: "用户登录令牌，格式 Bearer <token>，由页面 Token 输入框提供",
+      description:
+        "用户登录令牌，格式 Bearer <token>；网关 Swagger 调试时自动使用环境变量 {{devToken}}（登录/刷新响应自动写入；别名 {{token}}）",
     },
     {
       name: "X-Internal-Token",
-      description: "服务间调用令牌，格式 Bearer <token>，值由调用方签发，不由网关注入",
+      description:
+        "服务间调用令牌，格式 Bearer <token>；网关 Swagger 调试时自动使用环境变量 {{internalToken}}（手动粘贴 ./mix token 生成值）",
     },
     {
       name: "X-User-Id",
@@ -574,12 +576,22 @@
     return /^\/[^/]+\/internal(?:\/|$)/.test(path || "");
   }
 
+  // 长连接接口从「普通接口」中分离，单独在「三、长连接接口」汇总输出
+  var LONG_CONNECTION_PATHS = ["/ws", "/sse", "/ai-chat/stream"];
+
+  function isLongConnectionPath(path) {
+    return LONG_CONNECTION_PATHS.indexOf(path) >= 0;
+  }
+
   function renderService(service, spec, section) {
     var info = spec.info || {};
     var paths = spec.paths || {};
     var internal = section === "internal";
     var operations = collectOperations(spec).filter(function (item) {
-      return isInternalPath(item.path) === internal;
+      if (internal) {
+        return isInternalPath(item.path);
+      }
+      return !isInternalPath(item.path) && !isLongConnectionPath(item.path);
     });
     if (!operations.length) {
       return [];
@@ -592,7 +604,7 @@
     }
     if (internal) {
       lines.push(
-        "> 内部接口直连服务本地端口（8081~8084），携带 `X-Internal-Token: Bearer <token>`，不经过网关",
+        "> 内部接口：dev 模式直连服务本地端口（8081~8084），compose 模式经网关 `/internal-proxy/<服务>` 代理转发；均需 `X-Internal-Token: Bearer <token>`，compose 另需网关登录 `Authorization`",
         "",
       );
     }
@@ -618,7 +630,184 @@
     return lines;
   }
 
-  function build(services) {
+  // ==================== gRPC 接口章节 ====================
+
+  var GRPC_PROVIDER_LABELS = {
+    spring: "Spring 服务",
+    gozero: "GoZero 服务",
+    nestjs: "NestJS 服务",
+    fastapi: "FastAPI 服务",
+  };
+
+  function collectGrpcServices(grpcRoot) {
+    var list = [];
+    function collect(ns, prefix) {
+      var nested = (ns && ns.nested) || {};
+      Object.keys(nested).forEach(function (name) {
+        var child = nested[name];
+        var full = prefix ? prefix + "." + name : name;
+        if (child && child.methods && !child.fields) {
+          var methods = Object.keys(child.methods).map(function (methodName) {
+            var method = child.methods[methodName];
+            return {
+              name: methodName,
+              requestType: method.requestType,
+              responseType: method.responseType,
+            };
+          });
+          methods.sort(function (a, b) {
+            return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+          });
+          list.push({ service: full, provider: full.split(".")[0], methods: methods });
+        } else if (child && child.nested) {
+          collect(child, full);
+        }
+      });
+    }
+    collect(grpcRoot, "");
+    list.sort(function (a, b) {
+      return a.service < b.service ? -1 : a.service > b.service ? 1 : 0;
+    });
+    return list;
+  }
+
+  function renderProtoFields(type) {
+    var rows = type.fieldsArray.map(function (field) {
+      var typeName = field.resolvedType
+        ? String(field.resolvedType.fullName || field.resolvedType.name).replace(/^\./, "")
+        : field.type || "unknown";
+      var kind = field.repeated ? "repeated " : field.map ? "map<" + field.keyType + ", " : "";
+      var suffix = field.map ? ">" : "";
+      var extra = field.partOf && field.partOf.oneof ? "oneof " + field.partOf.name : "-";
+      return ["`" + field.name + "`", "`" + kind + typeName + suffix + "`", extra];
+    });
+    return table(["字段", "类型", "备注"], rows);
+  }
+
+  function renderGrpcSection(grpcRoot) {
+    if (!grpcRoot || typeof grpcRoot.lookupType !== "function") {
+      return ["> 未加载 gRPC 描述符（`/swagger-ui/grpc-descriptors.json`），无法输出 gRPC 接口章节", ""];
+    }
+    var services = collectGrpcServices(grpcRoot);
+    var lines = [];
+    ["spring", "gozero", "nestjs", "fastapi"].forEach(function (provider) {
+      var providerServices = services.filter(function (item) {
+        return item.provider === provider;
+      });
+      if (!providerServices.length) {
+        return;
+      }
+      var methodCount = providerServices.reduce(function (sum, item) {
+        return sum + item.methods.length;
+      }, 0);
+      lines.push("### " + (GRPC_PROVIDER_LABELS[provider] || provider), "");
+      lines.push(
+        "gRPC 服务数：" + providerServices.length + " 个，RPC 方法数：" + methodCount + " 个",
+        "",
+      );
+      providerServices.forEach(function (item) {
+        lines.push("#### " + item.service, "");
+        item.methods.forEach(function (method) {
+          lines.push("##### `" + method.name + "`", "");
+          pushTable(lines, ["项目", "值"], [
+            ["完整方法", "`" + item.service + "/" + method.name + "`"],
+            [
+              "调试入口",
+              "`POST /grpc-web/" +
+                provider +
+                "/" +
+                item.service +
+                "/" +
+                method.name +
+                "`（网关 forward-auth）",
+            ],
+            ["鉴权", "gRPC metadata `internal-token: Bearer <token>`（`./mix token` 生成）"],
+          ]);
+          var requestType = grpcRoot.lookupType(method.requestType);
+          var responseType = grpcRoot.lookupType(method.responseType);
+          lines.push("**请求消息** `" + method.requestType + "`", "");
+          lines.push(renderProtoFields(requestType), "");
+          lines.push("**响应消息** `" + method.responseType + "`", "");
+          lines.push(renderProtoFields(responseType), "");
+        });
+      });
+    });
+    return lines;
+  }
+
+  // ==================== 长连接接口章节 ====================
+
+  var LONG_CONNECTION_SPECS = [
+    {
+      provider: "gozero",
+      providerLabel: "GoZero 服务",
+      module: "聊天模块",
+      method: "GET",
+      path: "/ws",
+      name: "WebSocket 聊天连接",
+      mode: "WebSocket（握手 101 后文本帧双向通信）",
+      auth: "query 参数 `token`（浏览器 WebSocket 不能自定义请求头；网关 forward-auth 从 `X-Forwarded-Uri` 解析，`/ws`、`/sse` 在 query token 白名单内）",
+      params: "查询参数：`user_id`（可选，正整数）、`last_message_seq`（可选）、`last_notification_seq`（可选）",
+      frames: "文本帧为 `ChatWsMessage` JSON：`message`（聊天消息：`receiver_id`/`content`/`client_msg_id` 等）、`ping`/`pong`（心跳）、`read`（已读上报）、`read_ack`（已读回执）",
+      note: "网关路由 `gozero-websocket` 开启 WebSocket，上游读超时 3600s",
+    },
+    {
+      provider: "gozero",
+      providerLabel: "GoZero 服务",
+      module: "聊天模块",
+      method: "GET",
+      path: "/sse",
+      name: "SSE 消息通知连接",
+      mode: "SSE（`text/event-stream` 持续推送）",
+      auth: "`Authorization: Bearer <token>` 或 query 参数 `token`（`/sse` 在 query token 白名单内）",
+      params: "查询参数：`user_id`（可选，正整数）、`last_message_seq`（可选）、`last_notification_seq`（可选）",
+      frames: "数据帧为 `ChatSSEMessage` JSON（`type`、`ts`、`message`、`notice`、`unread_counts`、`read_ack` 等字段）",
+      note: "网关路由 `gozero-sse` 上游读超时 3600s；参数非法时返回统一 JSON 错误体",
+    },
+    {
+      provider: "fastapi",
+      providerLabel: "FastAPI 服务",
+      module: "AI聊天模块",
+      method: "POST",
+      path: "/ai-chat/stream",
+      name: "流式聊天（AI 聊天）",
+      mode: "SSE（`text/event-stream` 逐帧响应）",
+      auth: "`Authorization: Bearer <token>`（不在 query token 白名单内，必须用请求头；浏览器用 fetch 流式读取，不能用 EventSource）",
+      params: "请求体 `AiChatStreamRequest`：`message`（必填）、`userId`（默认 default）、`conversationId`（可选）、`service`（可选，缺省取首个启用模型）、`streamFormat`（`native` 默认 / `openai`）",
+      frames: "`native`：`data: {\"code\":200,\"msg\":\"success\",\"data\":{\"message\":累计正文,\"chunk\":增量,\"message_type\":\"thinking/content/error/done\",\"conversation_id\":...,\"chat_id\":...}}`；`openai`：`choices[0].delta.reasoning_content`（思考）/`delta.content`（正文），末尾 `data: [DONE]`",
+      note: "网关路由 `fastapi-chat-stream` 配 AI 限流；实际交互见 Swagger「长连接调试」页签",
+    },
+  ];
+
+  function renderLongConnectionSection() {
+    var lines = [];
+    ["gozero", "fastapi"].forEach(function (provider) {
+      var specs = LONG_CONNECTION_SPECS.filter(function (item) {
+        return item.provider === provider;
+      });
+      if (!specs.length) {
+        return;
+      }
+      lines.push("### " + specs[0].providerLabel, "");
+      specs.forEach(function (item) {
+        lines.push("#### " + item.module, "");
+        lines.push("##### `" + item.method + " " + item.path + "`（" + item.name + "）", "");
+        pushTable(lines, ["项目", "值"], [
+          ["连接方式", escapeCell(item.mode)],
+          ["鉴权", escapeCell(item.auth)],
+          ["连接参数", escapeCell(item.params)],
+          ["帧格式", escapeCell(item.frames)],
+          ["说明", escapeCell(item.note)],
+        ]);
+        lines.push("");
+      });
+    });
+    return lines;
+  }
+
+  function build(services, options) {
+    options = options || {};
+    var grpcRoot = options.grpcRoot || null;
     var now = new Date();
     var timestamp =
       now.getFullYear() +
@@ -637,17 +826,39 @@
     var overview = [];
     var normalBody = [];
     var internalBody = [];
+    var grpcServices = grpcRoot ? collectGrpcServices(grpcRoot) : [];
+    var grpcCountByProvider = {};
+    grpcServices.forEach(function (item) {
+      grpcCountByProvider[item.provider] =
+        (grpcCountByProvider[item.provider] || 0) + item.methods.length;
+    });
+    var totalGrpc = grpcServices.reduce(function (sum, item) {
+      return sum + item.methods.length;
+    }, 0);
+    var longConnectionCountByProvider = {};
+    LONG_CONNECTION_SPECS.forEach(function (item) {
+      longConnectionCountByProvider[item.provider] =
+        (longConnectionCountByProvider[item.provider] || 0) + 1;
+    });
+    var totalLongConnection = LONG_CONNECTION_SPECS.length;
+    var providerByServiceName = {
+      "Spring 服务": "spring",
+      "GoZero 服务": "gozero",
+      "NestJS 服务": "nestjs",
+      "FastAPI 服务": "fastapi",
+    };
 
     services.forEach(function (service) {
       var spec = service.spec || {};
       var operations = collectOperations(spec);
       var normalOps = operations.filter(function (item) {
-        return !isInternalPath(item.path);
+        return !isInternalPath(item.path) && !isLongConnectionPath(item.path);
       });
       var internalOps = operations.filter(function (item) {
         return isInternalPath(item.path);
       });
       var modules = collectModules(spec);
+      var provider = providerByServiceName[service.name] || "";
       totalNormal += normalOps.length;
       totalInternal += internalOps.length;
       totalModules += modules.length;
@@ -657,7 +868,8 @@
         "`" + specTitle + "`",
         String(normalOps.length),
         String(internalOps.length),
-        String(modules.length),
+        String(grpcCountByProvider[provider] || 0),
+        String(longConnectionCountByProvider[provider] || 0),
       ]);
       normalBody = normalBody.concat(renderService(service, spec, "normal"));
       internalBody = internalBody.concat(renderService(service, spec, "internal"));
@@ -666,17 +878,19 @@
     var header = [
       "# 项目接口文档",
       "",
-      "> 由网关 Swagger 页面导出（" + timestamp + "），数据来源为各服务实时 OpenAPI 规范",
+      "> 由网关 Swagger 页面导出（" + timestamp + "），数据来源为各服务实时 OpenAPI 规范、gRPC 描述符与长连接协议定义",
       ">",
-      "> 导出全部接口，分为「一、普通接口」与「二、内部接口」两部分，每部分下按「服务 → 模块 → 接口」分点",
+      "> 导出全部接口，分为「一、普通接口」「二、gRPC 接口」「三、长连接接口」「四、内部接口」四部分，各部分内按「服务 → 模块/服务域 → 接口/方法」分点",
       "",
       "## 使用说明",
       "",
       "1. 普通接口走网关统一入口，调用方只需传 `Authorization`；`X-User-Id` 等身份头由网关注入。",
-      "2. 内部接口（`/<资源>/internal/*`）直连对应服务本地端口（8081~8084），携带 `X-Internal-Token: Bearer <token>`，不经过网关。",
-      "3. 响应统一为 `{\"code\": 200, \"msg\": \"success\", \"data\": ...}`，`code` 为 3 位 HTTP 状态码。",
-      "4. 字段类型若显示为 `` `XxxVO`（对象） ``，表示引用规范 `components/schemas` 中的结构，字段表已展开常用层级。",
-      "5. 文档分为「一、普通接口」与「二、内部接口」两部分，每部分下按「服务 → 模块 → 接口」逐级分点，模块对应 OpenAPI 的接口分组（tag）。",
+      "2. gRPC 接口经网关 `/grpc-web/<服务>/<package.Service>/<Method>` 发起，网关 `forward-auth` 校验登录态，gRPC metadata `internal-token` 校验内部令牌。",
+      "3. 长连接接口：WebSocket `/ws` 走 query `token`；SSE `/sse` 支持 `Authorization` 头或 query `token`；AI 聊天 `/ai-chat/stream` 仅支持 `Authorization` 头。",
+      "4. 内部 HTTP 接口（`/<资源>/internal/*`）：dev 模式直连服务本地端口（8081~8084）；compose 模式经网关 `/internal-proxy/<服务>/...` 代理转发；均携带 `X-Internal-Token`。",
+      "5. 响应统一为 `{\"code\": 200, \"msg\": \"success\", \"data\": ...}`，`code` 为 3 位 HTTP 状态码。",
+      "6. 字段类型若显示为 `` `XxxVO`（对象） ``，表示引用规范 `components/schemas` 中的结构，字段表已展开常用层级。",
+      "7. 网关 Swagger 页面支持类似 Apifox 的环境变量：接口参数/请求头/请求体、gRPC 请求 JSON、长连接消息中可用 `{{变量名}}` 引用（如 `{{captchaId}}`、`{{wxTicket}}`、`{{refreshToken}}`）；登录/刷新响应自动写入 `devToken`、`refreshToken`、`userId`、`username`、`sessionId`，图形验证码响应自动写入 `captchaId`，微信二维码响应自动写入 `wxTicket`/`wxScene`，扫码状态自动写入 `wxStatus`/`wxLoginTicket`；内部令牌 `internalToken` 由使用者手动粘贴 `./mix token` 生成值。",
       "",
       "## 公共请求头",
       "",
@@ -691,7 +905,7 @@
     );
     header.push("", "## 服务概览", "");
     header = header.concat(
-      table(["服务", "标识", "普通接口", "内部接口", "模块数"], overview),
+      table(["服务", "标识", "普通接口", "内部接口", "gRPC 方法", "长连接"], overview),
     );
     header.push(
       "",
@@ -701,7 +915,11 @@
         totalNormal +
         " 个普通接口、" +
         totalInternal +
-        " 个内部接口。",
+        " 个内部接口、" +
+        totalGrpc +
+        " 个 gRPC 方法、" +
+        totalLongConnection +
+        " 个长连接接口。",
       "",
       "---",
       "",
@@ -709,8 +927,29 @@
       "",
     );
     header = header.concat(normalBody);
-    header.push("", "---", "", "## 二、内部接口", "");
-    return header.concat(internalBody).join("\n") + "\n";
+    header.push(
+      "",
+      "---",
+      "",
+      "## 二、gRPC 接口",
+      "",
+      "> 经网关 `/grpc-web/<服务>/<package.Service>/<Method>` 调用，网关 `forward-auth` 校验登录态，gRPC metadata `internal-token` 校验内部令牌",
+      "",
+    );
+    header = header.concat(renderGrpcSection(grpcRoot));
+    header.push(
+      "",
+      "---",
+      "",
+      "## 三、长连接接口",
+      "",
+      "> WebSocket `/ws`、SSE `/sse` 与 AI 聊天流 `/ai-chat/stream` 按「服务 → 模块 → 接口」列出连接方式、鉴权、参数与帧格式",
+      "",
+    );
+    header = header.concat(renderLongConnectionSection());
+    header.push("", "---", "", "## 四、内部接口", "");
+    header = header.concat(internalBody);
+    return header.join("\n") + "\n";
   }
 
   function pad(value) {
