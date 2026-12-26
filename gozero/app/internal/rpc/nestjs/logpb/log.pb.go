@@ -206,7 +206,7 @@ func (x *SyncArticleLogsRequest) GetLimit() string {
 	return ""
 }
 
-// GetSearchHistory 强类型请求参数（GET /article-logs/internal/search-history/:user_id）
+// GetSearchHistory 强类型请求参数（GET /article-logs/internal/search-history/{user_id}）
 type GetSearchHistoryRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -252,7 +252,7 @@ func (x *GetSearchHistoryRequest) GetUserId() string {
 	return ""
 }
 
-// GetArticleViewDistribution 强类型请求参数（GET /article-logs/internal/view-distribution/:user_id）
+// GetArticleViewDistribution 强类型请求参数（GET /article-logs/internal/view-distribution/{user_id}）
 type GetArticleViewDistributionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -574,7 +574,7 @@ func (x *SyncArticleLogsResponse) GetData() *SyncArticleLogsData {
 	return nil
 }
 
-// GetSearchHistory 强类型响应（GET /article-logs/internal/search-history/:user_id，成功直接返回 data）
+// GetSearchHistory 强类型响应（GET /article-logs/internal/search-history/{user_id}，成功直接返回 data）
 type GetSearchHistoryResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -620,7 +620,7 @@ func (x *GetSearchHistoryResponse) GetData() *GetSearchHistoryData {
 	return nil
 }
 
-// GetArticleViewDistribution 强类型响应（GET /article-logs/internal/view-distribution/:user_id，成功直接返回 data）
+// GetArticleViewDistribution 强类型响应（GET /article-logs/internal/view-distribution/{user_id}，成功直接返回 data）
 type GetArticleViewDistributionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
