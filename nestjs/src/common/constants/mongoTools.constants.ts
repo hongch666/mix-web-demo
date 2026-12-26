@@ -10,6 +10,7 @@ export class MongoTools {
   static readonly ALLOWED_COLLECTIONS = new Set<string>([
     "apilogs",
     "articlelogs",
+    "logdeletions",
   ]);
 
   // ===== 禁止使用的 MongoDB 危险操作符（防止任意代码执行或高开销查询） =====

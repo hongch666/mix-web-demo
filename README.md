@@ -3077,7 +3077,6 @@ SQL 工具按服务做了完全隔离：FastAPI Agent 会为每个服务加载�
 
 - FastAPI 工具本地直连自己的 `ai_history`、`ai_user_summary`、`ai_call`、`ai_user_config`、`mcp_server_config` 表
 - Spring、GoZero、NestJS 以及 FastAPI 本地 SQL 工具均通过各自服务的白名单与 MySQL `information_schema` 动态读取表结构，新增表后只需维护对应服务白名单
-- MongoDB 的 `logdeletions` 不纳入 Agent SQL 工具（删除墓碑，只服务数仓删除传播，不含日志正文）
 
 #### 2.RAG 向量搜索工具
 
@@ -3093,15 +3092,18 @@ SQL 工具按服务做了完全隔离：FastAPI Agent 会为每个服务加载�
 
 | 工具名称                   | 功能     | 参数              | 说明                                          |
 | -------------------------- | -------- | ----------------- | --------------------------------------------- |
-| `list_mongodb_collections` | 列出集合 | 无                | 获取 MongoDB 中所有的 collection 及其基本信息 |
-| `query_mongodb`            | 通用查询 | JSON 格式查询参数 | 查询任意 collection，支持条件过滤和结果限制   |
+| `list_mongodb_collections` | 列出集合 | 无                | 获取 MongoDB 中允许查询的 collection 及其基本信息 |
+| `query_mongodb`            | 通用查询 | JSON 格式查询参数 | 查询白名单内 collection，支持条件过滤和结果限制   |
+| `aggregate_mongodb`        | 聚合查询 | JSON 格式聚合参数 | 在白名单内 collection 上执行受限只读聚合管道       |
+
+当前离线白名单集合为 `apilogs`（接口调用日志）、`articlelogs`（文章行为日志）、`logdeletions`（日志删除墓碑，仅含删除事件元数据，不含日志正文）。
 
 **MongoDB 查询参数格式示例：**
 
 ```json
 {
-  "collection_name": "api_logs",
-  "filter_dict": { "user_id": 122, "status": { "$gte": 400 } },
+  "collection_name": "apilogs",
+  "filter_dict": { "userId": 122, "responseTime": { "$gt": 200 } },
   "limit": 20
 }
 ```

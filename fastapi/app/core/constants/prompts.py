@@ -211,7 +211,8 @@ class Prompts:
 
     # ===== MongoDB 日志工具描述 =====
 
-    MONGODB_LIST_COLLECTIONS_TOOL_DESC: str = """列出 MongoDB 日志数据库中的所有 collection 及其基本信息。
+    MONGODB_LIST_COLLECTIONS_TOOL_DESC: str = """列出 MongoDB 日志数据库中允许查询的 collection 及其基本信息。
+    可查集合: apilogs (接口调用日志)、articlelogs (文章行为日志)、logdeletions (日志删除墓碑)
     返回每个 collection 的记录数和样本字段，帮助确认可查询的数据集合。
     参数格式: 无参数。
     使用场景: 用户需要先了解日志库里有哪些 collection 以及大致字段结构时使用。
@@ -219,25 +220,27 @@ class Prompts:
     """列出 MongoDB 集合工具的说明"""
 
     MONGODB_QUERY_TOOL_DESC: str = """MongoDB 日志查询工具，仅用于查询日志相关 collection 的原始记录。
+    可查集合: apilogs (接口调用日志)、articlelogs (文章行为日志)、logdeletions (日志删除墓碑)
     参数按字段类型直接传值，不要把整个参数拼成一个字符串:
     collection_name 是字符串, filter_dict 是对象, limit 是整数。
-    参数示例: {"collection_name": "api_logs", "filter_dict": {"response_time": {"$gt": 200}}, "limit": 10}
-    使用场景: 已明确 collection 后，按条件查询 API 日志、错误日志、操作日志等数据时使用。
+    参数示例: {"collection_name": "apilogs", "filter_dict": {"responseTime": {"$gt": 200}}, "limit": 10}
+    使用场景: 已明确 collection 后，按条件查询 API 日志、文章行为日志、日志删除记录等数据时使用。
     limit 只表示本次最多返回多少条记录，是返回条数上限而不是过滤条件，取值受服务端上限约束。
     耗时、状态码、时间范围、用户范围这类阈值条件必须写入 filter_dict，
-    例如统计耗时超过 200 毫秒的接口要用 {"response_time": {"$gt": 200}}，不能靠放大 limit 实现。
+    例如统计耗时超过 200 毫秒的接口要用 {"responseTime": {"$gt": 200}}，不能靠放大 limit 实现。
     需要计数、分组、排序、取 TOP 这类聚合统计时改用 aggregate_mongodb 工具，本工具只返回原始样本。
-    logdeletions 是删除墓碑集合，只服务数仓删除传播，不在本工具的可查范围内。
+    logdeletions 是日志删除墓碑集合，记录被删除日志的类型与事件标识（不含日志正文）。
     """
     """MongoDB 日志查询工具的说明"""
 
     MONGODB_AGGREGATE_TOOL_DESC: str = """MongoDB 日志聚合查询工具，用于日志的统计、分组、排序与阈值分析。
+    可查集合: apilogs (接口调用日志)、articlelogs (文章行为日志)、logdeletions (日志删除墓碑)
     参数按字段类型直接传值，不要把整个参数拼成一个字符串:
     collection_name 是字符串, pipeline 是数组, limit 是整数。
     pipeline 的每一项必须是「只包含一个阶段操作符的对象」, 不能只是操作符名字符串, 允许的阶段:
     $match 过滤、$project 裁剪字段、$addFields 新增派生字段、$group 分组统计、
     $sort 排序、$limit 截断、$count 计数、$unwind 展开数组字段。
-    参数示例: {"collection_name": "api_logs", "pipeline": [{"$match": {"response_time": {"$gt": 200}}}, {"$group": {"_id": "$path", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}], "limit": 20}
+    参数示例: {"collection_name": "apilogs", "pipeline": [{"$match": {"responseTime": {"$gt": 200}}}, {"$group": {"_id": "$apiPath", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}], "limit": 20}
     使用场景:
         * 统计满足条件的记录数量, 例如 $match 后接 {"$count": "total"}
         * 按接口路径、状态码、用户等维度分组计数或求平均耗时
