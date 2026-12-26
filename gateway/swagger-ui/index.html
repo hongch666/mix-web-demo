@@ -2996,6 +2996,7 @@
         var modeSwitch = document.getElementById("modeSwitch");
         var servicePorts = { spring: 8081, gozero: 8082, nestjs: 8083, fastapi: 8084 };
         var gatewayMode = "compose";
+        var apiPrefixAvailable = false;
         // 网关运行模式由网关注入的 X-Gateway-Mode 响应头给出，用于内部接口调试二选一：
         // dev 直连 localhost 端口（./mix dev seq），compose 走网关 /internal-proxy 代理（CICD 部署）
         var gatewayModePromise = fetch("/swagger-ui/", { method: "HEAD", cache: "no-store" })
@@ -3273,6 +3274,45 @@
         }
 
         // 加载/刷新 Swagger UI
+        // 外部接口的请求基地址：
+        // 1. gatewayBase 环境变量指定了非当前页面的网关地址时直接使用它；
+        // 2. 页面经同源 /api/ 反代访问（或探测到同源存在 /api 反代）时使用 origin + /api；
+        // 3. 直连网关（dev 或直接访问 8080）时使用当前 origin。
+        function externalServersBase() {
+          var origin = window.location.origin;
+          var base = "";
+          if (env && env.gatewayBase) {
+            base = String(env.gatewayBase() || "").trim().replace(/\/+$/, "");
+          }
+          if (!base) {
+            base = origin;
+          }
+          var pathname = window.location.pathname || "";
+          var useApiPrefix = pathname.indexOf("/api/") === 0 || apiPrefixAvailable;
+          if (useApiPrefix && base === origin) {
+            return origin + "/api";
+          }
+          return base;
+        }
+
+        // 探测同源是否通过 Nginx /api/ 前缀反代到网关（从 /swagger-ui/ 入口访问时使用）
+        function detectApiPrefix() {
+          fetch("/api/swagger-ui/", { method: "HEAD", cache: "no-store" })
+            .then(function (res) {
+              apiPrefixAvailable = Boolean(res && res.ok);
+            })
+            .catch(function () {})
+            .then(function () {
+              var pathname = window.location.pathname || "";
+              if (apiPrefixAvailable && currentMode === "external" && pathname.indexOf("/api/") !== 0) {
+                var activeTab = document.querySelector(".tab.active");
+                if (activeTab) {
+                  loadSpec(activeTab.getAttribute("data-url"));
+                }
+              }
+            });
+        }
+
         function loadSpec(url) {
           window.scrollTo(0, 0);
           container.innerHTML =
@@ -3322,6 +3362,11 @@
                     });
                   }
                 }
+              } else {
+                // 外部接口：OpenAPI 未声明 servers，按当前入口决定 /api 前缀或 gatewayBase
+                displaySpec = Object.assign({}, displaySpec, {
+                  servers: [{ url: externalServersBase() }],
+                });
               }
               buildSidebar(displaySpec);
               currentUI = SwaggerUIBundle({
@@ -4004,6 +4049,7 @@
           env.initUi({ onApply: syncTokensFromEnv });
         }
         syncTokensFromEnv();
+        detectApiPrefix();
 
         // 初始化 gRPC 与长连接调试面板（描述符/模型在首次使用时懒加载）
         if (window.MixGrpcDebug) {
