@@ -43,9 +43,9 @@ type LogInternalServiceClient interface {
 	GetCalledCount(ctx context.Context, in *GetCalledCountRequest, opts ...grpc.CallOption) (*GetCalledCountResponse, error)
 	// SyncArticleLogs 对应内部 HTTP 接口：GET /article-logs/internal/sync（只读幂等，允许瞬时故障回退 HTTP）
 	SyncArticleLogs(ctx context.Context, in *SyncArticleLogsRequest, opts ...grpc.CallOption) (*SyncArticleLogsResponse, error)
-	// GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+	// GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchHistory(ctx context.Context, in *GetSearchHistoryRequest, opts ...grpc.CallOption) (*GetSearchHistoryResponse, error)
-	// GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+	// GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetArticleViewDistribution(ctx context.Context, in *GetArticleViewDistributionRequest, opts ...grpc.CallOption) (*GetArticleViewDistributionResponse, error)
 	// GetSearchKeywords 对应内部 HTTP 接口：GET /article-logs/internal/search-keywords（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchKeywords(ctx context.Context, in *GetSearchKeywordsRequest, opts ...grpc.CallOption) (*GetSearchKeywordsResponse, error)
@@ -155,9 +155,9 @@ type LogInternalServiceServer interface {
 	GetCalledCount(context.Context, *GetCalledCountRequest) (*GetCalledCountResponse, error)
 	// SyncArticleLogs 对应内部 HTTP 接口：GET /article-logs/internal/sync（只读幂等，允许瞬时故障回退 HTTP）
 	SyncArticleLogs(context.Context, *SyncArticleLogsRequest) (*SyncArticleLogsResponse, error)
-	// GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+	// GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchHistory(context.Context, *GetSearchHistoryRequest) (*GetSearchHistoryResponse, error)
-	// GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+	// GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetArticleViewDistribution(context.Context, *GetArticleViewDistributionRequest) (*GetArticleViewDistributionResponse, error)
 	// GetSearchKeywords 对应内部 HTTP 接口：GET /article-logs/internal/search-keywords（只读幂等，允许瞬时故障回退 HTTP）
 	GetSearchKeywords(context.Context, *GetSearchKeywordsRequest) (*GetSearchKeywordsResponse, error)

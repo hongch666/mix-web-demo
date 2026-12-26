@@ -110,14 +110,14 @@ class LogInternalServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetSearchHistory(self, request, context):
-        """GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+        """GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetArticleViewDistribution(self, request, context):
-        """GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+        """GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

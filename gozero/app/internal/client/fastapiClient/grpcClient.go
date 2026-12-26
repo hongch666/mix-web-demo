@@ -42,40 +42,48 @@ func (c *FastapiClient) ConfigureGRPC(cfg GRPCConfig) {
 	})
 }
 
+// optionalInt64 把整型参数装箱为 proto optional 字段指针，0 值同样按已设置传递
+func optionalInt64(v int64) *int64 {
+	return &v
+}
+
 // enhanceGraphGRPC 通过 gRPC 调用图谱增强并组装与原 HTTP 相同的 Data 结构
 func (c *FastapiClient) enhanceGraphGRPC(ctx context.Context, req *GraphEnhanceRequest) (client.Result, error) {
 	var resp searchpb.EnhanceGraphResponse
 	err := c.rpcClient.CallUnary(ctx, c.serviceName, searchpb.SearchInternalService_EnhanceGraph_FullMethodName, &searchpb.EnhanceGraphRequest{
-		UserId:          req.UserID,
-		Keyword:         req.Keyword,
-		ArticleIds:      req.ArticleIDs,
-		CategoryName:    req.CategoryName,
-		SubCategoryName: req.SubCategoryName,
-		Tags:            req.Tags,
-		Limit:           int32(req.Limit),
-		Mode:            req.Mode,
+		Body: &searchpb.GraphSearchEnhanceReq{
+			UserId:          optionalInt64(req.UserID),
+			Keyword:         &req.Keyword,
+			ArticleIds:      req.ArticleIDs,
+			CategoryName:    &req.CategoryName,
+			SubCategoryName: &req.SubCategoryName,
+			Tags:            req.Tags,
+			Limit:           optionalInt64(int64(req.Limit)),
+			Mode:            &req.Mode,
+		},
 	}, &resp, rpcclient.CallOptions{Idempotent: true})
 	if err != nil {
 		return client.Result{}, err
 	}
-	items := make([]any, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		relations := make([]any, 0, len(it.Relations))
-		for _, rel := range it.Relations {
+	data := resp.GetData()
+	items := make([]any, 0, len(data.GetItems()))
+	for _, it := range data.GetItems() {
+		relations := make([]any, 0, len(it.GetRelations()))
+		for _, rel := range it.GetRelations() {
 			relations = append(relations, map[string]any{
-				"type":   rel.Type,
-				"name":   rel.Name,
-				"score":  rel.Score,
-				"reason": rel.Reason,
+				"type":   rel.GetType(),
+				"name":   rel.GetName(),
+				"score":  rel.GetScore(),
+				"reason": rel.GetReason(),
 			})
 		}
 		items = append(items, map[string]any{
-			"article_id":    it.ArticleId,
-			"graph_score":   it.GraphScore,
-			"reason":        it.Reason,
+			"article_id":    it.GetArticleId(),
+			"graph_score":   it.GetGraphScore(),
+			"reason":        it.GetReason(),
 			"relations":     relations,
-			"matched_tags":  stringsToAnySlice(it.MatchedTags),
-			"matched_paths": stringsToAnySlice(it.MatchedPaths),
+			"matched_tags":  stringsToAnySlice(it.GetMatchedTags()),
+			"matched_paths": stringsToAnySlice(it.GetMatchedPaths()),
 		})
 	}
 	return client.Result{Code: 200, Msg: constants.RESULT_SUCCESS, Data: map[string]any{"items": items}}, nil
@@ -85,35 +93,38 @@ func (c *FastapiClient) enhanceGraphGRPC(ctx context.Context, req *GraphEnhanceR
 func (c *FastapiClient) enhanceVectorGRPC(ctx context.Context, req *VectorEnhanceRequest) (client.Result, error) {
 	var resp searchpb.EnhanceVectorResponse
 	err := c.rpcClient.CallUnary(ctx, c.serviceName, searchpb.SearchInternalService_EnhanceVector_FullMethodName, &searchpb.EnhanceVectorRequest{
-		UserId:          req.UserID,
-		Keyword:         req.Keyword,
-		ArticleIds:      req.ArticleIDs,
-		CategoryName:    req.CategoryName,
-		SubCategoryName: req.SubCategoryName,
-		Tags:            req.Tags,
-		Limit:           int32(req.Limit),
-		TopK:            int32(req.TopK),
-		Mode:            req.Mode,
+		Body: &searchpb.VectorSearchEnhanceReq{
+			UserId:          optionalInt64(req.UserID),
+			Keyword:         &req.Keyword,
+			ArticleIds:      req.ArticleIDs,
+			CategoryName:    &req.CategoryName,
+			SubCategoryName: &req.SubCategoryName,
+			Tags:            req.Tags,
+			Limit:           optionalInt64(int64(req.Limit)),
+			TopK:            optionalInt64(int64(req.TopK)),
+			Mode:            &req.Mode,
+		},
 	}, &resp, rpcclient.CallOptions{Idempotent: true})
 	if err != nil {
 		return client.Result{}, err
 	}
-	items := make([]any, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		chunks := make([]any, 0, len(it.MatchedChunks))
-		for _, chunk := range it.MatchedChunks {
+	data := resp.GetData()
+	items := make([]any, 0, len(data.GetItems()))
+	for _, it := range data.GetItems() {
+		chunks := make([]any, 0, len(it.GetMatchedChunks()))
+		for _, chunk := range it.GetMatchedChunks() {
 			chunks = append(chunks, map[string]any{
-				"article_id":  chunk.ArticleId,
-				"title":       chunk.Title,
-				"chunk_index": int64(chunk.ChunkIndex),
-				"score":       chunk.Score,
-				"content":     chunk.Content,
+				"article_id":  chunk.GetArticleId(),
+				"title":       chunk.GetTitle(),
+				"chunk_index": chunk.GetChunkIndex(),
+				"score":       chunk.GetScore(),
+				"content":     chunk.GetContent(),
 			})
 		}
 		items = append(items, map[string]any{
-			"article_id":     it.ArticleId,
-			"vector_score":   it.VectorScore,
-			"reason":         it.Reason,
+			"article_id":     it.GetArticleId(),
+			"vector_score":   it.GetVectorScore(),
+			"reason":         it.GetReason(),
 			"matched_chunks": chunks,
 		})
 	}
@@ -136,12 +147,13 @@ func (c *FastapiClient) searchWeightsGRPC(ctx context.Context) (search.SearchWei
 	if err != nil {
 		return search.SearchWeights{}, err
 	}
-	items := make([]any, 0, len(resp.Weights))
-	for _, w := range resp.Weights {
+	data := resp.GetData()
+	items := make([]any, 0, len(data.GetWeights()))
+	for _, w := range data.GetWeights() {
 		items = append(items, map[string]any{
-			"key":         w.Key,
-			"value":       w.Value,
-			"description": w.Description,
+			"key":         w.GetKey(),
+			"value":       w.GetValue(),
+			"description": w.GetDescription(),
 		})
 	}
 	return parseSearchWeights(map[string]any{"weights": items})
@@ -154,7 +166,7 @@ func (c *FastapiClient) searchScriptGRPC(ctx context.Context) (search.SearchScri
 	if err != nil {
 		return search.SearchScript{}, err
 	}
-	return parseSearchScript(map[string]any{"es_script": resp.EsScript})
+	return parseSearchScript(map[string]any{"es_script": resp.GetData().GetEsScript()})
 }
 
 // searchScriptParamsGRPC 通过 gRPC 拉取脚本参数映射并复用原解析校验逻辑
@@ -164,12 +176,13 @@ func (c *FastapiClient) searchScriptParamsGRPC(ctx context.Context) (search.Scri
 	if err != nil {
 		return nil, err
 	}
-	items := make([]any, 0, len(resp.ScriptParams))
-	for _, p := range resp.ScriptParams {
+	data := resp.GetData()
+	items := make([]any, 0, len(data.GetScriptParams()))
+	for _, p := range data.GetScriptParams() {
 		items = append(items, map[string]any{
-			"weight_key":  p.WeightKey,
-			"param_name":  p.ParamName,
-			"description": p.Description,
+			"weight_key":  p.GetWeightKey(),
+			"param_name":  p.GetParamName(),
+			"description": p.GetDescription(),
 		})
 	}
 	return parseSearchScriptParams(map[string]any{"script_params": items})

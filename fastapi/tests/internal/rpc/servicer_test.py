@@ -7,7 +7,6 @@ import pytest
 from pydantic import ValidationError
 
 import app.internal.rpc.servicer as servicer_mod
-
 from app.core.errors import BusinessException
 from app.internal.rpc import (
     AiInternalServicer,
@@ -103,24 +102,26 @@ async def test_enhance_vector_maps_request_and_response_fields() -> None:
 
     resp = await servicer.EnhanceVector(
         pb2.EnhanceVectorRequest(
-            user_id=7,
-            keyword="gRPC",
-            article_ids=[11, 12],
-            category_name="后端",
-            sub_category_name="架构",
-            tags=["rpc"],
-            limit=20,
-            top_k=30,
-            mode="hybrid",
+            body=pb2.VectorSearchEnhanceReq(
+                user_id=7,
+                keyword="gRPC",
+                article_ids=[11, 12],
+                category_name="后端",
+                sub_category_name="架构",
+                tags=["rpc"],
+                limit=20,
+                top_k=30,
+                mode="hybrid",
+            )
         ),
         ctx,
     )
 
-    assert resp.items[0].article_id == 11
-    assert resp.items[0].vector_score == pytest.approx(0.92)
-    assert resp.items[0].matched_chunks[0].chunk_index == 2
-    assert resp.items[0].matched_chunks[0].content == "正文片段"
-    assert resp.items[1].matched_chunks == []
+    assert resp.data.items[0].article_id == 11
+    assert resp.data.items[0].vector_score == pytest.approx(0.92)
+    assert resp.data.items[0].matched_chunks[0].chunk_index == 2
+    assert resp.data.items[0].matched_chunks[0].content == "正文片段"
+    assert resp.data.items[1].matched_chunks == []
     req = service.enhance.call_args.args[0]
     assert req.userId == 7 and req.articleIds == [11, 12] and req.topK == 30
     assert req.categoryName == "后端" and req.subCategoryName == "架构"
@@ -135,20 +136,22 @@ async def test_enhance_graph_maps_relations_tags_and_paths() -> None:
 
     resp = await servicer.EnhanceGraph(
         pb2.EnhanceGraphRequest(
-            user_id=8,
-            keyword="图谱",
-            article_ids=[21],
-            limit=10,
-            mode="keyword",
+            body=pb2.GraphSearchEnhanceReq(
+                user_id=8,
+                keyword="图谱",
+                article_ids=[21],
+                limit=10,
+                mode="keyword",
+            )
         ),
         ctx,
     )
 
-    assert resp.items[0].article_id == 21
-    assert resp.items[0].graph_score == pytest.approx(0.75)
-    assert resp.items[0].relations[0].name == "Go"
-    assert list(resp.items[0].matched_tags) == ["Go", "微服务"]
-    assert list(resp.items[0].matched_paths) == ["u-Go-a"]
+    assert resp.data.items[0].article_id == 21
+    assert resp.data.items[0].graph_score == pytest.approx(0.75)
+    assert resp.data.items[0].relations[0].name == "Go"
+    assert list(resp.data.items[0].matched_tags) == ["Go", "微服务"]
+    assert list(resp.data.items[0].matched_paths) == ["u-Go-a"]
 
 
 @pytest.mark.anyio
@@ -176,11 +179,11 @@ async def test_algorithm_methods_return_weights_script_and_params() -> None:
     s = await servicer.GetSearchScript(pb2.GetSearchScriptRequest(), ctx)
     p = await servicer.GetSearchScriptParams(pb2.GetSearchScriptParamsRequest(), ctx)
 
-    assert w.weights[0].key == "es_score_weight" and w.weights[
+    assert w.data.weights[0].key == "es_score_weight" and w.data.weights[
         0
     ].value == pytest.approx(1.2)
-    assert s.es_script == "return doc['a'].value"
-    assert p.script_params[0].param_name == "esW"
+    assert s.data.es_script == "return doc['a'].value"
+    assert p.data.script_params[0].param_name == "esW"
 
 
 @pytest.mark.anyio
@@ -209,7 +212,10 @@ async def test_business_exception_maps_to_expected_grpc_code(
 
     with pytest.raises(_AbortError):
         await servicer.EnhanceVector(
-            pb2.EnhanceVectorRequest(keyword="k", article_ids=[1]), ctx
+            pb2.EnhanceVectorRequest(
+                body=pb2.VectorSearchEnhanceReq(keyword="k", article_ids=[1])
+            ),
+            ctx,
         )
 
     assert ctx.code == expected_grpc
@@ -225,7 +231,10 @@ async def test_unexpected_and_validation_errors_map_to_internal_and_invalid_argu
     ctx1 = _FakeContext()
     with pytest.raises(_AbortError):
         await SearchInternalServicer(vector_service=bad).EnhanceVector(
-            pb2.EnhanceVectorRequest(keyword="k", article_ids=[1]), ctx1
+            pb2.EnhanceVectorRequest(
+                body=pb2.VectorSearchEnhanceReq(keyword="k", article_ids=[1])
+            ),
+            ctx1,
         )
     assert ctx1.code == grpc.StatusCode.INTERNAL
 
@@ -240,7 +249,10 @@ async def test_unexpected_and_validation_errors_map_to_internal_and_invalid_argu
     ctx2 = _FakeContext()
     with pytest.raises(_AbortError):
         await SearchInternalServicer(vector_service=invalid).EnhanceVector(
-            pb2.EnhanceVectorRequest(keyword="k", article_ids=[1]), ctx2
+            pb2.EnhanceVectorRequest(
+                body=pb2.VectorSearchEnhanceReq(keyword="k", article_ids=[1])
+            ),
+            ctx2,
         )
     assert ctx2.code == grpc.StatusCode.INVALID_ARGUMENT
 

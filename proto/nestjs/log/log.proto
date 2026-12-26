@@ -16,9 +16,9 @@ service LogInternalService {
   rpc GetCalledCount(GetCalledCountRequest) returns (GetCalledCountResponse);
   // SyncArticleLogs 对应内部 HTTP 接口：GET /article-logs/internal/sync（只读幂等，允许瞬时故障回退 HTTP）
   rpc SyncArticleLogs(SyncArticleLogsRequest) returns (SyncArticleLogsResponse);
-  // GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+  // GetSearchHistory 对应内部 HTTP 接口：GET /article-logs/internal/search-history/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetSearchHistory(GetSearchHistoryRequest) returns (GetSearchHistoryResponse);
-  // GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/:user_id（只读幂等，允许瞬时故障回退 HTTP）
+  // GetArticleViewDistribution 对应内部 HTTP 接口：GET /article-logs/internal/view-distribution/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetArticleViewDistribution(GetArticleViewDistributionRequest) returns (GetArticleViewDistributionResponse);
   // GetSearchKeywords 对应内部 HTTP 接口：GET /article-logs/internal/search-keywords（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetSearchKeywords(GetSearchKeywordsRequest) returns (GetSearchKeywordsResponse);
@@ -48,13 +48,13 @@ message SyncArticleLogsRequest {
   string limit = 2 [json_name = "limit"];
 }
 
-// GetSearchHistory 强类型请求参数（GET /article-logs/internal/search-history/:user_id）
+// GetSearchHistory 强类型请求参数（GET /article-logs/internal/search-history/{user_id}）
 message GetSearchHistoryRequest {
   // path 参数 user_id
   string user_id = 1 [json_name = "user_id"];
 }
 
-// GetArticleViewDistribution 强类型请求参数（GET /article-logs/internal/view-distribution/:user_id）
+// GetArticleViewDistribution 强类型请求参数（GET /article-logs/internal/view-distribution/{user_id}）
 message GetArticleViewDistributionRequest {
   // path 参数 user_id
   string user_id = 1 [json_name = "user_id"];
@@ -95,13 +95,13 @@ message SyncArticleLogsResponse {
   SyncArticleLogsData data = 1 [json_name = "data"];
 }
 
-// GetSearchHistory 强类型响应（GET /article-logs/internal/search-history/:user_id，成功直接返回 data）
+// GetSearchHistory 强类型响应（GET /article-logs/internal/search-history/{user_id}，成功直接返回 data）
 message GetSearchHistoryResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   GetSearchHistoryData data = 1 [json_name = "data"];
 }
 
-// GetArticleViewDistribution 强类型响应（GET /article-logs/internal/view-distribution/:user_id，成功直接返回 data）
+// GetArticleViewDistribution 强类型响应（GET /article-logs/internal/view-distribution/{user_id}，成功直接返回 data）
 message GetArticleViewDistributionResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   GetArticleViewDistributionData data = 1 [json_name = "data"];

@@ -1723,7 +1723,7 @@
           <span class="dot ok"></span>FastAPI 服务
         </button>
       </div>
-      <div class="mode-switch" id="modeSwitch" title="外部模式走网关地址，内部模式直连 localhost 对应服务端口（配合 ./mix dev seq 使用）">
+      <div class="mode-switch" id="modeSwitch" title="外部模式只展示非 internal 接口并走网关地址；内部模式只展示 /<资源>/internal/* 接口，直连 localhost 对应服务端口并携带内部令牌（配合 ./mix dev seq 使用）">
         <button type="button" class="active" data-mode="external">外部接口</button>
         <button type="button" data-mode="internal">内部接口</button>
       </div>
@@ -2120,6 +2120,36 @@
           }, 300);
         }
 
+        // 内部 HTTP 接口路径统一形如 /<资源>/internal/...，与四服务内部令牌约定一致
+        function isInternalPath(path) {
+          return /^\/[^/]+\/internal(?:\/|$)/.test(path || "");
+        }
+
+        // 按模式过滤 OpenAPI 路径与顶层 tags：外部模式排除内部接口，内部模式只保留内部接口
+        function filterSpecByMode(spec, mode) {
+          var filteredPaths = {};
+          var usedTags = {};
+          var wantInternal = mode === "internal";
+          Object.keys((spec && spec.paths) || {}).forEach(function (path) {
+            if (isInternalPath(path) !== wantInternal) return;
+            filteredPaths[path] = spec.paths[path];
+            Object.keys(spec.paths[path]).forEach(function (method) {
+              var op = spec.paths[path][method];
+              if (op && Array.isArray(op.tags)) {
+                op.tags.forEach(function (t) { usedTags[t] = true; });
+              }
+            });
+          });
+          var next = Object.assign({}, spec, { paths: filteredPaths });
+          if (Array.isArray(spec.tags) && spec.tags.length > 0) {
+            next.tags = spec.tags.filter(function (tag) {
+              var name = typeof tag === "string" ? tag : tag && tag.name;
+              return name && usedTags[name];
+            });
+          }
+          return next;
+        }
+
         // 加载/刷新 Swagger UI
         function loadSpec(url) {
           window.scrollTo(0, 0);
@@ -2141,7 +2171,7 @@
           // 规范统一经 fetchSpec 注入公共请求头声明，Swagger UI 与 Markdown 导出共用同一份定义
           fetchSpec(url)
             .then(function (spec) {
-              var displaySpec = spec;
+              var displaySpec = filterSpecByMode(spec, currentMode);
               if (currentMode === "internal") {
                 var match = /\/swagger\/([^.]+)\.json/.exec(url);
                 var service = match ? match[1] : null;
@@ -2522,7 +2552,7 @@
             services.map(function (service) {
               return fetchSpec(service.url)
                 .then(function (spec) {
-                  return { name: service.name, spec: spec };
+                  return { name: service.name, spec: filterSpecByMode(spec, currentMode) };
                 })
                 .catch(function (error) {
                   return { name: service.name, error: error };

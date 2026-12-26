@@ -261,29 +261,29 @@
 
 #### GoZero 服务（端口 8082）
 
-| 项目     | 说明                                              |
-| -------- | ------------------------------------------------- |
-| 框架     | GoZero                                            |
+| 项目     | 说明                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| 框架     | GoZero                                                                                          |
 | 数据库   | MySQL（`chat_messages`、`realtime_user_cursors`、`user_notifications`、`realtime_connections`） |
-| 搜索引擎 | ElasticSearch（文章搜索）                         |
-| 实时通信 | WebSocket（用户聊天）/ SSE（消息通知）            |
-| 注册中心 | Nacos                                             |
-| 构建工具 | Go Modules                                        |
-| 主要功能 | 文章搜索引擎、ES 数据同步、用户实时聊天、文章发布与用户互动通知、连接审计 |
-| 代码位置 | `gozero/`                                         |
+| 搜索引擎 | ElasticSearch（文章搜索）                                                                       |
+| 实时通信 | WebSocket（用户聊天）/ SSE（消息通知）                                                          |
+| 注册中心 | Nacos                                                                                           |
+| 构建工具 | Go Modules                                                                                      |
+| 主要功能 | 文章搜索引擎、ES 数据同步、用户实时聊天、文章发布与用户互动通知、连接审计                       |
+| 代码位置 | `gozero/`                                                                                       |
 
 #### NestJS 服务（端口 8083）
 
-| 项目     | 说明                                                                                                 |
-| -------- | ---------------------------------------------------------------------------------------------------- |
-| 框架     | NestJS + Fastify                                                                                     |
-| 数据库   | MySQL（TypeORM `user_table_settings`、`oss_object`、`download`、`oauth2`、`task`、`verification_code`）、MongoDB（Mongoose 文章日志/API 日志/日志删除墓碑） |
-| 缓存     | Redis（ioredis）                                                                                     |
-| 消息队列 | RabbitMQ                                                                                             |
-| 注册中心 | Nacos                                                                                                |
-| 运行时   | Node.js / Bun                                                                                        |
+| 项目     | 说明                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 框架     | NestJS + Fastify                                                                                                                                                  |
+| 数据库   | MySQL（TypeORM `user_table_settings`、`oss_object`、`download`、`oauth2`、`task`、`verification_code`）、MongoDB（Mongoose 文章日志/API 日志/日志删除墓碑）       |
+| 缓存     | Redis（ioredis）                                                                                                                                                  |
+| 消息队列 | RabbitMQ                                                                                                                                                          |
+| 注册中心 | Nacos                                                                                                                                                             |
+| 运行时   | Node.js / Bun                                                                                                                                                     |
 | 主要功能 | 文章/API 操作日志、Word/PDF 下载、文件上传（OSS）、GitHub/Google OAuth 登录、日志清理定时任务、审计记录（验证码发送/OAuth2 回调/下载/任务执行）消费和服务测试接口 |
-| 代码位置 | `nestjs/`                                                                                            |
+| 代码位置 | `nestjs/`                                                                                                                                                         |
 
 NestJS 模块按职责划分为四个顶层聚合：
 
@@ -296,15 +296,15 @@ NestJS 模块按职责划分为四个顶层聚合：
 
 #### FastAPI 服务（端口 8084）
 
-| 项目     | 说明                                                                                                                                                                                                                                     |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 框架     | FastAPI + SQLAlchemy（MySQL、ClickHouse 异步 ORM）                                                                                                                                                                                       |
-| 数据库   | MySQL（SQLAlchemy，ai_call/ai_history/ai_user_summary/ai_user_config/mcp_server_config 表）、ClickHouse（SQLAlchemy ORM 数仓分析）、PostgreSQL + pgvector（RAG 向量存储）、Neo4j（NeoModel 异步 OGM 知识图谱）                                                  |
-| 消息队列 | RabbitMQ                                                                                                                                                                                                                                 |
-| 注册中心 | Nacos                                                                                                                                                                                                                                    |
-| 运行时   | Python 3.12+                                                                                                                                                                                                                             |
+| 项目     | 说明                                                                                                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 框架     | FastAPI + SQLAlchemy（MySQL、ClickHouse 异步 ORM）                                                                                                                                                                                                        |
+| 数据库   | MySQL（SQLAlchemy，ai_call/ai_history/ai_user_summary/ai_user_config/mcp_server_config 表）、ClickHouse（SQLAlchemy ORM 数仓分析）、PostgreSQL + pgvector（RAG 向量存储）、Neo4j（NeoModel 异步 OGM 知识图谱）                                            |
+| 消息队列 | RabbitMQ                                                                                                                                                                                                                                                  |
+| 注册中心 | Nacos                                                                                                                                                                                                                                                     |
+| 运行时   | Python 3.12+                                                                                                                                                                                                                                              |
 | 主要功能 | 数据分析与统计、RAG 文章检索增强、Neo4j 知识图谱（NeoModel OGM）、AI Agent（SQL/MongoDB/向量搜索/图谱查询/MCP 扩展工具）、多模型（GPT/Gemini/GLM/DeepSeek/Claude/Qwen）、AI 调用记录审计、LangSmith LLM 链路追踪、Agent 上下文压缩（预算裁剪 + 记忆摘要） |
-| 代码位置 | `fastapi/`                                                                                                                                                                                                                               |
+| 代码位置 | `fastapi/`                                                                                                                                                                                                                                                |
 
 #### Apache APISIX 网关（端口 8080）
 
@@ -376,12 +376,12 @@ NestJS 模块按职责划分为四个顶层聚合：
 
 Prometheus 通过静态配置抓取四个服务的指标端点，抓取间隔 15 秒，按 `service` 标签区分来源：
 
-| 服务    | 指标端点               | 端口 | 说明                                                         |
-| ------- | ---------------------- | ---- | ------------------------------------------------------------ |
+| 服务    | 指标端点               | 端口 | 说明                                                                     |
+| ------- | ---------------------- | ---- | ------------------------------------------------------------------------ |
 | Spring  | `/actuator/prometheus` | 9101 | Micrometer Prometheus 注册表，设置 `METRICS_ENABLED=true` 启用，默认关闭 |
-| GoZero  | `/metrics`             | 9102 | go-zero 内置 Prometheus 服务                                 |
-| NestJS  | `/metrics`             | 9103 | `prom-client`，随 `OTEL_ENABLED` 启用 |
-| FastAPI | `/metrics`             | 9104 | `prometheus_client`，随 `OTEL_ENABLED` 启用                  |
+| GoZero  | `/metrics`             | 9102 | go-zero 内置 Prometheus 服务                                             |
+| NestJS  | `/metrics`             | 9103 | `prom-client`，随 `OTEL_ENABLED` 启用                                    |
+| FastAPI | `/metrics`             | 9104 | `prometheus_client`，随 `OTEL_ENABLED` 启用                              |
 
 指标端口由各服务的 `METRICS_PORT` 控制（GoZero 为 `PROMETHEUS_PORT`），Compose 中只 `expose` 给容器网络，不映射宿主机端口。
 
@@ -1075,12 +1075,12 @@ pytest tests/core/auth/test_internal_token.py
 
 `./mix coverage [service...]` 在运行单元测试的同时生成覆盖率报告并校验覆盖率门禁（底层 `scripts/quality/coverage.sh` 与 `scripts/quality/coverage-gate.py`，省略服务名时统计 spring、gozero、nestjs、fastapi），脚本整体退出码：`0` 全部通过、`1` 测试失败或覆盖率未达标、`2` 有服务因工具缺失被跳过（`CI_STRICT=1` 时跳过按失败返回 `1`；与 `./mix test` 本地跳过返回 `0` 不同，`./mix coverage` 本地跳过返回 `2`，避免未验证覆盖率却拿到退出码 0）。门禁默认要求**行/语句覆盖率不低于 80%、分支覆盖率不低于 70%**（GoZero 语句覆盖率来自 Go 原生 `go cover`，分支覆盖率通过第三方工具 `go-bcov` 从 coverage profile 与 AST 计算 `if`/基础 `switch` 分支），阈值可通过 `COVERAGE_MIN_LINE` / `COVERAGE_MIN_BRANCH` 临时调整；未达标时命令以非 0 退出，CI 的 quality job 会直接阻断。**报告清理规则**：每次运行都会重新生成报告，本地四个服务在算完覆盖率后**统一自动删除**覆盖率报告目录（无论门禁通过或未通过；Spring `target/site/jacoco`、GoZero `gozero/app/coverage/`、NestJS `coverage/`、FastAPI `coverage/`），不在磁盘残留。CI 环境（`CI_STRICT=1` 或 `CI=true`）保留报告给 `upload-artifact` 上传；本地排查想看 HTML 缺失行时可设置 `COVERAGE_KEEP_REPORT=1` 保留报告。本地使用 GoZero 分支覆盖率需先安装插件：`go install github.com/alx99/go-bcov@v1.0.4`。
 
-| 服务    | 工具                                        | 覆盖率口径              | 报告产物                                                                             |
-| ------- | ------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
-| Spring  | JaCoCo Maven Plugin（配置在 `spring/pom.xml`） | 行 + 分支               | `spring/target/site/jacoco/index.html`、`jacoco.xml`                                 |
-| GoZero  | Go 内置 `cover` + `go-bcov`（第三方） | 语句覆盖 + `if`/基础 `switch` 分支 | `gozero/app/coverage/index.html`、`coverage.out`、`coverage-branch.xml`、`coverage.xml`（Cobertura，供 `diff-cover` 使用），全部统一放在 `gozero/app/coverage/` 目录内 |
-| NestJS  | Jest 内置 Istanbul                          | 语句 + 分支 + 函数      | `nestjs/coverage/index.html`、`coverage-final.json`、`cobertura-coverage.xml`                  |
-| FastAPI | pytest-cov（dev 依赖，配置在 `pyproject.toml`） | 行 + 分支（`--cov-branch`） | 终端缺失行报告、`fastapi/coverage/index.html`、`fastapi/coverage/coverage.xml`（统一放在 `fastapi/coverage/` 目录内）                 |
+| 服务    | 工具                                            | 覆盖率口径                         | 报告产物                                                                                                                                                               |
+| ------- | ----------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring  | JaCoCo Maven Plugin（配置在 `spring/pom.xml`）  | 行 + 分支                          | `spring/target/site/jacoco/index.html`、`jacoco.xml`                                                                                                                   |
+| GoZero  | Go 内置 `cover` + `go-bcov`（第三方）           | 语句覆盖 + `if`/基础 `switch` 分支 | `gozero/app/coverage/index.html`、`coverage.out`、`coverage-branch.xml`、`coverage.xml`（Cobertura，供 `diff-cover` 使用），全部统一放在 `gozero/app/coverage/` 目录内 |
+| NestJS  | Jest 内置 Istanbul                              | 语句 + 分支 + 函数                 | `nestjs/coverage/index.html`、`coverage-final.json`、`cobertura-coverage.xml`                                                                                          |
+| FastAPI | pytest-cov（dev 依赖，配置在 `pyproject.toml`） | 行 + 分支（`--cov-branch`）        | 终端缺失行报告、`fastapi/coverage/index.html`、`fastapi/coverage/coverage.xml`（统一放在 `fastapi/coverage/` 目录内）                                                  |
 
 排除项与统计目标：
 
@@ -1459,45 +1459,45 @@ pytest tests/core/auth/test_internal_token.py
 
 Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 PowerShell 版本。
 
-| 脚本                        | 位置                   | 功能                                                                                              | 适用系统            |
-| --------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------- |
-| `mix`                       | 项目根目录             | 便捷启动器，用于快速调用 scripts/ 下的脚本，含 `skeleton` 最小目录生成命令                        | Linux/macOS         |
-| `skeleton.sh`               | scripts/tools/         | 生成仅含编排配置与四个服务 `.env.docker` 的最小可运行目录，不含源码与 yaml                        | Linux/macOS         |
-| `run_multi.sh`              | scripts/dev/           | 使用 tmux 多窗格布局启动所有服务（推荐）                                                          | Linux/macOS         |
-| `run.sh`                    | scripts/dev/           | 使用 tmux 顺序窗口模式启动所有服务                                                                | Linux/macOS         |
-| `stop.sh`                   | scripts/dev/           | 停止所有 tmux 服务                                                                                | Linux/macOS         |
-| `setup.sh`                  | scripts/dev/           | 环境初始化和依赖安装                                                                              | Linux/macOS         |
-| `build.sh`                  | scripts/build/         | 编译所有服务到 dist/ 目录                                                                         | Linux/macOS         |
-| `dist-control.sh`           | scripts/build/         | 管理打包后的分布式服务（支持服务指定）                                                            | Linux/macOS         |
-| `docker-services.sh`        | scripts/docker/        | 创建、启动、停止和清理基础中间件容器（读取根目录 `.env`，自动安装 ES IK 分词器）                  | Linux/macOS         |
-| `docker-compose-up.sh`      | scripts/docker/        | 使用 Docker Compose 启动应用服务                                                                  | Linux/macOS         |
-| `docker-compose-down.sh`    | scripts/docker/        | 使用 Docker Compose 停止应用服务                                                                  | Linux/macOS         |
-| `build_and_run_services.sh` | scripts/docker/        | 构建并运行服务容器                                                                                | Linux/macOS         |
-| `docker-push-images.sh`     | scripts/docker/        | 将已构建的 Docker 镜像推送到远程仓库                                                              | Linux/macOS         |
-| `loki-control.sh`           | scripts/observability/ | 独立管理 Loki/Promtail/Prometheus/Grafana/Tempo/Collector 观测栈，并同步 dev/dist 的 OTel 开关    | Linux/macOS         |
-| `otel-env.sh`               | scripts/observability/ | 为 dev/dist 启动的服务注入 OTel 环境变量（Spring 侧自动下载 Java Agent）                          | Linux/macOS         |
-| `render-config.sh`          | gateway/apisix/        | 按 `APISIX_OTEL_ENABLED` 渲染网关配置后启动 APISIX                                                | 容器内              |
-| `gateway-cleanup.sh`        | scripts/gateway/       | 清理其他编排栈占用的网关容器，避免启动冲突                                                        | Linux/macOS         |
-| `swag-init.sh`              | scripts/docs/          | 离线生成四个服务的静态 OpenAPI 文档（不启动服务、不依赖中间件）                                   | Linux/macOS         |
-| `apifox-sync.sh`            | scripts/docs/          | 将各服务 docs/ 下的静态 OpenAPI 文档同步到 Apifox（读取根目录 `.env` 中的令牌）                   | Linux/macOS         |
-| `apifox-check.sh`           | scripts/docs/          | 只读检查 Apifox 项目里接口与数据模型的引用完整性（导出项目快照后与现存模型比对）                  | Linux/macOS         |
-| `apifox-schema-refs.py`     | scripts/docs/          | `apifox-check.sh` 与 `apifox-sync.sh` 自检共用的比对实现，可单独 `--check <快照> --models <清单>` | 有 Python 的环境    |
-| `apifox-readme-sync.sh`     | scripts/docs/          | 将根目录 README.md 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI 的 doc create/update）         | Linux/macOS         |
-| `apifox-grpc-sync.sh`       | scripts/docs/          | `apifox-grpc-sync.mjs` 的 bash 包装，供 `./mix apifox --grpc` 与 CI 统一调用                      | Linux/macOS/Windows |
-| `apifox-grpc-sync.mjs`      | scripts/docs/          | 用 protobufjs 把根 `proto/` 构造为 CustomSpec，经 Apifox 原生 `project-data-sources` 导入为原生 gRPC 模块并回读自检（幂等 PUT/POST 与受控清理） | 有 Node >= 20 与 nestjs 依赖的环境 |
-| `gen-proto.py`              | scripts/codegen/       | 根据 `grpc-rpc-routes.json` 路由映射与四服务 `docs/openapi.json` 自动生成 17 个强类型非搜索 proto（不含仅供 HTTP 调度的 `/task/*`）（原 5 个搜索强类型 proto 保持不变），支持 `--check` 只读校验 | 有 Python 的环境 |
-| `gen-grpc.sh`               | scripts/codegen/       | 先执行 `gen-proto.py` 更新强类型 proto，再生成 Go pb、Python 驼峰 pb/`.pyi`/grpc 桩、Spring 合并描述符集 `internal.protoset` 与 NestJS 单文件描述符模块 `grpcDescriptors.ts`（不复制 `.proto` 镜像，支持 `--service <provider>`），生成代码提交进仓库并由 CI `docs-consistency` 检查 | Linux/macOS/Windows |
-| `goctl-api-init.sh`         | scripts/codegen/       | 生成 GoZero API 代码，参数透传给`genApi.sh`                                                       | Linux/macOS         |
-| `goctl-orm-init.sh`         | scripts/codegen/       | 生成 GoZero ORM 代码，参数透传给`genOrm.sh`                                                       | Linux/macOS         |
-| `checkGenerated.sh`         | gozero/script/goctl/   | 校验 goctl 生成产物是否被人工改动（按`gozero/template`重新生成后比对）                            | Linux/macOS/Windows |
-| `lint.sh`                   | scripts/quality/       | 检查四个服务的代码规范（Spotless/golangci-lint/goctl api format/ESLint/Prettier/Ruff）            | Linux/macOS         |
-| `format.sh`                 | scripts/quality/       | 格式化四个服务的代码（Spotless/golangci-lint/goctl api format/Prettier/Ruff）                     | Linux/macOS         |
-| `test.sh`                   | scripts/quality/       | 运行四个服务的单元测试（支持指定服务）                                                            | Linux/macOS         |
-| `coverage.sh`               | scripts/quality/       | 运行四个服务的单元测试、生成覆盖率报告并校验 80%/70% 覆盖率门禁（支持指定服务与 `COVERAGE_DIFF_BASE` 可选增量检查） | Linux/macOS         |
-| `coverage-gate.py`          | scripts/quality/       | 解析四服务覆盖率报告执行行/分支门禁，并为 GoZero 生成 Cobertura XML（由 `coverage.sh` 调用）      | 有 Python 的环境    |
-| `compile.sh`                | scripts/quality/       | 验证四个服务能否编译通过（只编译，不产出打包目录）                                                | Linux/macOS         |
-| `hooks-init.sh`             | scripts/tools/         | 启用/停用/查看仓库的版本化 Git 提交钩子（`.githooks/`）                                           | Linux/macOS/Windows |
-| `skills-sync.sh`            | scripts/tools/         | 把 skills/ 下所有 mix-\* 技能镜像同步到本机已存在的 Agent 技能目录（读取 `skills-targets.conf`）  | Linux/macOS/Windows |
+| 脚本                        | 位置                   | 功能                                                                                                                                                                                                                                                                                 | 适用系统                           |
+| --------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `mix`                       | 项目根目录             | 便捷启动器，用于快速调用 scripts/ 下的脚本，含 `skeleton` 最小目录生成命令                                                                                                                                                                                                           | Linux/macOS                        |
+| `skeleton.sh`               | scripts/tools/         | 生成仅含编排配置与四个服务 `.env.docker` 的最小可运行目录，不含源码与 yaml                                                                                                                                                                                                           | Linux/macOS                        |
+| `run_multi.sh`              | scripts/dev/           | 使用 tmux 多窗格布局启动所有服务（推荐）                                                                                                                                                                                                                                             | Linux/macOS                        |
+| `run.sh`                    | scripts/dev/           | 使用 tmux 顺序窗口模式启动所有服务                                                                                                                                                                                                                                                   | Linux/macOS                        |
+| `stop.sh`                   | scripts/dev/           | 停止所有 tmux 服务                                                                                                                                                                                                                                                                   | Linux/macOS                        |
+| `setup.sh`                  | scripts/dev/           | 环境初始化和依赖安装                                                                                                                                                                                                                                                                 | Linux/macOS                        |
+| `build.sh`                  | scripts/build/         | 编译所有服务到 dist/ 目录                                                                                                                                                                                                                                                            | Linux/macOS                        |
+| `dist-control.sh`           | scripts/build/         | 管理打包后的分布式服务（支持服务指定）                                                                                                                                                                                                                                               | Linux/macOS                        |
+| `docker-services.sh`        | scripts/docker/        | 创建、启动、停止和清理基础中间件容器（读取根目录 `.env`，自动安装 ES IK 分词器）                                                                                                                                                                                                     | Linux/macOS                        |
+| `docker-compose-up.sh`      | scripts/docker/        | 使用 Docker Compose 启动应用服务                                                                                                                                                                                                                                                     | Linux/macOS                        |
+| `docker-compose-down.sh`    | scripts/docker/        | 使用 Docker Compose 停止应用服务                                                                                                                                                                                                                                                     | Linux/macOS                        |
+| `build_and_run_services.sh` | scripts/docker/        | 构建并运行服务容器                                                                                                                                                                                                                                                                   | Linux/macOS                        |
+| `docker-push-images.sh`     | scripts/docker/        | 将已构建的 Docker 镜像推送到远程仓库                                                                                                                                                                                                                                                 | Linux/macOS                        |
+| `loki-control.sh`           | scripts/observability/ | 独立管理 Loki/Promtail/Prometheus/Grafana/Tempo/Collector 观测栈，并同步 dev/dist 的 OTel 开关                                                                                                                                                                                       | Linux/macOS                        |
+| `otel-env.sh`               | scripts/observability/ | 为 dev/dist 启动的服务注入 OTel 环境变量（Spring 侧自动下载 Java Agent）                                                                                                                                                                                                             | Linux/macOS                        |
+| `render-config.sh`          | gateway/apisix/        | 按 `APISIX_OTEL_ENABLED` 渲染网关配置后启动 APISIX                                                                                                                                                                                                                                   | 容器内                             |
+| `gateway-cleanup.sh`        | scripts/gateway/       | 清理其他编排栈占用的网关容器，避免启动冲突                                                                                                                                                                                                                                           | Linux/macOS                        |
+| `swag-init.sh`              | scripts/docs/          | 离线生成四个服务的静态 OpenAPI 文档（不启动服务、不依赖中间件）                                                                                                                                                                                                                      | Linux/macOS                        |
+| `apifox-sync.sh`            | scripts/docs/          | 将各服务 docs/ 下的静态 OpenAPI 文档同步到 Apifox（读取根目录 `.env` 中的令牌）                                                                                                                                                                                                      | Linux/macOS                        |
+| `apifox-check.sh`           | scripts/docs/          | 只读检查 Apifox 项目里接口与数据模型的引用完整性（导出项目快照后与现存模型比对）                                                                                                                                                                                                     | Linux/macOS                        |
+| `apifox-schema-refs.py`     | scripts/docs/          | `apifox-check.sh` 与 `apifox-sync.sh` 自检共用的比对实现，可单独 `--check <快照> --models <清单>`                                                                                                                                                                                    | 有 Python 的环境                   |
+| `apifox-readme-sync.sh`     | scripts/docs/          | 将根目录 README.md 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI 的 doc create/update）                                                                                                                                                                                            | Linux/macOS                        |
+| `apifox-grpc-sync.sh`       | scripts/docs/          | `apifox-grpc-sync.mjs` 的 bash 包装，供 `./mix apifox --grpc` 与 CI 统一调用                                                                                                                                                                                                         | Linux/macOS/Windows                |
+| `apifox-grpc-sync.mjs`      | scripts/docs/          | 用 protobufjs 把根 `proto/` 构造为 CustomSpec，经 Apifox 原生 `project-data-sources` 导入为原生 gRPC 模块并回读自检（幂等 PUT/POST 与受控清理）                                                                                                                                      | 有 Node >= 20 与 nestjs 依赖的环境 |
+| `gen-proto.py`              | scripts/codegen/       | 直接扫描四服务 `docs/openapi.json` 中带 `/internal/` 路径的内部接口自动生成全部 18 个强类型 proto（含搜索域 5 个 RPC，不含仅供 HTTP 调度的 `/task/*`），已发布 RPC 命名与声明顺序从 proto 快照冻结，无需维护路由登记表，支持 `--check` 只读校验                                      | 有 Python 的环境                   |
+| `gen-grpc.sh`               | scripts/codegen/       | 先执行 `gen-proto.py` 更新强类型 proto，再生成 Go pb、Python 驼峰 pb/`.pyi`/grpc 桩、Spring 合并描述符集 `internal.protoset` 与 NestJS 单文件描述符模块 `grpcDescriptors.ts`（不复制 `.proto` 镜像，支持 `--service <provider>`），生成代码提交进仓库并由 CI `docs-consistency` 检查 | Linux/macOS/Windows                |
+| `goctl-api-init.sh`         | scripts/codegen/       | 生成 GoZero API 代码，参数透传给`genApi.sh`                                                                                                                                                                                                                                          | Linux/macOS                        |
+| `goctl-orm-init.sh`         | scripts/codegen/       | 生成 GoZero ORM 代码，参数透传给`genOrm.sh`                                                                                                                                                                                                                                          | Linux/macOS                        |
+| `checkGenerated.sh`         | gozero/script/goctl/   | 校验 goctl 生成产物是否被人工改动（按`gozero/template`重新生成后比对）                                                                                                                                                                                                               | Linux/macOS/Windows                |
+| `lint.sh`                   | scripts/quality/       | 检查四个服务的代码规范（Spotless/golangci-lint/goctl api format/ESLint/Prettier/Ruff）                                                                                                                                                                                               | Linux/macOS                        |
+| `format.sh`                 | scripts/quality/       | 格式化四个服务的代码（Spotless/golangci-lint/goctl api format/Prettier/Ruff）                                                                                                                                                                                                        | Linux/macOS                        |
+| `test.sh`                   | scripts/quality/       | 运行四个服务的单元测试（支持指定服务）                                                                                                                                                                                                                                               | Linux/macOS                        |
+| `coverage.sh`               | scripts/quality/       | 运行四个服务的单元测试、生成覆盖率报告并校验 80%/70% 覆盖率门禁（支持指定服务与 `COVERAGE_DIFF_BASE` 可选增量检查）                                                                                                                                                                  | Linux/macOS                        |
+| `coverage-gate.py`          | scripts/quality/       | 解析四服务覆盖率报告执行行/分支门禁，并为 GoZero 生成 Cobertura XML（由 `coverage.sh` 调用）                                                                                                                                                                                         | 有 Python 的环境                   |
+| `compile.sh`                | scripts/quality/       | 验证四个服务能否编译通过（只编译，不产出打包目录）                                                                                                                                                                                                                                   | Linux/macOS                        |
+| `hooks-init.sh`             | scripts/tools/         | 启用/停用/查看仓库的版本化 Git 提交钩子（`.githooks/`）                                                                                                                                                                                                                              | Linux/macOS/Windows                |
+| `skills-sync.sh`            | scripts/tools/         | 把 skills/ 下所有 mix-\* 技能镜像同步到本机已存在的 Agent 技能目录（读取 `skills-targets.conf`）                                                                                                                                                                                     | Linux/macOS/Windows                |
 
 #### 服务名称
 
@@ -1913,13 +1913,13 @@ Prometheus 指标端口可通过环境变量覆盖：
 
 **gRPC 指标与告警**：四个服务在接入内部 gRPC 后，除原有 HTTP 客户端指标外还会上报统一的 gRPC Prometheus 指标，同时每次真实 gRPC 客户端尝试会写入 `mix_client_requests_total` / `mix_client_request_duration_seconds`（`method="gRPC"`、`outcome` 为 `success`/`failure`），保证原有 `MixDownstreamFailures` 下游失败告警对 gRPC 链路同样生效：
 
-| 指标名 | 类型 | 标签 | 用途 |
-| --- | --- | --- | --- |
-| `mix_grpc_client_requests_total` | Counter | `target_service`, `rpc_method`, `grpc_code` | 客户端 gRPC 尝试按 RPC 全路径与状态码计数 |
-| `mix_grpc_client_request_duration_seconds` | Histogram | `target_service`, `rpc_method` | 客户端 gRPC 调用耗时分布 |
-| `mix_grpc_fallback_total` | Counter | `target_service`, `rpc_method` | gRPC 回退到 HTTP 的次数 |
-| `mix_grpc_server_requests_total` | Counter | `rpc_method`, `grpc_code` | 服务端按 RPC 全路径与 gRPC 状态码计数（含鉴权失败 `unauthenticated`） |
-| `mix_grpc_server_request_duration_seconds` | Histogram | `rpc_method` | 服务端 gRPC 请求耗时分布 |
+| 指标名                                     | 类型      | 标签                                        | 用途                                                                  |
+| ------------------------------------------ | --------- | ------------------------------------------- | --------------------------------------------------------------------- |
+| `mix_grpc_client_requests_total`           | Counter   | `target_service`, `rpc_method`, `grpc_code` | 客户端 gRPC 尝试按 RPC 全路径与状态码计数                             |
+| `mix_grpc_client_request_duration_seconds` | Histogram | `target_service`, `rpc_method`              | 客户端 gRPC 调用耗时分布                                              |
+| `mix_grpc_fallback_total`                  | Counter   | `target_service`, `rpc_method`              | gRPC 回退到 HTTP 的次数                                               |
+| `mix_grpc_server_requests_total`           | Counter   | `rpc_method`, `grpc_code`                   | 服务端按 RPC 全路径与 gRPC 状态码计数（含鉴权失败 `unauthenticated`） |
+| `mix_grpc_server_request_duration_seconds` | Histogram | `rpc_method`                                | 服务端 gRPC 请求耗时分布                                              |
 
 - Prometheus 新增告警：`MixGrpcDownstreamFailures`（gRPC 失败率 >10% 且 5m 调用 ≥10 次）、`MixGrpcFallbackHigh`（gRPC 回退 HTTP 比例 >20%）、`MixGrpcServerInternalErrors`（服务端 `internal`/`unknown`/`data_loss` 错误率 >5% 且调用 ≥20 次，不含鉴权/参数错误）。规则测试位于 `observability/prometheus/rules.test.yml`，修改规则后需用 `promtool test rules` 验证。
 
@@ -2152,10 +2152,10 @@ APIFOX_PROJECT_ID=你的项目ID
 | `APIFOX_ENDPOINT_OVERWRITE_BEHAVIOR`                                                                                                 | 否             | `AUTO_MERGE`                      | 接口的覆盖策略，取值见下表                                                                                                                                                                            |
 | `APIFOX_SCHEMA_OVERWRITE_BEHAVIOR`                                                                                                   | 否             | `AUTO_MERGE`                      | 数据模型的覆盖策略，取值同上                                                                                                                                                                          |
 | `APIFOX_DELETE_UNMATCHED_RESOURCES`                                                                                                  | 否             | `true`                            | 是否以文档为准删除 Apifox 中多出的接口与数据模型（范围限于该服务的接口目录与数据模型目录，WebSocket 接口不受影响；置 `false` 回到只增量、不清理）                                                     |
-| `APIFOX_GRPC_PROJECT_ID`                                                                                                             | 否             | 回退 `APIFOX_PROJECT_ID`          | `./mix apifox --grpc` 的目标项目 ID，**强烈建议配置为独立的 gRPC（`GRPC`）类型项目**：HTTP 类型项目的左侧接口目录树只显示 HTTP 接口，不展示 `rpcModule` 节点 |
-| `APIFOX_GRPC_BRANCH_ID`                                                                                                              | 否             | 目标项目主分支                    | `./mix apifox --grpc` 的目标分支 ID；留空自动取目标项目主分支，若配置的分支不属于目标项目也会自动回退到主分支                                                 |
-| `APIFOX_GRPC_API_VERSION`                                                                                                            | 否             | `2026-05-28`                      | `./mix apifox --grpc` 调原生 gRPC 导入接口时的 `X-Apifox-Api-Version` 请求头取值                                                                        |
-| `APIFOX_GRPC_DELETE_UNMATCHED_RESOURCES`                                                                                             | 否             | `true`                            | `./mix apifox --grpc` 是否清理已删除 proto 对应的数据源与孤儿 `rpc-modules`（只作用于脚本管理的 proto 数据源；手工 gRPC 模块与 HTTP 接口不受影响）                  |
+| `APIFOX_GRPC_PROJECT_ID`                                                                                                             | 否             | 回退 `APIFOX_PROJECT_ID`          | `./mix apifox --grpc` 的目标项目 ID，**强烈建议配置为独立的 gRPC（`GRPC`）类型项目**：HTTP 类型项目的左侧接口目录树只显示 HTTP 接口，不展示 `rpcModule` 节点                                          |
+| `APIFOX_GRPC_BRANCH_ID`                                                                                                              | 否             | 目标项目主分支                    | `./mix apifox --grpc` 的目标分支 ID；留空自动取目标项目主分支，若配置的分支不属于目标项目也会自动回退到主分支                                                                                         |
+| `APIFOX_GRPC_API_VERSION`                                                                                                            | 否             | `2026-05-28`                      | `./mix apifox --grpc` 调原生 gRPC 导入接口时的 `X-Apifox-Api-Version` 请求头取值                                                                                                                      |
+| `APIFOX_GRPC_DELETE_UNMATCHED_RESOURCES`                                                                                             | 否             | `true`                            | `./mix apifox --grpc` 是否清理已删除 proto 对应的数据源与孤儿 `rpc-modules`（只作用于脚本管理的 proto 数据源；手工 gRPC 模块与 HTTP 接口不受影响）                                                    |
 | `APIFOX_UPDATE_FOLDER_OF_CHANGED_ENDPOINT`                                                                                           | 否             | `true`                            | 是否用文档中的目录信息更新已有接口的所属目录                                                                                                                                                          |
 | `APIFOX_README_DOC_ID`                                                                                                               | 否             | 空                                | `./mix apifox-readme` 的目标 Markdown 文档 ID，配置后为原地更新                                                                                                                                       |
 | `APIFOX_README_DOC_NAME`                                                                                                             | 否             | README 一级标题                   | 创建文档时的名称；更新时只有显式配置才会改名                                                                                                                                                          |
@@ -2250,25 +2250,25 @@ APIFOX_PROJECT_ID=你的项目ID
 
 触发条件：
 
-| 事件                                                                                                                      | 行为                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `push` 到 `prod`，改动任一服务的 `docs/openapi.json`、`docs/openapi.yaml`（GoZero 另含 `gozero/app/docs/websocket.json`） | 只同步「文档真正变了的服务」的**接口与数据模型**，用 `dorny/paths-filter` 判定；`main` 是开发分支，不触发 |
-| `push` 到 `prod`，改动 `README.md`                                                                                        | 只同步**README 文档**（走 Apifox CLI 的 `doc update`），不碰接口                                          |
-| `push` 改动 `scripts/docs/apifox-sync.sh`、`scripts/docs/apifox-schema-refs.py`、本工作流文件                             | 四个服务接口全量重跑一次，避免脚本改动只在本地生效                                                        |
-| `push` 改动 `scripts/docs/apifox-readme-sync.sh`                                                                          | 只重跑 README 同步                                                                                        |
+| 事件                                                                                                                      | 行为                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `push` 到 `prod`，改动任一服务的 `docs/openapi.json`、`docs/openapi.yaml`（GoZero 另含 `gozero/app/docs/websocket.json`） | 只同步「文档真正变了的服务」的**接口与数据模型**，用 `dorny/paths-filter` 判定；`main` 是开发分支，不触发                        |
+| `push` 到 `prod`，改动 `README.md`                                                                                        | 只同步**README 文档**（走 Apifox CLI 的 `doc update`），不碰接口                                                                 |
+| `push` 改动 `scripts/docs/apifox-sync.sh`、`scripts/docs/apifox-schema-refs.py`、本工作流文件                             | 四个服务接口全量重跑一次，避免脚本改动只在本地生效                                                                               |
+| `push` 改动 `scripts/docs/apifox-readme-sync.sh`                                                                          | 只重跑 README 同步                                                                                                               |
 | `push` 到 `prod`，改动 `proto/**`、`scripts/docs/apifox-grpc-sync.sh` 或 `scripts/docs/apifox-grpc-sync.mjs`              | 只重跑 gRPC proto 契约同步（步骤内先 `npm ci --prefix nestjs --ignore-scripts` 提供 `protobufjs`，再执行 `apifox-grpc-sync.sh`） |
-| `workflow_dispatch`                                                                                                       | 可指定服务列表、`dry-run`（只校验不写入）、强制同步 README、强制同步 gRPC proto（`sync_grpc`）            |
-| PR                                                                                                                        | **不触发**：多个 PR 写同一个 Apifox 项目会互相覆盖，只在合并后由 `push` 触发                              |
+| `workflow_dispatch`                                                                                                       | 可指定服务列表、`dry-run`（只校验不写入）、强制同步 README、强制同步 gRPC proto（`sync_grpc`）                                   |
+| PR                                                                                                                        | **不触发**：多个 PR 写同一个 Apifox 项目会互相覆盖，只在合并后由 `push` 触发                                                     |
 
 需要的仓库配置（`Settings → Secrets and variables → Actions`），与本地根目录 `.env` 的 `APIFOX_*` 一一对应：
 
-| 名称                                                                                                                                 | 类型     | 必填     | 对应 `.env` 中的项     | 说明                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `APIFOX_ACCESS_TOKEN`                                                                                                                | Secret   | 是       | `APIFOX_ACCESS_TOKEN`  | 访问令牌，等同账号密码，只能放 Secret                                                                           |
-| `APIFOX_PROJECT_ID`                                                                                                                  | Variable | 是       | `APIFOX_PROJECT_ID`    | 项目 ID，形如 `https://app.apifox.com/project/<项目ID>/xxx`                                                     |
-| `APIFOX_FOLDER_SPRING`<br/>`APIFOX_FOLDER_GOZERO`<br/>`APIFOX_FOLDER_NESTJS`<br/>`APIFOX_FOLDER_FASTAPI`                             | Variable | 否       | 同名                   | 各服务接口目录 ID，留空导入项目根目录                                                                           |
-| `APIFOX_SCHEMA_FOLDER_SPRING`<br/>`APIFOX_SCHEMA_FOLDER_GOZERO`<br/>`APIFOX_SCHEMA_FOLDER_NESTJS`<br/>`APIFOX_SCHEMA_FOLDER_FASTAPI` | Variable | 强烈建议 | 同名                   | 各服务数据模型目录 ID。全量对齐下不配会互删模型导致 `can't resolve reference`；未配置时工作流给出 `::warning::` |
-| `APIFOX_README_DOC_ID`                                                                                                               | Variable | 否       | `APIFOX_README_DOC_ID` | README 目标 Markdown 文档 ID；不配则 README 那一步跳过并提示                                                    |
+| 名称                                                                                                                                 | 类型     | 必填     | 对应 `.env` 中的项       | 说明                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `APIFOX_ACCESS_TOKEN`                                                                                                                | Secret   | 是       | `APIFOX_ACCESS_TOKEN`    | 访问令牌，等同账号密码，只能放 Secret                                                                                 |
+| `APIFOX_PROJECT_ID`                                                                                                                  | Variable | 是       | `APIFOX_PROJECT_ID`      | 项目 ID，形如 `https://app.apifox.com/project/<项目ID>/xxx`                                                           |
+| `APIFOX_FOLDER_SPRING`<br/>`APIFOX_FOLDER_GOZERO`<br/>`APIFOX_FOLDER_NESTJS`<br/>`APIFOX_FOLDER_FASTAPI`                             | Variable | 否       | 同名                     | 各服务接口目录 ID，留空导入项目根目录                                                                                 |
+| `APIFOX_SCHEMA_FOLDER_SPRING`<br/>`APIFOX_SCHEMA_FOLDER_GOZERO`<br/>`APIFOX_SCHEMA_FOLDER_NESTJS`<br/>`APIFOX_SCHEMA_FOLDER_FASTAPI` | Variable | 强烈建议 | 同名                     | 各服务数据模型目录 ID。全量对齐下不配会互删模型导致 `can't resolve reference`；未配置时工作流给出 `::warning::`       |
+| `APIFOX_README_DOC_ID`                                                                                                               | Variable | 否       | `APIFOX_README_DOC_ID`   | README 目标 Markdown 文档 ID；不配则 README 那一步跳过并提示                                                          |
 | `APIFOX_GRPC_PROJECT_ID`                                                                                                             | Variable | 强烈建议 | `APIFOX_GRPC_PROJECT_ID` | gRPC proto 同步的目标项目 ID，须为 `GRPC` 类型项目；不配会回退到 `APIFOX_PROJECT_ID`（HTTP 项目界面不展示 gRPC 模块） |
 
 配置方式（二选一）：
@@ -2434,39 +2434,39 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 
 #### 工作流清单
 
-| 文件                | 作用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 文件                | 作用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`            | 按 `dorny/paths-filter` 计算受影响服务，复用本地 `scripts/quality/lint.sh` / `scripts/quality/compile.sh` / `scripts/quality/coverage.sh`（按 `lint.sh → compile.sh → coverage.sh` 顺序执行，`coverage.sh` 内部含全量单测，不重复跑 `test.sh`）；filter 覆盖生产源码与测试代码，测试代码变更照常触发对应服务门禁，`gozero` 的 `.api`/模板/脚本也保留以校验格式与生成一致性；未变更的服务秒级快速通过（保证 4 个 required check 恒定产出）；`CI_STRICT=1` 把「工具缺失就跳过」升级为失败，避免门禁假绿；覆盖率门禁要求行/语句 80%、分支 70%（GoZero 分支由 `go-bcov` 按固定版本 `GO_BCOV_VERSION` 统计，不做 `@latest` 回退），未达标直接失败并上传 `coverage-<service>` 工件；另设 `docs-consistency` job 调 `./mix swag-check` 校验静态 OpenAPI 产物与代码一致，并调 `./mix client-contracts` 校验内部 Client 路由和方法，防止调用端与服务端契约漂移 |
-| `release.yml`       | 构建并推送 `mix-<service>` 镜像到 GHCR（短 sha / `latest` / semver），用 registry 缓存跨 run 复用；filter 与 Dockerfile 的 COPY 范围对齐，测试代码与不进镜像的源文件（`gozero` 的 `.api`/模板/脚本等）变更不触发构建，并由 `paths-ignore` 让这类 push 连流水线都不启动；导出 `deploy-plan.txt` 供部署侧按服务精准更新；Trivy 扫描结果上传 Security 页（只报告不阻断）                                                                                                                                                                                                |
-| `deploy.yml`        | 自托管 runner（`[self-hosted, linux, x64, deploy]`）把部署目录切到目标 commit，只重建本次变更的服务，失败按服务回滚到上一版本；`gateway/`、`observability/` 有变更时按文件重启命中的容器（不重建业务服务）；部署范围优先级为「手工 `services` 输入 → 上游构建的 `deploy-plan` 工件 → 配置仓库清单」                                                                                                                                                                                                                                                                  |
-| `deploy-config.yml` | 生成最小可运行目录并推送到配置仓库 `mix-web-demo-deploy`，`deploy-manifest.txt` 记录镜像 tag 与重建服务；`push prod` 命中生成范围时跑，另提供 `workflow_call` 供 `release.yml` 手工重建后补写同一源码提交的清单（否则 `Deploy` 反查不到清单会等到超时失败）                                                                                                                                                                                                                                                                                                          |
-| `smoke.yml`         | 手动冒烟：验证 runner 连通、docker/compose 可用、部署目录与 `.env` 就绪                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `apifox-sync.yml`   | `openapi.json` / `openapi.yaml` 与 `README.md` 变更后分别同步接口与 README 到 Apifox，详见 [Apifox 文档同步](#apifox-文档同步)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `notify.yml`        | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_HOST` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                                                                                                                                                                   |
+| `release.yml`       | 构建并推送 `mix-<service>` 镜像到 GHCR（短 sha / `latest` / semver），用 registry 缓存跨 run 复用；filter 与 Dockerfile 的 COPY 范围对齐，测试代码与不进镜像的源文件（`gozero` 的 `.api`/模板/脚本等）变更不触发构建，并由 `paths-ignore` 让这类 push 连流水线都不启动；导出 `deploy-plan.txt` 供部署侧按服务精准更新；Trivy 扫描结果上传 Security 页（只报告不阻断）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `deploy.yml`        | 自托管 runner（`[self-hosted, linux, x64, deploy]`）把部署目录切到目标 commit，只重建本次变更的服务，失败按服务回滚到上一版本；`gateway/`、`observability/` 有变更时按文件重启命中的容器（不重建业务服务）；部署范围优先级为「手工 `services` 输入 → 上游构建的 `deploy-plan` 工件 → 配置仓库清单」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `deploy-config.yml` | 生成最小可运行目录并推送到配置仓库 `mix-web-demo-deploy`，`deploy-manifest.txt` 记录镜像 tag 与重建服务；`push prod` 命中生成范围时跑，另提供 `workflow_call` 供 `release.yml` 手工重建后补写同一源码提交的清单（否则 `Deploy` 反查不到清单会等到超时失败）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `smoke.yml`         | 手动冒烟：验证 runner 连通、docker/compose 可用、部署目录与 `.env` 就绪                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `apifox-sync.yml`   | `openapi.json` / `openapi.yaml` 与 `README.md` 变更后分别同步接口与 README 到 Apifox，详见 [Apifox 文档同步](#apifox-文档同步)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `notify.yml`        | 可重用工作流：把流水线结果渲染成自定义邮件（模板见 `.github/notify/templates/`，渲染与发送见 `.github/notify/send.py`）。`ci.yml` / `release.yml` / `apifox-sync.yml` 失败时发失败邮件，`deploy.yml` 成功与失败各发一封；未配置 `MAIL_HOST` / `MAIL_TO` 时自动跳过，发送失败也不会改写流水线结论                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 #### 需要的仓库配置
 
-| 名称                               | 类型              | 用途                                                                                    |
-| ---------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
-| `DOCKER_IMAGE_PREFIX`              | Variable          | 镜像前缀，形如 `ghcr.io/<owner>/<repo>/`（**以 `/` 结尾**），构建与部署都依赖它         |
-| `DEPLOY_DIR`                       | Variable          | 部署机上的仓库目录（如 `/home/hongch666/mix-web-demo`），必须是 git 仓库且已备好 `.env` |
-| `production`                       | Environment       | `deploy.yml` 的部署环境，可在此配置审批人与保护规则                                     |
-| `APIFOX_ACCESS_TOKEN` / `APIFOX_*` | Secret / Variable | 仅 `apifox-sync.yml` 需要，见 Apifox 章节                                               |
-| `GITHUB_TOKEN`                     | 内置              | 推拉 GHCR 镜像、上传 SARIF、回写基线，无需自建                                          |
-| `MAIL_HOST` / `MAIL_PORT`          | Variable          | 流水线和运行告警邮件的 SMTP 服务器与端口，变量名与 NestJS 的 `mail.*` 配置一致，端口默认 465  |
-| `MAIL_SECURE`                      | Variable          | 是否隐式 SSL，465 填 `true`；留空时按端口自动判断（465 走 SSL，其它端口走 STARTTLS）    |
-| `MAIL_FROM` / `MAIL_FROM_NAME`     | Variable          | 发件地址与 CI 邮件发件人显示名；多数邮箱要求发件地址与登录账号一致                              |
-| `MAIL_TO`                          | Variable          | 收件地址，多个用逗号分隔；留空即关闭全部邮件通知                                        |
-| `MAIL_USERNAME` / `MAIL_PASSWORD`  | Secret            | SMTP 登录账号与授权码（授权码不是登录密码），由 CI 邮件和 Alertmanager 共用                       |
+| 名称                               | 类型              | 用途                                                                                         |
+| ---------------------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
+| `DOCKER_IMAGE_PREFIX`              | Variable          | 镜像前缀，形如 `ghcr.io/<owner>/<repo>/`（**以 `/` 结尾**），构建与部署都依赖它              |
+| `DEPLOY_DIR`                       | Variable          | 部署机上的仓库目录（如 `/home/hongch666/mix-web-demo`），必须是 git 仓库且已备好 `.env`      |
+| `production`                       | Environment       | `deploy.yml` 的部署环境，可在此配置审批人与保护规则                                          |
+| `APIFOX_ACCESS_TOKEN` / `APIFOX_*` | Secret / Variable | 仅 `apifox-sync.yml` 需要，见 Apifox 章节                                                    |
+| `GITHUB_TOKEN`                     | 内置              | 推拉 GHCR 镜像、上传 SARIF、回写基线，无需自建                                               |
+| `MAIL_HOST` / `MAIL_PORT`          | Variable          | 流水线和运行告警邮件的 SMTP 服务器与端口，变量名与 NestJS 的 `mail.*` 配置一致，端口默认 465 |
+| `MAIL_SECURE`                      | Variable          | 是否隐式 SSL，465 填 `true`；留空时按端口自动判断（465 走 SSL，其它端口走 STARTTLS）         |
+| `MAIL_FROM` / `MAIL_FROM_NAME`     | Variable          | 发件地址与 CI 邮件发件人显示名；多数邮箱要求发件地址与登录账号一致                           |
+| `MAIL_TO`                          | Variable          | 收件地址，多个用逗号分隔；留空即关闭全部邮件通知                                             |
+| `MAIL_USERNAME` / `MAIL_PASSWORD`  | Secret            | SMTP 登录账号与授权码（授权码不是登录密码），由 CI 邮件和 Alertmanager 共用                  |
 
 生产部署的 Nacos 参数可以配置在 GitHub **Settings → Environments → production**，也可以由仓库级 Actions Variables 和 Secrets 提供。
 
-| 名称 | 类型 | 用途 |
-| --- | --- | --- |
-| `NACOS_CONFIG_URL` | Variable | 部署机可访问的 Nacos 地址 |
-| `NACOS_CONFIG_GROUP` | Variable | 配置分组，默认 `DEFAULT_GROUP` |
-| `NACOS_CONFIG_NAMESPACE` | Variable | 命名空间 ID，公共命名空间可填 `public` |
-| `NACOS_CONFIG_USERNAME` / `NACOS_CONFIG_PASSWORD` | Secret | Nacos 认证凭证，通过 GitHub 注入时须成对填写 |
+| 名称                                              | 类型     | 用途                                         |
+| ------------------------------------------------- | -------- | -------------------------------------------- |
+| `NACOS_CONFIG_URL`                                | Variable | 部署机可访问的 Nacos 地址                    |
+| `NACOS_CONFIG_GROUP`                              | Variable | 配置分组，默认 `DEFAULT_GROUP`               |
+| `NACOS_CONFIG_NAMESPACE`                          | Variable | 命名空间 ID，公共命名空间可填 `public`       |
+| `NACOS_CONFIG_USERNAME` / `NACOS_CONFIG_PASSWORD` | Secret   | Nacos 认证凭证，通过 GitHub 注入时须成对填写 |
 
 部署脚本按 GitHub 注入的环境变量、部署机 `.env`、`.env.example`、默认值的顺序读取参数。业务配置仍以 Nacos 为来源，部署时导出为临时 `*.env.docker` 文件，结束后清理。
 
@@ -3382,6 +3382,7 @@ NestJS 部分的邮箱登录使用 QQ 邮箱配置发送，需单独配置 QQ �
    ```bash
    npx puppeteer browsers install chrome
    ```
+
 6. 每次 Word/Markdown/PDF 导出都会由 `DownloadService` 向 MySQL `download` 表写入下载记录（文章、用户、格式、成功失败状态与失败摘要），不保存 OSS 链接和对象 key；记录写入失败只记日志，不影响导出返回。
 
 ### AI 说明
@@ -3417,12 +3418,12 @@ Spring 管理 AI 用户身份（`role = 'ai'`），FastAPI 通过 `ai_user_confi
 
 当前分表策略：
 
-| 服务    | 归属表（共 25 张）                                                                                      | 说明                         |
-| ------- | ------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox、sync_event_outbox（共 11 张） | 核心业务数据、通用通知 Outbox |
-| GoZero  | chat_messages、realtime_user_cursors、user_notifications、realtime_connections（共 4 张）               | 聊天消息、实时游标、用户通知与连接审计 |
-| NestJS  | user_table_settings、oss_object、download、oauth2、task、verification_code（共 6 张）                   | 用户表格列设置、OSS 账本与审计记录 |
-| FastAPI | ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config（共 5 张）                                      | AI 对话、调用记录、记忆摘要、模型与 MCP 配置 |
+| 服务    | 归属表（共 25 张）                                                                                                                               | 说明                                         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| Spring  | user、articles、category、sub_category、category_reference、comments、likes、collects、focus、notification_outbox、sync_event_outbox（共 11 张） | 核心业务数据、通用通知 Outbox                |
+| GoZero  | chat_messages、realtime_user_cursors、user_notifications、realtime_connections（共 4 张）                                                        | 聊天消息、实时游标、用户通知与连接审计       |
+| NestJS  | user_table_settings、oss_object、download、oauth2、task、verification_code（共 6 张）                                                            | 用户表格列设置、OSS 账本与审计记录           |
+| FastAPI | ai_call、ai_history、ai_user_summary、ai_user_config、mcp_server_config（共 5 张）                                                               | AI 对话、调用记录、记忆摘要、模型与 MCP 配置 |
 
 > 各服务通过独立的数据库连接配置指向各自的库，DDL 脚本已按服务划分到 `db/mysql/<service>/` 子目录，拆分后只需修改各服务的数据库连接配置即可。
 
@@ -3432,13 +3433,13 @@ GoZero 的 `realtime_user_cursors` 使用自增 `id` 主键与 `uk_user_stream (
 
 审计表只保存调用或操作元数据，不保存验证码明文、对话正文、OAuth 授权码、state、令牌与文件链接；所有审计写入失败只记录日志，不影响主业务响应或任务执行结果。
 
-| 表名 | 归属服务 | 写入位置 | 主要字段与说明 |
-| ---- | -------- | -------- | -------------- |
-| `verification_code` | NestJS | `MailService` / `SmsService` 在邮件或短信**实际发送成功或失败后**调用 `VerificationCodeService.write` | `channel`、`target_hash`（SHA-256）、`target_masked`、`type`、`status`、`fail_reason`；Spring 只负责生成验证码与存 Redis，不再维护验证码审计表 |
-| `ai_call` | FastAPI | `AiCallRecorder` 经 `provide_ai_call_recorder` 依赖注入到统一的 `AiService`，服务 在 `basic_chat`、`with_reference_chat`、`summarize_content`、`chat_send`、`chat_stream` 结束时写入 | `user_id`、`scene`、`provider`、`model`、`streaming`、`status`、`duration_ms`、`input_chars`、`output_chars`、`error_message`；不保存提问与回复正文 |
-| `oauth2` | NestJS | `OAuth2Service` 在 GitHub/Google 回调各结果分支写入，实体为 `oauth2.entity.ts` 的 `OAuth2` | `provider`、`intent`（login/bind）、`user_id`、`success`、`reason`；不保存授权码、state 与令牌 |
-| `download` | NestJS | `DownloadService` 对 Word/Markdown/PDF 导出统一写入，实体为 `download.entity.ts` 的 `Download` | `article_id`、`user_id`、`format`、`status`、`error_message`；不保存 OSS 链接与对象 key |
-| `task` | NestJS（消费维护） | Spring `TokenCleanupTask`、GoZero 定时/手动 ES 同步、FastAPI 定时任务与手动 `/task/*`、NestJS 日志与 OSS 清理统一投递 `task-record-queue`，由 `TaskConsumerService` 消费落库 | `service`、`task_name`、`trigger_type`（scheduled/manual）、`status`、`operator_id`、`started_at`、`finished_at`、`duration_ms`、`error_message`、`detail`、`trace_id` |
+| 表名                | 归属服务           | 写入位置                                                                                                                                                                             | 主要字段与说明                                                                                                                                                         |
+| ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verification_code` | NestJS             | `MailService` / `SmsService` 在邮件或短信**实际发送成功或失败后**调用 `VerificationCodeService.write`                                                                                | `channel`、`target_hash`（SHA-256）、`target_masked`、`type`、`status`、`fail_reason`；Spring 只负责生成验证码与存 Redis，不再维护验证码审计表                         |
+| `ai_call`           | FastAPI            | `AiCallRecorder` 经 `provide_ai_call_recorder` 依赖注入到统一的 `AiService`，服务 在 `basic_chat`、`with_reference_chat`、`summarize_content`、`chat_send`、`chat_stream` 结束时写入 | `user_id`、`scene`、`provider`、`model`、`streaming`、`status`、`duration_ms`、`input_chars`、`output_chars`、`error_message`；不保存提问与回复正文                    |
+| `oauth2`            | NestJS             | `OAuth2Service` 在 GitHub/Google 回调各结果分支写入，实体为 `oauth2.entity.ts` 的 `OAuth2`                                                                                           | `provider`、`intent`（login/bind）、`user_id`、`success`、`reason`；不保存授权码、state 与令牌                                                                         |
+| `download`          | NestJS             | `DownloadService` 对 Word/Markdown/PDF 导出统一写入，实体为 `download.entity.ts` 的 `Download`                                                                                       | `article_id`、`user_id`、`format`、`status`、`error_message`；不保存 OSS 链接与对象 key                                                                                |
+| `task`              | NestJS（消费维护） | Spring `TokenCleanupTask`、GoZero 定时/手动 ES 同步、FastAPI 定时任务与手动 `/task/*`、NestJS 日志与 OSS 清理统一投递 `task-record-queue`，由 `TaskConsumerService` 消费落库         | `service`、`task_name`、`trigger_type`（scheduled/manual）、`status`、`operator_id`、`started_at`、`finished_at`、`duration_ms`、`error_message`、`detail`、`trace_id` |
 
 自动建表：NestJS 四个审计实体通过各自模块的 `TypeOrmModule.forFeature` 注册，`SystemModule` 加载后由 `DatabaseService` 启动时补建缺失表与索引；FastAPI 的 `AiCallRecord` 已加入 `app/lifespan.py` 的 `SQLALCHEMY_MODELS`，随 `create_all` 自动创建 `ai_call` 表与索引。SQL 镜像脚本分别位于 `db/mysql/nestjs/{download,oauth2,task,verification_code}.sql` 与 `db/mysql/fastapi/ai_call.sql`。
 
@@ -3466,16 +3467,16 @@ MySQL 是业务数据的唯一写入源，Elasticsearch、pgvector、Neo4j 与 C
 
 所有消息队列的发送方与接收方都必须各自幂等声明队列，不能依赖对方先启动；队列名与 `durable` 在各服务常量中保持一致。当前不启用死信交换机/死信队列，处理失败按各消费方的重试/丢弃策略记录日志：
 
-| 队列 | 发送方自动声明 | 接收方自动声明 |
-| ---- | -------------- | -------------- |
-| `api-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `apiLogQueue` Bean；FastAPI `RabbitMQClient.send_message_async` 发送前 `declare_queue` | NestJS `RabbitMQModule` |
-| `article-log-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `logQueue` Bean | NestJS `RabbitMQModule` |
-| `task-record-queue` | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `taskRunRecordQueue` Bean；FastAPI 发送前声明 | NestJS `RabbitMQModule` |
-| `notification-event-queue` | Spring `RabbitMQConfig` 声明持久主队列 | GoZero `NewConsumer` 统一声明持久主队列 |
-| `es-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | GoZero `esSyncConsumer` 启动/重试时通过 `common/mq.NewConsumer` 声明持久主队列 |
-| `vector-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
-| `neo4j-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
-| `warehouse-sync-queue` | Spring `RabbitMQConfig` 声明持久主队列 | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
+| 队列                       | 发送方自动声明                                                                                                                                    | 接收方自动声明                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `api-log-queue`            | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `apiLogQueue` Bean；FastAPI `RabbitMQClient.send_message_async` 发送前 `declare_queue` | NestJS `RabbitMQModule`                                                               |
+| `article-log-queue`        | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `logQueue` Bean                                                                        | NestJS `RabbitMQModule`                                                               |
+| `task-record-queue`        | GoZero `NewPublisher` 启动声明；Spring `RabbitMQConfig` 的 `taskRunRecordQueue` Bean；FastAPI 发送前声明                                          | NestJS `RabbitMQModule`                                                               |
+| `notification-event-queue` | Spring `RabbitMQConfig` 声明持久主队列                                                                                                            | GoZero `NewConsumer` 统一声明持久主队列                                               |
+| `es-sync-queue`            | Spring `RabbitMQConfig` 声明持久主队列                                                                                                            | GoZero `esSyncConsumer` 启动/重试时通过 `common/mq.NewConsumer` 声明持久主队列        |
+| `vector-sync-queue`        | Spring `RabbitMQConfig` 声明持久主队列                                                                                                            | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
+| `neo4j-sync-queue`         | Spring `RabbitMQConfig` 声明持久主队列                                                                                                            | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
+| `warehouse-sync-queue`     | Spring `RabbitMQConfig` 声明持久主队列                                                                                                            | FastAPI `SyncEventConsumerManager` 启动/重连时 `declare_sync_topology` 声明持久主队列 |
 
 GoZero 的声明统一收敛在 `common/mq/declarations.go` 的 `topologySpec` 和 `declareTopology`。发送方 `NewPublisher` 声明 `api-log-queue`、`article-log-queue`、`task-record-queue`，消费方 `NewConsumer` 声明通用通知与 ES 同步主队列，并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明。Spring 使用 `QueueBuilder.durable(...).build()` 由 RabbitAdmin 声明队列，NestJS 在 `RabbitMQModule` 声明消费队列，FastAPI 在发送前及监听同步队列时分别声明所需队列。
 

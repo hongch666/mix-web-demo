@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import SpanKind, StatusCode
 from prometheus_client import REGISTRY
 
+import app.internal.rpc.server as server_mod
 from app.core.base import Logger
 from app.core.config import load_config
 from app.core.constants import Messages
@@ -41,7 +42,6 @@ from app.internal.rpc import (
     start_grpc_server,
 )
 from app.internal.schemas import GraphSearchEnhanceResp, VectorSearchEnhanceResp
-import app.internal.rpc.server as server_mod
 
 
 class _FakeTokenUtil:
@@ -93,13 +93,15 @@ async def test_grpc_server_end_to_end_auth_and_business_flow() -> None:
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             stub = pb2_grpc.SearchInternalServiceStub(channel)
-            req = pb2.EnhanceVectorRequest(keyword="gRPC", article_ids=[101])
+            req = pb2.EnhanceVectorRequest(
+                body=pb2.VectorSearchEnhanceReq(keyword="gRPC", article_ids=[101])
+            )
 
             resp = await stub.EnhanceVector(
                 req, metadata=(("internal-token", "Bearer good-token"),)
             )
-            assert resp.items[0].article_id == 101
-            assert resp.items[0].vector_score == pytest.approx(0.81)
+            assert resp.data.items[0].article_id == 101
+            assert resp.data.items[0].vector_score == pytest.approx(0.81)
 
             with pytest.raises(grpc.RpcError) as bad_exc:
                 await stub.EnhanceVector(
@@ -200,10 +202,12 @@ async def test_servicer_registered_directly_on_grpc_server() -> None:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             stub = pb2_grpc.SearchInternalServiceStub(channel)
             resp = await stub.EnhanceVector(
-                pb2.EnhanceVectorRequest(keyword="ok", article_ids=[101]),
+                pb2.EnhanceVectorRequest(
+                    body=pb2.VectorSearchEnhanceReq(keyword="ok", article_ids=[101])
+                ),
                 metadata=(("internal-token", "good-token"),),
             )
-            assert resp.items[0].article_id == 101
+            assert resp.data.items[0].article_id == 101
     finally:
         await server.stop(grace=0)
 
@@ -239,10 +243,12 @@ async def test_server_access_log_switch_controls_only_success_logs(
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             stub = pb2_grpc.SearchInternalServiceStub(channel)
-            req = pb2.EnhanceVectorRequest(keyword="gRPC", article_ids=[101])
+            req = pb2.EnhanceVectorRequest(
+                body=pb2.VectorSearchEnhanceReq(keyword="gRPC", article_ids=[101])
+            )
             md = (("internal-token", "Bearer good-token"),)
             resp = await stub.EnhanceVector(req, metadata=md)
-            assert resp.items[0].article_id == 101
+            assert resp.data.items[0].article_id == 101
 
             vector_service.enhance.side_effect = BusinessException("资源不存在", 404)
             with pytest.raises(grpc.RpcError) as not_found_exc:
@@ -340,7 +346,9 @@ async def test_auth_failure_l12_log_has_category_and_no_token_leak(
             stub = pb2_grpc.SearchInternalServiceStub(channel)
             with pytest.raises(grpc.RpcError) as exc_info:
                 await stub.EnhanceVector(
-                    pb2.EnhanceVectorRequest(keyword="k", article_ids=[1]),
+                    pb2.EnhanceVectorRequest(
+                        body=pb2.VectorSearchEnhanceReq(keyword="k", article_ids=[1])
+                    ),
                     metadata=metadata,
                 )
             assert exc_info.value.code() == grpc.StatusCode.UNAUTHENTICATED
@@ -407,7 +415,9 @@ async def test_contextvars_set_from_metadata_and_reset_after_call(
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             stub = pb2_grpc.SearchInternalServiceStub(channel)
-            req = pb2.EnhanceVectorRequest(keyword="ctx", article_ids=[1])
+            req = pb2.EnhanceVectorRequest(
+                body=pb2.VectorSearchEnhanceReq(keyword="ctx", article_ids=[1])
+            )
             await stub.EnhanceVector(
                 req,
                 metadata=(
@@ -513,10 +523,12 @@ async def test_otel_grpc_propagates_trace_id_and_ends_spans(
             with tp.get_tracer("test").start_as_current_span("client-root") as root:
                 root_tid: int = root.get_span_context().trace_id
                 resp = await stub.EnhanceVector(
-                    pb2.EnhanceVectorRequest(keyword="otel", article_ids=[1]),
+                    pb2.EnhanceVectorRequest(
+                        body=pb2.VectorSearchEnhanceReq(keyword="otel", article_ids=[1])
+                    ),
                     metadata=(("internal-token", "Bearer good-token"),),
                 )
-                assert resp.items[0].article_id == 1
+                assert resp.data.items[0].article_id == 1
     finally:
         client_instr.uninstrument()
         await server.stop(grace=0)
@@ -564,7 +576,11 @@ async def test_otel_auth_abort_ends_server_spans_without_leak() -> None:
             for _ in range(2):
                 with pytest.raises(grpc.RpcError) as exc_info:
                     await stub.EnhanceVector(
-                        pb2.EnhanceVectorRequest(keyword="x", article_ids=[1])
+                        pb2.EnhanceVectorRequest(
+                            body=pb2.VectorSearchEnhanceReq(
+                                keyword="x", article_ids=[1]
+                            )
+                        )
                     )
                 assert exc_info.value.code() == grpc.StatusCode.UNAUTHENTICATED
     finally:
@@ -623,22 +639,28 @@ async def test_create_grpc_server_serves_seven_rpcs_over_wire() -> None:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             ss = pb2_grpc.SearchInternalServiceStub(channel)
             v = await ss.EnhanceVector(
-                pb2.EnhanceVectorRequest(keyword="v", article_ids=[101]), metadata=md
+                pb2.EnhanceVectorRequest(
+                    body=pb2.VectorSearchEnhanceReq(keyword="v", article_ids=[101])
+                ),
+                metadata=md,
             )
             g = await ss.EnhanceGraph(
-                pb2.EnhanceGraphRequest(keyword="g", article_ids=[1]), metadata=md
+                pb2.EnhanceGraphRequest(
+                    body=pb2.GraphSearchEnhanceReq(keyword="g", article_ids=[1])
+                ),
+                metadata=md,
             )
             w = await ss.GetSearchWeights(pb2.GetSearchWeightsRequest(), metadata=md)
             sc = await ss.GetSearchScript(pb2.GetSearchScriptRequest(), metadata=md)
             sp = await ss.GetSearchScriptParams(
                 pb2.GetSearchScriptParamsRequest(), metadata=md
             )
-            assert len(v.items) == 1 and v.items[0].article_id == 101
-            assert g.items == []
+            assert len(v.data.items) == 1 and v.data.items[0].article_id == 101
+            assert g.data.items == []
             assert (
-                w.weights == []
-                and sc.es_script == "return 1"
-                and sp.script_params == []
+                w.data.weights == []
+                and sc.data.es_script == "return 1"
+                and sp.data.script_params == []
             )
 
             ai_stub = ai_pb_grpc.AiInternalServiceStub(channel)
@@ -705,17 +727,23 @@ async def test_production_auto_otel_instrument_access_log_has_traceparent_trace_
                 expected_tid = format(sc.trace_id, "032x")
                 traceparent = f"00-{expected_tid}-{format(sc.span_id, '016x')}-01"
                 resp = await stub.EnhanceVector(
-                    pb2.EnhanceVectorRequest(keyword="otel-auto", article_ids=[1]),
+                    pb2.EnhanceVectorRequest(
+                        body=pb2.VectorSearchEnhanceReq(
+                            keyword="otel-auto", article_ids=[1]
+                        )
+                    ),
                     metadata=(
                         ("internal-token", "Bearer good-token"),
                         ("traceparent", traceparent),
                     ),
                 )
-                assert resp.items[0].article_id == 101
+                assert resp.data.items[0].article_id == 101
 
             with pytest.raises(grpc.RpcError):
                 await stub.EnhanceVector(
-                    pb2.EnhanceVectorRequest(keyword="no-token"),
+                    pb2.EnhanceVectorRequest(
+                        body=pb2.VectorSearchEnhanceReq(keyword="no-token")
+                    ),
                     metadata=(("traceparent", traceparent),),
                 )
     finally:

@@ -21,19 +21,13 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// 图谱增强请求
+// EnhanceGraph 强类型请求参数（POST /graph-search/internal/enhance）
 type EnhanceGraphRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	UserId          int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Keyword         string                 `protobuf:"bytes,2,opt,name=keyword,proto3" json:"keyword,omitempty"`
-	ArticleIds      []int64                `protobuf:"varint,3,rep,packed,name=article_ids,json=articleIds,proto3" json:"article_ids,omitempty"`
-	CategoryName    string                 `protobuf:"bytes,4,opt,name=category_name,json=categoryName,proto3" json:"category_name,omitempty"`
-	SubCategoryName string                 `protobuf:"bytes,5,opt,name=sub_category_name,json=subCategoryName,proto3" json:"sub_category_name,omitempty"`
-	Tags            []string               `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
-	Limit           int32                  `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
-	Mode            string                 `protobuf:"bytes,8,opt,name=mode,proto3" json:"mode,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 原 HTTP JSON 请求体对应的强类型消息
+	Body          *GraphSearchEnhanceReq `protobuf:"bytes,9,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnhanceGraphRequest) Reset() {
@@ -66,280 +60,25 @@ func (*EnhanceGraphRequest) Descriptor() ([]byte, []int) {
 	return file_fastapi_search_search_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *EnhanceGraphRequest) GetUserId() int64 {
+func (x *EnhanceGraphRequest) GetBody() *GraphSearchEnhanceReq {
 	if x != nil {
-		return x.UserId
-	}
-	return 0
-}
-
-func (x *EnhanceGraphRequest) GetKeyword() string {
-	if x != nil {
-		return x.Keyword
-	}
-	return ""
-}
-
-func (x *EnhanceGraphRequest) GetArticleIds() []int64 {
-	if x != nil {
-		return x.ArticleIds
+		return x.Body
 	}
 	return nil
 }
 
-func (x *EnhanceGraphRequest) GetCategoryName() string {
-	if x != nil {
-		return x.CategoryName
-	}
-	return ""
-}
-
-func (x *EnhanceGraphRequest) GetSubCategoryName() string {
-	if x != nil {
-		return x.SubCategoryName
-	}
-	return ""
-}
-
-func (x *EnhanceGraphRequest) GetTags() []string {
-	if x != nil {
-		return x.Tags
-	}
-	return nil
-}
-
-func (x *EnhanceGraphRequest) GetLimit() int32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
-}
-
-func (x *EnhanceGraphRequest) GetMode() string {
-	if x != nil {
-		return x.Mode
-	}
-	return ""
-}
-
-// 图谱关系证据
-type GraphRelation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Score         float64                `protobuf:"fixed64,3,opt,name=score,proto3" json:"score,omitempty"`
-	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GraphRelation) Reset() {
-	*x = GraphRelation{}
-	mi := &file_fastapi_search_search_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GraphRelation) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GraphRelation) ProtoMessage() {}
-
-func (x *GraphRelation) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GraphRelation.ProtoReflect.Descriptor instead.
-func (*GraphRelation) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *GraphRelation) GetType() string {
-	if x != nil {
-		return x.Type
-	}
-	return ""
-}
-
-func (x *GraphRelation) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *GraphRelation) GetScore() float64 {
-	if x != nil {
-		return x.Score
-	}
-	return 0
-}
-
-func (x *GraphRelation) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-// 图谱增强条目
-type GraphEnhanceItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArticleId     int64                  `protobuf:"varint,1,opt,name=article_id,json=articleId,proto3" json:"article_id,omitempty"`
-	GraphScore    float64                `protobuf:"fixed64,2,opt,name=graph_score,json=graphScore,proto3" json:"graph_score,omitempty"`
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	Relations     []*GraphRelation       `protobuf:"bytes,4,rep,name=relations,proto3" json:"relations,omitempty"`
-	MatchedTags   []string               `protobuf:"bytes,5,rep,name=matched_tags,json=matchedTags,proto3" json:"matched_tags,omitempty"`
-	MatchedPaths  []string               `protobuf:"bytes,6,rep,name=matched_paths,json=matchedPaths,proto3" json:"matched_paths,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GraphEnhanceItem) Reset() {
-	*x = GraphEnhanceItem{}
-	mi := &file_fastapi_search_search_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GraphEnhanceItem) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GraphEnhanceItem) ProtoMessage() {}
-
-func (x *GraphEnhanceItem) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GraphEnhanceItem.ProtoReflect.Descriptor instead.
-func (*GraphEnhanceItem) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *GraphEnhanceItem) GetArticleId() int64 {
-	if x != nil {
-		return x.ArticleId
-	}
-	return 0
-}
-
-func (x *GraphEnhanceItem) GetGraphScore() float64 {
-	if x != nil {
-		return x.GraphScore
-	}
-	return 0
-}
-
-func (x *GraphEnhanceItem) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-func (x *GraphEnhanceItem) GetRelations() []*GraphRelation {
-	if x != nil {
-		return x.Relations
-	}
-	return nil
-}
-
-func (x *GraphEnhanceItem) GetMatchedTags() []string {
-	if x != nil {
-		return x.MatchedTags
-	}
-	return nil
-}
-
-func (x *GraphEnhanceItem) GetMatchedPaths() []string {
-	if x != nil {
-		return x.MatchedPaths
-	}
-	return nil
-}
-
-// 图谱增强响应
-type EnhanceGraphResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []*GraphEnhanceItem    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EnhanceGraphResponse) Reset() {
-	*x = EnhanceGraphResponse{}
-	mi := &file_fastapi_search_search_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EnhanceGraphResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EnhanceGraphResponse) ProtoMessage() {}
-
-func (x *EnhanceGraphResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EnhanceGraphResponse.ProtoReflect.Descriptor instead.
-func (*EnhanceGraphResponse) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *EnhanceGraphResponse) GetItems() []*GraphEnhanceItem {
-	if x != nil {
-		return x.Items
-	}
-	return nil
-}
-
-// 向量增强请求
+// EnhanceVector 强类型请求参数（POST /vector-search/internal/enhance）
 type EnhanceVectorRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	UserId          int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Keyword         string                 `protobuf:"bytes,2,opt,name=keyword,proto3" json:"keyword,omitempty"`
-	ArticleIds      []int64                `protobuf:"varint,3,rep,packed,name=article_ids,json=articleIds,proto3" json:"article_ids,omitempty"`
-	CategoryName    string                 `protobuf:"bytes,4,opt,name=category_name,json=categoryName,proto3" json:"category_name,omitempty"`
-	SubCategoryName string                 `protobuf:"bytes,5,opt,name=sub_category_name,json=subCategoryName,proto3" json:"sub_category_name,omitempty"`
-	Tags            []string               `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
-	Limit           int32                  `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
-	TopK            int32                  `protobuf:"varint,8,opt,name=top_k,json=topK,proto3" json:"top_k,omitempty"`
-	Mode            string                 `protobuf:"bytes,9,opt,name=mode,proto3" json:"mode,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 原 HTTP JSON 请求体对应的强类型消息
+	Body          *VectorSearchEnhanceReq `protobuf:"bytes,10,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnhanceVectorRequest) Reset() {
 	*x = EnhanceVectorRequest{}
-	mi := &file_fastapi_search_search_proto_msgTypes[4]
+	mi := &file_fastapi_search_search_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +90,7 @@ func (x *EnhanceVectorRequest) String() string {
 func (*EnhanceVectorRequest) ProtoMessage() {}
 
 func (x *EnhanceVectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[4]
+	mi := &file_fastapi_search_search_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,264 +103,17 @@ func (x *EnhanceVectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnhanceVectorRequest.ProtoReflect.Descriptor instead.
 func (*EnhanceVectorRequest) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{4}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *EnhanceVectorRequest) GetUserId() int64 {
+func (x *EnhanceVectorRequest) GetBody() *VectorSearchEnhanceReq {
 	if x != nil {
-		return x.UserId
-	}
-	return 0
-}
-
-func (x *EnhanceVectorRequest) GetKeyword() string {
-	if x != nil {
-		return x.Keyword
-	}
-	return ""
-}
-
-func (x *EnhanceVectorRequest) GetArticleIds() []int64 {
-	if x != nil {
-		return x.ArticleIds
+		return x.Body
 	}
 	return nil
 }
 
-func (x *EnhanceVectorRequest) GetCategoryName() string {
-	if x != nil {
-		return x.CategoryName
-	}
-	return ""
-}
-
-func (x *EnhanceVectorRequest) GetSubCategoryName() string {
-	if x != nil {
-		return x.SubCategoryName
-	}
-	return ""
-}
-
-func (x *EnhanceVectorRequest) GetTags() []string {
-	if x != nil {
-		return x.Tags
-	}
-	return nil
-}
-
-func (x *EnhanceVectorRequest) GetLimit() int32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
-}
-
-func (x *EnhanceVectorRequest) GetTopK() int32 {
-	if x != nil {
-		return x.TopK
-	}
-	return 0
-}
-
-func (x *EnhanceVectorRequest) GetMode() string {
-	if x != nil {
-		return x.Mode
-	}
-	return ""
-}
-
-// 向量匹配片段
-type VectorMatchedChunk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArticleId     int64                  `protobuf:"varint,1,opt,name=article_id,json=articleId,proto3" json:"article_id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	ChunkIndex    int32                  `protobuf:"varint,3,opt,name=chunk_index,json=chunkIndex,proto3" json:"chunk_index,omitempty"`
-	Score         float64                `protobuf:"fixed64,4,opt,name=score,proto3" json:"score,omitempty"`
-	Content       string                 `protobuf:"bytes,5,opt,name=content,proto3" json:"content,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VectorMatchedChunk) Reset() {
-	*x = VectorMatchedChunk{}
-	mi := &file_fastapi_search_search_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VectorMatchedChunk) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VectorMatchedChunk) ProtoMessage() {}
-
-func (x *VectorMatchedChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VectorMatchedChunk.ProtoReflect.Descriptor instead.
-func (*VectorMatchedChunk) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *VectorMatchedChunk) GetArticleId() int64 {
-	if x != nil {
-		return x.ArticleId
-	}
-	return 0
-}
-
-func (x *VectorMatchedChunk) GetTitle() string {
-	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *VectorMatchedChunk) GetChunkIndex() int32 {
-	if x != nil {
-		return x.ChunkIndex
-	}
-	return 0
-}
-
-func (x *VectorMatchedChunk) GetScore() float64 {
-	if x != nil {
-		return x.Score
-	}
-	return 0
-}
-
-func (x *VectorMatchedChunk) GetContent() string {
-	if x != nil {
-		return x.Content
-	}
-	return ""
-}
-
-// 向量增强条目
-type VectorEnhanceItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArticleId     int64                  `protobuf:"varint,1,opt,name=article_id,json=articleId,proto3" json:"article_id,omitempty"`
-	VectorScore   float64                `protobuf:"fixed64,2,opt,name=vector_score,json=vectorScore,proto3" json:"vector_score,omitempty"`
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	MatchedChunks []*VectorMatchedChunk  `protobuf:"bytes,4,rep,name=matched_chunks,json=matchedChunks,proto3" json:"matched_chunks,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VectorEnhanceItem) Reset() {
-	*x = VectorEnhanceItem{}
-	mi := &file_fastapi_search_search_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VectorEnhanceItem) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VectorEnhanceItem) ProtoMessage() {}
-
-func (x *VectorEnhanceItem) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VectorEnhanceItem.ProtoReflect.Descriptor instead.
-func (*VectorEnhanceItem) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *VectorEnhanceItem) GetArticleId() int64 {
-	if x != nil {
-		return x.ArticleId
-	}
-	return 0
-}
-
-func (x *VectorEnhanceItem) GetVectorScore() float64 {
-	if x != nil {
-		return x.VectorScore
-	}
-	return 0
-}
-
-func (x *VectorEnhanceItem) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-func (x *VectorEnhanceItem) GetMatchedChunks() []*VectorMatchedChunk {
-	if x != nil {
-		return x.MatchedChunks
-	}
-	return nil
-}
-
-// 向量增强响应
-type EnhanceVectorResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []*VectorEnhanceItem   `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EnhanceVectorResponse) Reset() {
-	*x = EnhanceVectorResponse{}
-	mi := &file_fastapi_search_search_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EnhanceVectorResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EnhanceVectorResponse) ProtoMessage() {}
-
-func (x *EnhanceVectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EnhanceVectorResponse.ProtoReflect.Descriptor instead.
-func (*EnhanceVectorResponse) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *EnhanceVectorResponse) GetItems() []*VectorEnhanceItem {
-	if x != nil {
-		return x.Items
-	}
-	return nil
-}
-
-// 获取搜索权重请求
+// GetSearchWeights 强类型请求参数（GET /algorithm/internal/search/weights）
 type GetSearchWeightsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -630,7 +122,7 @@ type GetSearchWeightsRequest struct {
 
 func (x *GetSearchWeightsRequest) Reset() {
 	*x = GetSearchWeightsRequest{}
-	mi := &file_fastapi_search_search_proto_msgTypes[8]
+	mi := &file_fastapi_search_search_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +134,7 @@ func (x *GetSearchWeightsRequest) String() string {
 func (*GetSearchWeightsRequest) ProtoMessage() {}
 
 func (x *GetSearchWeightsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[8]
+	mi := &file_fastapi_search_search_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,22 +147,648 @@ func (x *GetSearchWeightsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchWeightsRequest.ProtoReflect.Descriptor instead.
 func (*GetSearchWeightsRequest) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{2}
+}
+
+// GetSearchScript 强类型请求参数（GET /algorithm/internal/search/script）
+type GetSearchScriptRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSearchScriptRequest) Reset() {
+	*x = GetSearchScriptRequest{}
+	mi := &file_fastapi_search_search_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSearchScriptRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSearchScriptRequest) ProtoMessage() {}
+
+func (x *GetSearchScriptRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSearchScriptRequest.ProtoReflect.Descriptor instead.
+func (*GetSearchScriptRequest) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{3}
+}
+
+// GetSearchScriptParams 强类型请求参数（GET /algorithm/internal/search/script-params）
+type GetSearchScriptParamsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSearchScriptParamsRequest) Reset() {
+	*x = GetSearchScriptParamsRequest{}
+	mi := &file_fastapi_search_search_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSearchScriptParamsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSearchScriptParamsRequest) ProtoMessage() {}
+
+func (x *GetSearchScriptParamsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSearchScriptParamsRequest.ProtoReflect.Descriptor instead.
+func (*GetSearchScriptParamsRequest) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{4}
+}
+
+// EnhanceGraph 强类型响应（POST /graph-search/internal/enhance，成功直接返回 data）
+type EnhanceGraphResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 业务结果数据（不套外层 code/msg 包装）
+	Data          *GraphSearchEnhanceResp `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnhanceGraphResponse) Reset() {
+	*x = EnhanceGraphResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnhanceGraphResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnhanceGraphResponse) ProtoMessage() {}
+
+func (x *EnhanceGraphResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnhanceGraphResponse.ProtoReflect.Descriptor instead.
+func (*EnhanceGraphResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *EnhanceGraphResponse) GetData() *GraphSearchEnhanceResp {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// EnhanceVector 强类型响应（POST /vector-search/internal/enhance，成功直接返回 data）
+type EnhanceVectorResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 业务结果数据（不套外层 code/msg 包装）
+	Data          *VectorSearchEnhanceResp `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnhanceVectorResponse) Reset() {
+	*x = EnhanceVectorResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnhanceVectorResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnhanceVectorResponse) ProtoMessage() {}
+
+func (x *EnhanceVectorResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnhanceVectorResponse.ProtoReflect.Descriptor instead.
+func (*EnhanceVectorResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *EnhanceVectorResponse) GetData() *VectorSearchEnhanceResp {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// GetSearchWeights 强类型响应（GET /algorithm/internal/search/weights，成功直接返回 data）
+type GetSearchWeightsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 业务结果数据（不套外层 code/msg 包装）
+	Data          *SearchWeightsResponse `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSearchWeightsResponse) Reset() {
+	*x = GetSearchWeightsResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSearchWeightsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSearchWeightsResponse) ProtoMessage() {}
+
+func (x *GetSearchWeightsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSearchWeightsResponse.ProtoReflect.Descriptor instead.
+func (*GetSearchWeightsResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetSearchWeightsResponse) GetData() *SearchWeightsResponse {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// GetSearchScript 强类型响应（GET /algorithm/internal/search/script，成功直接返回 data）
+type GetSearchScriptResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 业务结果数据（不套外层 code/msg 包装）
+	Data          *SearchScriptResponse `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSearchScriptResponse) Reset() {
+	*x = GetSearchScriptResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSearchScriptResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSearchScriptResponse) ProtoMessage() {}
+
+func (x *GetSearchScriptResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSearchScriptResponse.ProtoReflect.Descriptor instead.
+func (*GetSearchScriptResponse) Descriptor() ([]byte, []int) {
 	return file_fastapi_search_search_proto_rawDescGZIP(), []int{8}
 }
 
-// 单个权重项
+func (x *GetSearchScriptResponse) GetData() *SearchScriptResponse {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// GetSearchScriptParams 强类型响应（GET /algorithm/internal/search/script-params，成功直接返回 data）
+type GetSearchScriptParamsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 业务结果数据（不套外层 code/msg 包装）
+	Data          *ScriptParamsResponse `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSearchScriptParamsResponse) Reset() {
+	*x = GetSearchScriptParamsResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSearchScriptParamsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSearchScriptParamsResponse) ProtoMessage() {}
+
+func (x *GetSearchScriptParamsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSearchScriptParamsResponse.ProtoReflect.Descriptor instead.
+func (*GetSearchScriptParamsResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GetSearchScriptParamsResponse) GetData() *ScriptParamsResponse {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// 图谱关系
+type GraphRelationDTO struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 关系名称
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// 推荐原因
+	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// 关系得分
+	Score float64 `protobuf:"fixed64,3,opt,name=score,proto3" json:"score,omitempty"`
+	// 关系类型
+	Type          string `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphRelationDTO) Reset() {
+	*x = GraphRelationDTO{}
+	mi := &file_fastapi_search_search_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphRelationDTO) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphRelationDTO) ProtoMessage() {}
+
+func (x *GraphRelationDTO) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphRelationDTO.ProtoReflect.Descriptor instead.
+func (*GraphRelationDTO) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GraphRelationDTO) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GraphRelationDTO) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *GraphRelationDTO) GetScore() float64 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *GraphRelationDTO) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+// 图谱增强单项结果
+type GraphSearchEnhanceItemDTO struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 文章ID
+	ArticleId int64 `protobuf:"varint,1,opt,name=article_id,proto3" json:"article_id,omitempty"`
+	// 图谱得分
+	GraphScore float64 `protobuf:"fixed64,2,opt,name=graph_score,proto3" json:"graph_score,omitempty"`
+	// 命中路径
+	MatchedPaths []string `protobuf:"bytes,3,rep,name=matched_paths,proto3" json:"matched_paths,omitempty"`
+	// 命中标签
+	MatchedTags []string `protobuf:"bytes,4,rep,name=matched_tags,proto3" json:"matched_tags,omitempty"`
+	// 推荐原因
+	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	// 关系证据
+	Relations     []*GraphRelationDTO `protobuf:"bytes,6,rep,name=relations,proto3" json:"relations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphSearchEnhanceItemDTO) Reset() {
+	*x = GraphSearchEnhanceItemDTO{}
+	mi := &file_fastapi_search_search_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphSearchEnhanceItemDTO) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphSearchEnhanceItemDTO) ProtoMessage() {}
+
+func (x *GraphSearchEnhanceItemDTO) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphSearchEnhanceItemDTO.ProtoReflect.Descriptor instead.
+func (*GraphSearchEnhanceItemDTO) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GraphSearchEnhanceItemDTO) GetArticleId() int64 {
+	if x != nil {
+		return x.ArticleId
+	}
+	return 0
+}
+
+func (x *GraphSearchEnhanceItemDTO) GetGraphScore() float64 {
+	if x != nil {
+		return x.GraphScore
+	}
+	return 0
+}
+
+func (x *GraphSearchEnhanceItemDTO) GetMatchedPaths() []string {
+	if x != nil {
+		return x.MatchedPaths
+	}
+	return nil
+}
+
+func (x *GraphSearchEnhanceItemDTO) GetMatchedTags() []string {
+	if x != nil {
+		return x.MatchedTags
+	}
+	return nil
+}
+
+func (x *GraphSearchEnhanceItemDTO) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *GraphSearchEnhanceItemDTO) GetRelations() []*GraphRelationDTO {
+	if x != nil {
+		return x.Relations
+	}
+	return nil
+}
+
+// 图谱搜索增强请求
+type GraphSearchEnhanceReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 候选文章ID列表
+	ArticleIds []int64 `protobuf:"varint,1,rep,packed,name=article_ids,proto3" json:"article_ids,omitempty"`
+	// 分类名称
+	CategoryName *string `protobuf:"bytes,2,opt,name=category_name,proto3,oneof" json:"category_name,omitempty"`
+	// 搜索关键词
+	Keyword *string `protobuf:"bytes,3,opt,name=keyword,proto3,oneof" json:"keyword,omitempty"`
+	// 返回条数上限
+	Limit *int64 `protobuf:"varint,4,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	// 搜索模式，keyword、hybrid，默认 hybrid
+	Mode *string `protobuf:"bytes,5,opt,name=mode,proto3,oneof" json:"mode,omitempty"`
+	// 子分类名称
+	SubCategoryName *string `protobuf:"bytes,6,opt,name=sub_category_name,proto3,oneof" json:"sub_category_name,omitempty"`
+	// 标签列表
+	Tags []string `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty"`
+	// 用户ID
+	UserId        *int64 `protobuf:"varint,8,opt,name=user_id,proto3,oneof" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphSearchEnhanceReq) Reset() {
+	*x = GraphSearchEnhanceReq{}
+	mi := &file_fastapi_search_search_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphSearchEnhanceReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphSearchEnhanceReq) ProtoMessage() {}
+
+func (x *GraphSearchEnhanceReq) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphSearchEnhanceReq.ProtoReflect.Descriptor instead.
+func (*GraphSearchEnhanceReq) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GraphSearchEnhanceReq) GetArticleIds() []int64 {
+	if x != nil {
+		return x.ArticleIds
+	}
+	return nil
+}
+
+func (x *GraphSearchEnhanceReq) GetCategoryName() string {
+	if x != nil && x.CategoryName != nil {
+		return *x.CategoryName
+	}
+	return ""
+}
+
+func (x *GraphSearchEnhanceReq) GetKeyword() string {
+	if x != nil && x.Keyword != nil {
+		return *x.Keyword
+	}
+	return ""
+}
+
+func (x *GraphSearchEnhanceReq) GetLimit() int64 {
+	if x != nil && x.Limit != nil {
+		return *x.Limit
+	}
+	return 0
+}
+
+func (x *GraphSearchEnhanceReq) GetMode() string {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return ""
+}
+
+func (x *GraphSearchEnhanceReq) GetSubCategoryName() string {
+	if x != nil && x.SubCategoryName != nil {
+		return *x.SubCategoryName
+	}
+	return ""
+}
+
+func (x *GraphSearchEnhanceReq) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *GraphSearchEnhanceReq) GetUserId() int64 {
+	if x != nil && x.UserId != nil {
+		return *x.UserId
+	}
+	return 0
+}
+
+// 图谱搜索增强响应
+type GraphSearchEnhanceResp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 增强结果列表
+	Items         []*GraphSearchEnhanceItemDTO `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphSearchEnhanceResp) Reset() {
+	*x = GraphSearchEnhanceResp{}
+	mi := &file_fastapi_search_search_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphSearchEnhanceResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphSearchEnhanceResp) ProtoMessage() {}
+
+func (x *GraphSearchEnhanceResp) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphSearchEnhanceResp.ProtoReflect.Descriptor instead.
+func (*GraphSearchEnhanceResp) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GraphSearchEnhanceResp) GetItems() []*GraphSearchEnhanceItemDTO {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// 单个搜索权重项
 type ScoreWeightItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Value         float64                `protobuf:"fixed64,2,opt,name=value,proto3" json:"value,omitempty"`
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 权重说明
+	Description *string `protobuf:"bytes,1,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	// 权重键
+	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	// 权重值
+	Value         float64 `protobuf:"fixed64,3,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ScoreWeightItem) Reset() {
 	*x = ScoreWeightItem{}
-	mi := &file_fastapi_search_search_proto_msgTypes[9]
+	mi := &file_fastapi_search_search_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -682,7 +800,7 @@ func (x *ScoreWeightItem) String() string {
 func (*ScoreWeightItem) ProtoMessage() {}
 
 func (x *ScoreWeightItem) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[9]
+	mi := &file_fastapi_search_search_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -695,7 +813,14 @@ func (x *ScoreWeightItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScoreWeightItem.ProtoReflect.Descriptor instead.
 func (*ScoreWeightItem) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{9}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ScoreWeightItem) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
+	}
+	return ""
 }
 
 func (x *ScoreWeightItem) GetKey() string {
@@ -712,190 +837,22 @@ func (x *ScoreWeightItem) GetValue() float64 {
 	return 0
 }
 
-func (x *ScoreWeightItem) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-// 搜索权重响应
-type GetSearchWeightsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Weights       []*ScoreWeightItem     `protobuf:"bytes,1,rep,name=weights,proto3" json:"weights,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSearchWeightsResponse) Reset() {
-	*x = GetSearchWeightsResponse{}
-	mi := &file_fastapi_search_search_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSearchWeightsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSearchWeightsResponse) ProtoMessage() {}
-
-func (x *GetSearchWeightsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSearchWeightsResponse.ProtoReflect.Descriptor instead.
-func (*GetSearchWeightsResponse) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *GetSearchWeightsResponse) GetWeights() []*ScoreWeightItem {
-	if x != nil {
-		return x.Weights
-	}
-	return nil
-}
-
-// 获取搜索脚本请求
-type GetSearchScriptRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSearchScriptRequest) Reset() {
-	*x = GetSearchScriptRequest{}
-	mi := &file_fastapi_search_search_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSearchScriptRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSearchScriptRequest) ProtoMessage() {}
-
-func (x *GetSearchScriptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSearchScriptRequest.ProtoReflect.Descriptor instead.
-func (*GetSearchScriptRequest) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{11}
-}
-
-// 搜索脚本响应
-type GetSearchScriptResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EsScript      string                 `protobuf:"bytes,1,opt,name=es_script,json=esScript,proto3" json:"es_script,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSearchScriptResponse) Reset() {
-	*x = GetSearchScriptResponse{}
-	mi := &file_fastapi_search_search_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSearchScriptResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSearchScriptResponse) ProtoMessage() {}
-
-func (x *GetSearchScriptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSearchScriptResponse.ProtoReflect.Descriptor instead.
-func (*GetSearchScriptResponse) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *GetSearchScriptResponse) GetEsScript() string {
-	if x != nil {
-		return x.EsScript
-	}
-	return ""
-}
-
-// 获取脚本参数映射请求
-type GetSearchScriptParamsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSearchScriptParamsRequest) Reset() {
-	*x = GetSearchScriptParamsRequest{}
-	mi := &file_fastapi_search_search_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSearchScriptParamsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSearchScriptParamsRequest) ProtoMessage() {}
-
-func (x *GetSearchScriptParamsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSearchScriptParamsRequest.ProtoReflect.Descriptor instead.
-func (*GetSearchScriptParamsRequest) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{13}
-}
-
-// 脚本参数映射项
+// 脚本参数名映射项 — 将权重 key 映射到 Painless 脚本中的实际参数名
 type ScriptParamItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WeightKey     string                 `protobuf:"bytes,1,opt,name=weight_key,json=weightKey,proto3" json:"weight_key,omitempty"`
-	ParamName     string                 `protobuf:"bytes,2,opt,name=param_name,json=paramName,proto3" json:"param_name,omitempty"`
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 参数说明
+	Description *string `protobuf:"bytes,1,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	// 脚本参数名
+	ParamName string `protobuf:"bytes,2,opt,name=param_name,proto3" json:"param_name,omitempty"`
+	// 权重键
+	WeightKey     string `protobuf:"bytes,3,opt,name=weight_key,proto3" json:"weight_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ScriptParamItem) Reset() {
 	*x = ScriptParamItem{}
-	mi := &file_fastapi_search_search_proto_msgTypes[14]
+	mi := &file_fastapi_search_search_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +864,7 @@ func (x *ScriptParamItem) String() string {
 func (*ScriptParamItem) ProtoMessage() {}
 
 func (x *ScriptParamItem) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[14]
+	mi := &file_fastapi_search_search_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,12 +877,12 @@ func (x *ScriptParamItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptParamItem.ProtoReflect.Descriptor instead.
 func (*ScriptParamItem) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{14}
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *ScriptParamItem) GetWeightKey() string {
-	if x != nil {
-		return x.WeightKey
+func (x *ScriptParamItem) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
 	}
 	return ""
 }
@@ -937,36 +894,37 @@ func (x *ScriptParamItem) GetParamName() string {
 	return ""
 }
 
-func (x *ScriptParamItem) GetDescription() string {
+func (x *ScriptParamItem) GetWeightKey() string {
 	if x != nil {
-		return x.Description
+		return x.WeightKey
 	}
 	return ""
 }
 
-// 脚本参数映射响应
-type GetSearchScriptParamsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ScriptParams  []*ScriptParamItem     `protobuf:"bytes,1,rep,name=script_params,json=scriptParams,proto3" json:"script_params,omitempty"`
+// 返回搜索脚本参数映射的响应模型
+type ScriptParamsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 脚本参数映射
+	ScriptParams  []*ScriptParamItem `protobuf:"bytes,1,rep,name=script_params,proto3" json:"script_params,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSearchScriptParamsResponse) Reset() {
-	*x = GetSearchScriptParamsResponse{}
-	mi := &file_fastapi_search_search_proto_msgTypes[15]
+func (x *ScriptParamsResponse) Reset() {
+	*x = ScriptParamsResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSearchScriptParamsResponse) String() string {
+func (x *ScriptParamsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSearchScriptParamsResponse) ProtoMessage() {}
+func (*ScriptParamsResponse) ProtoMessage() {}
 
-func (x *GetSearchScriptParamsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fastapi_search_search_proto_msgTypes[15]
+func (x *ScriptParamsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,14 +935,425 @@ func (x *GetSearchScriptParamsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSearchScriptParamsResponse.ProtoReflect.Descriptor instead.
-func (*GetSearchScriptParamsResponse) Descriptor() ([]byte, []int) {
-	return file_fastapi_search_search_proto_rawDescGZIP(), []int{15}
+// Deprecated: Use ScriptParamsResponse.ProtoReflect.Descriptor instead.
+func (*ScriptParamsResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *GetSearchScriptParamsResponse) GetScriptParams() []*ScriptParamItem {
+func (x *ScriptParamsResponse) GetScriptParams() []*ScriptParamItem {
 	if x != nil {
 		return x.ScriptParams
+	}
+	return nil
+}
+
+// ES 搜索脚本响应 — 包含使用 params.xxx 占位符的 Painless 脚本，由调用方传入权重参数后使用
+type SearchScriptResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ES Painless 搜索脚本
+	EsScript      string `protobuf:"bytes,1,opt,name=es_script,proto3" json:"es_script,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchScriptResponse) Reset() {
+	*x = SearchScriptResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchScriptResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchScriptResponse) ProtoMessage() {}
+
+func (x *SearchScriptResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchScriptResponse.ProtoReflect.Descriptor instead.
+func (*SearchScriptResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SearchScriptResponse) GetEsScript() string {
+	if x != nil {
+		return x.EsScript
+	}
+	return ""
+}
+
+// 搜索权重列表的响应模型
+type SearchWeightsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 搜索权重列表
+	Weights       []*ScoreWeightItem `protobuf:"bytes,1,rep,name=weights,proto3" json:"weights,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchWeightsResponse) Reset() {
+	*x = SearchWeightsResponse{}
+	mi := &file_fastapi_search_search_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchWeightsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchWeightsResponse) ProtoMessage() {}
+
+func (x *SearchWeightsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchWeightsResponse.ProtoReflect.Descriptor instead.
+func (*SearchWeightsResponse) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SearchWeightsResponse) GetWeights() []*ScoreWeightItem {
+	if x != nil {
+		return x.Weights
+	}
+	return nil
+}
+
+// 向量匹配片段
+type VectorMatchedChunkDTO struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 文章ID
+	ArticleId int64 `protobuf:"varint,1,opt,name=article_id,proto3" json:"article_id,omitempty"`
+	// 片段序号
+	ChunkIndex *int64 `protobuf:"varint,2,opt,name=chunk_index,proto3,oneof" json:"chunk_index,omitempty"`
+	// 片段内容
+	Content *string `protobuf:"bytes,3,opt,name=content,proto3,oneof" json:"content,omitempty"`
+	// 相似度
+	Score float64 `protobuf:"fixed64,4,opt,name=score,proto3" json:"score,omitempty"`
+	// 文章标题
+	Title         *string `protobuf:"bytes,5,opt,name=title,proto3,oneof" json:"title,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorMatchedChunkDTO) Reset() {
+	*x = VectorMatchedChunkDTO{}
+	mi := &file_fastapi_search_search_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorMatchedChunkDTO) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorMatchedChunkDTO) ProtoMessage() {}
+
+func (x *VectorMatchedChunkDTO) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorMatchedChunkDTO.ProtoReflect.Descriptor instead.
+func (*VectorMatchedChunkDTO) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *VectorMatchedChunkDTO) GetArticleId() int64 {
+	if x != nil {
+		return x.ArticleId
+	}
+	return 0
+}
+
+func (x *VectorMatchedChunkDTO) GetChunkIndex() int64 {
+	if x != nil && x.ChunkIndex != nil {
+		return *x.ChunkIndex
+	}
+	return 0
+}
+
+func (x *VectorMatchedChunkDTO) GetContent() string {
+	if x != nil && x.Content != nil {
+		return *x.Content
+	}
+	return ""
+}
+
+func (x *VectorMatchedChunkDTO) GetScore() float64 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *VectorMatchedChunkDTO) GetTitle() string {
+	if x != nil && x.Title != nil {
+		return *x.Title
+	}
+	return ""
+}
+
+// 向量增强单项结果
+type VectorSearchEnhanceItemDTO struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 文章ID
+	ArticleId int64 `protobuf:"varint,1,opt,name=article_id,proto3" json:"article_id,omitempty"`
+	// 匹配片段
+	MatchedChunks []*VectorMatchedChunkDTO `protobuf:"bytes,2,rep,name=matched_chunks,proto3" json:"matched_chunks,omitempty"`
+	// 推荐原因
+	Reason *string `protobuf:"bytes,3,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	// 语义得分
+	VectorScore   float64 `protobuf:"fixed64,4,opt,name=vector_score,proto3" json:"vector_score,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorSearchEnhanceItemDTO) Reset() {
+	*x = VectorSearchEnhanceItemDTO{}
+	mi := &file_fastapi_search_search_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorSearchEnhanceItemDTO) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorSearchEnhanceItemDTO) ProtoMessage() {}
+
+func (x *VectorSearchEnhanceItemDTO) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorSearchEnhanceItemDTO.ProtoReflect.Descriptor instead.
+func (*VectorSearchEnhanceItemDTO) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *VectorSearchEnhanceItemDTO) GetArticleId() int64 {
+	if x != nil {
+		return x.ArticleId
+	}
+	return 0
+}
+
+func (x *VectorSearchEnhanceItemDTO) GetMatchedChunks() []*VectorMatchedChunkDTO {
+	if x != nil {
+		return x.MatchedChunks
+	}
+	return nil
+}
+
+func (x *VectorSearchEnhanceItemDTO) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
+	}
+	return ""
+}
+
+func (x *VectorSearchEnhanceItemDTO) GetVectorScore() float64 {
+	if x != nil {
+		return x.VectorScore
+	}
+	return 0
+}
+
+// 向量搜索增强请求
+type VectorSearchEnhanceReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 候选文章ID列表
+	ArticleIds []int64 `protobuf:"varint,1,rep,packed,name=article_ids,proto3" json:"article_ids,omitempty"`
+	// 分类名称
+	CategoryName *string `protobuf:"bytes,2,opt,name=category_name,proto3,oneof" json:"category_name,omitempty"`
+	// 搜索关键词
+	Keyword *string `protobuf:"bytes,3,opt,name=keyword,proto3,oneof" json:"keyword,omitempty"`
+	// 返回条数上限
+	Limit *int64 `protobuf:"varint,4,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	// 搜索模式，keyword、hybrid，默认 hybrid
+	Mode *string `protobuf:"bytes,5,opt,name=mode,proto3,oneof" json:"mode,omitempty"`
+	// 子分类名称
+	SubCategoryName *string `protobuf:"bytes,6,opt,name=sub_category_name,proto3,oneof" json:"sub_category_name,omitempty"`
+	// 标签列表
+	Tags []string `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty"`
+	// 向量召回条数
+	TopK *int64 `protobuf:"varint,8,opt,name=top_k,proto3,oneof" json:"top_k,omitempty"`
+	// 用户ID
+	UserId        *int64 `protobuf:"varint,9,opt,name=user_id,proto3,oneof" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorSearchEnhanceReq) Reset() {
+	*x = VectorSearchEnhanceReq{}
+	mi := &file_fastapi_search_search_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorSearchEnhanceReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorSearchEnhanceReq) ProtoMessage() {}
+
+func (x *VectorSearchEnhanceReq) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorSearchEnhanceReq.ProtoReflect.Descriptor instead.
+func (*VectorSearchEnhanceReq) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *VectorSearchEnhanceReq) GetArticleIds() []int64 {
+	if x != nil {
+		return x.ArticleIds
+	}
+	return nil
+}
+
+func (x *VectorSearchEnhanceReq) GetCategoryName() string {
+	if x != nil && x.CategoryName != nil {
+		return *x.CategoryName
+	}
+	return ""
+}
+
+func (x *VectorSearchEnhanceReq) GetKeyword() string {
+	if x != nil && x.Keyword != nil {
+		return *x.Keyword
+	}
+	return ""
+}
+
+func (x *VectorSearchEnhanceReq) GetLimit() int64 {
+	if x != nil && x.Limit != nil {
+		return *x.Limit
+	}
+	return 0
+}
+
+func (x *VectorSearchEnhanceReq) GetMode() string {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return ""
+}
+
+func (x *VectorSearchEnhanceReq) GetSubCategoryName() string {
+	if x != nil && x.SubCategoryName != nil {
+		return *x.SubCategoryName
+	}
+	return ""
+}
+
+func (x *VectorSearchEnhanceReq) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *VectorSearchEnhanceReq) GetTopK() int64 {
+	if x != nil && x.TopK != nil {
+		return *x.TopK
+	}
+	return 0
+}
+
+func (x *VectorSearchEnhanceReq) GetUserId() int64 {
+	if x != nil && x.UserId != nil {
+		return *x.UserId
+	}
+	return 0
+}
+
+// 向量搜索增强响应
+type VectorSearchEnhanceResp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 增强结果列表
+	Items         []*VectorSearchEnhanceItemDTO `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorSearchEnhanceResp) Reset() {
+	*x = VectorSearchEnhanceResp{}
+	mi := &file_fastapi_search_search_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorSearchEnhanceResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorSearchEnhanceResp) ProtoMessage() {}
+
+func (x *VectorSearchEnhanceResp) ProtoReflect() protoreflect.Message {
+	mi := &file_fastapi_search_search_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorSearchEnhanceResp.ProtoReflect.Descriptor instead.
+func (*VectorSearchEnhanceResp) Descriptor() ([]byte, []int) {
+	return file_fastapi_search_search_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *VectorSearchEnhanceResp) GetItems() []*VectorSearchEnhanceItemDTO {
+	if x != nil {
+		return x.Items
 	}
 	return nil
 }
@@ -993,79 +1362,119 @@ var File_fastapi_search_search_proto protoreflect.FileDescriptor
 
 const file_fastapi_search_search_proto_rawDesc = "" +
 	"\n" +
-	"\x1bfastapi/search/search.proto\x12\x0efastapi.search\"\xf8\x01\n" +
-	"\x13EnhanceGraphRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x18\n" +
-	"\akeyword\x18\x02 \x01(\tR\akeyword\x12\x1f\n" +
-	"\varticle_ids\x18\x03 \x03(\x03R\n" +
-	"articleIds\x12#\n" +
-	"\rcategory_name\x18\x04 \x01(\tR\fcategoryName\x12*\n" +
-	"\x11sub_category_name\x18\x05 \x01(\tR\x0fsubCategoryName\x12\x12\n" +
-	"\x04tags\x18\x06 \x03(\tR\x04tags\x12\x14\n" +
-	"\x05limit\x18\a \x01(\x05R\x05limit\x12\x12\n" +
-	"\x04mode\x18\b \x01(\tR\x04mode\"e\n" +
-	"\rGraphRelation\x12\x12\n" +
-	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
-	"\x05score\x18\x03 \x01(\x01R\x05score\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xef\x01\n" +
-	"\x10GraphEnhanceItem\x12\x1d\n" +
-	"\n" +
-	"article_id\x18\x01 \x01(\x03R\tarticleId\x12\x1f\n" +
-	"\vgraph_score\x18\x02 \x01(\x01R\n" +
-	"graphScore\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\x12;\n" +
-	"\trelations\x18\x04 \x03(\v2\x1d.fastapi.search.GraphRelationR\trelations\x12!\n" +
-	"\fmatched_tags\x18\x05 \x03(\tR\vmatchedTags\x12#\n" +
-	"\rmatched_paths\x18\x06 \x03(\tR\fmatchedPaths\"N\n" +
-	"\x14EnhanceGraphResponse\x126\n" +
-	"\x05items\x18\x01 \x03(\v2 .fastapi.search.GraphEnhanceItemR\x05items\"\x8e\x02\n" +
-	"\x14EnhanceVectorRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x18\n" +
-	"\akeyword\x18\x02 \x01(\tR\akeyword\x12\x1f\n" +
-	"\varticle_ids\x18\x03 \x03(\x03R\n" +
-	"articleIds\x12#\n" +
-	"\rcategory_name\x18\x04 \x01(\tR\fcategoryName\x12*\n" +
-	"\x11sub_category_name\x18\x05 \x01(\tR\x0fsubCategoryName\x12\x12\n" +
-	"\x04tags\x18\x06 \x03(\tR\x04tags\x12\x14\n" +
-	"\x05limit\x18\a \x01(\x05R\x05limit\x12\x13\n" +
-	"\x05top_k\x18\b \x01(\x05R\x04topK\x12\x12\n" +
-	"\x04mode\x18\t \x01(\tR\x04mode\"\x9a\x01\n" +
-	"\x12VectorMatchedChunk\x12\x1d\n" +
-	"\n" +
-	"article_id\x18\x01 \x01(\x03R\tarticleId\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\x12\x1f\n" +
-	"\vchunk_index\x18\x03 \x01(\x05R\n" +
-	"chunkIndex\x12\x14\n" +
-	"\x05score\x18\x04 \x01(\x01R\x05score\x12\x18\n" +
-	"\acontent\x18\x05 \x01(\tR\acontent\"\xb8\x01\n" +
-	"\x11VectorEnhanceItem\x12\x1d\n" +
-	"\n" +
-	"article_id\x18\x01 \x01(\x03R\tarticleId\x12!\n" +
-	"\fvector_score\x18\x02 \x01(\x01R\vvectorScore\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\x12I\n" +
-	"\x0ematched_chunks\x18\x04 \x03(\v2\".fastapi.search.VectorMatchedChunkR\rmatchedChunks\"P\n" +
-	"\x15EnhanceVectorResponse\x127\n" +
-	"\x05items\x18\x01 \x03(\v2!.fastapi.search.VectorEnhanceItemR\x05items\"\x19\n" +
-	"\x17GetSearchWeightsRequest\"[\n" +
-	"\x0fScoreWeightItem\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value\x12 \n" +
-	"\vdescription\x18\x03 \x01(\tR\vdescription\"U\n" +
+	"\x1bfastapi/search/search.proto\x12\x0efastapi.search\"P\n" +
+	"\x13EnhanceGraphRequest\x129\n" +
+	"\x04body\x18\t \x01(\v2%.fastapi.search.GraphSearchEnhanceReqR\x04body\"R\n" +
+	"\x14EnhanceVectorRequest\x12:\n" +
+	"\x04body\x18\n" +
+	" \x01(\v2&.fastapi.search.VectorSearchEnhanceReqR\x04body\"\x19\n" +
+	"\x17GetSearchWeightsRequest\"\x18\n" +
+	"\x16GetSearchScriptRequest\"\x1e\n" +
+	"\x1cGetSearchScriptParamsRequest\"R\n" +
+	"\x14EnhanceGraphResponse\x12:\n" +
+	"\x04data\x18\x01 \x01(\v2&.fastapi.search.GraphSearchEnhanceRespR\x04data\"T\n" +
+	"\x15EnhanceVectorResponse\x12;\n" +
+	"\x04data\x18\x02 \x01(\v2'.fastapi.search.VectorSearchEnhanceRespR\x04data\"U\n" +
 	"\x18GetSearchWeightsResponse\x129\n" +
-	"\aweights\x18\x01 \x03(\v2\x1f.fastapi.search.ScoreWeightItemR\aweights\"\x18\n" +
-	"\x16GetSearchScriptRequest\"6\n" +
-	"\x17GetSearchScriptResponse\x12\x1b\n" +
-	"\tes_script\x18\x01 \x01(\tR\besScript\"\x1e\n" +
-	"\x1cGetSearchScriptParamsRequest\"q\n" +
-	"\x0fScriptParamItem\x12\x1d\n" +
+	"\x04data\x18\x02 \x01(\v2%.fastapi.search.SearchWeightsResponseR\x04data\"S\n" +
+	"\x17GetSearchScriptResponse\x128\n" +
+	"\x04data\x18\x01 \x01(\v2$.fastapi.search.SearchScriptResponseR\x04data\"Y\n" +
+	"\x1dGetSearchScriptParamsResponse\x128\n" +
+	"\x04data\x18\x02 \x01(\v2$.fastapi.search.ScriptParamsResponseR\x04data\"h\n" +
+	"\x10GraphRelationDTO\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x14\n" +
+	"\x05score\x18\x03 \x01(\x01R\x05score\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\"\xff\x01\n" +
+	"\x19GraphSearchEnhanceItemDTO\x12\x1e\n" +
 	"\n" +
-	"weight_key\x18\x01 \x01(\tR\tweightKey\x12\x1d\n" +
+	"article_id\x18\x01 \x01(\x03R\n" +
+	"article_id\x12 \n" +
+	"\vgraph_score\x18\x02 \x01(\x01R\vgraph_score\x12$\n" +
+	"\rmatched_paths\x18\x03 \x03(\tR\rmatched_paths\x12\"\n" +
+	"\fmatched_tags\x18\x04 \x03(\tR\fmatched_tags\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12>\n" +
+	"\trelations\x18\x06 \x03(\v2 .fastapi.search.GraphRelationDTOR\trelations\"\xf0\x02\n" +
+	"\x15GraphSearchEnhanceReq\x12 \n" +
+	"\varticle_ids\x18\x01 \x03(\x03R\varticle_ids\x12)\n" +
+	"\rcategory_name\x18\x02 \x01(\tH\x00R\rcategory_name\x88\x01\x01\x12\x1d\n" +
+	"\akeyword\x18\x03 \x01(\tH\x01R\akeyword\x88\x01\x01\x12\x19\n" +
+	"\x05limit\x18\x04 \x01(\x03H\x02R\x05limit\x88\x01\x01\x12\x17\n" +
+	"\x04mode\x18\x05 \x01(\tH\x03R\x04mode\x88\x01\x01\x121\n" +
+	"\x11sub_category_name\x18\x06 \x01(\tH\x04R\x11sub_category_name\x88\x01\x01\x12\x12\n" +
+	"\x04tags\x18\a \x03(\tR\x04tags\x12\x1d\n" +
+	"\auser_id\x18\b \x01(\x03H\x05R\auser_id\x88\x01\x01B\x10\n" +
+	"\x0e_category_nameB\n" +
 	"\n" +
-	"param_name\x18\x02 \x01(\tR\tparamName\x12 \n" +
-	"\vdescription\x18\x03 \x01(\tR\vdescription\"e\n" +
-	"\x1dGetSearchScriptParamsResponse\x12D\n" +
-	"\rscript_params\x18\x01 \x03(\v2\x1f.fastapi.search.ScriptParamItemR\fscriptParams2\x91\x04\n" +
+	"\b_keywordB\b\n" +
+	"\x06_limitB\a\n" +
+	"\x05_modeB\x14\n" +
+	"\x12_sub_category_nameB\n" +
+	"\n" +
+	"\b_user_id\"Y\n" +
+	"\x16GraphSearchEnhanceResp\x12?\n" +
+	"\x05items\x18\x01 \x03(\v2).fastapi.search.GraphSearchEnhanceItemDTOR\x05items\"p\n" +
+	"\x0fScoreWeightItem\x12%\n" +
+	"\vdescription\x18\x01 \x01(\tH\x00R\vdescription\x88\x01\x01\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\x01R\x05valueB\x0e\n" +
+	"\f_description\"\x88\x01\n" +
+	"\x0fScriptParamItem\x12%\n" +
+	"\vdescription\x18\x01 \x01(\tH\x00R\vdescription\x88\x01\x01\x12\x1e\n" +
+	"\n" +
+	"param_name\x18\x02 \x01(\tR\n" +
+	"param_name\x12\x1e\n" +
+	"\n" +
+	"weight_key\x18\x03 \x01(\tR\n" +
+	"weight_keyB\x0e\n" +
+	"\f_description\"]\n" +
+	"\x14ScriptParamsResponse\x12E\n" +
+	"\rscript_params\x18\x01 \x03(\v2\x1f.fastapi.search.ScriptParamItemR\rscript_params\"4\n" +
+	"\x14SearchScriptResponse\x12\x1c\n" +
+	"\tes_script\x18\x01 \x01(\tR\tes_script\"R\n" +
+	"\x15SearchWeightsResponse\x129\n" +
+	"\aweights\x18\x01 \x03(\v2\x1f.fastapi.search.ScoreWeightItemR\aweights\"\xd4\x01\n" +
+	"\x15VectorMatchedChunkDTO\x12\x1e\n" +
+	"\n" +
+	"article_id\x18\x01 \x01(\x03R\n" +
+	"article_id\x12%\n" +
+	"\vchunk_index\x18\x02 \x01(\x03H\x00R\vchunk_index\x88\x01\x01\x12\x1d\n" +
+	"\acontent\x18\x03 \x01(\tH\x01R\acontent\x88\x01\x01\x12\x14\n" +
+	"\x05score\x18\x04 \x01(\x01R\x05score\x12\x19\n" +
+	"\x05title\x18\x05 \x01(\tH\x02R\x05title\x88\x01\x01B\x0e\n" +
+	"\f_chunk_indexB\n" +
+	"\n" +
+	"\b_contentB\b\n" +
+	"\x06_title\"\xd7\x01\n" +
+	"\x1aVectorSearchEnhanceItemDTO\x12\x1e\n" +
+	"\n" +
+	"article_id\x18\x01 \x01(\x03R\n" +
+	"article_id\x12M\n" +
+	"\x0ematched_chunks\x18\x02 \x03(\v2%.fastapi.search.VectorMatchedChunkDTOR\x0ematched_chunks\x12\x1b\n" +
+	"\x06reason\x18\x03 \x01(\tH\x00R\x06reason\x88\x01\x01\x12\"\n" +
+	"\fvector_score\x18\x04 \x01(\x01R\fvector_scoreB\t\n" +
+	"\a_reason\"\x96\x03\n" +
+	"\x16VectorSearchEnhanceReq\x12 \n" +
+	"\varticle_ids\x18\x01 \x03(\x03R\varticle_ids\x12)\n" +
+	"\rcategory_name\x18\x02 \x01(\tH\x00R\rcategory_name\x88\x01\x01\x12\x1d\n" +
+	"\akeyword\x18\x03 \x01(\tH\x01R\akeyword\x88\x01\x01\x12\x19\n" +
+	"\x05limit\x18\x04 \x01(\x03H\x02R\x05limit\x88\x01\x01\x12\x17\n" +
+	"\x04mode\x18\x05 \x01(\tH\x03R\x04mode\x88\x01\x01\x121\n" +
+	"\x11sub_category_name\x18\x06 \x01(\tH\x04R\x11sub_category_name\x88\x01\x01\x12\x12\n" +
+	"\x04tags\x18\a \x03(\tR\x04tags\x12\x19\n" +
+	"\x05top_k\x18\b \x01(\x03H\x05R\x05top_k\x88\x01\x01\x12\x1d\n" +
+	"\auser_id\x18\t \x01(\x03H\x06R\auser_id\x88\x01\x01B\x10\n" +
+	"\x0e_category_nameB\n" +
+	"\n" +
+	"\b_keywordB\b\n" +
+	"\x06_limitB\a\n" +
+	"\x05_modeB\x14\n" +
+	"\x12_sub_category_nameB\b\n" +
+	"\x06_top_kB\n" +
+	"\n" +
+	"\b_user_id\"[\n" +
+	"\x17VectorSearchEnhanceResp\x12@\n" +
+	"\x05items\x18\x01 \x03(\v2*.fastapi.search.VectorSearchEnhanceItemDTOR\x05items2\x91\x04\n" +
 	"\x15SearchInternalService\x12Y\n" +
 	"\fEnhanceGraph\x12#.fastapi.search.EnhanceGraphRequest\x1a$.fastapi.search.EnhanceGraphResponse\x12\\\n" +
 	"\rEnhanceVector\x12$.fastapi.search.EnhanceVectorRequest\x1a%.fastapi.search.EnhanceVectorResponse\x12e\n" +
@@ -1085,47 +1494,61 @@ func file_fastapi_search_search_proto_rawDescGZIP() []byte {
 	return file_fastapi_search_search_proto_rawDescData
 }
 
-var file_fastapi_search_search_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_fastapi_search_search_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_fastapi_search_search_proto_goTypes = []any{
 	(*EnhanceGraphRequest)(nil),           // 0: fastapi.search.EnhanceGraphRequest
-	(*GraphRelation)(nil),                 // 1: fastapi.search.GraphRelation
-	(*GraphEnhanceItem)(nil),              // 2: fastapi.search.GraphEnhanceItem
-	(*EnhanceGraphResponse)(nil),          // 3: fastapi.search.EnhanceGraphResponse
-	(*EnhanceVectorRequest)(nil),          // 4: fastapi.search.EnhanceVectorRequest
-	(*VectorMatchedChunk)(nil),            // 5: fastapi.search.VectorMatchedChunk
-	(*VectorEnhanceItem)(nil),             // 6: fastapi.search.VectorEnhanceItem
-	(*EnhanceVectorResponse)(nil),         // 7: fastapi.search.EnhanceVectorResponse
-	(*GetSearchWeightsRequest)(nil),       // 8: fastapi.search.GetSearchWeightsRequest
-	(*ScoreWeightItem)(nil),               // 9: fastapi.search.ScoreWeightItem
-	(*GetSearchWeightsResponse)(nil),      // 10: fastapi.search.GetSearchWeightsResponse
-	(*GetSearchScriptRequest)(nil),        // 11: fastapi.search.GetSearchScriptRequest
-	(*GetSearchScriptResponse)(nil),       // 12: fastapi.search.GetSearchScriptResponse
-	(*GetSearchScriptParamsRequest)(nil),  // 13: fastapi.search.GetSearchScriptParamsRequest
-	(*ScriptParamItem)(nil),               // 14: fastapi.search.ScriptParamItem
-	(*GetSearchScriptParamsResponse)(nil), // 15: fastapi.search.GetSearchScriptParamsResponse
+	(*EnhanceVectorRequest)(nil),          // 1: fastapi.search.EnhanceVectorRequest
+	(*GetSearchWeightsRequest)(nil),       // 2: fastapi.search.GetSearchWeightsRequest
+	(*GetSearchScriptRequest)(nil),        // 3: fastapi.search.GetSearchScriptRequest
+	(*GetSearchScriptParamsRequest)(nil),  // 4: fastapi.search.GetSearchScriptParamsRequest
+	(*EnhanceGraphResponse)(nil),          // 5: fastapi.search.EnhanceGraphResponse
+	(*EnhanceVectorResponse)(nil),         // 6: fastapi.search.EnhanceVectorResponse
+	(*GetSearchWeightsResponse)(nil),      // 7: fastapi.search.GetSearchWeightsResponse
+	(*GetSearchScriptResponse)(nil),       // 8: fastapi.search.GetSearchScriptResponse
+	(*GetSearchScriptParamsResponse)(nil), // 9: fastapi.search.GetSearchScriptParamsResponse
+	(*GraphRelationDTO)(nil),              // 10: fastapi.search.GraphRelationDTO
+	(*GraphSearchEnhanceItemDTO)(nil),     // 11: fastapi.search.GraphSearchEnhanceItemDTO
+	(*GraphSearchEnhanceReq)(nil),         // 12: fastapi.search.GraphSearchEnhanceReq
+	(*GraphSearchEnhanceResp)(nil),        // 13: fastapi.search.GraphSearchEnhanceResp
+	(*ScoreWeightItem)(nil),               // 14: fastapi.search.ScoreWeightItem
+	(*ScriptParamItem)(nil),               // 15: fastapi.search.ScriptParamItem
+	(*ScriptParamsResponse)(nil),          // 16: fastapi.search.ScriptParamsResponse
+	(*SearchScriptResponse)(nil),          // 17: fastapi.search.SearchScriptResponse
+	(*SearchWeightsResponse)(nil),         // 18: fastapi.search.SearchWeightsResponse
+	(*VectorMatchedChunkDTO)(nil),         // 19: fastapi.search.VectorMatchedChunkDTO
+	(*VectorSearchEnhanceItemDTO)(nil),    // 20: fastapi.search.VectorSearchEnhanceItemDTO
+	(*VectorSearchEnhanceReq)(nil),        // 21: fastapi.search.VectorSearchEnhanceReq
+	(*VectorSearchEnhanceResp)(nil),       // 22: fastapi.search.VectorSearchEnhanceResp
 }
 var file_fastapi_search_search_proto_depIdxs = []int32{
-	1,  // 0: fastapi.search.GraphEnhanceItem.relations:type_name -> fastapi.search.GraphRelation
-	2,  // 1: fastapi.search.EnhanceGraphResponse.items:type_name -> fastapi.search.GraphEnhanceItem
-	5,  // 2: fastapi.search.VectorEnhanceItem.matched_chunks:type_name -> fastapi.search.VectorMatchedChunk
-	6,  // 3: fastapi.search.EnhanceVectorResponse.items:type_name -> fastapi.search.VectorEnhanceItem
-	9,  // 4: fastapi.search.GetSearchWeightsResponse.weights:type_name -> fastapi.search.ScoreWeightItem
-	14, // 5: fastapi.search.GetSearchScriptParamsResponse.script_params:type_name -> fastapi.search.ScriptParamItem
-	0,  // 6: fastapi.search.SearchInternalService.EnhanceGraph:input_type -> fastapi.search.EnhanceGraphRequest
-	4,  // 7: fastapi.search.SearchInternalService.EnhanceVector:input_type -> fastapi.search.EnhanceVectorRequest
-	8,  // 8: fastapi.search.SearchInternalService.GetSearchWeights:input_type -> fastapi.search.GetSearchWeightsRequest
-	11, // 9: fastapi.search.SearchInternalService.GetSearchScript:input_type -> fastapi.search.GetSearchScriptRequest
-	13, // 10: fastapi.search.SearchInternalService.GetSearchScriptParams:input_type -> fastapi.search.GetSearchScriptParamsRequest
-	3,  // 11: fastapi.search.SearchInternalService.EnhanceGraph:output_type -> fastapi.search.EnhanceGraphResponse
-	7,  // 12: fastapi.search.SearchInternalService.EnhanceVector:output_type -> fastapi.search.EnhanceVectorResponse
-	10, // 13: fastapi.search.SearchInternalService.GetSearchWeights:output_type -> fastapi.search.GetSearchWeightsResponse
-	12, // 14: fastapi.search.SearchInternalService.GetSearchScript:output_type -> fastapi.search.GetSearchScriptResponse
-	15, // 15: fastapi.search.SearchInternalService.GetSearchScriptParams:output_type -> fastapi.search.GetSearchScriptParamsResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	12, // 0: fastapi.search.EnhanceGraphRequest.body:type_name -> fastapi.search.GraphSearchEnhanceReq
+	21, // 1: fastapi.search.EnhanceVectorRequest.body:type_name -> fastapi.search.VectorSearchEnhanceReq
+	13, // 2: fastapi.search.EnhanceGraphResponse.data:type_name -> fastapi.search.GraphSearchEnhanceResp
+	22, // 3: fastapi.search.EnhanceVectorResponse.data:type_name -> fastapi.search.VectorSearchEnhanceResp
+	18, // 4: fastapi.search.GetSearchWeightsResponse.data:type_name -> fastapi.search.SearchWeightsResponse
+	17, // 5: fastapi.search.GetSearchScriptResponse.data:type_name -> fastapi.search.SearchScriptResponse
+	16, // 6: fastapi.search.GetSearchScriptParamsResponse.data:type_name -> fastapi.search.ScriptParamsResponse
+	10, // 7: fastapi.search.GraphSearchEnhanceItemDTO.relations:type_name -> fastapi.search.GraphRelationDTO
+	11, // 8: fastapi.search.GraphSearchEnhanceResp.items:type_name -> fastapi.search.GraphSearchEnhanceItemDTO
+	15, // 9: fastapi.search.ScriptParamsResponse.script_params:type_name -> fastapi.search.ScriptParamItem
+	14, // 10: fastapi.search.SearchWeightsResponse.weights:type_name -> fastapi.search.ScoreWeightItem
+	19, // 11: fastapi.search.VectorSearchEnhanceItemDTO.matched_chunks:type_name -> fastapi.search.VectorMatchedChunkDTO
+	20, // 12: fastapi.search.VectorSearchEnhanceResp.items:type_name -> fastapi.search.VectorSearchEnhanceItemDTO
+	0,  // 13: fastapi.search.SearchInternalService.EnhanceGraph:input_type -> fastapi.search.EnhanceGraphRequest
+	1,  // 14: fastapi.search.SearchInternalService.EnhanceVector:input_type -> fastapi.search.EnhanceVectorRequest
+	2,  // 15: fastapi.search.SearchInternalService.GetSearchWeights:input_type -> fastapi.search.GetSearchWeightsRequest
+	3,  // 16: fastapi.search.SearchInternalService.GetSearchScript:input_type -> fastapi.search.GetSearchScriptRequest
+	4,  // 17: fastapi.search.SearchInternalService.GetSearchScriptParams:input_type -> fastapi.search.GetSearchScriptParamsRequest
+	5,  // 18: fastapi.search.SearchInternalService.EnhanceGraph:output_type -> fastapi.search.EnhanceGraphResponse
+	6,  // 19: fastapi.search.SearchInternalService.EnhanceVector:output_type -> fastapi.search.EnhanceVectorResponse
+	7,  // 20: fastapi.search.SearchInternalService.GetSearchWeights:output_type -> fastapi.search.GetSearchWeightsResponse
+	8,  // 21: fastapi.search.SearchInternalService.GetSearchScript:output_type -> fastapi.search.GetSearchScriptResponse
+	9,  // 22: fastapi.search.SearchInternalService.GetSearchScriptParams:output_type -> fastapi.search.GetSearchScriptParamsResponse
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_fastapi_search_search_proto_init() }
@@ -1133,13 +1556,19 @@ func file_fastapi_search_search_proto_init() {
 	if File_fastapi_search_search_proto != nil {
 		return
 	}
+	file_fastapi_search_search_proto_msgTypes[12].OneofWrappers = []any{}
+	file_fastapi_search_search_proto_msgTypes[14].OneofWrappers = []any{}
+	file_fastapi_search_search_proto_msgTypes[15].OneofWrappers = []any{}
+	file_fastapi_search_search_proto_msgTypes[19].OneofWrappers = []any{}
+	file_fastapi_search_search_proto_msgTypes[20].OneofWrappers = []any{}
+	file_fastapi_search_search_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fastapi_search_search_proto_rawDesc), len(file_fastapi_search_search_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

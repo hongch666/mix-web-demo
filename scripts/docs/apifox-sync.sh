@@ -8,6 +8,7 @@
 #   fastapi -> fastapi/docs/openapi.json
 #   README  -> apifox-readme-sync.sh（Apifox CLI 的 doc create / doc update，未配置文档 ID 时跳过）
 # 只读取仓库内的静态产物，不启动任何服务，也不访问本地中间件
+# 内部接口（/<资源>/internal/*）导入时临时改写 tag 为「<模块>/internal」，归入对应模块下的 internal 子目录
 # 导入前会为「本次文档新增」的接口补写 Apifox 责任人扩展 x-apifox-maintainer，默认取令牌账号的用户名
 #   已存在接口的责任人只需写入一次：每轮对所有接口重写扩展会让全部接口被 Apifox 判定为已修改，
 #   因此先用一次 apifox endpoint list 求差集，只对新增接口注入；有注入时才再导入一次原文档清掉残留扩展行
@@ -555,6 +556,42 @@ inject_maintainer() {
     return 0
 }
 
+# 生成导入临时副本：内部接口（/<资源>/internal/*）的 tags 改写为「<原模块>/internal」
+# Apifox 按 tags 第一个值并以 / 分层建目录，因此内部接口会落入对应模块下的 internal 子目录
+# 仓库 docs/openapi.json 产物保持原样；原无 tag 的内部接口归入服务目录下的 internal 子目录
+build_grouped_spec() {
+    local python_bin="$1"
+    local spec_file="$2"
+    local out_file="$3"
+
+    "$python_bin" - "$spec_file" "$out_file" <<'PY'
+import json
+import sys
+
+HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    doc = json.load(handle)
+
+rewritten = 0
+for path, item in (doc.get("paths") or {}).items():
+    if path.split("/")[2:3] != ["internal"] or not isinstance(item, dict):
+        continue
+    for method in HTTP_METHODS:
+        operation = item.get(method)
+        if not isinstance(operation, dict):
+            continue
+        tags = operation.get("tags") or []
+        base = tags[0].strip() if tags and isinstance(tags[0], str) and tags[0].strip() else ""
+        operation["tags"] = [f"{base}/internal" if base else "internal"]
+        rewritten += 1
+
+with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as handle:
+    json.dump(doc, handle, ensure_ascii=False, indent=2)
+PY
+    return $?
+}
+
 # ==================== 请求发送 ====================
 
 post_import_openapi() {
@@ -1050,9 +1087,21 @@ main() {
 
         options_json=$(build_options_json "$service")
 
+        # 内部接口归入对应模块下的 internal 子目录：仅改写导入临时副本的 tags，仓库产物不动
+        # clean 扩展残留导入同样使用分组副本，避免二次导入把内部接口又移回模块根目录
+        local grouped_spec="$spec_file"
+        if [ -n "$python_bin" ]; then
+            local grouped_out="$TMP_DIR/$service-grouped-spec.json"
+            if build_grouped_spec "$python_bin" "$spec_file" "$grouped_out"; then
+                grouped_spec="$grouped_out"
+            else
+                print_warn "[$service] 生成 internal 目录分组副本失败，回退使用原文档导入"
+            fi
+        fi
+
         # 有责任人时先生成一份带 x-apifox-maintainer 的副本，导入用它，仓库产物保持不动
         # 默认只给「Apifox 里还不存在」的接口注入：已存在接口重复注入扩展会让接口每轮被判定为已修改
-        local import_spec="$spec_file"
+        local import_spec="$grouped_spec"
         local injected_spec="false"
         if [ -n "$maintainer" ]; then
             local targets_file="$TMP_DIR/$service-maintainer-targets.txt"
@@ -1073,7 +1122,7 @@ main() {
                 print_info "[$service] 责任人已覆盖，跳过注入与扩展清理"
             else
                 import_spec="$TMP_DIR/$service-spec.json"
-                inject_maintainer "$spec_file" "$maintainer" "$import_spec" "$targets_file"
+                inject_maintainer "$grouped_spec" "$maintainer" "$import_spec" "$targets_file"
                 injected_spec="true"
                 local injected
                 injected=$(grep -c '"x-apifox-maintainer"[[:space:]]*:' "$import_spec" 2>/dev/null)
@@ -1134,7 +1183,7 @@ main() {
         # Apifox 解析责任人后仍会把扩展原样留在接口的 oasExtensions 里，文档页会多渲染一行
         # 用不带扩展的原文档再导入一次即可清掉，责任人字段已经落库不受影响
         if [ "$injected_spec" = "true" ] && [ "$clean_extension" = "true" ]; then
-            if import_openapi_doc "$service" "$spec_file" "$endpoint_behavior" "$schema_behavior" "clean" "$TMP_DIR/$service-clean-response.json"; then
+            if import_openapi_doc "$service" "$grouped_spec" "$endpoint_behavior" "$schema_behavior" "clean" "$TMP_DIR/$service-clean-response.json"; then
                 print_info "[$service] 已清理接口文档残留的 x-apifox-maintainer 扩展行"
             else
                 print_warn "[$service] 扩展残留清理失败，接口文档可能多出一行 x-apifox-maintainer"

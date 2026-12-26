@@ -85,23 +85,24 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
     ) -> pb2.EnhanceGraphResponse:
         """处理图谱搜索增强 RPC 并返回与 HTTP 口径一致的关系与得分"""
         try:
+            body = request.body
             req = GraphSearchEnhanceReq(
-                userId=int(request.user_id),
-                keyword=request.keyword,
-                articleIds=list(request.article_ids),
-                categoryName=request.category_name,
-                subCategoryName=request.sub_category_name,
-                tags=list(request.tags),
-                limit=int(request.limit),
-                mode=request.mode,
+                userId=int(body.user_id),
+                keyword=body.keyword,
+                articleIds=list(body.article_ids),
+                categoryName=body.category_name,
+                subCategoryName=body.sub_category_name,
+                tags=list(body.tags),
+                limit=int(body.limit),
+                mode=body.mode,
             )
             result: GraphSearchEnhanceResp = await self._get_graph_service().enhance(
                 req
             )
-            items: list[pb2.GraphEnhanceItem] = []
+            items: list[pb2.GraphSearchEnhanceItemDTO] = []
             for item in result.items:
                 relations = [
-                    pb2.GraphRelation(
+                    pb2.GraphRelationDTO(
                         type=rel.type or "",
                         name=rel.name or "",
                         score=float(rel.score or 0.0),
@@ -110,7 +111,7 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
                     for rel in (item.relations or [])
                 ]
                 items.append(
-                    pb2.GraphEnhanceItem(
+                    pb2.GraphSearchEnhanceItemDTO(
                         article_id=int(item.articleId),
                         graph_score=float(item.graphScore or 0.0),
                         reason=item.reason or "",
@@ -119,7 +120,9 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
                         matched_paths=[str(p) for p in (item.matchedPaths or [])],
                     )
                 )
-            return pb2.EnhanceGraphResponse(items=items)
+            return pb2.EnhanceGraphResponse(
+                data=pb2.GraphSearchEnhanceResp(items=items)
+            )
         except Exception as exc:
             await _abort_with_error(context, exc)
         raise RuntimeError("unreachable")
@@ -129,24 +132,25 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
     ) -> pb2.EnhanceVectorResponse:
         """处理向量搜索增强 RPC 并返回与 HTTP 口径一致的语义分与片段"""
         try:
+            body = request.body
             req = VectorSearchEnhanceReq(
-                userId=int(request.user_id),
-                keyword=request.keyword,
-                articleIds=list(request.article_ids),
-                categoryName=request.category_name,
-                subCategoryName=request.sub_category_name,
-                tags=list(request.tags),
-                limit=int(request.limit),
-                topK=int(request.top_k),
-                mode=request.mode,
+                userId=int(body.user_id),
+                keyword=body.keyword,
+                articleIds=list(body.article_ids),
+                categoryName=body.category_name,
+                subCategoryName=body.sub_category_name,
+                tags=list(body.tags),
+                limit=int(body.limit),
+                topK=int(body.top_k),
+                mode=body.mode,
             )
             result: VectorSearchEnhanceResp = await self._get_vector_service().enhance(
                 req
             )
-            items: list[pb2.VectorEnhanceItem] = []
+            items: list[pb2.VectorSearchEnhanceItemDTO] = []
             for item in result.items:
                 chunks = [
-                    pb2.VectorMatchedChunk(
+                    pb2.VectorMatchedChunkDTO(
                         article_id=int(chunk.articleId),
                         title=chunk.title or "",
                         chunk_index=int(chunk.chunkIndex or 0),
@@ -156,14 +160,16 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
                     for chunk in (item.matchedChunks or [])
                 ]
                 items.append(
-                    pb2.VectorEnhanceItem(
+                    pb2.VectorSearchEnhanceItemDTO(
                         article_id=int(item.articleId),
                         vector_score=float(item.vectorScore or 0.0),
                         reason=item.reason or "",
                         matched_chunks=chunks,
                     )
                 )
-            return pb2.EnhanceVectorResponse(items=items)
+            return pb2.EnhanceVectorResponse(
+                data=pb2.VectorSearchEnhanceResp(items=items)
+            )
         except Exception as exc:
             await _abort_with_error(context, exc)
         raise RuntimeError("unreachable")
@@ -177,12 +183,16 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
                 self._get_algorithm_service().get_weights()
             )
             return pb2.GetSearchWeightsResponse(
-                weights=[
-                    pb2.ScoreWeightItem(
-                        key=w.key, value=float(w.value), description=w.description or ""
-                    )
-                    for w in result.weights
-                ]
+                data=pb2.SearchWeightsResponse(
+                    weights=[
+                        pb2.ScoreWeightItem(
+                            key=w.key,
+                            value=float(w.value),
+                            description=w.description or "",
+                        )
+                        for w in result.weights
+                    ]
+                )
             )
         except Exception as exc:
             await _abort_with_error(context, exc)
@@ -196,7 +206,9 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
             result: SearchScriptResponse = SearchScriptResponse.model_validate(
                 self._get_algorithm_service().get_es_script()
             )
-            return pb2.GetSearchScriptResponse(es_script=result.es_script)
+            return pb2.GetSearchScriptResponse(
+                data=pb2.SearchScriptResponse(es_script=result.es_script)
+            )
         except Exception as exc:
             await _abort_with_error(context, exc)
         raise RuntimeError("unreachable")
@@ -212,14 +224,16 @@ class SearchInternalServicer(pb2_grpc.SearchInternalServiceServicer):
                 self._get_algorithm_service().get_script_params()
             )
             return pb2.GetSearchScriptParamsResponse(
-                script_params=[
-                    pb2.ScriptParamItem(
-                        weight_key=item.weight_key,
-                        param_name=item.param_name,
-                        description=item.description or "",
-                    )
-                    for item in result.script_params
-                ]
+                data=pb2.ScriptParamsResponse(
+                    script_params=[
+                        pb2.ScriptParamItem(
+                            weight_key=item.weight_key,
+                            param_name=item.param_name,
+                            description=item.description or "",
+                        )
+                        for item in result.script_params
+                    ]
+                )
             )
         except Exception as exc:
             await _abort_with_error(context, exc)

@@ -68,7 +68,7 @@ description: mix-web-demo 跨服务协作与交付流程专项规范，覆盖内
 
 凡是新增、修改、删除内部接口的 proto 契约、内部 HTTP DTO/VO 字段或 gRPC 路由映射，除各服务常规代码校验外必须按序走完：
 
-1. 先 `./mix swag <service>` 更新对应服务的 `docs/openapi.json`（`gen-proto.py` 从它读取组件 schema），服务间内部 RPC 路由或幂等属性有变时同步更新 `scripts/codegen/grpc-rpc-routes.json`（仅供外部调度器 HTTP 触发的 `/task/*` 接口不要加入）；若 `proto/fastapi/search/search.proto` 手写契约改动则直接编辑
+1. 先 `./mix swag <service>` 更新对应服务的 `docs/openapi.json`（`gen-proto.py` 从它读取组件 schema 并自动枚举 `/internal/` 内部接口生成 gRPC 路由，无需路由登记表）；新增只读 POST 查询需回退 HTTP 时在 `gen-proto.py` 的 `READONLY_POST_PATHS` 白名单登记，FastAPI 新增内部接口在 `FASTAPI_RPC_NAME_OVERRIDES` 登记语义化 RPC 名；全部 proto（含搜索域）均由生成器产出，不直接手工编辑
 2. 在 Git Bash 执行 `bash scripts/codegen/gen-grpc.sh`（内部自动跑 `gen-proto.py`，重生成 Go `.pb.go`、Python `<camel>Pb2.py/.pyi`、Spring `internal.protoset` 与 NestJS `grpcDescriptors.ts`），再跑 `python scripts/codegen/gen-proto.py --check` 确认无漂移；四个服务的 `./mix lint <service>` 均执行 `scripts/quality/proto-layout.py` 校验 `go_package` 与生成产物目录布局
 3. 有 `buf` 时跑 `buf lint` 与 `buf breaking --against origin/prod`（`buf.yaml` 无 `ignore_only` 豁免，proto 文件删除、字段编号/类型变更与 `go_package` 变更均被 `FILE` 规则严格拦截，必须按兼容规则处理，不可强推）
 4. 按受影响服务执行 `./mix format <service>` → `./mix lint <service>` → `./mix compile <service>` → `./mix test <service>`，并做一次连续两次 `gen-grpc.sh` 零 diff 检查（CI `docs-consistency` 也会做同样检查）
