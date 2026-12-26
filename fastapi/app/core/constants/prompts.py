@@ -255,82 +255,94 @@ class Prompts:
     # ===== FastAPI 本地 SQL 工具描述 =====
 
     FASTAPI_SQL_TABLE_TOOL_DESC: str = """获取 FastAPI 本地 MySQL 数据库的表结构信息。
-    可查表: ai_history (AI对话历史记录)、ai_user_summary (用户级聊天记忆摘要)
+    可查表: ai_history (AI对话历史记录)、ai_user_summary (用户级聊天记忆摘要)、
+           ai_call (AI调用记录)、ai_user_config (AI用户模型配置)、
+           mcp_server_config (MCP服务配置)
+    安全限制: mcp_server_config 仅返回非敏感字段，env_json、headers_json、args_json 三个私密字段不会出现在表结构中。
     参数格式: 表名(字符串)，如 'ai_history'，留空则返回所有表。
-    使用场景: 查询AI对话记录、对话统计分析、用户记忆摘要前，先了解表结构。
+    使用场景: 查询AI对话、AI调用记录、模型配置、MCP服务配置前，先了解表结构。
     """
     """FastAPI 数据库表结构工具的说明"""
 
     FASTAPI_SQL_QUERY_TOOL_DESC: str = """执行 FastAPI 本地 MySQL 只读 SQL 查询。
-    可查表: ai_history (AI对话历史记录)、ai_user_summary (用户级聊天记忆摘要)
+    可查表: ai_history (AI对话历史记录)、ai_user_summary (用户级聊天记忆摘要)、
+           ai_call (AI调用记录)、ai_user_config (AI用户模型配置)、mcp_server_config (MCP服务配置)
+    安全限制: 查询 mcp_server_config 时禁止引用 env_json、headers_json、args_json 私密字段，
+    禁止使用 * 或 别名.* 通配符（COUNT(*) 除外），必须显式列出非敏感字段。
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
     参数格式: query 为完整只读SQL，params 为参数字典。
     示例: query="SELECT * FROM ai_history WHERE user_id = :uid LIMIT 10", params={"uid": 123}
-    使用场景: 查询AI对话历史、对话统计分析、用户级记忆摘要。
+    使用场景: 查询AI对话历史、AI调用记录、模型配置、MCP服务配置（不含私密字段）。
     """
     """FastAPI 只读 SQL 查询工具的说明"""
 
     # ===== Spring SQL 代理工具描述 =====
 
     SPRING_SQL_TABLE_TOOL_DESC: str = """获取 Spring 服务的 MySQL 业务数据库表结构信息。
-    可查表: user(用户), comments(评论), likes(点赞),
-           collects(收藏), focus(关注), category(分类), sub_category(子分类),
-           category_reference(权威参考文本)
+    可查表: user(用户), comments(评论), likes(点赞), collects(收藏), focus(关注),
+           category(分类), sub_category(子分类), category_reference(权威参考文本),
+           articles(文章), authorization(第三方账号绑定), notification_outbox(通知事件),
+           sync_event_outbox(同步事件)
     参数格式: 表名(字符串)，如 'comments'，留空则返回所有表。
-    使用场景: 查询用户信息、排行榜、分类统计、互动数据前，先了解表结构。
+    使用场景: 查询用户信息、排行榜、分类统计、互动数据、文章与同步事件前，先了解表结构。
     """
     """Spring 业务库表结构工具的说明"""
 
     SPRING_SQL_QUERY_TOOL_DESC: str = """执行 Spring 服务的 MySQL 业务数据库只读 SQL 查询。
-    可查表: user(用户), comments(评论), likes(点赞),
-           collects(收藏), focus(关注), category(分类), sub_category(子分类),
-           category_reference(权威参考文本)
+    可查表: user(用户), comments(评论), likes(点赞), collects(收藏), focus(关注),
+           category(分类), sub_category(子分类), category_reference(权威参考文本),
+           articles(文章), authorization(第三方账号绑定), notification_outbox(通知事件),
+           sync_event_outbox(同步事件)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
     参数格式: query 为完整只读SQL，params 为参数字典。
     示例: query="SELECT * FROM comments WHERE user_id = :uid LIMIT 10", params={"uid": 123}
-    使用场景: 查询用户信息、排行榜、分类统计、互动数据。
+    使用场景: 查询用户信息、排行榜、分类统计、互动数据、文章与同步事件。
     """
     """Spring 业务库只读 SQL 查询工具的说明"""
 
     # ===== NestJS SQL 代理工具描述 =====
 
     NESTJS_SQL_TABLE_TOOL_DESC: str = """获取 NestJS 服务的 MySQL 设置数据库表结构信息。
-    可查表: user_table_settings(用户表格列设置)、oss_object(OSS对象账本)
+    可查表: user_table_settings(用户表格列设置), oss_object(OSS对象账本),
+           download(下载审计), oauth2(OAuth2回调审计), task(任务执行记录), verification_code(验证码发送记录)
     参数格式: 表名(字符串)，如 'user_table_settings'，留空则返回所有表。
-    使用场景: 查询用户自定义的表格列配置、OSS 上传账本前，先了解表结构。
+    使用场景: 查询用户自定义表格列配置、OSS 上传账本、下载/OAuth2/任务/验证码审计前，先了解表结构。
     """
     """NestJS 日志库表结构工具的说明"""
 
     NESTJS_SQL_QUERY_TOOL_DESC: str = """执行 NestJS 服务的 MySQL 设置数据库只读 SQL 查询。
-    可查表: user_table_settings(用户表格列设置)、oss_object(OSS对象账本)
+    可查表: user_table_settings(用户表格列设置), oss_object(OSS对象账本),
+           download(下载审计), oauth2(OAuth2回调审计), task(任务执行记录), verification_code(验证码发送记录)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
     参数格式: query 为完整只读SQL，params 为参数字典。
     示例: query="SELECT * FROM oss_object WHERE prefix_type = :prefix LIMIT 10", params={"prefix": "pic"}
     oss_object 没有 user_id 列，按上传者过滤要用 uploader_user_id，按来源过滤用 source，
     按前缀类型过滤用 prefix_type，按时间过滤用 create_at 或 update_at。
-    使用场景: 查询用户自定义的表格列配置、OSS 上传账本与对象统计。
+    使用场景: 查询用户自定义的表格列配置、OSS 上传账本、下载/OAuth2/任务/验证码审计统计。
     """
     """NestJS 日志库只读 SQL 查询工具的说明"""
 
     # ===== GoZero SQL 代理工具描述 =====
 
     GOZERO_SQL_TABLE_TOOL_DESC: str = """获取 GoZero 服务的 MySQL 消息数据库表结构信息。
-    可查表: chat_messages(聊天消息)
+    可查表: chat_messages(聊天消息), user_notifications(用户通知),
+           realtime_connections(实时连接审计), realtime_user_cursors(实时消息游标)
     参数格式: 表名(字符串)，如 'chat_messages'，留空则返回所有表。
-    使用场景: 查询聊天记录、消息统计分析前，先了解表结构。
+    使用场景: 查询聊天记录、用户通知、实时连接审计前，先了解表结构。
     """
     """GoZero 信息库表结构工具的说明"""
 
     GOZERO_SQL_QUERY_TOOL_DESC: str = """执行 GoZero 服务的 MySQL 消息数据库只读 SQL 查询。
-    可查表: chat_messages(聊天消息)
+    可查表: chat_messages(聊天消息), user_notifications(用户通知),
+           realtime_connections(实时连接审计), realtime_user_cursors(实时消息游标)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
     参数格式: query 为完整只读SQL，params 为参数字典。
     示例: query="SELECT * FROM chat_messages WHERE sender_id = :sid LIMIT 10", params={"sid": "u123"}
-    使用场景: 查询聊天记录、消息统计分析。
+    使用场景: 查询聊天记录、用户通知、实时连接审计、消息游标统计。
     """
     """GoZero 信息库只读 SQL 查询工具的说明"""
 

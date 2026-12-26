@@ -154,14 +154,33 @@ async def test_execute_query_wraps_session_failure(
     assert result == Messages.SQL_TOOL_QUERY_FAILED("FastAPI", RuntimeError("db down"))
 
 
-# 指定表返回含列信息的单表结构描述
+# 指定表返回从 information_schema 动态读取的列结构
 @pytest.mark.anyio
-async def test_get_tables_returns_single_table_schema() -> None:
+async def test_get_tables_returns_single_table_schema(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = _FakeSession(
+        [
+            {
+                "table_name": "ai_history",
+                "name": "id",
+                "type": "bigint",
+                "col_key": "PRI",
+                "comment": "主键ID",
+            }
+        ]
+    )
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
     result = await FastapiSqlTool().get_tables("ai_history")
 
     payload = json.loads(result)
-    assert payload["table"] == "ai_history"
-    assert isinstance(payload["columns"], list)
+    assert payload == {
+        "table": "ai_history",
+        "columns": [
+            {"name": "id", "type": "bigint", "key": "PRI", "comment": "主键ID"}
+        ],
+    }
 
 
 # 未知表返回不在白名单消息
@@ -172,15 +191,154 @@ async def test_get_tables_rejects_unknown_table() -> None:
     assert result == Messages.SQL_TOOL_TABLE_NOT_IN_WHITELIST("unknown_table")
 
 
-# 空表名时列出全部白名单表
+# 空表名时列出全部白名单表并过滤敏感表私密字段
 @pytest.mark.anyio
-async def test_get_tables_lists_all_whitelisted_tables() -> None:
+async def test_get_tables_lists_all_whitelisted_tables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows: list[dict[str, Any]] = []
+    for table in Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST:
+        rows.append(
+            {
+                "table_name": table,
+                "name": "id",
+                "type": "bigint",
+                "col_key": "PRI",
+                "comment": "主键ID",
+            }
+        )
+    for column in Messages.SQL_TOOL_SENSITIVE_COLUMNS["mcp_server_config"]:
+        rows.append(
+            {
+                "table_name": "mcp_server_config",
+                "name": column,
+                "type": "json",
+                "col_key": "",
+                "comment": "敏感字段",
+            }
+        )
+    session = _FakeSession(rows)
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
     result = await FastapiSqlTool().get_tables("")
 
     payload = json.loads(result)
     assert {item["table"] for item in payload} == set(
         Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST
     )
+    mcp_config = next(item for item in payload if item["table"] == "mcp_server_config")
+    assert [column["name"] for column in mcp_config["columns"]] == ["id"]
+
+
+# 查询敏感表私密字段被 SQL 审查拒绝且不触碰数据库
+@pytest.mark.anyio
+async def test_execute_query_rejects_sensitive_column_on_mcp_server_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_tool_scope(user_id=1, is_admin=True)
+    session = _FakeSession([])
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
+    result = await FastapiSqlTool().execute_query(
+        "SELECT id, `env_json` FROM mcp_server_config LIMIT 10"
+    )
+
+    assert result == Messages.SQL_TOOL_SENSITIVE_COLUMN_FORBIDDEN(
+        "mcp_server_config", Messages.SQL_TOOL_SENSITIVE_COLUMNS["mcp_server_config"]
+    )
+    assert session.executed is None
+
+
+# 查询敏感表时 WHERE 中引用私密字段同样被拒绝
+@pytest.mark.anyio
+async def test_execute_query_rejects_sensitive_column_in_filter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_tool_scope(user_id=1, is_admin=True)
+    session = _FakeSession([])
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
+    result = await FastapiSqlTool().execute_query(
+        "SELECT id FROM mcp_server_config WHERE headers_json = :value LIMIT 10",
+        {"value": "secret"},
+    )
+
+    assert result == Messages.SQL_TOOL_SENSITIVE_COLUMN_FORBIDDEN(
+        "mcp_server_config", Messages.SQL_TOOL_SENSITIVE_COLUMNS["mcp_server_config"]
+    )
+    assert session.executed is None
+
+
+# 查询敏感表 args_json 私密字段被 SQL 审查拒绝
+@pytest.mark.anyio
+async def test_execute_query_rejects_args_json_on_mcp_server_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_tool_scope(user_id=1, is_admin=True)
+    session = _FakeSession([])
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
+    result = await FastapiSqlTool().execute_query(
+        "SELECT args_json FROM mcp_server_config LIMIT 10"
+    )
+
+    assert result == Messages.SQL_TOOL_SENSITIVE_COLUMN_FORBIDDEN(
+        "mcp_server_config", Messages.SQL_TOOL_SENSITIVE_COLUMNS["mcp_server_config"]
+    )
+    assert session.executed is None
+
+
+# 查询敏感表使用通配符被 SQL 审查拒绝
+@pytest.mark.anyio
+async def test_execute_query_rejects_wildcard_on_sensitive_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_tool_scope(user_id=1, is_admin=True)
+    session = _FakeSession([])
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
+    result = await FastapiSqlTool().execute_query(
+        "SELECT mcp_server_config.* FROM mcp_server_config LIMIT 10"
+    )
+
+    assert result == Messages.SQL_TOOL_SENSITIVE_TABLE_WILDCARD_FORBIDDEN(
+        "mcp_server_config"
+    )
+    assert session.executed is None
+
+
+# 查询敏感表显式列出非敏感字段允许执行
+@pytest.mark.anyio
+async def test_execute_query_allows_non_sensitive_columns_on_sensitive_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_tool_scope(user_id=1, is_admin=True)
+    session = _FakeSession([{"id": 1, "server_name": "demo"}])
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
+    result = await FastapiSqlTool().execute_query(
+        "SELECT id, server_name FROM mcp_server_config LIMIT 10"
+    )
+
+    assert json.loads(result)["rowCount"] == 1
+    assert session.executed is not None
+
+
+# 查询敏感表允许 COUNT(*) 聚合
+@pytest.mark.anyio
+async def test_execute_query_allows_count_star_on_sensitive_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_tool_scope(user_id=1, is_admin=True)
+    session = _FakeSession([{"cnt": 2}])
+    monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
+
+    result = await FastapiSqlTool().execute_query(
+        "SELECT COUNT(*) AS cnt FROM mcp_server_config LIMIT 1"
+    )
+
+    assert json.loads(result)["rows"] == [[2]]
+    assert session.executed is not None
 
 
 # 暴露的表查询与查询工具名称与常量一致

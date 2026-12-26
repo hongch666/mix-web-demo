@@ -23,6 +23,19 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
+type grpcTestSqlToolsModel struct{}
+
+// GetTableSchemas 返回固定表结构，供 gRPC 端到端测试不依赖真实数据库
+func (grpcTestSqlToolsModel) GetTableSchemas(_ context.Context, tableNames []string) (map[string][]constants.SqlToolsColumnInfo, error) {
+	result := make(map[string][]constants.SqlToolsColumnInfo, len(tableNames))
+	for _, tableName := range tableNames {
+		result[tableName] = []constants.SqlToolsColumnInfo{
+			{Name: "id", Type: "bigint", Key: "PRI", Comment: "主键"},
+		}
+	}
+	return result, nil
+}
+
 func newTestServerConfig(port int, accessLog bool) config.Config {
 	return config.Config{
 		Grpc: config.GrpcConfig{Server: config.GrpcServerConfig{Enabled: true, Port: port, AccessLog: accessLog}},
@@ -71,6 +84,7 @@ func TestEndToEndBufconnTraceAndContextAcrossInterceptors(t *testing.T) {
 	cfg := newTestServerConfig(0, true)
 	svcCtx := &svc.ServiceContext{
 		RuntimeContext: &svc.RuntimeContext{Context: context.Background(), Config: cfg},
+		ModelContext:   &svc.ModelContext{SqlToolsModel: grpcTestSqlToolsModel{}},
 		LoggerContext:  &svc.LoggerContext{Logger: logger},
 	}
 	srv := NewServer(svcCtx, svcCtx.Config, logger)

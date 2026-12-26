@@ -2021,6 +2021,24 @@ class Messages:
         return f"{service_name} SQL查询失败: {error}"
 
     @staticmethod
+    def SQL_TOOL_SENSITIVE_COLUMN_FORBIDDEN(
+        table_name: str, column_names: tuple[str, ...]
+    ) -> str:
+        """构造查询敏感表私密字段被拒绝的安全提示消息"""
+        return (
+            f"安全限制：表 '{table_name}' 的私密字段（{', '.join(column_names)}）禁止查询，"
+            "请显式选择非敏感字段，查询该表时禁止使用 * 通配符"
+        )
+
+    @staticmethod
+    def SQL_TOOL_SENSITIVE_TABLE_WILDCARD_FORBIDDEN(table_name: str) -> str:
+        """构造敏感表使用通配符查询被拒绝的安全提示消息"""
+        return (
+            f"安全限制：查询表 '{table_name}' 时禁止使用 * 或 别名.* 通配符"
+            "（COUNT(*) 除外），必须显式列出非敏感字段"
+        )
+
+    @staticmethod
     def WAREHOUSE_ODS_SYNC_SUCCESS(table_name: str, count: int) -> str:
         """构造 ClickHouse ODS 表同步完成的日志消息"""
         return f"ClickHouse ODS 同步完成: {table_name}, rows={count}"
@@ -2986,8 +3004,19 @@ class Messages:
     WAREHOUSE_DATE_INVALID: str = "日期格式必须为 YYYY-MM-DD"
     """数仓日期格式错误的提示"""
 
-    SQL_TOOL_FASTAPI_TABLE_WHITELIST: list[str] = ["ai_history", "ai_user_summary"]
-    """FastAPI 侧 SQL 工具的表名白名单，mcp_server_config 存放 MCP 凭据不纳入"""
+    SQL_TOOL_FASTAPI_TABLE_WHITELIST: list[str] = [
+        "ai_history",
+        "ai_user_summary",
+        "ai_call",
+        "ai_user_config",
+        "mcp_server_config",
+    ]
+    """FastAPI 侧 SQL 工具的表名白名单，mcp_server_config 仅开放非敏感字段"""
+
+    SQL_TOOL_SENSITIVE_COLUMNS: dict[str, tuple[str, ...]] = {
+        "mcp_server_config": ("env_json", "headers_json", "args_json"),
+    }
+    """敏感字段映射：查询敏感表时屏蔽这些字段并禁止通配符访问"""
 
     # ===== SQL 代理工具（本地直连 FastAPI）安全约束配置 =====
 
@@ -3012,63 +3041,8 @@ class Messages:
     SQL_TOOL_LIMIT_REGEX: str = r"\bLIMIT\s+(\d+)"
     """提取 LIMIT 数值的正则"""
 
-    SQL_TOOL_FASTAPI_TABLE_SCHEMAS: dict[str, list[dict[str, str]]] = {
-        "ai_history": [
-            {"name": "id", "type": "bigint", "key": "PRI", "comment": "主键ID"},
-            {"name": "user_id", "type": "bigint", "key": "MUL", "comment": "用户ID"},
-            {"name": "ask", "type": "text", "key": "", "comment": "用户提问内容"},
-            {"name": "reply", "type": "text", "key": "", "comment": "AI回复内容"},
-            {"name": "thinking", "type": "text", "key": "", "comment": "AI思考过程"},
-            {"name": "ai_type", "type": "varchar(50)", "key": "", "comment": "AI类型"},
-            {
-                "name": "created_at",
-                "type": "datetime",
-                "key": "",
-                "comment": "创建时间",
-            },
-            {
-                "name": "updated_at",
-                "type": "datetime",
-                "key": "",
-                "comment": "更新时间",
-            },
-        ],
-        "ai_user_summary": [
-            {"name": "id", "type": "bigint", "key": "PRI", "comment": "主键ID"},
-            {"name": "user_id", "type": "bigint", "key": "UNI", "comment": "用户ID"},
-            {
-                "name": "summary",
-                "type": "text",
-                "key": "",
-                "comment": "用户级聊天记忆摘要",
-            },
-            {
-                "name": "last_summarized_history_id",
-                "type": "bigint",
-                "key": "",
-                "comment": "已折叠进摘要的 ai_history.id 水位线",
-            },
-            {
-                "name": "summarized_count",
-                "type": "int",
-                "key": "",
-                "comment": "已折叠进摘要的历史条数",
-            },
-            {
-                "name": "created_at",
-                "type": "datetime",
-                "key": "",
-                "comment": "创建时间",
-            },
-            {
-                "name": "updated_at",
-                "type": "datetime",
-                "key": "",
-                "comment": "更新时间",
-            },
-        ],
-    }
-    """FastAPI 侧表结构说明，供 SQL 工具做字段校验，需与 db/mysql/fastapi 下的 DDL 保持一致"""
+    SQL_TOOL_STRING_LITERAL_REGEX: str = r"'(?:''|[^'])*'"
+    """移除 SQL 单引号字符串字面量，避免敏感字段关键字误判"""
 
     START_INITIALIZING_ARTICLE_HASH_CACHE_MESSAGE: str = (
         "开始初始化文章内容 hash 缓存..."

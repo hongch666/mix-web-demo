@@ -4,10 +4,10 @@ from functools import lru_cache
 from typing import Any, Optional
 
 from langchain_core.tools import StructuredTool
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from app.core.base import Logger
-from app.core.constants import Messages, Prompts
+from app.core.constants import Messages, Prompts, Scripts
 from app.core.db import get_db
 from app.internal.agents.permissions.toolScope import (
     enforce_sql_row_scope,
@@ -19,9 +19,8 @@ from app.internal.agents.tools.toolSchemas import SqlQueryInput, TableSchemaInpu
 class FastapiSqlTool:
     """FastAPI 本地 MySQL 数据查询工具（直连）
 
-    可查询的表: ai_history、ai_user_summary
-    mcp_server_config 存放 MCP 凭据，不纳入白名单
-    后续可能新增其他由 FastAPI 管理的表
+    可查询的表: ai_history、ai_user_summary、ai_call、ai_user_config、mcp_server_config
+    mcp_server_config 的 env_json、headers_json、args_json 为私密字段，表结构与 SQL 查询均会屏蔽
     """
 
     def __init__(self) -> None:
@@ -32,22 +31,25 @@ class FastapiSqlTool:
         """获取 FastAPI 本地 MySQL 表结构"""
         try:
             name = table_name.strip()
-            whitelist = set(Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST)
-            schemas = Messages.SQL_TOOL_FASTAPI_TABLE_SCHEMAS
+            whitelist: list[str] = Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST
+            if name and name not in whitelist:
+                return Messages.SQL_TOOL_TABLE_NOT_IN_WHITELIST(name)
+            target_tables: list[str] = [name] if name else list(whitelist)
+            schemas: dict[str, list[dict[str, str]]] = await self._fetch_table_schemas(
+                target_tables
+            )
             if name:
-                if name not in whitelist:
-                    return Messages.SQL_TOOL_TABLE_NOT_IN_WHITELIST(name)
-                schema = schemas.get(name)
-                if schema:
-                    return json.dumps(
-                        {"table": name, "columns": schema},
-                        ensure_ascii=False,
-                        indent=2,
-                    )
-                return Messages.SQL_TOOL_TABLE_SCHEMA_NOT_FOUND(name)
-
-            # 返回所有白名单表
-            tables = [{"table": t, "columns": schemas.get(t, [])} for t in whitelist]
+                if name not in schemas:
+                    return Messages.SQL_TOOL_TABLE_SCHEMA_NOT_FOUND(name)
+                return json.dumps(
+                    {"table": name, "columns": schemas[name]},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            tables = [
+                {"table": table, "columns": schemas.get(table, [])}
+                for table in whitelist
+            ]
             return json.dumps(tables, ensure_ascii=False, indent=2)
         except Exception as e:
             error_msg = Messages.SQL_TOOL_TABLE_SCHEMA_FAILED("FastAPI", e)
@@ -76,9 +78,16 @@ class FastapiSqlTool:
             table_matches = re.findall(
                 Messages.SQL_TOOL_TABLE_NAME_REGEX, normalized, re.IGNORECASE
             )
+            table_names: list[str] = []
             for t in table_matches:
-                if t.lower() not in whitelist:
+                table_lower = t.lower()
+                if table_lower not in whitelist:
                     return Messages.SQL_TOOL_TABLE_NOT_IN_WHITELIST(t)
+                table_names.append(table_lower)
+
+            sensitive_denial = self._validate_sensitive_columns(normalized, table_names)
+            if sensitive_denial:
+                return sensitive_denial
 
             # 检查 LIMIT
             limit_match = re.search(
@@ -141,6 +150,59 @@ class FastapiSqlTool:
                 args_schema=SqlQueryInput,
             ),
         ]
+
+    async def _fetch_table_schemas(
+        self, table_names: list[str]
+    ) -> dict[str, list[dict[str, str]]]:
+        """按白名单表名从 information_schema 动态读取表结构并过滤私密字段"""
+        query = text(Scripts.SQL_TOOL_TABLE_COLUMNS_QUERY).bindparams(
+            bindparam("tables", expanding=True)
+        )
+        schemas: dict[str, list[dict[str, str]]] = {}
+        sensitive_columns = Messages.SQL_TOOL_SENSITIVE_COLUMNS
+        async for session in get_db():
+            result = await session.execute(query, {"tables": table_names})
+            for row in result.mappings().all():
+                table_name = str(row["table_name"]).lower()
+                column_name = str(row["name"])
+                if column_name.lower() in sensitive_columns.get(table_name, ()):
+                    continue
+                schemas.setdefault(table_name, []).append(
+                    {
+                        "name": column_name,
+                        "type": str(row["type"]),
+                        "key": str(row["col_key"] or ""),
+                        "comment": str(row["comment"] or ""),
+                    }
+                )
+            return schemas
+        return schemas
+
+    @staticmethod
+    def _validate_sensitive_columns(
+        query: str, table_names: list[str]
+    ) -> Optional[str]:
+        """检查查询是否引用敏感表私密字段或通配符，命中返回拒绝消息"""
+        without_literals = re.sub(Messages.SQL_TOOL_STRING_LITERAL_REGEX, "", query)
+        for table_name in sorted(set(table_names)):
+            sensitive_columns = Messages.SQL_TOOL_SENSITIVE_COLUMNS.get(table_name)
+            if not sensitive_columns:
+                continue
+            for column in sensitive_columns:
+                pattern = rf"(?<![A-Za-z0-9_]){re.escape(column)}(?![A-Za-z0-9_])"
+                if re.search(pattern, without_literals, re.IGNORECASE):
+                    return Messages.SQL_TOOL_SENSITIVE_COLUMN_FORBIDDEN(
+                        table_name, sensitive_columns
+                    )
+            masked = re.sub(
+                r"\bcount\s*\(\s*\*\s*\)",
+                "",
+                without_literals,
+                flags=re.IGNORECASE,
+            )
+            if "*" in masked:
+                return Messages.SQL_TOOL_SENSITIVE_TABLE_WILDCARD_FORBIDDEN(table_name)
+        return None
 
 
 @lru_cache

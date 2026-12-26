@@ -5,6 +5,7 @@ package sqlTools
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"app/common/constants"
@@ -12,22 +13,28 @@ import (
 	"app/common/utils"
 	"app/internal/svc"
 	"app/internal/types"
+	sqlToolsModel "app/model/sqlTools"
 )
 
 // SqlToolsGetTablesLogic 处理获取表结构信息接口请求的逻辑对象
 type SqlToolsGetTablesLogic struct {
-	ctx    context.Context
-	svcCtx *svc.ServiceContext
+	ctx         context.Context
+	svcCtx      *svc.ServiceContext
+	schemaModel sqlToolsModel.SqlToolsModel
 	*utils.ZeroLogger
 }
 
 // 获取表结构信息
 func NewSqlToolsGetTablesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *SqlToolsGetTablesLogic {
-	return &SqlToolsGetTablesLogic{
+	logic := &SqlToolsGetTablesLogic{
 		ctx:        ctx,
 		svcCtx:     svcCtx,
 		ZeroLogger: svcCtx.Logger.WithContext(ctx),
 	}
+	if svcCtx != nil && svcCtx.ModelContext != nil {
+		logic.schemaModel = svcCtx.SqlToolsModel
+	}
+	return logic
 }
 
 // SqlToolsGetTables 处理获取表结构信息接口请求，指定表名时返回单表结构，否则返回全部白名单表
@@ -38,15 +45,25 @@ func (l *SqlToolsGetTablesLogic) SqlToolsGetTables(req *types.SqlToolsGetTablesR
 		return l.getSingleTableSchema(tableName)
 	}
 
+	tableNames := make([]string, 0, len(constants.SqlToolsTableWhitelist))
+	for tableName := range constants.SqlToolsTableWhitelist {
+		tableNames = append(tableNames, tableName)
+	}
+	sort.Strings(tableNames)
+	schemas, err := l.queryTableSchemas(l.ctx, tableNames)
+	if err != nil {
+		return nil, err
+	}
+
 	// 返回所有白名单表
-	tables := make([]types.SqlToolsTableInfo, 0, len(constants.SqlToolsTableWhitelist))
-	for t := range constants.SqlToolsTableWhitelist {
-		columns := convertColumnInfo(constants.SqlToolsTableSchemas[t])
+	tables := make([]types.SqlToolsTableInfo, 0, len(tableNames))
+	for _, tableName := range tableNames {
+		columns := convertColumnInfo(schemas[tableName])
 		if columns == nil {
 			columns = []types.SqlToolsColumnInfo{}
 		}
 		tables = append(tables, types.SqlToolsTableInfo{
-			Table:   t,
+			Table:   tableName,
 			Columns: columns,
 		})
 	}
@@ -62,7 +79,11 @@ func (l *SqlToolsGetTablesLogic) getSingleTableSchema(tableName string) (*types.
 		)
 	}
 
-	columns := convertColumnInfo(constants.SqlToolsTableSchemas[tableName])
+	schemas, err := l.queryTableSchemas(l.ctx, []string{tableName})
+	if err != nil {
+		return nil, err
+	}
+	columns := convertColumnInfo(schemas[tableName])
 	if columns == nil {
 		columns = []types.SqlToolsColumnInfo{}
 	}
@@ -74,6 +95,25 @@ func (l *SqlToolsGetTablesLogic) getSingleTableSchema(tableName string) (*types.
 			},
 		},
 	}, nil
+}
+
+// queryTableSchemas 通过模型查询白名单表的动态表结构并记录查询异常
+func (l *SqlToolsGetTablesLogic) queryTableSchemas(ctx context.Context, tableNames []string) (map[string][]constants.SqlToolsColumnInfo, error) {
+	model := l.schemaModel
+	if model == nil && l.svcCtx != nil && l.svcCtx.ModelContext != nil {
+		model = l.svcCtx.SqlToolsModel
+	}
+	if model == nil {
+		return nil, exceptions.NewInternalServerError(constants.SQL_TOOLS_SCHEMA_QUERY_FAILED, constants.SQL_TOOLS_MYSQL_UNINITIALIZED)
+	}
+	schemas, err := model.GetTableSchemas(ctx, tableNames)
+	if err != nil {
+		if l.ZeroLogger != nil {
+			l.Errorf("%s: %v", constants.SQL_TOOLS_SCHEMA_QUERY_FAILED, err)
+		}
+		return nil, exceptions.NewInternalServerError(constants.SQL_TOOLS_SCHEMA_QUERY_FAILED, err.Error())
+	}
+	return schemas, nil
 }
 
 // convertColumnInfo 将 constants.SqlToolsColumnInfo 转换为 types.SqlToolsColumnInfo

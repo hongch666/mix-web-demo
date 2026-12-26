@@ -20,12 +20,12 @@ public final class SqlTools {
     // ===== 白名单 =====
 
     /**
-     * 表名白名单：Spring 服务自管的 MySQL 业务表
-     * 文章表含草稿正文与未发布内容，不开放给文本转 SQL 工具，文章统计走数仓指标
+     * 表名白名单：Spring 服务自管的 MySQL 表，包含业务表、绑定表与 Outbox 事件表
      */
     public static final Set<String> TABLE_WHITELIST = new HashSet<>(Arrays.asList(
         "user", "comments", "likes", "collects", "focus",
-        "category", "sub_category", "category_reference"));
+        "category", "sub_category", "category_reference",
+        "articles", "authorization", "notification_outbox", "sync_event_outbox"));
 
     /**
      * 只读语句前缀白名单

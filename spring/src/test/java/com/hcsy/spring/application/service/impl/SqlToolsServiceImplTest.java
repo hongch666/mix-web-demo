@@ -17,6 +17,7 @@ import org.springframework.r2dbc.core.FetchSpec;
 
 import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.constants.SqlTools;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.SimpleLogger;
 
@@ -80,13 +81,26 @@ class SqlToolsServiceImplTest {
     }
 
     @Test
-    @DisplayName("文章表已移出白名单")
-    void rejectsArticlesTable() {
-        String expectedMessage = String.format(Messages.SQL_PROXY_TABLE_NOT_IN_WHITELIST, "articles");
+    @DisplayName("白名单已开放文章表并校验查询")
+    void acceptsArticlesTable() {
+        String sql = "SELECT id FROM articles LIMIT 5";
+        when(databaseClient.sql(sql)).thenReturn(executeSpec);
+        when(executeSpec.fetch()).thenReturn(fetchSpec);
+        when(fetchSpec.all()).thenReturn(Flux.just(Map.of("id", 108L)));
 
-        StepVerifier.create(sqlToolsService.executeQuery("SELECT id FROM articles LIMIT 5", null))
-            .expectErrorMatches(error -> isBusinessError(error, HttpCode.BAD_REQUEST, expectedMessage))
-            .verify();
+        StepVerifier.create(sqlToolsService.executeQuery(sql, null))
+            .assertNext(result -> {
+                assertThat(result.getColumns()).containsExactly("id");
+                assertThat(result.getRowCount()).isEqualTo(1);
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("白名单包含全部新增表")
+    void whitelistContainsAllServiceTables() {
+        assertThat(SqlTools.TABLE_WHITELIST)
+            .contains("articles", "authorization", "notification_outbox", "sync_event_outbox");
     }
 
     @Test
