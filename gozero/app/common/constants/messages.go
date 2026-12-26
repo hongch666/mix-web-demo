@@ -633,6 +633,8 @@ const (
 	SQL_TOOLS_TABLE_NOT_ALLOWED = "安全限制：表 '%s' 不在白名单内"
 	// SQL 查询执行失败的提示
 	SQL_TOOLS_QUERY_FAILED = "执行SQL查询失败"
+	// 表结构查询失败的提示
+	SQL_TOOLS_SCHEMA_QUERY_FAILED = "获取表结构信息失败"
 	// MySQL 连接未初始化的提示
 	SQL_TOOLS_MYSQL_UNINITIALIZED = "MySQL 连接未初始化"
 	// SQL 工具使用的 MySQL 驱动名

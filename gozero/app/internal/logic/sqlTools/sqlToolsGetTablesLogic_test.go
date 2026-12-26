@@ -1,15 +1,87 @@
 package sqlTools
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
 
-// 验证表结构查询忽略大小写并拒绝非白名单表
-func TestGetSingleTableSchemaValidatesWhitelist(t *testing.T) {
-	logic := &SqlToolsGetTablesLogic{}
+	"app/common/constants"
+	"app/internal/types"
+)
+
+type fakeSqlToolsModel struct {
+	schemas   map[string][]constants.SqlToolsColumnInfo
+	err       error
+	gotTables []string
+}
+
+// GetTableSchemas 记录查询表名并返回预置表结构或错误
+func (f *fakeSqlToolsModel) GetTableSchemas(_ context.Context, tableNames []string) (map[string][]constants.SqlToolsColumnInfo, error) {
+	f.gotTables = append([]string(nil), tableNames...)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.schemas == nil {
+		return map[string][]constants.SqlToolsColumnInfo{}, nil
+	}
+	return f.schemas, nil
+}
+
+// 验证单表结构从模型动态读取并忽略表名大小写
+func TestGetSingleTableSchemaUsesDynamicSchemaModel(t *testing.T) {
+	model := &fakeSqlToolsModel{
+		schemas: map[string][]constants.SqlToolsColumnInfo{
+			"chat_messages": {
+				{Name: "client_msg_id", Type: "varchar(64)", Comment: "客户端消息幂等键"},
+				{Name: "receiver_seq", Type: "bigint unsigned", Comment: "接收者聊天补发序号"},
+			},
+		},
+	}
+	logic := &SqlToolsGetTablesLogic{schemaModel: model}
+
+	resp, err := logic.getSingleTableSchema("CHAT_MESSAGES")
+	if err != nil || len(resp.Data) != 1 || resp.Data[0].Table != "chat_messages" {
+		t.Fatalf("单表结构结果不正确: %+v, %v", resp, err)
+	}
+	if len(resp.Data[0].Columns) != 2 || resp.Data[0].Columns[0].Name != "client_msg_id" {
+		t.Fatalf("动态表结构列不正确: %+v", resp.Data[0].Columns)
+	}
+	if len(model.gotTables) != 1 || model.gotTables[0] != "chat_messages" {
+		t.Fatalf("模型查询表名不正确: %v", model.gotTables)
+	}
+}
+
+// 验证表结构查询拒绝非白名单表
+func TestGetSingleTableSchemaRejectsForbiddenTable(t *testing.T) {
+	logic := &SqlToolsGetTablesLogic{schemaModel: &fakeSqlToolsModel{}}
 	if _, err := logic.getSingleTableSchema("forbidden"); err == nil {
 		t.Fatal("非白名单表应被拒绝")
 	}
-	resp, err := logic.getSingleTableSchema("CHAT_MESSAGES")
-	if err != nil || len(resp.Data) != 1 || resp.Data[0].Table != "chat_messages" {
-		t.Fatalf("白名单表结构结果不正确: %+v, %v", resp, err)
+}
+
+// 验证全部表结构按白名单表名排序返回
+func TestSqlToolsGetTablesReturnsSortedWhitelist(t *testing.T) {
+	logic := &SqlToolsGetTablesLogic{schemaModel: &fakeSqlToolsModel{}}
+	resp, err := logic.SqlToolsGetTables(&types.SqlToolsGetTablesReq{})
+	if err != nil {
+		t.Fatalf("查询全部表结构失败: %v", err)
+	}
+	if len(resp.Data) != len(constants.SqlToolsTableWhitelist) {
+		t.Fatalf("白名单表数量不正确: %d", len(resp.Data))
+	}
+	wantOrder := []string{"chat_messages", "realtime_connections", "realtime_user_cursors", "user_notifications"}
+	for i, want := range wantOrder {
+		if resp.Data[i].Table != want {
+			t.Fatalf("第 %d 个表名应为 %s，实际 %s", i, want, resp.Data[i].Table)
+		}
+	}
+}
+
+// 验证模型查询失败时返回内部错误
+func TestGetSingleTableSchemaWrapsModelError(t *testing.T) {
+	model := &fakeSqlToolsModel{err: errors.New("mysql down")}
+	logic := &SqlToolsGetTablesLogic{schemaModel: model}
+	if _, err := logic.getSingleTableSchema("chat_messages"); err == nil {
+		t.Fatal("模型查询失败应返回错误")
 	}
 }

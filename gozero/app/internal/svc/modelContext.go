@@ -9,6 +9,7 @@ import (
 	"app/internal/types"
 	"app/model/chatMessages"
 	"app/model/search"
+	"app/model/sqlTools"
 	"app/model/userNotifications"
 )
 
@@ -24,6 +25,9 @@ func newModelContext(
 	if infrastructure.MySQLConn != nil {
 		models.ChatMessagesModel = chatMessages.NewChatMessagesModel(infrastructure.MySQLConn)
 		models.UserNotificationsModel = userNotifications.NewUserNotificationsModel(infrastructure.MySQLConn)
+	}
+	if infrastructure.RawMySQL != nil {
+		models.SqlToolsModel = sqlTools.NewSqlToolsModel(infrastructure.RawMySQL)
 	}
 
 	models.SearchModel = search.NewSearchModel(search.SearchModelDeps{

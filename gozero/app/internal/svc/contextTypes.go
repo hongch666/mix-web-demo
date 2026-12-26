@@ -17,6 +17,7 @@ import (
 	"app/internal/types"
 	"app/model/chatMessages"
 	"app/model/search"
+	"app/model/sqlTools"
 	"app/model/userNotifications"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
@@ -60,6 +61,7 @@ type InfrastructureContext struct {
 type ModelContext struct {
 	ChatMessagesModel      chatMessages.ChatMessagesModel
 	UserNotificationsModel userNotifications.UserNotificationsModel
+	SqlToolsModel          sqlTools.SqlToolsModel
 	SearchModel            search.SearchModel
 	// SearchResultCache 搜索结果两级缓存，未装配（无 Redis）时为 nil，搜索链路直接回源
 	SearchResultCache *cache.MultiLevelCache[*types.SearchArticlesResp]

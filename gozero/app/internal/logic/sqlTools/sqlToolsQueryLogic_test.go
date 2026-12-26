@@ -20,3 +20,13 @@ func TestReplaceNamedParamsKeepsArgumentOrder(t *testing.T) {
 		t.Fatalf("参数替换结果不正确: %q %#v", query, args)
 	}
 }
+
+// 验证扩大后的白名单表均允许通过 SQL 校验
+func TestSqlToolsQueryValidationAllowsOpenedTables(t *testing.T) {
+	logic := &SqlToolsQueryLogic{}
+	for _, table := range []string{"chat_messages", "user_notifications", "realtime_connections", "realtime_user_cursors"} {
+		if _, err := logic.validateQuery("SELECT id FROM " + table + " LIMIT 10"); err != nil {
+			t.Fatalf("白名单表 %s 查询应允许: %v", table, err)
+		}
+	}
+}

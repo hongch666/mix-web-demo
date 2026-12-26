@@ -8,8 +8,14 @@ import (
 
 // SqlToolsTableWhitelist SQL 工具允许查询的表名白名单
 var SqlToolsTableWhitelist = map[string]bool{
-	"chat_messages": true,
+	"chat_messages":         true,
+	"user_notifications":    true,
+	"realtime_connections":  true,
+	"realtime_user_cursors": true,
 }
+
+// SqlToolsSchemaQueryTemplate 按白名单表名批量查询 information_schema.COLUMNS 的 SQL 模板，表名占位符由模型按白名单数量拼接
+const SqlToolsSchemaQueryTemplate = "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s) ORDER BY TABLE_NAME, ORDINAL_POSITION"
 
 // SqlToolsAllowedPrefixes SQL 工具只读语句前缀白名单
 var SqlToolsAllowedPrefixes = []string{
@@ -37,7 +43,7 @@ var SqlToolsWhitespaceRegex = regexp.MustCompile(`\s+`)
 // SqlToolsMaxLimit SQL 查询最大返回行数（LIMIT 上限）
 const SqlToolsMaxLimit = 100
 
-// ===== 预定义表结构信息 =====
+// ===== 表结构信息 =====
 
 // SqlToolsColumnInfo 表列信息
 type SqlToolsColumnInfo struct {
@@ -45,22 +51,4 @@ type SqlToolsColumnInfo struct {
 	Type    string
 	Key     string
 	Comment string
-}
-
-// SqlToolsTableSchemas 预定义的表结构信息（硬编码，避免每次查 information_schema）
-//
-// 唯一真相源：common/constants/scripts.go 中的 CREATE_CHAT_MESSAGES_TABLE_SQL
-// （启动期由 initChatMessagesTable 执行）。此处字段必须与 DDL 严格一致，
-// 任何表结构变更都要同步本 map，否则 /sql-tools/internal/tables 会向 Agent 返回不存在的列
-var SqlToolsTableSchemas = map[string][]SqlToolsColumnInfo{
-	"chat_messages": {
-		{Name: "id", Type: "bigint unsigned", Key: "PRI", Comment: "消息ID，主键"},
-		{Name: "sender_id", Type: "bigint", Key: "MUL", Comment: "发送者ID"},
-		{Name: "receiver_id", Type: "bigint", Key: "MUL", Comment: "接收者ID"},
-		{Name: "content", Type: "text", Key: "", Comment: "消息内容"},
-		{Name: "is_read", Type: "tinyint", Key: "", Comment: "是否已读，0未读，1已读"},
-		{Name: "created_at", Type: "datetime(3)", Key: "", Comment: "创建时间"},
-		{Name: "conversation_low", Type: "bigint", Key: "", Comment: "会话对端较小ID，MySQL 生成列"},
-		{Name: "conversation_high", Type: "bigint", Key: "", Comment: "会话对端较大ID，MySQL 生成列"},
-	},
 }
