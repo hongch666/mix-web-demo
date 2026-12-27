@@ -34,11 +34,11 @@ const (
 type FocusInternalServiceClient interface {
 	// GetFollowerIds 对应内部 HTTP 接口：GET /focus/internal/follower-ids/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetFollowerIds(ctx context.Context, in *GetFollowerIdsRequest, opts ...grpc.CallOption) (*GetFollowerIdsResponse, error)
-	// GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserFollowerCount(ctx context.Context, in *GetUserFollowerCountRequest, opts ...grpc.CallOption) (*GetUserFollowerCountResponse, error)
-	// GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetFollowersInPeriod(ctx context.Context, in *GetFollowersInPeriodRequest, opts ...grpc.CallOption) (*GetFollowersInPeriodResponse, error)
-	// GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAuthorFollowStatistics(ctx context.Context, in *GetAuthorFollowStatisticsRequest, opts ...grpc.CallOption) (*GetAuthorFollowStatisticsResponse, error)
 	// GetNeo4jSyncFocus 对应内部 HTTP 接口：GET /focus/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncFocus(ctx context.Context, in *GetNeo4JSyncFocusRequest, opts ...grpc.CallOption) (*GetNeo4JSyncFocusResponse, error)
@@ -110,11 +110,11 @@ func (c *focusInternalServiceClient) GetNeo4JSyncFocus(ctx context.Context, in *
 type FocusInternalServiceServer interface {
 	// GetFollowerIds 对应内部 HTTP 接口：GET /focus/internal/follower-ids/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetFollowerIds(context.Context, *GetFollowerIdsRequest) (*GetFollowerIdsResponse, error)
-	// GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserFollowerCount(context.Context, *GetUserFollowerCountRequest) (*GetUserFollowerCountResponse, error)
-	// GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetFollowersInPeriod(context.Context, *GetFollowersInPeriodRequest) (*GetFollowersInPeriodResponse, error)
-	// GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAuthorFollowStatistics(context.Context, *GetAuthorFollowStatisticsRequest) (*GetAuthorFollowStatisticsResponse, error)
 	// GetNeo4jSyncFocus 对应内部 HTTP 接口：GET /focus/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncFocus(context.Context, *GetNeo4JSyncFocusRequest) (*GetNeo4JSyncFocusResponse, error)

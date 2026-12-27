@@ -33,15 +33,15 @@ const (
 //
 // ArticleCollectInternalService 承载 spring 服务 collect 域内部强类型接口契约
 type ArticleCollectInternalServiceClient interface {
-	// GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserTotalCollects(ctx context.Context, in *GetUserTotalCollectsRequest, opts ...grpc.CallOption) (*GetUserTotalCollectsResponse, error)
-	// GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAuthorReceivedCollects(ctx context.Context, in *GetAuthorReceivedCollectsRequest, opts ...grpc.CallOption) (*GetAuthorReceivedCollectsResponse, error)
 	// GetTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
 	GetTotalCollects(ctx context.Context, in *GetTotalCollectsRequest, opts ...grpc.CallOption) (*GetTotalCollectsResponse, error)
 	// GetAverageCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/average（只读幂等，允许瞬时故障回退 HTTP）
 	GetAverageCollects(ctx context.Context, in *GetAverageCollectsRequest, opts ...grpc.CallOption) (*GetAverageCollectsResponse, error)
-	// GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyCollectTrend(ctx context.Context, in *GetMonthlyCollectTrendRequest, opts ...grpc.CallOption) (*GetMonthlyCollectTrendResponse, error)
 	// GetNeo4jSyncCollects 对应内部 HTTP 接口：GET /collects/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncCollects(ctx context.Context, in *GetNeo4JSyncCollectsRequest, opts ...grpc.CallOption) (*GetNeo4JSyncCollectsResponse, error)
@@ -121,15 +121,15 @@ func (c *articleCollectInternalServiceClient) GetNeo4JSyncCollects(ctx context.C
 //
 // ArticleCollectInternalService 承载 spring 服务 collect 域内部强类型接口契约
 type ArticleCollectInternalServiceServer interface {
-	// GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserTotalCollects(context.Context, *GetUserTotalCollectsRequest) (*GetUserTotalCollectsResponse, error)
-	// GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAuthorReceivedCollects(context.Context, *GetAuthorReceivedCollectsRequest) (*GetAuthorReceivedCollectsResponse, error)
 	// GetTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
 	GetTotalCollects(context.Context, *GetTotalCollectsRequest) (*GetTotalCollectsResponse, error)
 	// GetAverageCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/average（只读幂等，允许瞬时故障回退 HTTP）
 	GetAverageCollects(context.Context, *GetAverageCollectsRequest) (*GetAverageCollectsResponse, error)
-	// GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyCollectTrend(context.Context, *GetMonthlyCollectTrendRequest) (*GetMonthlyCollectTrendResponse, error)
 	// GetNeo4jSyncCollects 对应内部 HTTP 接口：GET /collects/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncCollects(context.Context, *GetNeo4JSyncCollectsRequest) (*GetNeo4JSyncCollectsResponse, error)

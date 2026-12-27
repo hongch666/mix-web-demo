@@ -33,15 +33,15 @@ const (
 //
 // ArticleLikeInternalService 承载 spring 服务 like 域内部强类型接口契约
 type ArticleLikeInternalServiceClient interface {
-	// GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserTotalLikes(ctx context.Context, in *GetUserTotalLikesRequest, opts ...grpc.CallOption) (*GetUserTotalLikesResponse, error)
-	// GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAuthorReceivedLikes(ctx context.Context, in *GetAuthorReceivedLikesRequest, opts ...grpc.CallOption) (*GetAuthorReceivedLikesResponse, error)
 	// GetTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
 	GetTotalLikes(ctx context.Context, in *GetTotalLikesRequest, opts ...grpc.CallOption) (*GetTotalLikesResponse, error)
 	// GetAverageLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/average（只读幂等，允许瞬时故障回退 HTTP）
 	GetAverageLikes(ctx context.Context, in *GetAverageLikesRequest, opts ...grpc.CallOption) (*GetAverageLikesResponse, error)
-	// GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyLikeTrend(ctx context.Context, in *GetMonthlyLikeTrendRequest, opts ...grpc.CallOption) (*GetMonthlyLikeTrendResponse, error)
 	// GetNeo4jSyncLikes 对应内部 HTTP 接口：GET /likes/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncLikes(ctx context.Context, in *GetNeo4JSyncLikesRequest, opts ...grpc.CallOption) (*GetNeo4JSyncLikesResponse, error)
@@ -121,15 +121,15 @@ func (c *articleLikeInternalServiceClient) GetNeo4JSyncLikes(ctx context.Context
 //
 // ArticleLikeInternalService 承载 spring 服务 like 域内部强类型接口契约
 type ArticleLikeInternalServiceServer interface {
-	// GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserTotalLikes(context.Context, *GetUserTotalLikesRequest) (*GetUserTotalLikesResponse, error)
-	// GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAuthorReceivedLikes(context.Context, *GetAuthorReceivedLikesRequest) (*GetAuthorReceivedLikesResponse, error)
 	// GetTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
 	GetTotalLikes(context.Context, *GetTotalLikesRequest) (*GetTotalLikesResponse, error)
 	// GetAverageLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/average（只读幂等，允许瞬时故障回退 HTTP）
 	GetAverageLikes(context.Context, *GetAverageLikesRequest) (*GetAverageLikesResponse, error)
-	// GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyLikeTrend(context.Context, *GetMonthlyLikeTrendRequest) (*GetMonthlyLikeTrendResponse, error)
 	// GetNeo4jSyncLikes 对应内部 HTTP 接口：GET /likes/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncLikes(context.Context, *GetNeo4JSyncLikesRequest) (*GetNeo4JSyncLikesResponse, error)

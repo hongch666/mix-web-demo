@@ -160,7 +160,7 @@ func (x *CreateCommentRequest) GetBody() *Comments {
 	return nil
 }
 
-// ReplaceAiComments 强类型请求参数（POST /comments/internal/ai/replace/{articleId}）
+// ReplaceAiComments 强类型请求参数（POST /comments/internal/ai/replace/{article_id}）
 type ReplaceAiCommentsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 article_id
@@ -215,7 +215,7 @@ func (x *ReplaceAiCommentsRequest) GetBody() *AiCommentsReplaceDTO {
 	return nil
 }
 
-// GetAiCommentCount 强类型请求参数（GET /comments/internal/statistics/ai-count/{articleId}）
+// GetAiCommentCount 强类型请求参数（GET /comments/internal/statistics/ai-count/{article_id}）
 type GetAiCommentCountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 article_id
@@ -261,7 +261,7 @@ func (x *GetAiCommentCountRequest) GetArticleId() int64 {
 	return 0
 }
 
-// DeleteAiComments 强类型请求参数（POST /comments/internal/statistics/delete-ai/{articleId}）
+// DeleteAiComments 强类型请求参数（POST /comments/internal/statistics/delete-ai/{article_id}）
 type DeleteAiCommentsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 article_id
@@ -307,7 +307,7 @@ func (x *DeleteAiCommentsRequest) GetArticleId() int64 {
 	return 0
 }
 
-// GetMonthlyCommentTrend 强类型请求参数（GET /comments/internal/statistics/monthly-trend/{userId}）
+// GetMonthlyCommentTrend 强类型请求参数（GET /comments/internal/statistics/monthly-trend/{user_id}）
 type GetMonthlyCommentTrendRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -353,7 +353,7 @@ func (x *GetMonthlyCommentTrendRequest) GetUserId() int64 {
 	return 0
 }
 
-// GetUserTotalComments 强类型请求参数（GET /comments/internal/statistics/user/{userId}）
+// GetUserTotalComments 强类型请求参数（GET /comments/internal/statistics/user/{user_id}）
 type GetUserTotalCommentsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -528,7 +528,7 @@ func (*CreateCommentResponse) Descriptor() ([]byte, []int) {
 	return file_spring_comment_comment_proto_rawDescGZIP(), []int{10}
 }
 
-// ReplaceAiComments 强类型响应（POST /comments/internal/ai/replace/{articleId}，成功直接返回 data）
+// ReplaceAiComments 强类型响应（POST /comments/internal/ai/replace/{article_id}，成功直接返回 data）
 type ReplaceAiCommentsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -565,7 +565,7 @@ func (*ReplaceAiCommentsResponse) Descriptor() ([]byte, []int) {
 	return file_spring_comment_comment_proto_rawDescGZIP(), []int{11}
 }
 
-// GetAiCommentCount 强类型响应（GET /comments/internal/statistics/ai-count/{articleId}，成功直接返回 data）
+// GetAiCommentCount 强类型响应（GET /comments/internal/statistics/ai-count/{article_id}，成功直接返回 data）
 type GetAiCommentCountResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -611,7 +611,7 @@ func (x *GetAiCommentCountResponse) GetData() int64 {
 	return 0
 }
 
-// DeleteAiComments 强类型响应（POST /comments/internal/statistics/delete-ai/{articleId}，成功直接返回 data）
+// DeleteAiComments 强类型响应（POST /comments/internal/statistics/delete-ai/{article_id}，成功直接返回 data）
 type DeleteAiCommentsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -648,7 +648,7 @@ func (*DeleteAiCommentsResponse) Descriptor() ([]byte, []int) {
 	return file_spring_comment_comment_proto_rawDescGZIP(), []int{13}
 }
 
-// GetMonthlyCommentTrend 强类型响应（GET /comments/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+// GetMonthlyCommentTrend 强类型响应（GET /comments/internal/statistics/monthly-trend/{user_id}，成功直接返回 data）
 type GetMonthlyCommentTrendResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -694,7 +694,7 @@ func (x *GetMonthlyCommentTrendResponse) GetData() *MapDataVO {
 	return nil
 }
 
-// GetUserTotalComments 强类型响应（GET /comments/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserTotalComments 强类型响应（GET /comments/internal/statistics/user/{user_id}，成功直接返回 data）
 type GetUserTotalCommentsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
