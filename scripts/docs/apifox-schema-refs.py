@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 SCHEMA_FIELDS = ("requestBody", "responseDefinition", "parameters", "responses")
+HTTP_METHODS = {"delete", "get", "head", "options", "patch", "post", "put", "trace"}
 
 
 def iter_endpoints(nodes: list, trail: str = ""):
@@ -89,25 +90,37 @@ def load_model_ids(path: Path) -> set[str]:
     return {line.strip() for line in raw.splitlines() if line.strip()}
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="检查 Apifox 项目快照的模型引用完整性")
-    parser.add_argument("--check", required=True, help="apifox 格式的导出快照路径")
-    parser.add_argument("--models", required=True, help="模型 ID 清单文件")
-    parser.add_argument("--examples", type=int, default=5, help="断链示例条数，默认 5")
-    args = parser.parse_args()
+def load_request_body_contracts(paths: list[str]) -> dict[tuple[str, str], bool]:
+    """读取各 OpenAPI operation 是否声明 requestBody"""
+    contracts: dict[tuple[str, str], bool] = {}
+    for path in paths:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+        for route, operations in (document.get("paths") or {}).items():
+            if not isinstance(operations, dict):
+                continue
+            for method, operation in operations.items():
+                if method.lower() not in HTTP_METHODS or not isinstance(operation, dict):
+                    continue
+                key = (method.upper(), route)
+                contracts[key] = contracts.get(key, False) or "requestBody" in operation
+    return contracts
 
-    try:
-        document = json.loads(Path(args.check).read_text(encoding="utf-8"))
-        model_ids = load_model_ids(Path(args.models))
-    except (OSError, json.JSONDecodeError) as error:
-        print(f"[ERROR] 读取失败: {error}")
-        return 2
 
+def find_dangling_refs(
+    document: dict,
+    model_ids: set[str],
+    request_body_contracts: dict[tuple[str, str], bool] | None = None,
+) -> tuple[list[str], int]:
+    """查找指向不存在模型的引用"""
+    request_body_contracts = request_body_contracts or {}
     dangling: list[str] = []
     total = 0
     for trail, api, label in iter_endpoints(document.get("apiCollection") or []):
         total += 1
+        endpoint = (str(api.get("method") or "").upper(), str(api.get("path") or ""))
         for field in SCHEMA_FIELDS:
+            if field == "requestBody" and request_body_contracts.get(endpoint) is False:
+                continue
             block = api.get(field)
             if not block:
                 continue
@@ -121,6 +134,31 @@ def main() -> int:
                 if model_id in local or model_id in model_ids:
                     continue
                 dangling.append(f"{trail} | {label} | {field} -> {ref}")
+    return dangling, total
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="检查 Apifox 项目快照的模型引用完整性")
+    parser.add_argument("--check", required=True, help="apifox 格式的导出快照路径")
+    parser.add_argument("--models", required=True, help="模型 ID 清单文件")
+    parser.add_argument(
+        "--openapi",
+        action="append",
+        default=[],
+        help="当前同步的 OpenAPI 文档，用于忽略文档已删除的 requestBody",
+    )
+    parser.add_argument("--examples", type=int, default=5, help="断链示例条数，默认 5")
+    args = parser.parse_args()
+
+    try:
+        document = json.loads(Path(args.check).read_text(encoding="utf-8"))
+        model_ids = load_model_ids(Path(args.models))
+        request_body_contracts = load_request_body_contracts(args.openapi)
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"[ERROR] 读取失败: {error}")
+        return 2
+
+    dangling, total = find_dangling_refs(document, model_ids, request_body_contracts)
 
     print(f"DANGLING={len(dangling)}")
     print(f"ENDPOINTS={total}")

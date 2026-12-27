@@ -1249,6 +1249,7 @@ count_dangling_refs() {
     local snapshot="$1"
     local models="$2"
     local checker="$3"
+    shift 3
 
     if ! apifox export --project "$project_id" --access-token "$token" --format apifox --scope all \
         --no-include-api-cases --output "$snapshot" >/dev/null 2>&1; then
@@ -1261,7 +1262,7 @@ count_dangling_refs() {
     fi
 
     local output
-    output=$("$python_bin" "$checker" --check "$snapshot" --models "$models" --examples 3 2>/dev/null || true)
+    output=$("$python_bin" "$checker" --check "$snapshot" --models "$models" "$@" --examples 3 2>/dev/null || true)
     # 前 3 行是 DANGLING / ENDPOINTS / MODELS 统计，之后才是断链示例
     printf '%s\n' "$output" | sed -n '4,$p' | while IFS= read -r line; do
         if [ -n "$line" ]; then
@@ -1288,8 +1289,22 @@ verify_schema_refs() {
 
     local snapshot="$TMP_DIR/verify-snapshot.apifox.json"
     local models="$TMP_DIR/verify-models.json"
+    local -a openapi_args=()
+    local openapi
+    for service in $services; do
+        case "$service" in
+            spring) openapi="$WORKDIR/spring/docs/openapi.json" ;;
+            gozero) openapi="$WORKDIR/gozero/app/docs/openapi.json" ;;
+            nestjs) openapi="$WORKDIR/nestjs/docs/openapi.json" ;;
+            fastapi) openapi="$WORKDIR/fastapi/docs/openapi.json" ;;
+            *) continue ;;
+        esac
+        if [ -f "$openapi" ]; then
+            openapi_args+=(--openapi "$openapi")
+        fi
+    done
     local dangling
-    dangling=$(count_dangling_refs "$snapshot" "$models" "$checker")
+    dangling=$(count_dangling_refs "$snapshot" "$models" "$checker" "${openapi_args[@]}")
     if [ -z "$dangling" ]; then
         print_warn "模型引用自检跳过：项目快照或数据模型清单导出失败"
         return 0
