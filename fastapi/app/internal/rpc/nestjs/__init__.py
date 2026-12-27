@@ -3,7 +3,5 @@ from . import filePb2 as filePb2
 from . import filePb2Grpc as filePb2Grpc
 from . import logPb2 as logPb2
 from . import logPb2Grpc as logPb2Grpc
-from . import messagePb2 as messagePb2
-from . import messagePb2Grpc as messagePb2Grpc
 from . import toolPb2 as toolPb2
 from . import toolPb2Grpc as toolPb2Grpc

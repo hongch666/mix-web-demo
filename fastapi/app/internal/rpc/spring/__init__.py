@@ -11,8 +11,6 @@ from . import focusPb2 as focusPb2
 from . import focusPb2Grpc as focusPb2Grpc
 from . import likePb2 as likePb2
 from . import likePb2Grpc as likePb2Grpc
-from . import ossPb2 as ossPb2
-from . import ossPb2Grpc as ossPb2Grpc
 from . import sqltoolsPb2 as sqltoolsPb2
 from . import sqltoolsPb2Grpc as sqltoolsPb2Grpc
 from . import userPb2 as userPb2

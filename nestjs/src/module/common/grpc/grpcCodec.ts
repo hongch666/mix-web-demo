@@ -1,9 +1,6 @@
 import * as protoLoader from "@grpc/proto-loader";
 import { Types } from "mongoose";
-import {
-  GRPC_FIELD_TYPES,
-  GRPC_PROTO_ROOT_JSON_BASE64,
-} from "./grpcDescriptors";
+import { GRPC_DESCRIPTOR_MODULES, GRPC_FIELD_TYPES } from "./grpcDescriptors";
 import type { GrpcFieldSpec } from "./grpcDescriptors";
 
 /**
@@ -314,13 +311,42 @@ export function resolveGrpcMessageNames(methodDef: {
 }
 
 /**
+ * 合并全部按 provider 拆分的内嵌描述符模块为单个 Root JSON
+ */
+function mergedProtoRootJson(): Parameters<typeof protoLoader.fromJSON>[0] {
+  const merged: { nested: Record<string, unknown> } = { nested: {} };
+  for (const module of GRPC_DESCRIPTOR_MODULES) {
+    const rootJson = JSON.parse(
+      Buffer.from(module.protoRootJsonBase64, "base64").toString("utf8"),
+    ) as { nested?: Record<string, unknown> };
+    mergeProtoNamespace(merged.nested, rootJson.nested ?? {});
+  }
+  return merged as Parameters<typeof protoLoader.fromJSON>[0];
+}
+
+/**
+ * 递归合并两个 protobufjs 命名空间 JSON 树，同名的 google.protobuf 等依赖节点按属性合并
+ */
+function mergeProtoNamespace(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
+): void {
+  for (const [key, value] of Object.entries(source)) {
+    const existing = target[key];
+    if (isRecord(existing) && isRecord(value)) {
+      mergeProtoNamespace(existing, value);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+/**
  * 获取全局共享的 proto 包定义（基于生成 JSON 描述符内存加载，模块内单例缓存）
  */
 export function getGrpcPackageDefinition(): protoLoader.PackageDefinition {
   if (!cachedPackageDefinition) {
-    const rootJson: Parameters<typeof protoLoader.fromJSON>[0] = JSON.parse(
-      Buffer.from(GRPC_PROTO_ROOT_JSON_BASE64, "base64").toString("utf8"),
-    ) as Parameters<typeof protoLoader.fromJSON>[0];
+    const rootJson = mergedProtoRootJson();
     cachedPackageDefinition = protoLoader.fromJSON(rootJson, {
       keepCase: true,
       longs: Number,

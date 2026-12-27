@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 批量生成内部 gRPC 强类型契约产物：先从 OpenAPI 生成 proto，再产出 Go pb、Python 驼峰 pb/pyi/grpc 桩、
-# Spring 合并描述符集（含 WKT 依赖）与 NestJS 单文件描述符 TS 模块（不复制 .proto 文件到业务源码目录）
+# 批量生成内部 gRPC 强类型契约产物：先从 OpenAPI 生成 proto，再按各服务源码实际使用状态自动裁剪输出：
+#   Go pb、Python 驼峰 pb/pyi/grpc 桩、Spring 按 provider 拆分的 grpc/<provider>.protoset、NestJS 按 provider 拆分的描述符模块
+#   Swagger gRPC 调试描述符仍保持全量 18 个 proto（调试面板需要展示全部内部接口）
 # Python 生成模块统一转换为驼峰文件名与包内相对导入，并裁掉未使用的 grpc.experimental 包装类
 # 用法：在仓库根目录执行 bash scripts/codegen/gen-grpc.sh [--service <provider>]
 set -euo pipefail
@@ -132,6 +133,32 @@ if [ "${#REL_PROTO_FILES[@]}" -eq 0 ]; then
   exit 1
 fi
 
+# 按各服务源码实际使用状态自动推导需要生成的 proto 域（自身 provider 全量 + 下游实际引用），不维护手工依赖表
+mapfile -t GOZERO_REQUIRED < <("$PY_BIN" "$WORKDIR/scripts/codegen/grpc_usage.py" --service gozero | tr -d '\r')
+mapfile -t FASTAPI_REQUIRED < <("$PY_BIN" "$WORKDIR/scripts/codegen/grpc_usage.py" --service fastapi | tr -d '\r')
+mapfile -t SPRING_REQUIRED < <("$PY_BIN" "$WORKDIR/scripts/codegen/grpc_usage.py" --service spring | tr -d '\r')
+mapfile -t NESTJS_REQUIRED < <("$PY_BIN" "$WORKDIR/scripts/codegen/grpc_usage.py" --service nestjs | tr -d '\r')
+
+contains_domain() {
+  local needle="$1"
+  shift
+  local item
+  for item in "$@"; do
+    if [ "$item" = "$needle" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+domain_of_rel_proto() {
+  local rel="$1"
+  local provider="${rel%%/*}"
+  local rest="${rel#*/}"
+  local domain="${rest%%/*}"
+  printf '%s/%s' "$provider" "$domain"
+}
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 mkdir -p "$TMP_DIR/go" "$TMP_DIR/py"
@@ -156,6 +183,9 @@ export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
   "${REL_PROTO_FILES[@]}")
 
 for rel in "${REL_PROTO_FILES[@]}"; do
+  if ! contains_domain "$(domain_of_rel_proto "$rel")" "${GOZERO_REQUIRED[@]}"; then
+    continue
+  fi
   pkg_path="$(grep -E 'option[[:space:]]+go_package' "$PROTO_ROOT/$rel" | sed -E 's/.*"([^;]+);.*/\1/')"
   dest="$WORKDIR/gozero/$pkg_path"
   mkdir -p "$dest"
@@ -176,7 +206,9 @@ done
   "--grpc_python_out=$(native_path "$TMP_DIR/py")" \
   "${REL_PROTO_FILES[@]}")
 
+GRPC_FASTAPI_REQUIRED="$(printf '%s\n' "${FASTAPI_REQUIRED[@]}")" \
 "$PY_BIN" - "$(native_path "$WORKDIR")" "$(native_path "$TMP_DIR/py")" "$TARGET_PROVIDER" "${REL_PROTO_FILES[@]}" <<'PY'
+import os
 import pathlib
 import re
 import sys
@@ -185,6 +217,7 @@ workdir = pathlib.Path(sys.argv[1])
 tmp_py = pathlib.Path(sys.argv[2])
 target_provider = sys.argv[3]
 rel_files = sys.argv[4:]
+required = {line.strip() for line in os.environ.get("GRPC_FASTAPI_REQUIRED", "").splitlines() if line.strip()}
 rpc_root = workdir / "fastapi" / "app" / "internal" / "rpc"
 rpc_root.mkdir(parents=True, exist_ok=True)
 
@@ -199,6 +232,13 @@ for old in rpc_root.rglob("*"):
     if not target_provider or target_provider == provider_dir:
         old.unlink()
 
+for provider_dir in ("gozero", "nestjs", "spring"):
+    if target_provider and target_provider != provider_dir:
+        continue
+    init_file = rpc_root / provider_dir / "__init__.py"
+    if init_file.is_file():
+        init_file.unlink()
+
 all_stems = sorted(p.stem for p in (workdir / "proto").glob("*/*/*.proto"))
 stem_to_pb = {
     s: f"{re.sub(r'_([a-z0-9])', lambda m: m.group(1).upper(), s)}Pb2"
@@ -210,6 +250,8 @@ for rel in rel_files:
     parts = pathlib.PurePosixPath(rel.replace("\\", "/")).parts
     provider = parts[0]
     stem = pathlib.Path(parts[2]).stem
+    if f"{provider}/{stem}" not in required:
+        continue
     camel = re.sub(r"_([a-z0-9])", lambda m: m.group(1).upper(), stem)
     pb_stem = f"{camel}Pb2"
     grpc_stem = f"{camel}Pb2Grpc"
@@ -260,17 +302,15 @@ for provider, out_dir in sorted(providers_touched):
     (out_dir / "__init__.py").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 PY
 
-# 3. 合并描述符集（含 struct.proto 等 WKT 依赖，protoc 输出拓扑排序）供 Spring DynamicMessage 与 NestJS 加载
+# 3. 全量临时描述符集（含 WKT 依赖，仅写临时目录）：用于 NestJS 字段表与 Swagger 全量 gRPC 描述符
 ALL_REL_PROTO_FILES=()
 while IFS= read -r p; do ALL_REL_PROTO_FILES+=("$p"); done < <(cd "$PROTO_ROOT" && find . -mindepth 3 -maxdepth 3 -name '*.proto' | sed 's|^\./||' | sort)
 (cd "$PROTO_ROOT" && "$PROTOC_BIN" --proto_path="$(native_path "$PROTO_ROOT")" --proto_path="$GT_INCLUDE_NATIVE" \
   --include_imports \
   "--descriptor_set_out=$(native_path "$TMP_DIR/internal.protoset")" \
   "${ALL_REL_PROTO_FILES[@]}")
-mkdir -p "$WORKDIR/spring/src/main/resources/grpc"
-cp "$TMP_DIR/internal.protoset" "$WORKDIR/spring/src/main/resources/grpc/internal.protoset"
 
-# 4. 清理旧的 NestJS .proto 镜像，改为生成单个内嵌描述符的 TS 模块（避免在源码目录重复放一份 .proto）
+# 4. 清理旧的 NestJS .proto 镜像（不再在业务源码目录复制 .proto 文件）
 LEGACY_NEST_PROTO_DIR="$WORKDIR/nestjs/src/grpc"
 if [ -d "$LEGACY_NEST_PROTO_DIR" ]; then
   if [ "$(find "$LEGACY_NEST_PROTO_DIR" -type f ! -name '*.proto' | wc -l)" -ne 0 ]; then
@@ -281,6 +321,7 @@ if [ -d "$LEGACY_NEST_PROTO_DIR" ]; then
   find "$LEGACY_NEST_PROTO_DIR" -depth -type d -empty -delete
 fi
 
+# 5. Swagger UI gRPC 调试面板描述符：保持全量 18 个 proto（面板需要展示全部内部接口）
 # 用 Node 的 protobufjs .proto 解析器生成 Root JSON（protobufjs 的 Root.fromDescriptor 二进制导入不支持 map，不能直接用）
 node - "$(native_path "$WORKDIR")" "$(native_path "$TMP_DIR/root.json")" <<'JS'
 const fs = require("fs");
@@ -311,31 +352,123 @@ const root = utilLoader.loadProtosWithOptionsSync(files.sort(), {
 fs.writeFileSync(outFile, JSON.stringify(root.toJSON()), "utf8");
 console.log("NestJS proto Root JSON 已生成，字节数：", fs.statSync(outFile).size);
 JS
-
-# 5. Swagger UI gRPC 调试面板描述符：复用 Root JSON 供浏览器 protobufjs 动态构建消息与编解码
 cp "$TMP_DIR/root.json" "$WORKDIR/gateway/swagger-ui/grpc-descriptors.json"
 
-"$PY_BIN" - "$(native_path "$TMP_DIR/internal.protoset")" "$(native_path "$TMP_DIR/root.json")" "$(native_path "$WORKDIR/nestjs/src/module/common/grpc/grpcDescriptors.ts")" <<'PY'
+# 6. Spring 描述符集：按 Spring 实际使用的 provider/域拆分为 grpc/<provider>.protoset
+SPRING_GRPC_DIR="$WORKDIR/spring/src/main/resources/grpc"
+mkdir -p "$SPRING_GRPC_DIR"
+if [ -z "$TARGET_PROVIDER" ]; then
+  rm -f "$SPRING_GRPC_DIR"/*.protoset
+else
+  rm -f "$SPRING_GRPC_DIR/$TARGET_PROVIDER.protoset"
+fi
+"$PY_BIN" - "$TMP_DIR/spring-plan.json" "${SPRING_REQUIRED[@]}" <<'PY'
 import json
 import pathlib
+import sys
+out = pathlib.Path(sys.argv[1])
+plan = {}
+for key in sys.argv[2:]:
+    provider, domain = key.split("/", 1)
+    plan.setdefault(provider, []).append(domain)
+out.write_text(json.dumps({p: sorted(ds) for p, ds in sorted(plan.items())}, ensure_ascii=False), encoding="utf-8")
+PY
+while IFS=$'\t' read -r provider domains_csv; do
+  [ -n "$provider" ] || continue
+  if [ -n "$TARGET_PROVIDER" ] && [ "$provider" != "$TARGET_PROVIDER" ]; then
+    continue
+  fi
+  IFS=',' read -ra domains <<< "$domains_csv"
+  files=()
+  for domain in "${domains[@]}"; do
+    files+=("$provider/$domain/$domain.proto")
+  done
+  (cd "$PROTO_ROOT" && "$PROTOC_BIN" --proto_path="$(native_path "$PROTO_ROOT")" --proto_path="$GT_INCLUDE_NATIVE" \
+    --include_imports \
+    "--descriptor_set_out=$(native_path "$SPRING_GRPC_DIR/$provider.protoset")" \
+    "${files[@]}")
+done < <("$PY_BIN" - "$TMP_DIR/spring-plan.json" <<'PY' | tr -d '\r'
+import json
+import pathlib
+import sys
+plan = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+for provider, domains in plan.items():
+    print(f"{provider}\t{','.join(domains)}")
+PY
+)
+
+# 7. NestJS 描述符模块：按 provider 拆分生成，仅包含 NestJS 实际使用的 proto 域
+NEST_DESC_DIR="$WORKDIR/nestjs/src/module/common/grpc/grpcDescriptorModules"
+mkdir -p "$TMP_DIR/nestjs-roots"
+"$PY_BIN" - "$TMP_DIR/nestjs-plan.json" "${NESTJS_REQUIRED[@]}" <<'PY'
+import json
+import pathlib
+import sys
+out = pathlib.Path(sys.argv[1])
+plan = {}
+for key in sys.argv[2:]:
+    provider, domain = key.split("/", 1)
+    plan.setdefault(provider, []).append(domain)
+out.write_text(json.dumps({p: sorted(ds) for p, ds in sorted(plan.items())}, ensure_ascii=False), encoding="utf-8")
+PY
+node - "$(native_path "$WORKDIR")" "$(native_path "$TMP_DIR/nestjs-plan.json")" "$(native_path "$TMP_DIR/nestjs-roots")" <<'JS'
+const fs = require("fs");
+const path = require("path");
+const { createRequire } = require("module");
+const workdir = process.argv[2];
+const planFile = process.argv[3];
+const outDir = process.argv[4];
+const requireFromNest = createRequire(path.join(workdir, "nestjs/package.json"));
+const utilLoader = requireFromNest("@grpc/proto-loader/build/src/util");
+const protoRoot = path.join(workdir, "proto");
+const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
+for (const provider of Object.keys(plan).sort()) {
+  const files = plan[provider]
+    .map((domain) => path.join(protoRoot, provider, domain, `${domain}.proto`))
+    .filter((file) => fs.existsSync(file));
+  if (files.length === 0) continue;
+  const root = utilLoader.loadProtosWithOptionsSync(files.sort(), {
+    includeDirs: [protoRoot],
+    keepCase: true,
+    longs: Number,
+    enums: String,
+    defaults: true,
+    oneofs: true,
+  });
+  fs.writeFileSync(path.join(outDir, `${provider}.json`), JSON.stringify(root.toJSON()), "utf8");
+}
+JS
+"$PY_BIN" - "$(native_path "$TMP_DIR/internal.protoset")" "$(native_path "$TMP_DIR/nestjs-plan.json")" "$(native_path "$TMP_DIR/nestjs-roots")" "$(native_path "$NEST_DESC_DIR")" "$(native_path "$WORKDIR/nestjs/src/module/common/grpc/grpcDescriptors.ts")" "$TARGET_PROVIDER" <<'PY'
+import base64
+import json
+import pathlib
+import re
 import sys
 from google.protobuf import descriptor_pb2
 
 protoset_path = pathlib.Path(sys.argv[1])
-root_json_path = pathlib.Path(sys.argv[2])
-out_ts = pathlib.Path(sys.argv[3])
+plan = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+roots_dir = pathlib.Path(sys.argv[3])
+modules_dir = pathlib.Path(sys.argv[4])
+aggregator_path = pathlib.Path(sys.argv[5])
+target_provider = sys.argv[6]
+
 fds = descriptor_pb2.FileDescriptorSet()
 fds.ParseFromString(protoset_path.read_bytes())
 
 all_msgs: dict[str, object] = {}
-def collect_msgs(pkg: str, msgs):
+msg_owner: dict[str, str] = {}
+def collect_msgs(pkg: str, msgs, owner: str):
     for m in msgs:
         full = f"{pkg}.{m.name}" if pkg else m.name
         all_msgs[full] = m
-        collect_msgs(full, m.nested_type)
+        msg_owner[full] = owner
+        collect_msgs(full, m.nested_type, owner)
 
 for f in fds.file:
-    collect_msgs(f.package, f.message_type)
+    parts = f.name.split("/")
+    owner = f"{parts[0]}/{parts[1]}" if len(parts) >= 3 else ""
+    collect_msgs(f.package, f.message_type, owner)
 
 PRIM = {
     descriptor_pb2.FieldDescriptorProto.TYPE_STRING: "string",
@@ -365,54 +498,102 @@ def field_kind(f) -> list[str]:
     prim = PRIM.get(f.type, "string")
     return ["rs" if f.label == tmap.LABEL_REPEATED else "s", prim, f.json_name]
 
-field_types: dict[str, dict[str, list[str]]] = {}
-for full, m in sorted(all_msgs.items()):
-    if full.startswith("google.protobuf.") or full.startswith("fastapi.search."):
+def field_lines(field_types: dict[str, dict[str, list[str]]]) -> list[str]:
+    lines: list[str] = []
+    for full in sorted(field_types.keys()):
+        if not field_types[full]:
+            lines.append(f"  {json.dumps(full, ensure_ascii=False)}: {{}},")
+            continue
+        lines.append(f"  {json.dumps(full, ensure_ascii=False)}: {{")
+        for fname in sorted(field_types[full].keys()):
+            kind, arg, jn = field_types[full][fname]
+            key_str = fname if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", fname) else json.dumps(fname, ensure_ascii=False)
+            val_tuple = json.dumps([kind, arg, jn], ensure_ascii=False)
+            lines.append(f"    {key_str}: {val_tuple},")
+        lines.append("  },")
+    return lines
+
+modules_dir.mkdir(parents=True, exist_ok=True)
+if not target_provider:
+    for old in modules_dir.glob("*.ts"):
+        old.unlink()
+elif (modules_dir / f"{target_provider}.ts").exists():
+    (modules_dir / f"{target_provider}.ts").unlink()
+
+module_providers = sorted(plan.keys())
+for provider in module_providers:
+    if target_provider and provider != target_provider:
         continue
-    field_types[full] = {f.name: field_kind(f) for f in sorted(m.field, key=lambda x: x.name)}
+    wanted = set(plan[provider])
+    field_types: dict[str, dict[str, list[str]]] = {}
+    for full, m in sorted(all_msgs.items()):
+        if full.startswith("google.protobuf.") or full.startswith("fastapi.search."):
+            continue
+        owner = msg_owner.get(full, "")
+        owner_provider, _, owner_domain = owner.partition("/")
+        if owner_provider != provider or owner_domain not in wanted:
+            continue
+        field_types[full] = {f.name: field_kind(f) for f in sorted(m.field, key=lambda x: x.name)}
+    root_json_text = (roots_dir / f"{provider}.json").read_text(encoding="utf-8").strip()
+    b64_text = base64.b64encode(root_json_text.encode("utf-8")).decode("ascii")
+    lines = [
+        "// Code generated by scripts/codegen/gen-grpc.sh. DO NOT EDIT.",
+        "",
+        f"export const GRPC_PROTO_ROOT_JSON_BASE64 = `{b64_text}`;",
+        "",
+        "export const GRPC_FIELD_TYPES: Record<string, Record<string, readonly [string, string, string]>> = {",
+    ]
+    lines += field_lines(field_types)
+    lines += ["};", ""]
+    (modules_dir / f"{provider}.ts").write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print(f"NestJS 描述符模块已生成：provider={provider} domains={len(wanted)} 消息类型={len(field_types)}")
 
-import base64
-import re
-
-root_json_text = root_json_path.read_text(encoding="utf-8").strip()
-b64_text = base64.b64encode(root_json_text.encode("utf-8")).decode("ascii")
-
-lines = [
+agg = [
     "// Code generated by scripts/codegen/gen-grpc.sh. DO NOT EDIT.",
     "",
-    "/** 根 proto/ 解析后的 protobufjs Root JSON 的 base64 文本（保留 map keyType，模板字面量不受 Prettier 重排影响） */",
-    f"export const GRPC_PROTO_ROOT_JSON_BASE64 = `{b64_text}`;",
+]
+for provider in module_providers:
+    const_prefix = provider.upper()
+    agg += [
+        "import {",
+        f"  GRPC_PROTO_ROOT_JSON_BASE64 as {const_prefix}_PROTO_ROOT_JSON_BASE64,",
+        f"  GRPC_FIELD_TYPES as {const_prefix}_FIELD_TYPES,",
+        f'}} from "./grpcDescriptorModules/{provider}";',
+    ]
+agg += [
     "",
     "/** 字段编解码描述元组：[类型种类, 参数或嵌套消息全名, 原 HTTP json_name] */",
     "export type GrpcFieldSpec = readonly [string, string, string];",
     "",
-    "/** 非搜索强类型消息全名到字段描述表的索引类型 */",
+    "/** 消息全名到字段描述表的索引类型 */",
     "export type GrpcFieldTypeTable = Record<string, Record<string, GrpcFieldSpec>>;",
     "",
-    "export const GRPC_FIELD_TYPES: GrpcFieldTypeTable = {",
+    "/** 按各服务实际使用状态裁剪后按 provider 拆分的描述符模块 */",
+    "export const GRPC_DESCRIPTOR_MODULES: ReadonlyArray<{",
+    "  provider: string;",
+    "  protoRootJsonBase64: string;",
+    "  fieldTypes: GrpcFieldTypeTable;",
+    "}> = [",
 ]
-for full in sorted(field_types.keys()):
-    if not field_types[full]:
-        lines.append(f"  {json.dumps(full, ensure_ascii=False)}: {{}},")
-        continue
-    lines.append(f"  {json.dumps(full, ensure_ascii=False)}: {{")
-    for fname in sorted(field_types[full].keys()):
-        kind, arg, jn = field_types[full][fname]
-        key_str = fname if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", fname) else json.dumps(fname, ensure_ascii=False)
-        val_tuple = json.dumps([kind, arg, jn], ensure_ascii=False)
-        lines.append(f"    {key_str}: {val_tuple},")
-    lines.append("  },")
-lines += ["};", ""]
-text = "\n".join(lines)
-
-out_ts.parent.mkdir(parents=True, exist_ok=True)
-out_ts.write_text(text, encoding="utf-8", newline="\n")
-print(f"NestJS 描述符 TS 模块已生成，消息类型索引数：{len(field_types)}")
+for provider in module_providers:
+    const_prefix = provider.upper()
+    agg += [
+        "  {",
+        f'    provider: "{provider}",',
+        f"    protoRootJsonBase64: {const_prefix}_PROTO_ROOT_JSON_BASE64,",
+        f"    fieldTypes: {const_prefix}_FIELD_TYPES,",
+        "  },",
+    ]
+agg += ["];", "", "export const GRPC_FIELD_TYPES: GrpcFieldTypeTable = {"]
+for provider in module_providers:
+    agg.append(f"  ...{provider.upper()}_FIELD_TYPES,")
+agg += ["};", ""]
+aggregator_path.write_text("\n".join(agg), encoding="utf-8", newline="\n")
 PY
 
-# 用仓库锁定的 Prettier 定向格式化这一个生成的 TS 文件，保证生成物天然满足 Prettier 检查且字节级幂等
+# 用仓库锁定的 Prettier 定向格式化生成的 TS 文件，保证生成物天然满足 Prettier 检查且字节级幂等
 if [ -f "$WORKDIR/nestjs/node_modules/.bin/prettier" ]; then
-  (cd "$WORKDIR/nestjs" && ./node_modules/.bin/prettier --write "src/module/common/grpc/grpcDescriptors.ts" >/dev/null)
+  (cd "$WORKDIR/nestjs" && ./node_modules/.bin/prettier --write "src/module/common/grpc/grpcDescriptors.ts" "src/module/common/grpc/grpcDescriptorModules/*.ts" >/dev/null)
 fi
 
 # 5. 若本机安装 buf 则自动执行契约 lint
