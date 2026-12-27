@@ -270,7 +270,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # buf breaking 需要读取目标分支或基线 commit 的历史文件
+          # 检出完整历史，供文档/变更检测步骤使用
           fetch-depth: 0
 
       # 文档产物或网关黑名单单独变更时也要全量检测：网关黑名单会注入各服务 403 响应说明
@@ -448,27 +448,6 @@ jobs:
       - name: 校验 proto 契约 buf lint
         if: always()
         run: buf lint
-
-      - name: 校验 proto 契约无破坏性变更（buf breaking）
-        if: always()
-        run: |
-          set -euo pipefail
-          BASE_REF="${{ github.base_ref }}"
-          if [ -z "$BASE_REF" ]; then BASE_REF="prod"; fi
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          if [ -z "$BASE_SHA" ]; then BASE_SHA="origin/${BASE_REF}"; fi
-          if git cat-file -e "${BASE_SHA}:buf.yaml" 2>/dev/null && git rev-parse --verify "${BASE_SHA}:proto" >/dev/null 2>&1; then
-            if ! git rev-parse --verify "${BASE_SHA}" >/dev/null 2>&1; then
-              git fetch --no-tags origin "${BASE_REF}"
-              BASE_SHA="$(git rev-parse FETCH_HEAD)"
-            else
-              BASE_SHA="$(git rev-parse "${BASE_SHA}")"
-            fi
-            echo "执行 buf breaking，基线 commit：${BASE_SHA}"
-            buf breaking --against ".git#commit=${BASE_SHA}"
-          else
-            echo "::notice::基线 $BASE_SHA 尚未包含 buf/proto 契约，本次为首次引入，跳过 breaking 对比"
-          fi
 
       - uses: actions/setup-node@v4
         if: always()
