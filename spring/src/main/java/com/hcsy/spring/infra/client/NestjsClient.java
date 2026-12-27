@@ -25,8 +25,6 @@ import reactor.core.publisher.Mono;
 public class NestjsClient {
 
     private static final String MESSAGE_RPC_SERVICE = "nestjs.message.MessageInternalService";
-    private static final String SEND_EMAIL_RPC = "SendEmailCode";
-    private static final String SEND_SMS_RPC = "SendSmsCode";
 
     private final ServiceWebClient serviceWebClient;
     private final GrpcJsonClient grpcJsonClient;
@@ -46,7 +44,7 @@ public class NestjsClient {
      * 调用 NestJS 服务的邮件接口发送验证码邮件
      */
     public Mono<Result<?>> sendEmailCode(InternalEmailCodeSendDTO dto) {
-        String rpcPath = registry.fullMethod(MESSAGE_RPC_SERVICE, SEND_EMAIL_RPC);
+        String rpcPath = registry.fullMethod(MESSAGE_RPC_SERVICE, "SendEmailCode");
         return Mono.defer(() -> grpcJsonClient.call("nestjs", rpcPath, Map.of(), dto, false,
             "POST /email/internal/send-code", this::toResult, () -> sendEmailCodeHttp(dto)));
     }
@@ -55,7 +53,7 @@ public class NestjsClient {
      * 调用 NestJS 服务的短信接口发送验证码短信
      */
     public Mono<Result<?>> sendSmsCode(InternalSmsCodeSendDTO dto) {
-        String rpcPath = registry.fullMethod(MESSAGE_RPC_SERVICE, SEND_SMS_RPC);
+        String rpcPath = registry.fullMethod(MESSAGE_RPC_SERVICE, "SendSmsCode");
         return Mono.defer(() -> grpcJsonClient.call("nestjs", rpcPath, Map.of(), dto, false,
             "POST /sms/internal/send-code", this::toResult, () -> sendSmsCodeHttp(dto)));
     }

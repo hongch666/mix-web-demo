@@ -24,9 +24,6 @@ import reactor.core.publisher.Mono;
 @Component
 public class FastAPIClient {
 
-    private static final String AI_USERS_RPC_SERVICE = "fastapi.ai.AiInternalService";
-    private static final String GET_CONFIGURED_RPC = "GetConfiguredUserIds";
-
     private final ServiceWebClient serviceWebClient;
     private final GrpcJsonClient grpcJsonClient;
     private final GrpcDescriptorRegistry registry;
@@ -45,7 +42,7 @@ public class FastAPIClient {
      * 调用 FastAPI 内部接口读取已配置的 AI 用户 ID 集合
      */
     public Mono<Set<Long>> getConfiguredAiUserIds() {
-        String rpcPath = registry.fullMethod(AI_USERS_RPC_SERVICE, GET_CONFIGURED_RPC);
+        String rpcPath = registry.fullMethod("fastapi.ai.AiInternalService", "GetConfiguredUserIds");
         return grpcJsonClient.call("fastapi", rpcPath, Map.of(), null, true,
             "GET /ai-users/internal/configured-user-ids", this::parseUserIds,
             this::getConfiguredAiUserIdsHttp);
