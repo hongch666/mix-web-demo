@@ -40,9 +40,9 @@ message ExecuteQueryResponse {
 
 // 数据库列信息
 message SqlColumnInfoVO {
-  // 列注释
+  // 列注释，无则为空字符串
   optional string comment = 1 [json_name = "comment"];
-  // 键类型，如 PRI
+  // 键类型，如 PRI，无则为空字符串
   optional string key = 2 [json_name = "key"];
   // 列名
   optional string name = 3 [json_name = "name"];
@@ -52,9 +52,9 @@ message SqlColumnInfoVO {
 
 // 只读 SQL 查询请求
 message SqlQueryDTO {
-  // 命名参数
+  // 命名参数键值对，值可为字符串、数字、布尔或 null
   map<string, google.protobuf.Value> params = 1 [json_name = "params"];
-  // 只读 SELECT 语句，使用 :param 占位
+  // 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
   string query = 2 [json_name = "query"];
 }
 
@@ -62,17 +62,17 @@ message SqlQueryDTO {
 message SqlQueryResultVO {
   // 结果列名，顺序与每行值的顺序一致
   repeated string columns = 1 [json_name = "columns"];
-  // 返回行数
+  // 返回行数，空结果为 0
   optional int64 row_count = 2 [json_name = "row_count"];
   // 结果行，每行按列顺序排列
   repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
 }
 
-// 数据库表结构
+// 数据库表结构，包含表名、行数与列信息
 message SqlTableSchemaVO {
-  // 列信息，仅在指定表名查询时返回
+  // 列信息，按表列顺序排列；不传表名查询全部表时也会返回
   repeated SqlColumnInfoVO columns = 1 [json_name = "columns"];
-  // 表行数，无法统计时为 -1，未查询时为空
+  // 表行数，无法统计时为 -1
   optional int64 row_count = 2 [json_name = "row_count"];
   // 表名
   optional string table = 3 [json_name = "table"];
