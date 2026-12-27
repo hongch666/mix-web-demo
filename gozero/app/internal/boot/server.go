@@ -12,7 +12,7 @@ import (
 	"app/common/validation"
 	"app/internal/config"
 	"app/internal/handler"
-	"app/internal/rpcserver"
+	"app/internal/rpc"
 	"app/internal/svc"
 	"app/internal/task"
 
@@ -91,7 +91,7 @@ func startGRPCServer(c config.Config, ctx *svc.ServiceContext) {
 		return
 	}
 
-	srv := rpcserver.NewServer(ctx, c, logger)
+	srv := rpc.NewServer(ctx, c, logger)
 	if err := srv.Start(); err != nil {
 		if logger != nil {
 			logger.WithContext(baseCtx).Errorf(constants.GRPCServerStartFailLog, serviceName, net.JoinHostPort("0.0.0.0", strconv.Itoa(port)), err, err)

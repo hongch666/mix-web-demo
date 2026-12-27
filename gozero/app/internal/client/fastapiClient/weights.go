@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"app/common/client"
 	"app/common/constants"
 	"app/common/rpcclient"
 	"app/internal/rpc/fastapi/searchpb"
@@ -175,37 +174,4 @@ func (c *FastapiClient) GetSearchScriptParams(ctx context.Context) (search.Scrip
 			HTTPPath:   "/algorithm/internal/search/script-params",
 		}, c.searchScriptParamsGRPC, c.loadSearchScriptParamsHTTP)
 	})
-}
-
-// loadSearchWeightsHTTP 通过原 HTTP 接口拉取搜索权重作为兜底回源
-func (c *FastapiClient) loadSearchWeightsHTTP(ctx context.Context) (search.SearchWeights, error) {
-	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/algorithm/internal/search/weights", client.RequestOptions{
-		Method: "GET",
-	})
-	if err != nil {
-		return search.SearchWeights{}, err
-	}
-	return parseSearchWeights(result.Data)
-}
-
-// loadSearchScriptHTTP 通过原 HTTP 接口拉取搜索脚本作为兜底回源
-func (c *FastapiClient) loadSearchScriptHTTP(ctx context.Context) (search.SearchScript, error) {
-	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/algorithm/internal/search/script", client.RequestOptions{
-		Method: "GET",
-	})
-	if err != nil {
-		return search.SearchScript{}, err
-	}
-	return parseSearchScript(result.Data)
-}
-
-// loadSearchScriptParamsHTTP 通过原 HTTP 接口拉取脚本参数映射作为兜底回源
-func (c *FastapiClient) loadSearchScriptParamsHTTP(ctx context.Context) (search.ScriptParamMapping, error) {
-	result, err := c.serviceDisc.CallService(ctx, c.serviceName, "/algorithm/internal/search/script-params", client.RequestOptions{
-		Method: "GET",
-	})
-	if err != nil {
-		return nil, err
-	}
-	return parseSearchScriptParams(result.Data)
 }
