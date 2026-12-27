@@ -103,24 +103,6 @@ func (c *FastapiClient) EnhanceGraph(ctx context.Context, req *GraphEnhanceReque
 	})
 }
 
-// enhanceGraphHTTP 通过原 HTTP 内部接口调用图谱增强作为兜底路径
-func (c *FastapiClient) enhanceGraphHTTP(ctx context.Context, req *GraphEnhanceRequest) (client.Result, error) {
-	sd := c.serviceDisc
-	return sd.CallService(ctx, c.serviceName, "/graph-search/internal/enhance", client.RequestOptions{
-		Method: "POST",
-		BodyData: map[string]any{
-			"user_id":           req.UserID,
-			"keyword":           req.Keyword,
-			"article_ids":       req.ArticleIDs,
-			"category_name":     req.CategoryName,
-			"sub_category_name": req.SubCategoryName,
-			"tags":              req.Tags,
-			"limit":             req.Limit,
-			"mode":              req.Mode,
-		},
-	})
-}
-
 // EnhanceVector 调用 FastAPI 向量增强接口，返回完整响应结果
 func (c *FastapiClient) EnhanceVector(ctx context.Context, req *VectorEnhanceRequest) (client.Result, error) {
 	if len(req.ArticleIDs) == 0 || req.Keyword == "" {
@@ -135,24 +117,5 @@ func (c *FastapiClient) EnhanceVector(ctx context.Context, req *VectorEnhanceReq
 		return c.enhanceVectorGRPC(callCtx, req)
 	}, func(callCtx context.Context) (client.Result, error) {
 		return c.enhanceVectorHTTP(callCtx, req)
-	})
-}
-
-// enhanceVectorHTTP 通过原 HTTP 内部接口调用向量增强作为兜底路径
-func (c *FastapiClient) enhanceVectorHTTP(ctx context.Context, req *VectorEnhanceRequest) (client.Result, error) {
-	sd := c.serviceDisc
-	return sd.CallService(ctx, c.serviceName, "/vector-search/internal/enhance", client.RequestOptions{
-		Method: "POST",
-		BodyData: map[string]any{
-			"user_id":           req.UserID,
-			"keyword":           req.Keyword,
-			"article_ids":       req.ArticleIDs,
-			"category_name":     req.CategoryName,
-			"sub_category_name": req.SubCategoryName,
-			"tags":              req.Tags,
-			"limit":             req.Limit,
-			"top_k":             req.TopK,
-			"mode":              req.Mode,
-		},
 	})
 }
