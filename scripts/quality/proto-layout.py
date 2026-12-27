@@ -9,11 +9,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "codegen"))
+import grpc_usage
+
 PROTO_ROOT = ROOT / "proto"
 GO_RPC_ROOT = ROOT / "gozero" / "app" / "internal" / "rpc"
 PY_RPC_ROOT = ROOT / "fastapi" / "app" / "internal" / "rpc"
-SPRING_PROTOSET = ROOT / "spring" / "src" / "main" / "resources" / "grpc" / "internal.protoset"
+SPRING_GRPC_DIR = ROOT / "spring" / "src" / "main" / "resources" / "grpc"
 NESTJS_DESCRIPTORS = ROOT / "nestjs" / "src" / "module" / "common" / "grpc" / "grpcDescriptors.ts"
+NESTJS_DESCRIPTOR_MODULES_DIR = ROOT / "nestjs" / "src" / "module" / "common" / "grpc" / "grpcDescriptorModules"
 PROVIDERS = {"spring", "gozero", "nestjs", "fastapi"}
 
 
@@ -34,6 +38,7 @@ def check_shared_proto_and_go_layout() -> tuple[list[str], list[Path]]:
     issues: list[str] = []
     expected_go_files: set[Path] = set()
     rel_protos: list[Path] = []
+    required_go_domains = set(grpc_usage.required_domains("gozero", ROOT))
     for proto in sorted(PROTO_ROOT.glob("*/*/*.proto")):
         rel = proto.relative_to(PROTO_ROOT)
         if len(rel.parts) != 3 or rel.parts[0] not in PROVIDERS or rel.parts[1] != rel.stem:
@@ -48,6 +53,9 @@ def check_shared_proto_and_go_layout() -> tuple[list[str], list[Path]]:
             issues.append(
                 f"{rel.as_posix()}:5 go_package 应为 \"{expected}\"，实际为 \"{actual}\""
             )
+        domain_key = f"{rel.parts[0]}/{rel.parts[1]}"
+        if domain_key not in required_go_domains:
+            continue
         pkg_dir = ROOT / "gozero" / expected.split(";")[0]
         domain = rel.stem
         expected_go_files.add((pkg_dir / f"{domain}.pb.go").resolve())
@@ -55,7 +63,7 @@ def check_shared_proto_and_go_layout() -> tuple[list[str], list[Path]]:
     for pb in sorted(GO_RPC_ROOT.rglob("*.pb.go")):
         if pb.resolve() not in expected_go_files:
             issues.append(
-                f"{pb.relative_to(ROOT).as_posix()} 不在对应 proto/<provider>/<domain>pb 规范目录内或为孤立产物"
+                f"{pb.relative_to(ROOT).as_posix()} 不在对应 proto/<provider>/<domain>pb 规范目录内或不在 GoZero 使用范围"
             )
     return issues, rel_protos
 
@@ -64,34 +72,65 @@ def check_fastapi_layout(rel_protos: list[Path]) -> list[str]:
     """校验 FastAPI 生成 *Pb2* 文件均位于对应 provider 子目录且命名一致"""
     issues: list[str] = []
     expected: set[Path] = set()
+    required_fastapi_domains = set(grpc_usage.required_domains("fastapi", ROOT))
     for rel in rel_protos:
         provider, domain, _ = rel.parts
+        if f"{provider}/{domain}" not in required_fastapi_domains:
+            continue
         base = PY_RPC_ROOT if provider == "fastapi" else PY_RPC_ROOT / provider
         for suffix in ("Pb2.py", "Pb2.pyi", "Pb2Grpc.py"):
             expected.add((base / f"{domain}{suffix}").resolve())
     for pb in sorted(PY_RPC_ROOT.rglob("*Pb2*.py*")):
+        if "__pycache__" in pb.parts:
+            continue
         if pb.is_file() and pb.resolve() not in expected:
             issues.append(
-                f"{pb.relative_to(ROOT).as_posix()} 不在对应 provider 目录内或为孤立生成文件"
+                f"{pb.relative_to(ROOT).as_posix()} 不在对应 provider 目录内或不在 FastAPI 使用范围"
             )
     return issues
 
 
 def check_spring_layout() -> list[str]:
-    """校验 Spring 合并描述符集存在且源码目录内无复制的 .proto 文件"""
+    """校验 Spring 按 provider 拆分的描述符集与源码目录无复制的 .proto 文件"""
     issues: list[str] = []
-    if not SPRING_PROTOSET.is_file():
-        issues.append(f"{SPRING_PROTOSET.relative_to(ROOT).as_posix()} 缺失，需运行 gen-grpc.sh 生成")
-    for proto in sorted((SPRING_PROTOSET.parent.parent).rglob("*.proto")):
+    required_providers = sorted(
+        {domain.split("/", 1)[0] for domain in grpc_usage.required_domains("spring", ROOT)}
+    )
+    expected = {f"{provider}.protoset" for provider in required_providers}
+    for filename in sorted(expected):
+        if not (SPRING_GRPC_DIR / filename).is_file():
+            issues.append(
+                f"{(SPRING_GRPC_DIR / filename).relative_to(ROOT).as_posix()} 缺失，需运行 gen-grpc.sh 生成"
+            )
+    for protoset in sorted(SPRING_GRPC_DIR.glob("*.protoset")):
+        if protoset.name not in expected:
+            issues.append(
+                f"{protoset.relative_to(ROOT).as_posix()} 不在当前使用范围或为旧产物，请运行 gen-grpc.sh 清理"
+            )
+    for proto in sorted((SPRING_GRPC_DIR.parent.parent).rglob("*.proto")):
         issues.append(f"{proto.relative_to(ROOT).as_posix()} 不允许在业务源码目录复制 .proto，唯一契约源为根目录 proto/")
     return issues
 
 
 def check_nestjs_layout() -> list[str]:
-    """校验 NestJS 单文件描述符存在且源码目录内无复制的 .proto 文件"""
+    """校验 NestJS 按 provider 拆分的描述符模块与源码目录无复制的 .proto 文件"""
     issues: list[str] = []
     if not NESTJS_DESCRIPTORS.is_file():
         issues.append(f"{NESTJS_DESCRIPTORS.relative_to(ROOT).as_posix()} 缺失，需运行 gen-grpc.sh 生成")
+    required_providers = sorted(
+        {domain.split("/", 1)[0] for domain in grpc_usage.required_domains("nestjs", ROOT)}
+    )
+    expected_modules = {f"{provider}.ts" for provider in required_providers}
+    for filename in sorted(expected_modules):
+        if not (NESTJS_DESCRIPTOR_MODULES_DIR / filename).is_file():
+            issues.append(
+                f"{(NESTJS_DESCRIPTOR_MODULES_DIR / filename).relative_to(ROOT).as_posix()} 缺失，需运行 gen-grpc.sh 生成"
+            )
+    for module_file in sorted(NESTJS_DESCRIPTOR_MODULES_DIR.glob("*.ts")):
+        if module_file.name not in expected_modules:
+            issues.append(
+                f"{module_file.relative_to(ROOT).as_posix()} 不在当前使用范围或为旧产物，请运行 gen-grpc.sh 清理"
+            )
     src_root = ROOT / "nestjs" / "src"
     for proto in sorted(src_root.rglob("*.proto")):
         issues.append(f"{proto.relative_to(ROOT).as_posix()} 不允许在业务源码目录复制 .proto，唯一契约源为根目录 proto/")
