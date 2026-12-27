@@ -26,7 +26,9 @@ const (
 type GetTablesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 原 HTTP JSON 请求体对应的强类型消息
-	Body          *GozeroSqlToolsInternalTablesGetRequest `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
+	Body *GozeroSqlToolsInternalTablesGetRequest `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
+	// 表名，可选；不传则返回白名单内全部表
+	Table         *string `protobuf:"bytes,2,opt,name=table,proto3,oneof" json:"table,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -66,6 +68,13 @@ func (x *GetTablesRequest) GetBody() *GozeroSqlToolsInternalTablesGetRequest {
 		return x.Body
 	}
 	return nil
+}
+
+func (x *GetTablesRequest) GetTable() string {
+	if x != nil && x.Table != nil {
+		return *x.Table
+	}
+	return ""
 }
 
 // ExecuteQuery 强类型请求参数（POST /sql-tools/internal/query）
@@ -209,9 +218,9 @@ func (x *ExecuteQueryResponse) GetData() *ExecuteQueryData {
 // 查询结果
 type ExecuteQueryData struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 结果列名
+	// 结果列名，顺序与每行值的顺序一致
 	Columns []string `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 返回行数
+	// 返回行数，空结果为 0
 	RowCount int64 `protobuf:"varint,2,opt,name=row_count,json=rowCount,proto3" json:"row_count,omitempty"`
 	// 结果行，每行按列顺序排列
 	Rows          []*structpb.ListValue `protobuf:"bytes,3,rep,name=rows,proto3" json:"rows,omitempty"`
@@ -273,10 +282,12 @@ func (x *ExecuteQueryData) GetRows() []*structpb.ListValue {
 // GetTablesDataItem 内联对象结构
 type GetTablesDataItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列信息
+	// 列信息，按表列顺序排列
 	Columns []*GetTablesDataItemColumnsItem `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
 	// 表名
-	Table         string `protobuf:"bytes,2,opt,name=table,proto3" json:"table,omitempty"`
+	Table string `protobuf:"bytes,2,opt,name=table,proto3" json:"table,omitempty"`
+	// 表行数，无法统计时为 -1
+	RowCount      int64 `protobuf:"varint,3,opt,name=row_count,proto3" json:"row_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -325,12 +336,19 @@ func (x *GetTablesDataItem) GetTable() string {
 	return ""
 }
 
+func (x *GetTablesDataItem) GetRowCount() int64 {
+	if x != nil {
+		return x.RowCount
+	}
+	return 0
+}
+
 // GetTablesDataItemColumnsItem 内联对象结构
 type GetTablesDataItemColumnsItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列注释
+	// 列注释，无则为空字符串
 	Comment string `protobuf:"bytes,1,opt,name=comment,proto3" json:"comment,omitempty"`
-	// 键类型，如 PRI
+	// 键类型，如 PRI，无则为空字符串
 	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
 	// 列名
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
@@ -401,9 +419,9 @@ func (x *GetTablesDataItemColumnsItem) GetType() string {
 // GozeroSqlToolsInternalQueryPostRequest 契约结构
 type GozeroSqlToolsInternalQueryPostRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 占位符参数，key 为参数名
+	// 命名参数键值对，值可为字符串、数字、布尔或 null
 	Params map[string]string `protobuf:"bytes,1,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// 只读 SQL，须使用参数占位符
+	// 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
 	Query         string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -503,9 +521,11 @@ var File_gozero_sqltools_sqltools_proto protoreflect.FileDescriptor
 
 const file_gozero_sqltools_sqltools_proto_rawDesc = "" +
 	"\n" +
-	"\x1egozero/sqltools/sqltools.proto\x12\x0fgozero.sqltools\x1a\x1cgoogle/protobuf/struct.proto\"_\n" +
+	"\x1egozero/sqltools/sqltools.proto\x12\x0fgozero.sqltools\x1a\x1cgoogle/protobuf/struct.proto\"\x84\x01\n" +
 	"\x10GetTablesRequest\x12K\n" +
-	"\x04body\x18\x01 \x01(\v27.gozero.sqltools.GozeroSqlToolsInternalTablesGetRequestR\x04body\"b\n" +
+	"\x04body\x18\x01 \x01(\v27.gozero.sqltools.GozeroSqlToolsInternalTablesGetRequestR\x04body\x12\x19\n" +
+	"\x05table\x18\x02 \x01(\tH\x00R\x05table\x88\x01\x01B\b\n" +
+	"\x06_table\"b\n" +
 	"\x13ExecuteQueryRequest\x12K\n" +
 	"\x04body\x18\x01 \x01(\v27.gozero.sqltools.GozeroSqlToolsInternalQueryPostRequestR\x04body\"K\n" +
 	"\x11GetTablesResponse\x126\n" +
@@ -515,10 +535,11 @@ const file_gozero_sqltools_sqltools_proto_rawDesc = "" +
 	"\x10ExecuteQueryData\x12\x18\n" +
 	"\acolumns\x18\x01 \x03(\tR\acolumns\x12\x1b\n" +
 	"\trow_count\x18\x02 \x01(\x03R\browCount\x12.\n" +
-	"\x04rows\x18\x03 \x03(\v2\x1a.google.protobuf.ListValueR\x04rows\"r\n" +
+	"\x04rows\x18\x03 \x03(\v2\x1a.google.protobuf.ListValueR\x04rows\"\x90\x01\n" +
 	"\x11GetTablesDataItem\x12G\n" +
 	"\acolumns\x18\x01 \x03(\v2-.gozero.sqltools.GetTablesDataItemColumnsItemR\acolumns\x12\x14\n" +
-	"\x05table\x18\x02 \x01(\tR\x05table\"r\n" +
+	"\x05table\x18\x02 \x01(\tR\x05table\x12\x1c\n" +
+	"\trow_count\x18\x03 \x01(\x03R\trow_count\"r\n" +
 	"\x1cGetTablesDataItemColumnsItem\x12\x18\n" +
 	"\acomment\x18\x01 \x01(\tR\acomment\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x12\n" +
@@ -587,6 +608,7 @@ func file_gozero_sqltools_sqltools_proto_init() {
 	if File_gozero_sqltools_sqltools_proto != nil {
 		return
 	}
+	file_gozero_sqltools_sqltools_proto_msgTypes[0].OneofWrappers = []any{}
 	file_gozero_sqltools_sqltools_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

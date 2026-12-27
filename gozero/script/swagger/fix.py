@@ -291,6 +291,9 @@ def add_chinese_tags_to_dict(swagger_data):
     # 修正 SSE 长连接接口的响应声明
     fix_streaming_endpoints(swagger_data)
 
+    # GET 操作的 requestBody 属性同步投影为 query 参数（保留 requestBody 兼容已发布 gRPC 契约）
+    add_get_request_body_query_parameters(swagger_data)
+
     # goctl 只根据 returns 生成 data 的 schema，实际 handler 模板会通过
     # utils.Success/Error 统一包装为 {code, msg, data}，这里补齐文档外壳
     wrap_unified_responses(swagger_data)
@@ -324,6 +327,58 @@ def add_chinese_tags_to_dict(swagger_data):
     mark_nullable_properties(swagger_data)
 
     return swagger_data, websocket_endpoints
+
+
+def add_get_request_body_query_parameters(swagger_data):
+    """把 GET 操作的 requestBody 对象属性投影为 query 参数
+
+    goctl 会把 GET 请求参数模型写成 requestBody，这里补出等价 query 参数供调用方与文档使用；
+    同时保留 requestBody，保证已发布 gRPC 契约中的 body 包装字段不被删除
+    """
+    paths = swagger_data.get("paths")
+    components = swagger_data.get("components") or {}
+    schemas = components.get("schemas") if isinstance(components, dict) else {}
+    if not isinstance(paths, dict):
+        return
+    for path_item in paths.values():
+        if not isinstance(path_item, dict):
+            continue
+        for method, operation in path_item.items():
+            if method.lower() != "get" or not isinstance(operation, dict):
+                continue
+            request_body = operation.get("requestBody")
+            if not isinstance(request_body, dict):
+                continue
+            media = (request_body.get("content") or {}).get("application/json") or {}
+            schema = media.get("schema")
+            if not isinstance(schema, dict):
+                continue
+            if "$ref" in schema and isinstance(schemas, dict):
+                schema = schemas.get(schema["$ref"].split("/")[-1]) or {}
+            properties = schema.get("properties") if isinstance(schema, dict) else None
+            if not isinstance(properties, dict) or not properties:
+                continue
+            parameters = operation.setdefault("parameters", [])
+            existing_names = {
+                str(item.get("name"))
+                for item in parameters
+                if isinstance(item, dict) and item.get("in") == "query"
+            }
+            required_names = set(schema.get("required") or [])
+            for name, prop in properties.items():
+                if name in existing_names or not isinstance(prop, dict):
+                    continue
+                query_schema = {k: v for k, v in prop.items() if k != "description"}
+                parameter = {
+                    "name": name,
+                    "in": "query",
+                    "required": name in required_names,
+                    "schema": query_schema or {"type": "string"},
+                }
+                if prop.get("description"):
+                    parameter["description"] = prop["description"]
+                parameters.append(parameter)
+            request_body["description"] = "兼容旧调用方的原请求体结构；GET 查询请使用 query 参数"
 
 
 def wrap_unified_responses(swagger_data):

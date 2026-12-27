@@ -537,14 +537,14 @@ func (x *AggregateMongoDto) GetPipeline() []*structpb.Value {
 	return nil
 }
 
-// SQL 查询结果
+// SQL 查询结果，包含列名、行值与返回行数
 type ExecuteSqlQueryData struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列名
+	// 结果列名，顺序与每行值的顺序一致
 	Columns []string `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 行数
+	// 返回行数，空结果为 0
 	RowCount *float64 `protobuf:"fixed64,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
-	// 行数据
+	// 结果行，每行按列顺序排列
 	Rows          []*structpb.ListValue `protobuf:"bytes,3,rep,name=rows,proto3" json:"rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -601,12 +601,12 @@ func (x *ExecuteSqlQueryData) GetRows() []*structpb.ListValue {
 	return nil
 }
 
-// 列表项
+// 表结构信息，包含表名、行数与列信息
 type GetSqlTablesDataItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列定义
+	// 列信息，按表列顺序排列；每项包含 name（列名）、type（列类型）、key（键类型，如 PRI，无则为空字符串）、comment（列注释，无则为空字符串）
 	Columns []*structpb.Value `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 数据行数
+	// 表行数，无法统计时为 -1
 	RowCount *float64 `protobuf:"fixed64,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
 	// 表名
 	Table         *string `protobuf:"bytes,3,opt,name=table,proto3,oneof" json:"table,omitempty"`
@@ -796,9 +796,9 @@ func (x *QueryMongoDto) GetLimit() float64 {
 // SqlQueryDto 契约结构
 type SqlQueryDto struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 参数键值对
+	// 参数键值对，值可为字符串、数字、布尔或 null
 	Params map[string]*structpb.Value `protobuf:"bytes,1,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// 参数化SQL（使用 :paramName 占位符）
+	// 参数化SQL（使用 :paramName 占位符），只读 SELECT 语句且必须包含 LIMIT（上限 100）
 	Query         string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

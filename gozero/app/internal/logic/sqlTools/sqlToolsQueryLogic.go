@@ -168,8 +168,8 @@ func (l *SqlToolsQueryLogic) validateQuery(query string) (string, error) {
 	return query, nil
 }
 
-// replaceNamedParams 将命名参数 :paramName 替换为 ? 占位符
-func (l *SqlToolsQueryLogic) replaceNamedParams(query string, params map[string]string) (string, []interface{}) {
+// replaceNamedParams 将命名参数 :paramName 替换为 ? 占位符，参数值保持字符串、数字、布尔或 null
+func (l *SqlToolsQueryLogic) replaceNamedParams(query string, params map[string]interface{}) (string, []interface{}) {
 	var args []interface{}
 	replaced := constants.SqlToolsNamedParamRegex.ReplaceAllStringFunc(query, func(match string) string {
 		name := match[1:] // 去掉冒号

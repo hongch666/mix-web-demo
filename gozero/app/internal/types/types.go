@@ -292,8 +292,8 @@ type SearchArticlesResp struct {
 type SqlToolsColumnInfo struct {
 	Name    string `json:"name"`    // 列名
 	Type    string `json:"type"`    // 列类型
-	Key     string `json:"key"`     // 键类型，如 PRI
-	Comment string `json:"comment"` // 列注释
+	Key     string `json:"key"`     // 键类型，如 PRI，无则为空字符串
+	Comment string `json:"comment"` // 列注释，无则为空字符串
 }
 
 type SqlToolsGetTablesReq struct {
@@ -305,8 +305,8 @@ type SqlToolsGetTablesResp struct {
 }
 
 type SqlToolsQueryReq struct {
-	Query  string            `json:"query" validate:"notblank,maxrunes=8000"` // 只读 SQL，须使用参数占位符
-	Params map[string]string `json:"params,optional"`                         // 占位符参数，key 为参数名
+	Query  string                 `json:"query" validate:"notblank,maxrunes=8000"` // 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
+	Params map[string]interface{} `json:"params,optional"`                         // 命名参数键值对，值可为字符串、数字、布尔或 null
 }
 
 type SqlToolsQueryResp struct {
@@ -314,14 +314,15 @@ type SqlToolsQueryResp struct {
 }
 
 type SqlToolsQueryResult struct {
-	Columns  []string   `json:"columns"`  // 结果列名
-	Rows     [][]string `json:"rows"`     // 结果行，每行按列顺序排列
-	RowCount int        `json:"rowCount"` // 返回行数
+	Columns  []string   `json:"columns"`   // 结果列名，顺序与每行值的顺序一致
+	Rows     [][]string `json:"rows"`      // 结果行，每行按列顺序排列
+	RowCount int        `json:"row_count"` // 返回行数，空结果为 0
 }
 
 type SqlToolsTableInfo struct {
-	Table   string               `json:"table"`            // 表名
-	Columns []SqlToolsColumnInfo `json:"columns,optional"` // 列信息
+	Table    string               `json:"table"`     // 表名
+	RowCount int64                `json:"row_count"` // 表行数，无法统计时为 -1
+	Columns  []SqlToolsColumnInfo `json:"columns"`   // 列信息，按表列顺序排列
 }
 
 type SyncESReq struct {

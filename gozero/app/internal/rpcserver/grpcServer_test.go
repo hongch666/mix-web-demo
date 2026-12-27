@@ -36,6 +36,15 @@ func (grpcTestSqlToolsModel) GetTableSchemas(_ context.Context, tableNames []str
 	return result, nil
 }
 
+// CountRows 返回固定表行数，供 gRPC 端到端测试不依赖真实数据库
+func (grpcTestSqlToolsModel) CountRows(_ context.Context, tableNames []string) (map[string]int64, error) {
+	result := make(map[string]int64, len(tableNames))
+	for _, tableName := range tableNames {
+		result[tableName] = 3
+	}
+	return result, nil
+}
+
 func newTestServerConfig(port int, accessLog bool) config.Config {
 	return config.Config{
 		Grpc: config.GrpcConfig{Server: config.GrpcServerConfig{Enabled: true, Port: port, AccessLog: accessLog}},

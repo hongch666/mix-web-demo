@@ -209,9 +209,9 @@ func (x *ExecuteQueryResponse) GetData() *SqlQueryResultVO {
 // 数据库列信息
 type SqlColumnInfoVO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列注释
+	// 列注释，无则为空字符串
 	Comment *string `protobuf:"bytes,1,opt,name=comment,proto3,oneof" json:"comment,omitempty"`
-	// 键类型，如 PRI
+	// 键类型，如 PRI，无则为空字符串
 	Key *string `protobuf:"bytes,2,opt,name=key,proto3,oneof" json:"key,omitempty"`
 	// 列名
 	Name *string `protobuf:"bytes,3,opt,name=name,proto3,oneof" json:"name,omitempty"`
@@ -282,9 +282,9 @@ func (x *SqlColumnInfoVO) GetType() string {
 // 只读 SQL 查询请求
 type SqlQueryDTO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 命名参数
+	// 命名参数键值对，值可为字符串、数字、布尔或 null
 	Params map[string]*structpb.Value `protobuf:"bytes,1,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// 只读 SELECT 语句，使用 :param 占位
+	// 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
 	Query         string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -339,7 +339,7 @@ type SqlQueryResultVO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 结果列名，顺序与每行值的顺序一致
 	Columns []string `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 返回行数
+	// 返回行数，空结果为 0
 	RowCount *int64 `protobuf:"varint,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
 	// 结果行，每行按列顺序排列
 	Rows          []*structpb.ListValue `protobuf:"bytes,3,rep,name=rows,proto3" json:"rows,omitempty"`
@@ -398,12 +398,12 @@ func (x *SqlQueryResultVO) GetRows() []*structpb.ListValue {
 	return nil
 }
 
-// 数据库表结构
+// 数据库表结构，包含表名、行数与列信息
 type SqlTableSchemaVO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列信息，仅在指定表名查询时返回
+	// 列信息，按表列顺序排列；不传表名查询全部表时也会返回
 	Columns []*SqlColumnInfoVO `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 表行数，无法统计时为 -1，未查询时为空
+	// 表行数，无法统计时为 -1
 	RowCount *int64 `protobuf:"varint,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
 	// 表名
 	Table         *string `protobuf:"bytes,3,opt,name=table,proto3,oneof" json:"table,omitempty"`
