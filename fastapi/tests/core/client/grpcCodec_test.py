@@ -83,38 +83,9 @@ def test_optional_scalar_presence_distinguishes_unset_from_zero_and_false() -> N
     assert fallback.page == 4
 
 
-def test_map_string_string_and_map_string_value_roundtrip() -> None:
-    """验证 map<string,string> 与 map<string,Value> 的写入与读取"""
-    gozero_req = build_request(
-        gozero_sql_pb.ExecuteQueryRequest,
-        body={"query": "SELECT :a", "params": {"a": "1", "b": "x"}},
-    )
-    assert dict(gozero_req.body.params) == {"a": "1", "b": "x"}
-    assert pb_to_value(gozero_req)["body"]["params"] == {"a": "1", "b": "x"}
-
-    # 非字符串值写入 map<string,string> 时按字符串转换
-    converted_req = build_request(
-        gozero_sql_pb.ExecuteQueryRequest,
-        body={"query": "q", "params": {"n": 3}},
-    )
-    assert dict(converted_req.body.params) == {"n": "3"}
-
-    spring_req = build_request(
-        spring_sql_pb.ExecuteQueryRequest,
-        body={
-            "query": "SELECT 1",
-            "params": {
-                "s": "text",
-                "n": 42,
-                "b": True,
-                "nil": None,
-                "arr": [1, "two"],
-                "obj": {"k": "v"},
-            },
-        },
-    )
-    params_map = pb_to_value(spring_req)["body"]["params"]
-    assert params_map == {
+def test_map_string_value_roundtrip() -> None:
+    """验证 map<string,Value> 的写入与读取保留字符串、数字、布尔与 null 类型"""
+    payload = {
         "s": "text",
         "n": 42,
         "b": True,
@@ -122,6 +93,17 @@ def test_map_string_string_and_map_string_value_roundtrip() -> None:
         "arr": [1, "two"],
         "obj": {"k": "v"},
     }
+    gozero_req = build_request(
+        gozero_sql_pb.ExecuteQueryRequest,
+        body={"query": "SELECT :a", "params": payload},
+    )
+    assert pb_to_value(gozero_req)["body"]["params"] == payload
+
+    spring_req = build_request(
+        spring_sql_pb.ExecuteQueryRequest,
+        body={"query": "SELECT 1", "params": payload},
+    )
+    assert pb_to_value(spring_req)["body"]["params"] == payload
 
 
 @pytest.mark.parametrize(
@@ -180,16 +162,16 @@ def test_list_value_rows_and_struct_wkt_conversion() -> None:
 
 
 def test_json_name_mapping_for_row_count_and_mongo_id() -> None:
-    """验证 json_name 映射输出原 HTTP 键名 rowCount 与 _id 且输入兼容两种键名"""
+    """验证 JSON 键名映射：row_count 字段与 mongo_id 输出 _id 且输入兼容两种键名"""
     gozero_data_cls = gozero_sql_pb.ExecuteQueryData
     row_msg = value_to_pb(
         gozero_data_cls,
-        {"rowCount": 2, "columns": ["id"], "rows": [[1], [2]]},
+        {"row_count": 2, "columns": ["id"], "rows": [[1], [2]]},
     )
     assert row_msg.row_count == 2
     row_dict = pb_to_value(row_msg)
-    assert row_dict["rowCount"] == 2
-    assert "row_count" not in row_dict
+    assert row_dict["row_count"] == 2
+    assert "rowCount" not in row_dict
 
     row_by_proto_name = value_to_pb(gozero_data_cls, {"row_count": 7})
     assert row_by_proto_name.row_count == 7

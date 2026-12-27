@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import struct_pb2 as google_dot_protobuf_dot_struct__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1egozero/sqltools/sqltools.proto\x12\x0fgozero.sqltools\x1a\x1cgoogle/protobuf/struct.proto\"\x84\x01\n\x10GetTablesRequest\x12K\n\x04\x62ody\x18\x01 \x01(\x0b\x32\x37.gozero.sqltools.GozeroSqlToolsInternalTablesGetRequestR\x04\x62ody\x12\x19\n\x05table\x18\x02 \x01(\tH\x00R\x05table\x88\x01\x01\x42\x08\n\x06_table\"b\n\x13\x45xecuteQueryRequest\x12K\n\x04\x62ody\x18\x01 \x01(\x0b\x32\x37.gozero.sqltools.GozeroSqlToolsInternalQueryPostRequestR\x04\x62ody\"K\n\x11GetTablesResponse\x12\x36\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\".gozero.sqltools.GetTablesDataItemR\x04\x64\x61ta\"M\n\x14\x45xecuteQueryResponse\x12\x35\n\x04\x64\x61ta\x18\x01 \x01(\x0b\x32!.gozero.sqltools.ExecuteQueryDataR\x04\x64\x61ta\"y\n\x10\x45xecuteQueryData\x12\x18\n\x07\x63olumns\x18\x01 \x03(\tR\x07\x63olumns\x12\x1b\n\trow_count\x18\x02 \x01(\x03R\x08rowCount\x12.\n\x04rows\x18\x03 \x03(\x0b\x32\x1a.google.protobuf.ListValueR\x04rows\"\x90\x01\n\x11GetTablesDataItem\x12G\n\x07\x63olumns\x18\x01 \x03(\x0b\x32-.gozero.sqltools.GetTablesDataItemColumnsItemR\x07\x63olumns\x12\x14\n\x05table\x18\x02 \x01(\tR\x05table\x12\x1c\n\trow_count\x18\x03 \x01(\x03R\trow_count\"r\n\x1cGetTablesDataItemColumnsItem\x12\x18\n\x07\x63omment\x18\x01 \x01(\tR\x07\x63omment\x12\x10\n\x03key\x18\x02 \x01(\tR\x03key\x12\x12\n\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n\x04type\x18\x04 \x01(\tR\x04type\"\xca\x01\n&GozeroSqlToolsInternalQueryPostRequest\x12[\n\x06params\x18\x01 \x03(\x0b\x32\x43.gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest.ParamsEntryR\x06params\x12\x14\n\x05query\x18\x02 \x01(\tR\x05query\x1a-\n\x0bParamsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"M\n&GozeroSqlToolsInternalTablesGetRequest\x12\x19\n\x05table\x18\x01 \x01(\tH\x00R\x05table\x88\x01\x01\x42\x08\n\x06_table2\xca\x01\n\x17SqlToolsInternalService\x12R\n\tGetTables\x12!.gozero.sqltools.GetTablesRequest\x1a\".gozero.sqltools.GetTablesResponse\x12[\n\x0c\x45xecuteQuery\x12$.gozero.sqltools.ExecuteQueryRequest\x1a%.gozero.sqltools.ExecuteQueryResponseB/Z-app/internal/rpc/gozero/sqltoolspb;sqltoolspbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1egozero/sqltools/sqltools.proto\x12\x0fgozero.sqltools\x1a\x1cgoogle/protobuf/struct.proto\"7\n\x10GetTablesRequest\x12\x19\n\x05table\x18\x02 \x01(\tH\x00R\x05table\x88\x01\x01\x42\x08\n\x06_table\"b\n\x13\x45xecuteQueryRequest\x12K\n\x04\x62ody\x18\x01 \x01(\x0b\x32\x37.gozero.sqltools.GozeroSqlToolsInternalQueryPostRequestR\x04\x62ody\"K\n\x11GetTablesResponse\x12\x36\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\".gozero.sqltools.GetTablesDataItemR\x04\x64\x61ta\"M\n\x14\x45xecuteQueryResponse\x12\x35\n\x04\x64\x61ta\x18\x01 \x01(\x0b\x32!.gozero.sqltools.ExecuteQueryDataR\x04\x64\x61ta\"z\n\x10\x45xecuteQueryData\x12\x18\n\x07\x63olumns\x18\x01 \x03(\tR\x07\x63olumns\x12\x1c\n\trow_count\x18\x02 \x01(\x03R\trow_count\x12.\n\x04rows\x18\x03 \x03(\x0b\x32\x1a.google.protobuf.ListValueR\x04rows\"\x90\x01\n\x11GetTablesDataItem\x12G\n\x07\x63olumns\x18\x01 \x03(\x0b\x32-.gozero.sqltools.GetTablesDataItemColumnsItemR\x07\x63olumns\x12\x14\n\x05table\x18\x02 \x01(\tR\x05table\x12\x1c\n\trow_count\x18\x03 \x01(\x03R\trow_count\"r\n\x1cGetTablesDataItemColumnsItem\x12\x18\n\x07\x63omment\x18\x01 \x01(\tR\x07\x63omment\x12\x10\n\x03key\x18\x02 \x01(\tR\x03key\x12\x12\n\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n\x04type\x18\x04 \x01(\tR\x04type\"\xe2\x01\n&GozeroSqlToolsInternalQueryPostRequest\x12[\n\x06params\x18\x01 \x03(\x0b\x32\x43.gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest.ParamsEntryR\x06params\x12\x14\n\x05query\x18\x02 \x01(\tR\x05query\x1a\x45\n\x0bParamsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12%\n\x05value\x18\x02 \x01(\x0b\x32\x16.google.protobuf.Value:\x02\x38\x01\x32\xca\x01\n\x17SqlToolsInternalService\x12R\n\tGetTables\x12!.gozero.sqltools.GetTablesRequest\x1a\".gozero.sqltools.GetTablesResponse\x12[\n\x0c\x45xecuteQuery\x12$.gozero.sqltools.ExecuteQueryRequest\x1a%.gozero.sqltools.ExecuteQueryResponseB/Z-app/internal/rpc/gozero/sqltoolspb;sqltoolspbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -35,26 +35,24 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._serialized_options = b'Z-app/internal/rpc/gozero/sqltoolspb;sqltoolspb'
   _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST_PARAMSENTRY']._loaded_options = None
   _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST_PARAMSENTRY']._serialized_options = b'8\001'
-  _globals['_GETTABLESREQUEST']._serialized_start=82
-  _globals['_GETTABLESREQUEST']._serialized_end=214
-  _globals['_EXECUTEQUERYREQUEST']._serialized_start=216
-  _globals['_EXECUTEQUERYREQUEST']._serialized_end=314
-  _globals['_GETTABLESRESPONSE']._serialized_start=316
-  _globals['_GETTABLESRESPONSE']._serialized_end=391
-  _globals['_EXECUTEQUERYRESPONSE']._serialized_start=393
-  _globals['_EXECUTEQUERYRESPONSE']._serialized_end=470
-  _globals['_EXECUTEQUERYDATA']._serialized_start=472
-  _globals['_EXECUTEQUERYDATA']._serialized_end=593
-  _globals['_GETTABLESDATAITEM']._serialized_start=596
-  _globals['_GETTABLESDATAITEM']._serialized_end=740
-  _globals['_GETTABLESDATAITEMCOLUMNSITEM']._serialized_start=742
-  _globals['_GETTABLESDATAITEMCOLUMNSITEM']._serialized_end=856
-  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST']._serialized_start=859
-  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST']._serialized_end=1061
-  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST_PARAMSENTRY']._serialized_start=1016
-  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST_PARAMSENTRY']._serialized_end=1061
-  _globals['_GOZEROSQLTOOLSINTERNALTABLESGETREQUEST']._serialized_start=1063
-  _globals['_GOZEROSQLTOOLSINTERNALTABLESGETREQUEST']._serialized_end=1140
-  _globals['_SQLTOOLSINTERNALSERVICE']._serialized_start=1143
-  _globals['_SQLTOOLSINTERNALSERVICE']._serialized_end=1345
+  _globals['_GETTABLESREQUEST']._serialized_start=81
+  _globals['_GETTABLESREQUEST']._serialized_end=136
+  _globals['_EXECUTEQUERYREQUEST']._serialized_start=138
+  _globals['_EXECUTEQUERYREQUEST']._serialized_end=236
+  _globals['_GETTABLESRESPONSE']._serialized_start=238
+  _globals['_GETTABLESRESPONSE']._serialized_end=313
+  _globals['_EXECUTEQUERYRESPONSE']._serialized_start=315
+  _globals['_EXECUTEQUERYRESPONSE']._serialized_end=392
+  _globals['_EXECUTEQUERYDATA']._serialized_start=394
+  _globals['_EXECUTEQUERYDATA']._serialized_end=516
+  _globals['_GETTABLESDATAITEM']._serialized_start=519
+  _globals['_GETTABLESDATAITEM']._serialized_end=663
+  _globals['_GETTABLESDATAITEMCOLUMNSITEM']._serialized_start=665
+  _globals['_GETTABLESDATAITEMCOLUMNSITEM']._serialized_end=779
+  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST']._serialized_start=782
+  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST']._serialized_end=1008
+  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST_PARAMSENTRY']._serialized_start=939
+  _globals['_GOZEROSQLTOOLSINTERNALQUERYPOSTREQUEST_PARAMSENTRY']._serialized_end=1008
+  _globals['_SQLTOOLSINTERNALSERVICE']._serialized_start=1011
+  _globals['_SQLTOOLSINTERNALSERVICE']._serialized_end=1213
 # @@protoc_insertion_point(module_scope)

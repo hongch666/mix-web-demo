@@ -127,7 +127,7 @@ _GOZERO_GRPC_CASES: list[dict[str, Any]] = [
         "method": "execute_query",
         "args": ("SELECT :a", {"a": 3}),
         "rpc": "/gozero.sqltools.SqlToolsInternalService/ExecuteQuery",
-        "body": {"query": "SELECT :a", "params": {"a": "3"}},
+        "body": {"query": "SELECT :a", "params": {"a": 3}},
         "data": {"rows": [{"a": 3}]},
         "expect": {"rows": [{"a": 3}]},
     },
