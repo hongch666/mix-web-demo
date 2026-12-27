@@ -602,17 +602,6 @@
         ],
         "summary": "获取表结构信息",
         "operationId": "sqlToolsSqlToolsGetTablesHandler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GozeroSqlToolsInternalTablesGetRequest"
-              }
-            }
-          },
-          "required": true,
-          "description": "兼容旧调用方的原请求体结构；GET 查询请使用 query 参数"
-        },
         "responses": {
           "200": {
             "description": "",
@@ -2690,18 +2679,6 @@
           "msg",
           "data"
         ]
-      },
-      "GozeroSqlToolsInternalTablesGetRequest": {
-        "type": "object",
-        "properties": {
-          "table": {
-            "description": "表名，可选；不传则返回白名单内全部表",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
       },
       "GozeroSqlToolsInternalTablesGetResponse": {
         "type": "object",

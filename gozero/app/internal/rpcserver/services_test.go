@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
@@ -43,7 +44,7 @@ func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
 		},
 	}
 
-	// GetTables 优先读取平铺的 table 查询参数，并直出含 row_count 与 columns 的 typed data 列表
+	// GetTables 读取平铺的 table 查询参数，并直出含 row_count 与 columns 的 typed data 列表
 	tableName := "chat_messages"
 	resp, err := svcImpl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{Table: &tableName})
 	assert.NoError(t, err)
@@ -61,23 +62,16 @@ func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
 	_, hasNestedData := tablesM[0].(map[string]any)["data"]
 	assert.False(t, hasNestedData)
 
-	// 兼容旧调用方：未传平铺 table 时回退读取 body.table
-	resp, err = svcImpl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{
-		Body: &sqltoolspb.GozeroSqlToolsInternalTablesGetRequest{Table: &tableName},
-	})
-	assert.NoError(t, err)
-	assert.Equal(t, "chat_messages", gotTableReq.Table)
-	assert.Len(t, resp.Data, 1)
-
 	// 空请求视为表名为空交原 logic 处理，不报错
 	_, err = svcImpl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{})
 	assert.NoError(t, err)
 	assert.Empty(t, gotTableReq.Table)
 
-	// ExecuteQuery 直接读取强类型 body 的 query 与 params，typed data 的 RowCount 映射自 json_name rowCount
+	// ExecuteQuery 读取强类型 body 的 query 与 params，params 值保留字符串、数字、布尔或 null
 	qResp, err := svcImpl.ExecuteQuery(context.Background(), &sqltoolspb.ExecuteQueryRequest{
 		Body: &sqltoolspb.GozeroSqlToolsInternalQueryPostRequest{
-			Query: "SELECT :a", Params: map[string]string{"a": "7"},
+			Query:  "SELECT :a",
+			Params: map[string]*structpb.Value{"a": structpb.NewStringValue("7")},
 		},
 	})
 	assert.NoError(t, err)
@@ -85,7 +79,7 @@ func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"a": "7"}, gotQueryReq.Params)
 	require.NotNil(t, qResp.Data)
 	assert.Equal(t, int64(1), qResp.Data.RowCount)
-	assert.Equal(t, int64(1), rpcclient.ProtoToMap(qResp)["data"].(map[string]any)["rowCount"])
+	assert.Equal(t, int64(1), rpcclient.ProtoToMap(qResp)["data"].(map[string]any)["row_count"])
 	require.Len(t, qResp.Data.Rows, 1)
 	assert.Equal(t, "1", qResp.Data.Rows[0].Values[0].GetStringValue())
 

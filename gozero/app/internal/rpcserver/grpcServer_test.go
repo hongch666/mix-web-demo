@@ -134,9 +134,7 @@ func TestEndToEndBufconnTraceAndContextAcrossInterceptors(t *testing.T) {
 
 	cli := sqltoolspb.NewSqlToolsInternalServiceClient(conn)
 	chatTable := "chat_messages"
-	resp, err := cli.GetTables(outCtx, &sqltoolspb.GetTablesRequest{
-		Body: &sqltoolspb.GozeroSqlToolsInternalTablesGetRequest{Table: &chatTable},
-	})
+	resp, err := cli.GetTables(outCtx, &sqltoolspb.GetTablesRequest{Table: &chatTable})
 	assert.NoError(t, err)
 	require.Len(t, resp.Data, 1)
 	assert.Equal(t, "chat_messages", resp.Data[0].Table)

@@ -291,8 +291,8 @@ def add_chinese_tags_to_dict(swagger_data):
     # 修正 SSE 长连接接口的响应声明
     fix_streaming_endpoints(swagger_data)
 
-    # GET 操作的 requestBody 属性同步投影为 query 参数（保留 requestBody 兼容已发布 gRPC 契约）
-    add_get_request_body_query_parameters(swagger_data)
+    # GET 操作的 requestBody 对象属性迁移为 query 参数并移除 requestBody（HTTP 与 gRPC 契约统一）
+    move_get_request_body_to_query_parameters(swagger_data)
 
     # goctl 只根据 returns 生成 data 的 schema，实际 handler 模板会通过
     # utils.Success/Error 统一包装为 {code, msg, data}，这里补齐文档外壳
@@ -329,17 +329,42 @@ def add_chinese_tags_to_dict(swagger_data):
     return swagger_data, websocket_endpoints
 
 
-def add_get_request_body_query_parameters(swagger_data):
-    """把 GET 操作的 requestBody 对象属性投影为 query 参数
+def _schema_ref_used(node, schema_name):
+    """递归判断节点内部是否引用了指定组件 schema"""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.endswith(f"/{schema_name}"):
+            return True
+        return any(_schema_ref_used(value, schema_name) for value in node.values())
+    if isinstance(node, list):
+        return any(_schema_ref_used(item, schema_name) for item in node)
+    return False
 
-    goctl 会把 GET 请求参数模型写成 requestBody，这里补出等价 query 参数供调用方与文档使用；
-    同时保留 requestBody，保证已发布 gRPC 契约中的 body 包装字段不被删除
+
+def _drop_schema_if_unused(swagger_data, schema_name, schemas):
+    """组件 schema 不再被路径或其他模型引用时移除，避免产生孤儿模型"""
+    if _schema_ref_used(swagger_data.get("paths") or {}, schema_name):
+        return
+    for other_name, other_schema in schemas.items():
+        if other_name == schema_name:
+            continue
+        if _schema_ref_used(other_schema, schema_name):
+            return
+    schemas.pop(schema_name, None)
+
+
+def move_get_request_body_to_query_parameters(swagger_data):
+    """把 GET 操作的 requestBody 对象属性迁移为 query 参数并移除 requestBody
+
+    goctl 会把 GET 请求参数模型生成成 requestBody，OpenAPI 表达不准确且会让 proto 多出
+    body 包装；迁移为 query 参数并清理不再引用的请求体模型，使 HTTP 与 gRPC 契约一致
     """
     paths = swagger_data.get("paths")
     components = swagger_data.get("components") or {}
     schemas = components.get("schemas") if isinstance(components, dict) else {}
     if not isinstance(paths, dict):
         return
+    removed_schema_names: set[str] = set()
     for path_item in paths.values():
         if not isinstance(path_item, dict):
             continue
@@ -353,8 +378,10 @@ def add_get_request_body_query_parameters(swagger_data):
             schema = media.get("schema")
             if not isinstance(schema, dict):
                 continue
+            ref_name = None
             if "$ref" in schema and isinstance(schemas, dict):
-                schema = schemas.get(schema["$ref"].split("/")[-1]) or {}
+                ref_name = str(schema["$ref"]).split("/")[-1]
+                schema = schemas.get(ref_name) or {}
             properties = schema.get("properties") if isinstance(schema, dict) else None
             if not isinstance(properties, dict) or not properties:
                 continue
@@ -378,7 +405,12 @@ def add_get_request_body_query_parameters(swagger_data):
                 if prop.get("description"):
                     parameter["description"] = prop["description"]
                 parameters.append(parameter)
-            request_body["description"] = "兼容旧调用方的原请求体结构；GET 查询请使用 query 参数"
+            operation.pop("requestBody", None)
+            if ref_name:
+                removed_schema_names.add(ref_name)
+    if isinstance(schemas, dict):
+        for schema_name in sorted(removed_schema_names):
+            _drop_schema_if_unused(swagger_data, schema_name, schemas)
 
 
 def wrap_unified_responses(swagger_data):

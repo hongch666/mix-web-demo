@@ -37,13 +37,9 @@ func newSQLToolsService(svcCtx *svc.ServiceContext) *sqlToolsService {
 	}
 }
 
-// GetTables 对应 GET /sql-tools/internal/tables，优先读取平铺的 table 查询参数，兼容旧调用方的 body.table，并按 json_name 填充强类型 data 列表
+// GetTables 对应 GET /sql-tools/internal/tables，读取平铺的 table 查询参数并按 json_name 填充强类型 data 列表
 func (s *sqlToolsService) GetTables(ctx context.Context, rpcReq *sqltoolspb.GetTablesRequest) (*sqltoolspb.GetTablesResponse, error) {
-	table := rpcReq.GetTable()
-	if table == "" && rpcReq.GetBody() != nil {
-		table = rpcReq.GetBody().GetTable()
-	}
-	req := types.SqlToolsGetTablesReq{Table: table}
+	req := types.SqlToolsGetTablesReq{Table: rpcReq.GetTable()}
 	resp, err := s.getTablesFn(ctx, &req)
 	if err != nil {
 		return nil, toGRPCError(err)
@@ -59,12 +55,16 @@ func (s *sqlToolsService) GetTables(ctx context.Context, rpcReq *sqltoolspb.GetT
 	return out, nil
 }
 
-// ExecuteQuery 对应 POST /sql-tools/internal/query，读取强类型 body 的 query 与 params
+// ExecuteQuery 对应 POST /sql-tools/internal/query，读取强类型 body 的 query 与 params，params 值展开为字符串、数字、布尔或 null
 func (s *sqlToolsService) ExecuteQuery(ctx context.Context, rpcReq *sqltoolspb.ExecuteQueryRequest) (*sqltoolspb.ExecuteQueryResponse, error) {
 	body := rpcReq.GetBody()
 	params := make(map[string]interface{}, len(body.GetParams()))
 	for key, value := range body.GetParams() {
-		params[key] = value
+		if value == nil {
+			params[key] = nil
+			continue
+		}
+		params[key] = value.AsInterface()
 	}
 	req := types.SqlToolsQueryReq{
 		Query:  body.GetQuery(),
