@@ -33,6 +33,7 @@ import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.core.converter.ModelConverterContext;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.ComposedSchema;
@@ -140,6 +141,7 @@ public class SwaggerConfig {
                 markNullableProperties(openApi);
                 return;
             }
+            transformPathTemplates(openApi);
             openApi.getPaths().values().forEach(pathItem -> pathItem.readOperations().forEach(operation -> {
                 if (operation.getParameters() != null) {
                     operation.getParameters().forEach(this::transformParameter);
@@ -493,6 +495,46 @@ public class SwaggerConfig {
         return schema.getProperties() == null && schema.getAdditionalProperties() == null
             && schema.getItems() == null && schema.getAllOf() == null && schema.getAnyOf() == null
             && schema.getOneOf() == null && schema.get$ref() == null;
+    }
+
+    /**
+     * 将路径模板占位符转为下划线命名，使其与路径参数名一致以便 Swagger UI 与 Apifox 正确替换
+     */
+    private void transformPathTemplates(OpenAPI openApi) {
+        if (openApi.getPaths() == null || openApi.getPaths().isEmpty()) {
+            return;
+        }
+        Paths transformed = new Paths();
+        openApi.getPaths()
+            .forEach((path, pathItem) -> transformed.addPathItem(toSnakeCasePathTemplate(path), pathItem));
+        openApi.setPaths(transformed);
+    }
+
+    /**
+     * 将路径模板中的 {camelCase} 占位符转为 {snake_case}
+     */
+    private String toSnakeCasePathTemplate(String path) {
+        if (path == null || path.indexOf('{') < 0) {
+            return path;
+        }
+        StringBuilder result = new StringBuilder(path.length());
+        int index = 0;
+        while (index < path.length()) {
+            char current = path.charAt(index);
+            if (current != '{') {
+                result.append(current);
+                index++;
+                continue;
+            }
+            int closeIndex = path.indexOf('}', index + 1);
+            if (closeIndex < 0) {
+                result.append(path.substring(index));
+                break;
+            }
+            result.append('{').append(toSnakeCase(path.substring(index + 1, closeIndex))).append('}');
+            index = closeIndex + 1;
+        }
+        return result.toString();
     }
 
     /**

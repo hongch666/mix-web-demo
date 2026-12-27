@@ -68,7 +68,7 @@ type ArticleInternalServiceClient interface {
 	GetCategoryArticleCount(ctx context.Context, in *GetCategoryArticleCountRequest, opts ...grpc.CallOption) (*GetCategoryArticleCountResponse, error)
 	// GetMonthlyPublishCount 对应内部 HTTP 接口：GET /articles/internal/statistics/monthly-publish-count（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyPublishCount(ctx context.Context, in *GetMonthlyPublishCountRequest, opts ...grpc.CallOption) (*GetMonthlyPublishCountResponse, error)
-	// GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserArticleStats(ctx context.Context, in *GetUserArticleStatsRequest, opts ...grpc.CallOption) (*GetUserArticleStatsResponse, error)
 	// GetNeo4jSyncArticles 对应内部 HTTP 接口：GET /articles/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncArticles(ctx context.Context, in *GetNeo4JSyncArticlesRequest, opts ...grpc.CallOption) (*GetNeo4JSyncArticlesResponse, error)
@@ -264,7 +264,7 @@ type ArticleInternalServiceServer interface {
 	GetCategoryArticleCount(context.Context, *GetCategoryArticleCountRequest) (*GetCategoryArticleCountResponse, error)
 	// GetMonthlyPublishCount 对应内部 HTTP 接口：GET /articles/internal/statistics/monthly-publish-count（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyPublishCount(context.Context, *GetMonthlyPublishCountRequest) (*GetMonthlyPublishCountResponse, error)
-	// GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserArticleStats(context.Context, *GetUserArticleStatsRequest) (*GetUserArticleStatsResponse, error)
 	// GetNeo4jSyncArticles 对应内部 HTTP 接口：GET /articles/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
 	GetNeo4JSyncArticles(context.Context, *GetNeo4JSyncArticlesRequest) (*GetNeo4JSyncArticlesResponse, error)

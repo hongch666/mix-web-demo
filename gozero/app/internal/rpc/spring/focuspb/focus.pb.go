@@ -85,7 +85,7 @@ func (x *GetFollowerIdsRequest) GetUserId() int64 {
 	return 0
 }
 
-// GetUserFollowerCount 强类型请求参数（GET /focus/internal/statistics/follower/{userId}）
+// GetUserFollowerCount 强类型请求参数（GET /focus/internal/statistics/follower/{user_id}）
 type GetUserFollowerCountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -131,7 +131,7 @@ func (x *GetUserFollowerCountRequest) GetUserId() int64 {
 	return 0
 }
 
-// GetFollowersInPeriod 强类型请求参数（GET /focus/internal/statistics/followers-in-period/{userId}）
+// GetFollowersInPeriod 强类型请求参数（GET /focus/internal/statistics/followers-in-period/{user_id}）
 type GetFollowersInPeriodRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// query 参数 end_date
@@ -195,7 +195,7 @@ func (x *GetFollowersInPeriodRequest) GetUserId() int64 {
 	return 0
 }
 
-// GetAuthorFollowStatistics 强类型请求参数（GET /focus/internal/statistics/author-follows/{userId}）
+// GetAuthorFollowStatistics 强类型请求参数（GET /focus/internal/statistics/author-follows/{user_id}）
 type GetAuthorFollowStatisticsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// query 参数 as_of
@@ -342,7 +342,7 @@ func (x *GetFollowerIdsResponse) GetData() *FocusFollowerIdsVO {
 	return nil
 }
 
-// GetUserFollowerCount 强类型响应（GET /focus/internal/statistics/follower/{userId}，成功直接返回 data）
+// GetUserFollowerCount 强类型响应（GET /focus/internal/statistics/follower/{user_id}，成功直接返回 data）
 type GetUserFollowerCountResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -388,7 +388,7 @@ func (x *GetUserFollowerCountResponse) GetData() int64 {
 	return 0
 }
 
-// GetFollowersInPeriod 强类型响应（GET /focus/internal/statistics/followers-in-period/{userId}，成功直接返回 data）
+// GetFollowersInPeriod 强类型响应（GET /focus/internal/statistics/followers-in-period/{user_id}，成功直接返回 data）
 type GetFollowersInPeriodResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -434,7 +434,7 @@ func (x *GetFollowersInPeriodResponse) GetData() int64 {
 	return 0
 }
 
-// GetAuthorFollowStatistics 强类型响应（GET /focus/internal/statistics/author-follows/{userId}，成功直接返回 data）
+// GetAuthorFollowStatistics 强类型响应（GET /focus/internal/statistics/author-follows/{user_id}，成功直接返回 data）
 type GetAuthorFollowStatisticsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）

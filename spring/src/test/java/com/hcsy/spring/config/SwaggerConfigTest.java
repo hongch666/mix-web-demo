@@ -197,6 +197,25 @@ class SwaggerConfigTest {
         assertThat(operation.getResponses().get("403").getDescription()).isEqualTo("旧描述");
     }
 
+    @Test
+    @DisplayName("路径模板占位符转为下划线并与路径参数名保持一致")
+    void snakeCaseCustomizerTransformsPathTemplatePlaceholders() {
+        Operation operation = new Operation();
+        operation.setParameters(new ArrayList<>(List.of(
+            new Parameter().name("userId").in("path").required(true))));
+        operation.setResponses(new ApiResponses());
+        Paths paths = new Paths();
+        paths.addPathItem("/comments/internal/statistics/user/{userId}", new PathItem().get(operation));
+        OpenAPI openApi = new OpenAPI().paths(paths);
+
+        config.snakeCaseOpenApiCustomizer().customise(openApi);
+
+        PathItem transformed = openApi.getPaths().get("/comments/internal/statistics/user/{user_id}");
+        assertThat(transformed).isNotNull();
+        assertThat(transformed.getGet().getParameters().get(0).getName()).isEqualTo("user_id");
+        assertThat(openApi.getPaths().containsKey("/comments/internal/statistics/user/{userId}")).isFalse();
+    }
+
     private void verifySnakeCaseDocument() {
         OpenAPI openApi = buildFullDocument();
 

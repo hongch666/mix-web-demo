@@ -557,7 +557,7 @@ func (*GetMonthlyPublishCountRequest) Descriptor() ([]byte, []int) {
 	return file_spring_article_article_proto_rawDescGZIP(), []int{12}
 }
 
-// GetUserArticleStats 强类型请求参数（GET /articles/internal/statistics/user/{userId}）
+// GetUserArticleStats 强类型请求参数（GET /articles/internal/statistics/user/{user_id}）
 type GetUserArticleStatsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -1247,7 +1247,7 @@ func (x *GetMonthlyPublishCountResponse) GetData() []*MonthlyPublishCountVO {
 	return nil
 }
 
-// GetUserArticleStats 强类型响应（GET /articles/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserArticleStats 强类型响应（GET /articles/internal/statistics/user/{user_id}，成功直接返回 data）
 type GetUserArticleStatsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）

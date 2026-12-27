@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// GetUserTotalLikes 强类型请求参数（GET /likes/internal/statistics/user/{userId}）
+// GetUserTotalLikes 强类型请求参数（GET /likes/internal/statistics/user/{user_id}）
 type GetUserTotalLikesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -68,7 +68,7 @@ func (x *GetUserTotalLikesRequest) GetUserId() int64 {
 	return 0
 }
 
-// GetAuthorReceivedLikes 强类型请求参数（GET /likes/internal/statistics/author/{userId}）
+// GetAuthorReceivedLikes 强类型请求参数（GET /likes/internal/statistics/author/{user_id}）
 type GetAuthorReceivedLikesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -188,7 +188,7 @@ func (*GetAverageLikesRequest) Descriptor() ([]byte, []int) {
 	return file_spring_like_like_proto_rawDescGZIP(), []int{3}
 }
 
-// GetMonthlyLikeTrend 强类型请求参数（GET /likes/internal/statistics/monthly-trend/{userId}）
+// GetMonthlyLikeTrend 强类型请求参数（GET /likes/internal/statistics/monthly-trend/{user_id}）
 type GetMonthlyLikeTrendRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -280,7 +280,7 @@ func (x *GetNeo4JSyncLikesRequest) GetUpdatedAfter() string {
 	return ""
 }
 
-// GetUserTotalLikes 强类型响应（GET /likes/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserTotalLikes 强类型响应（GET /likes/internal/statistics/user/{user_id}，成功直接返回 data）
 type GetUserTotalLikesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -326,7 +326,7 @@ func (x *GetUserTotalLikesResponse) GetData() int64 {
 	return 0
 }
 
-// GetAuthorReceivedLikes 强类型响应（GET /likes/internal/statistics/author/{userId}，成功直接返回 data）
+// GetAuthorReceivedLikes 强类型响应（GET /likes/internal/statistics/author/{user_id}，成功直接返回 data）
 type GetAuthorReceivedLikesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -464,7 +464,7 @@ func (x *GetAverageLikesResponse) GetData() float64 {
 	return 0
 }
 
-// GetMonthlyLikeTrend 强类型响应（GET /likes/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+// GetMonthlyLikeTrend 强类型响应（GET /likes/internal/statistics/monthly-trend/{user_id}，成功直接返回 data）
 type GetMonthlyLikeTrendResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）

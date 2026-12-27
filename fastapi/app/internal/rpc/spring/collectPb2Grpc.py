@@ -72,14 +72,14 @@ class ArticleCollectInternalServiceServicer(object):
     """
 
     def GetUserTotalCollects(self, request, context):
-        """GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetAuthorReceivedCollects(self, request, context):
-        """GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -100,7 +100,7 @@ class ArticleCollectInternalServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetMonthlyCollectTrend(self, request, context):
-        """GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

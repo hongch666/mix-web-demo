@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// GetUserTotalCollects 强类型请求参数（GET /collects/internal/statistics/user/{userId}）
+// GetUserTotalCollects 强类型请求参数（GET /collects/internal/statistics/user/{user_id}）
 type GetUserTotalCollectsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -68,7 +68,7 @@ func (x *GetUserTotalCollectsRequest) GetUserId() int64 {
 	return 0
 }
 
-// GetAuthorReceivedCollects 强类型请求参数（GET /collects/internal/statistics/author/{userId}）
+// GetAuthorReceivedCollects 强类型请求参数（GET /collects/internal/statistics/author/{user_id}）
 type GetAuthorReceivedCollectsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -188,7 +188,7 @@ func (*GetAverageCollectsRequest) Descriptor() ([]byte, []int) {
 	return file_spring_collect_collect_proto_rawDescGZIP(), []int{3}
 }
 
-// GetMonthlyCollectTrend 强类型请求参数（GET /collects/internal/statistics/monthly-trend/{userId}）
+// GetMonthlyCollectTrend 强类型请求参数（GET /collects/internal/statistics/monthly-trend/{user_id}）
 type GetMonthlyCollectTrendRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path 参数 user_id
@@ -280,7 +280,7 @@ func (x *GetNeo4JSyncCollectsRequest) GetUpdatedAfter() string {
 	return ""
 }
 
-// GetUserTotalCollects 强类型响应（GET /collects/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserTotalCollects 强类型响应（GET /collects/internal/statistics/user/{user_id}，成功直接返回 data）
 type GetUserTotalCollectsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -326,7 +326,7 @@ func (x *GetUserTotalCollectsResponse) GetData() int64 {
 	return 0
 }
 
-// GetAuthorReceivedCollects 强类型响应（GET /collects/internal/statistics/author/{userId}，成功直接返回 data）
+// GetAuthorReceivedCollects 强类型响应（GET /collects/internal/statistics/author/{user_id}，成功直接返回 data）
 type GetAuthorReceivedCollectsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）
@@ -464,7 +464,7 @@ func (x *GetAverageCollectsResponse) GetData() float64 {
 	return 0
 }
 
-// GetMonthlyCollectTrend 强类型响应（GET /collects/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+// GetMonthlyCollectTrend 强类型响应（GET /collects/internal/statistics/monthly-trend/{user_id}，成功直接返回 data）
 type GetMonthlyCollectTrendResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务结果数据（不套外层 code/msg 包装）

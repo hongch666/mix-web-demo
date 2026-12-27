@@ -4476,7 +4476,7 @@
         }
       }
     },
-    "/comments/internal/statistics/delete-ai/{articleId}" : {
+    "/comments/internal/statistics/delete-ai/{article_id}" : {
       "post" : {
         "tags" : [
           "评论模块"
@@ -4693,7 +4693,7 @@
         }
       }
     },
-    "/comments/internal/ai/replace/{articleId}" : {
+    "/comments/internal/ai/replace/{article_id}" : {
       "post" : {
         "tags" : [
           "评论模块"
@@ -6385,7 +6385,7 @@
         }
       }
     },
-    "/likes/internal/statistics/user/{userId}" : {
+    "/likes/internal/statistics/user/{user_id}" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -6520,7 +6520,7 @@
         }
       }
     },
-    "/likes/internal/statistics/monthly-trend/{userId}" : {
+    "/likes/internal/statistics/monthly-trend/{user_id}" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -6655,7 +6655,7 @@
         }
       }
     },
-    "/likes/internal/statistics/author/{userId}" : {
+    "/likes/internal/statistics/author/{user_id}" : {
       "get" : {
         "tags" : [
           "文章点赞模块"
@@ -6948,7 +6948,7 @@
         }
       }
     },
-    "/focus/internal/statistics/followers-in-period/{userId}" : {
+    "/focus/internal/statistics/followers-in-period/{user_id}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -7039,7 +7039,7 @@
         }
       }
     },
-    "/focus/internal/statistics/follower/{userId}" : {
+    "/focus/internal/statistics/follower/{user_id}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -7112,7 +7112,7 @@
         }
       }
     },
-    "/focus/internal/statistics/author-follows/{userId}" : {
+    "/focus/internal/statistics/author-follows/{user_id}" : {
       "get" : {
         "tags" : [
           "用户关注模块"
@@ -7970,7 +7970,7 @@
         }
       }
     },
-    "/comments/internal/statistics/user/{userId}" : {
+    "/comments/internal/statistics/user/{user_id}" : {
       "get" : {
         "tags" : [
           "评论模块"
@@ -8043,7 +8043,7 @@
         }
       }
     },
-    "/comments/internal/statistics/monthly-trend/{userId}" : {
+    "/comments/internal/statistics/monthly-trend/{user_id}" : {
       "get" : {
         "tags" : [
           "评论模块"
@@ -8116,7 +8116,7 @@
         }
       }
     },
-    "/comments/internal/statistics/ai-count/{articleId}" : {
+    "/comments/internal/statistics/ai-count/{article_id}" : {
       "get" : {
         "tags" : [
           "评论模块"
@@ -8745,7 +8745,7 @@
         }
       }
     },
-    "/collects/internal/statistics/user/{userId}" : {
+    "/collects/internal/statistics/user/{user_id}" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -8880,7 +8880,7 @@
         }
       }
     },
-    "/collects/internal/statistics/monthly-trend/{userId}" : {
+    "/collects/internal/statistics/monthly-trend/{user_id}" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -9015,7 +9015,7 @@
         }
       }
     },
-    "/collects/internal/statistics/author/{userId}" : {
+    "/collects/internal/statistics/author/{user_id}" : {
       "get" : {
         "tags" : [
           "文章收藏模块"
@@ -10405,7 +10405,7 @@
         }
       }
     },
-    "/articles/internal/statistics/user/{userId}" : {
+    "/articles/internal/statistics/user/{user_id}" : {
       "get" : {
         "tags" : [
           "文章模块"

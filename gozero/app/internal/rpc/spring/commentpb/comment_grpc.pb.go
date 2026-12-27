@@ -41,15 +41,15 @@ type CommentInternalServiceClient interface {
 	GetNeo4JSyncComments(ctx context.Context, in *GetNeo4JSyncCommentsRequest, opts ...grpc.CallOption) (*GetNeo4JSyncCommentsResponse, error)
 	// CreateComment 对应内部 HTTP 接口：POST /comments/internal/create（非幂等写/操作，禁止运行时自动回退 HTTP）
 	CreateComment(ctx context.Context, in *CreateCommentRequest, opts ...grpc.CallOption) (*CreateCommentResponse, error)
-	// ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+	// ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
 	ReplaceAiComments(ctx context.Context, in *ReplaceAiCommentsRequest, opts ...grpc.CallOption) (*ReplaceAiCommentsResponse, error)
-	// GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{articleId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{article_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAiCommentCount(ctx context.Context, in *GetAiCommentCountRequest, opts ...grpc.CallOption) (*GetAiCommentCountResponse, error)
-	// DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+	// DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
 	DeleteAiComments(ctx context.Context, in *DeleteAiCommentsRequest, opts ...grpc.CallOption) (*DeleteAiCommentsResponse, error)
-	// GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyCommentTrend(ctx context.Context, in *GetMonthlyCommentTrendRequest, opts ...grpc.CallOption) (*GetMonthlyCommentTrendResponse, error)
-	// GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserTotalComments(ctx context.Context, in *GetUserTotalCommentsRequest, opts ...grpc.CallOption) (*GetUserTotalCommentsResponse, error)
 }
 
@@ -153,15 +153,15 @@ type CommentInternalServiceServer interface {
 	GetNeo4JSyncComments(context.Context, *GetNeo4JSyncCommentsRequest) (*GetNeo4JSyncCommentsResponse, error)
 	// CreateComment 对应内部 HTTP 接口：POST /comments/internal/create（非幂等写/操作，禁止运行时自动回退 HTTP）
 	CreateComment(context.Context, *CreateCommentRequest) (*CreateCommentResponse, error)
-	// ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+	// ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
 	ReplaceAiComments(context.Context, *ReplaceAiCommentsRequest) (*ReplaceAiCommentsResponse, error)
-	// GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{articleId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{article_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetAiCommentCount(context.Context, *GetAiCommentCountRequest) (*GetAiCommentCountResponse, error)
-	// DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+	// DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
 	DeleteAiComments(context.Context, *DeleteAiCommentsRequest) (*DeleteAiCommentsResponse, error)
-	// GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetMonthlyCommentTrend(context.Context, *GetMonthlyCommentTrendRequest) (*GetMonthlyCommentTrendResponse, error)
-	// GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+	// GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
 	GetUserTotalComments(context.Context, *GetUserTotalCommentsRequest) (*GetUserTotalCommentsResponse, error)
 	mustEmbedUnimplementedCommentInternalServiceServer()
 }

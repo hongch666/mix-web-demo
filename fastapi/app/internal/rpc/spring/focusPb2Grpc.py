@@ -74,21 +74,21 @@ class FocusInternalServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetUserFollowerCount(self, request, context):
-        """GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetFollowersInPeriod(self, request, context):
-        """GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetAuthorFollowStatistics(self, request, context):
-        """GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

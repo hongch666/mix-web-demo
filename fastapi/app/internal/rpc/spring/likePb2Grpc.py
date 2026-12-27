@@ -72,14 +72,14 @@ class ArticleLikeInternalServiceServicer(object):
     """
 
     def GetUserTotalLikes(self, request, context):
-        """GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetAuthorReceivedLikes(self, request, context):
-        """GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -100,7 +100,7 @@ class ArticleLikeInternalServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetMonthlyLikeTrend(self, request, context):
-        """GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

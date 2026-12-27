@@ -14,15 +14,15 @@ service CommentInternalService {
   rpc GetNeo4jSyncComments(GetNeo4jSyncCommentsRequest) returns (GetNeo4jSyncCommentsResponse);
   // CreateComment 对应内部 HTTP 接口：POST /comments/internal/create（非幂等写/操作，禁止运行时自动回退 HTTP）
   rpc CreateComment(CreateCommentRequest) returns (CreateCommentResponse);
-  // ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+  // ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
   rpc ReplaceAiComments(ReplaceAiCommentsRequest) returns (ReplaceAiCommentsResponse);
-  // GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{articleId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{article_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetAiCommentCount(GetAiCommentCountRequest) returns (GetAiCommentCountResponse);
-  // DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+  // DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
   rpc DeleteAiComments(DeleteAiCommentsRequest) returns (DeleteAiCommentsResponse);
-  // GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetMonthlyCommentTrend(GetMonthlyCommentTrendRequest) returns (GetMonthlyCommentTrendResponse);
-  // GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetUserTotalComments(GetUserTotalCommentsRequest) returns (GetUserTotalCommentsResponse);
 }
 
@@ -44,7 +44,7 @@ message CreateCommentRequest {
   Comments body = 1 [json_name = "body"];
 }
 
-// ReplaceAiComments 强类型请求参数（POST /comments/internal/ai/replace/{articleId}）
+// ReplaceAiComments 强类型请求参数（POST /comments/internal/ai/replace/{article_id}）
 message ReplaceAiCommentsRequest {
   // path 参数 article_id
   int64 article_id = 1 [json_name = "article_id"];
@@ -52,25 +52,25 @@ message ReplaceAiCommentsRequest {
   AiCommentsReplaceDTO body = 2 [json_name = "body"];
 }
 
-// GetAiCommentCount 强类型请求参数（GET /comments/internal/statistics/ai-count/{articleId}）
+// GetAiCommentCount 强类型请求参数（GET /comments/internal/statistics/ai-count/{article_id}）
 message GetAiCommentCountRequest {
   // path 参数 article_id
   int64 article_id = 1 [json_name = "article_id"];
 }
 
-// DeleteAiComments 强类型请求参数（POST /comments/internal/statistics/delete-ai/{articleId}）
+// DeleteAiComments 强类型请求参数（POST /comments/internal/statistics/delete-ai/{article_id}）
 message DeleteAiCommentsRequest {
   // path 参数 article_id
   int64 article_id = 1 [json_name = "article_id"];
 }
 
-// GetMonthlyCommentTrend 强类型请求参数（GET /comments/internal/statistics/monthly-trend/{userId}）
+// GetMonthlyCommentTrend 强类型请求参数（GET /comments/internal/statistics/monthly-trend/{user_id}）
 message GetMonthlyCommentTrendRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
 }
 
-// GetUserTotalComments 强类型请求参数（GET /comments/internal/statistics/user/{userId}）
+// GetUserTotalComments 强类型请求参数（GET /comments/internal/statistics/user/{user_id}）
 message GetUserTotalCommentsRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
@@ -91,25 +91,25 @@ message GetNeo4jSyncCommentsResponse {
 // CreateComment 强类型响应（POST /comments/internal/create，成功直接返回 data）
 message CreateCommentResponse {}
 
-// ReplaceAiComments 强类型响应（POST /comments/internal/ai/replace/{articleId}，成功直接返回 data）
+// ReplaceAiComments 强类型响应（POST /comments/internal/ai/replace/{article_id}，成功直接返回 data）
 message ReplaceAiCommentsResponse {}
 
-// GetAiCommentCount 强类型响应（GET /comments/internal/statistics/ai-count/{articleId}，成功直接返回 data）
+// GetAiCommentCount 强类型响应（GET /comments/internal/statistics/ai-count/{article_id}，成功直接返回 data）
 message GetAiCommentCountResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
 }
 
-// DeleteAiComments 强类型响应（POST /comments/internal/statistics/delete-ai/{articleId}，成功直接返回 data）
+// DeleteAiComments 强类型响应（POST /comments/internal/statistics/delete-ai/{article_id}，成功直接返回 data）
 message DeleteAiCommentsResponse {}
 
-// GetMonthlyCommentTrend 强类型响应（GET /comments/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+// GetMonthlyCommentTrend 强类型响应（GET /comments/internal/statistics/monthly-trend/{user_id}，成功直接返回 data）
 message GetMonthlyCommentTrendResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   MapDataVO data = 1 [json_name = "data"];
 }
 
-// GetUserTotalComments 强类型响应（GET /comments/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserTotalComments 强类型响应（GET /comments/internal/statistics/user/{user_id}，成功直接返回 data）
 message GetUserTotalCommentsResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];

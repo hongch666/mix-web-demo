@@ -8,11 +8,11 @@ option go_package = "app/internal/rpc/spring/focuspb;focuspb";
 service FocusInternalService {
   // GetFollowerIds 对应内部 HTTP 接口：GET /focus/internal/follower-ids/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetFollowerIds(GetFollowerIdsRequest) returns (GetFollowerIdsResponse);
-  // GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetUserFollowerCount 对应内部 HTTP 接口：GET /focus/internal/statistics/follower/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetUserFollowerCount(GetUserFollowerCountRequest) returns (GetUserFollowerCountResponse);
-  // GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetFollowersInPeriod 对应内部 HTTP 接口：GET /focus/internal/statistics/followers-in-period/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetFollowersInPeriod(GetFollowersInPeriodRequest) returns (GetFollowersInPeriodResponse);
-  // GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetAuthorFollowStatistics 对应内部 HTTP 接口：GET /focus/internal/statistics/author-follows/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetAuthorFollowStatistics(GetAuthorFollowStatisticsRequest) returns (GetAuthorFollowStatisticsResponse);
   // GetNeo4jSyncFocus 对应内部 HTTP 接口：GET /focus/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetNeo4jSyncFocus(GetNeo4jSyncFocusRequest) returns (GetNeo4jSyncFocusResponse);
@@ -28,13 +28,13 @@ message GetFollowerIdsRequest {
   int64 user_id = 3 [json_name = "user_id"];
 }
 
-// GetUserFollowerCount 强类型请求参数（GET /focus/internal/statistics/follower/{userId}）
+// GetUserFollowerCount 强类型请求参数（GET /focus/internal/statistics/follower/{user_id}）
 message GetUserFollowerCountRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
 }
 
-// GetFollowersInPeriod 强类型请求参数（GET /focus/internal/statistics/followers-in-period/{userId}）
+// GetFollowersInPeriod 强类型请求参数（GET /focus/internal/statistics/followers-in-period/{user_id}）
 message GetFollowersInPeriodRequest {
   // query 参数 end_date
   string end_date = 1 [json_name = "end_date"];
@@ -44,7 +44,7 @@ message GetFollowersInPeriodRequest {
   int64 user_id = 3 [json_name = "user_id"];
 }
 
-// GetAuthorFollowStatistics 强类型请求参数（GET /focus/internal/statistics/author-follows/{userId}）
+// GetAuthorFollowStatistics 强类型请求参数（GET /focus/internal/statistics/author-follows/{user_id}）
 message GetAuthorFollowStatisticsRequest {
   // query 参数 as_of
   string as_of = 1 [json_name = "as_of"];
@@ -64,19 +64,19 @@ message GetFollowerIdsResponse {
   FocusFollowerIdsVO data = 1 [json_name = "data"];
 }
 
-// GetUserFollowerCount 强类型响应（GET /focus/internal/statistics/follower/{userId}，成功直接返回 data）
+// GetUserFollowerCount 强类型响应（GET /focus/internal/statistics/follower/{user_id}，成功直接返回 data）
 message GetUserFollowerCountResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
 }
 
-// GetFollowersInPeriod 强类型响应（GET /focus/internal/statistics/followers-in-period/{userId}，成功直接返回 data）
+// GetFollowersInPeriod 强类型响应（GET /focus/internal/statistics/followers-in-period/{user_id}，成功直接返回 data）
 message GetFollowersInPeriodResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
 }
 
-// GetAuthorFollowStatistics 强类型响应（GET /focus/internal/statistics/author-follows/{userId}，成功直接返回 data）
+// GetAuthorFollowStatistics 强类型响应（GET /focus/internal/statistics/author-follows/{user_id}，成功直接返回 data）
 message GetAuthorFollowStatisticsResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   AuthorFollowStatisticsVO data = 1 [json_name = "data"];
