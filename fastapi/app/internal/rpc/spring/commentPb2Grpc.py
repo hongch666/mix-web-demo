@@ -103,35 +103,35 @@ class CommentInternalServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def ReplaceAiComments(self, request, context):
-        """ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+        """ReplaceAiComments 对应内部 HTTP 接口：POST /comments/internal/ai/replace/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetAiCommentCount(self, request, context):
-        """GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{articleId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetAiCommentCount 对应内部 HTTP 接口：GET /comments/internal/statistics/ai-count/{article_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def DeleteAiComments(self, request, context):
-        """DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{articleId}（非幂等写/操作，禁止运行时自动回退 HTTP）
+        """DeleteAiComments 对应内部 HTTP 接口：POST /comments/internal/statistics/delete-ai/{article_id}（非幂等写/操作，禁止运行时自动回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetMonthlyCommentTrend(self, request, context):
-        """GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetMonthlyCommentTrend 对应内部 HTTP 接口：GET /comments/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetUserTotalComments(self, request, context):
-        """GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+        """GetUserTotalComments 对应内部 HTTP 接口：GET /comments/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
