@@ -209,14 +209,14 @@ func (x *ExecuteQueryResponse) GetData() *SqlQueryResultVO {
 // 数据库列信息
 type SqlColumnInfoVO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列注释
-	Comment *string `protobuf:"bytes,1,opt,name=comment,proto3,oneof" json:"comment,omitempty"`
-	// 键类型，如 PRI
-	Key *string `protobuf:"bytes,2,opt,name=key,proto3,oneof" json:"key,omitempty"`
+	// 列注释，无则为空字符串
+	Comment string `protobuf:"bytes,1,opt,name=comment,proto3" json:"comment,omitempty"`
+	// 键类型，如 PRI，无则为空字符串
+	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
 	// 列名
-	Name *string `protobuf:"bytes,3,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// 列类型
-	Type          *string `protobuf:"bytes,4,opt,name=type,proto3,oneof" json:"type,omitempty"`
+	Type          string `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -252,29 +252,29 @@ func (*SqlColumnInfoVO) Descriptor() ([]byte, []int) {
 }
 
 func (x *SqlColumnInfoVO) GetComment() string {
-	if x != nil && x.Comment != nil {
-		return *x.Comment
+	if x != nil {
+		return x.Comment
 	}
 	return ""
 }
 
 func (x *SqlColumnInfoVO) GetKey() string {
-	if x != nil && x.Key != nil {
-		return *x.Key
+	if x != nil {
+		return x.Key
 	}
 	return ""
 }
 
 func (x *SqlColumnInfoVO) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		return x.Name
 	}
 	return ""
 }
 
 func (x *SqlColumnInfoVO) GetType() string {
-	if x != nil && x.Type != nil {
-		return *x.Type
+	if x != nil {
+		return x.Type
 	}
 	return ""
 }
@@ -282,9 +282,9 @@ func (x *SqlColumnInfoVO) GetType() string {
 // 只读 SQL 查询请求
 type SqlQueryDTO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 命名参数
+	// 命名参数键值对，值可为字符串、数字、布尔或 null
 	Params map[string]*structpb.Value `protobuf:"bytes,1,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// 只读 SELECT 语句，使用 :param 占位
+	// 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
 	Query         string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -339,8 +339,8 @@ type SqlQueryResultVO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 结果列名，顺序与每行值的顺序一致
 	Columns []string `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 返回行数
-	RowCount *int64 `protobuf:"varint,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
+	// 返回行数，空结果为 0
+	RowCount int64 `protobuf:"varint,2,opt,name=row_count,proto3" json:"row_count,omitempty"`
 	// 结果行，每行按列顺序排列
 	Rows          []*structpb.ListValue `protobuf:"bytes,3,rep,name=rows,proto3" json:"rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -385,8 +385,8 @@ func (x *SqlQueryResultVO) GetColumns() []string {
 }
 
 func (x *SqlQueryResultVO) GetRowCount() int64 {
-	if x != nil && x.RowCount != nil {
-		return *x.RowCount
+	if x != nil {
+		return x.RowCount
 	}
 	return 0
 }
@@ -398,15 +398,15 @@ func (x *SqlQueryResultVO) GetRows() []*structpb.ListValue {
 	return nil
 }
 
-// 数据库表结构
+// 数据库表结构，包含表名、行数与列信息
 type SqlTableSchemaVO struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列信息，仅在指定表名查询时返回
+	// 列信息，按表列顺序排列；不传表名查询全部表时也会返回
 	Columns []*SqlColumnInfoVO `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 表行数，无法统计时为 -1，未查询时为空
-	RowCount *int64 `protobuf:"varint,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
+	// 表行数，无法统计时为 -1
+	RowCount int64 `protobuf:"varint,2,opt,name=row_count,proto3" json:"row_count,omitempty"`
 	// 表名
-	Table         *string `protobuf:"bytes,3,opt,name=table,proto3,oneof" json:"table,omitempty"`
+	Table         string `protobuf:"bytes,3,opt,name=table,proto3" json:"table,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -449,15 +449,15 @@ func (x *SqlTableSchemaVO) GetColumns() []*SqlColumnInfoVO {
 }
 
 func (x *SqlTableSchemaVO) GetRowCount() int64 {
-	if x != nil && x.RowCount != nil {
-		return *x.RowCount
+	if x != nil {
+		return x.RowCount
 	}
 	return 0
 }
 
 func (x *SqlTableSchemaVO) GetTable() string {
-	if x != nil && x.Table != nil {
-		return *x.Table
+	if x != nil {
+		return x.Table
 	}
 	return ""
 }
@@ -475,36 +475,26 @@ const file_spring_sqltools_sqltools_proto_rawDesc = "" +
 	"\x11GetTablesResponse\x125\n" +
 	"\x04data\x18\x01 \x03(\v2!.spring.sqltools.SqlTableSchemaVOR\x04data\"M\n" +
 	"\x14ExecuteQueryResponse\x125\n" +
-	"\x04data\x18\x01 \x01(\v2!.spring.sqltools.SqlQueryResultVOR\x04data\"\x9f\x01\n" +
-	"\x0fSqlColumnInfoVO\x12\x1d\n" +
-	"\acomment\x18\x01 \x01(\tH\x00R\acomment\x88\x01\x01\x12\x15\n" +
-	"\x03key\x18\x02 \x01(\tH\x01R\x03key\x88\x01\x01\x12\x17\n" +
-	"\x04name\x18\x03 \x01(\tH\x02R\x04name\x88\x01\x01\x12\x17\n" +
-	"\x04type\x18\x04 \x01(\tH\x03R\x04type\x88\x01\x01B\n" +
-	"\n" +
-	"\b_commentB\x06\n" +
-	"\x04_keyB\a\n" +
-	"\x05_nameB\a\n" +
-	"\x05_type\"\xb8\x01\n" +
+	"\x04data\x18\x01 \x01(\v2!.spring.sqltools.SqlQueryResultVOR\x04data\"e\n" +
+	"\x0fSqlColumnInfoVO\x12\x18\n" +
+	"\acomment\x18\x01 \x01(\tR\acomment\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\"\xb8\x01\n" +
 	"\vSqlQueryDTO\x12@\n" +
 	"\x06params\x18\x01 \x03(\v2(.spring.sqltools.SqlQueryDTO.ParamsEntryR\x06params\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x1aQ\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
-	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\"\x8d\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\"z\n" +
 	"\x10SqlQueryResultVO\x12\x18\n" +
-	"\acolumns\x18\x01 \x03(\tR\acolumns\x12!\n" +
-	"\trow_count\x18\x02 \x01(\x03H\x00R\trow_count\x88\x01\x01\x12.\n" +
-	"\x04rows\x18\x03 \x03(\v2\x1a.google.protobuf.ListValueR\x04rowsB\f\n" +
-	"\n" +
-	"_row_count\"\xa4\x01\n" +
+	"\acolumns\x18\x01 \x03(\tR\acolumns\x12\x1c\n" +
+	"\trow_count\x18\x02 \x01(\x03R\trow_count\x12.\n" +
+	"\x04rows\x18\x03 \x03(\v2\x1a.google.protobuf.ListValueR\x04rows\"\x82\x01\n" +
 	"\x10SqlTableSchemaVO\x12:\n" +
-	"\acolumns\x18\x01 \x03(\v2 .spring.sqltools.SqlColumnInfoVOR\acolumns\x12!\n" +
-	"\trow_count\x18\x02 \x01(\x03H\x00R\trow_count\x88\x01\x01\x12\x19\n" +
-	"\x05table\x18\x03 \x01(\tH\x01R\x05table\x88\x01\x01B\f\n" +
-	"\n" +
-	"_row_countB\b\n" +
-	"\x06_table2\xca\x01\n" +
+	"\acolumns\x18\x01 \x03(\v2 .spring.sqltools.SqlColumnInfoVOR\acolumns\x12\x1c\n" +
+	"\trow_count\x18\x02 \x01(\x03R\trow_count\x12\x14\n" +
+	"\x05table\x18\x03 \x01(\tR\x05table2\xca\x01\n" +
 	"\x17SqlToolsInternalService\x12R\n" +
 	"\tGetTables\x12!.spring.sqltools.GetTablesRequest\x1a\".spring.sqltools.GetTablesResponse\x12[\n" +
 	"\fExecuteQuery\x12$.spring.sqltools.ExecuteQueryRequest\x1a%.spring.sqltools.ExecuteQueryResponseB/Z-app/internal/rpc/spring/sqltoolspb;sqltoolspbb\x06proto3"
@@ -560,9 +550,6 @@ func file_spring_sqltools_sqltools_proto_init() {
 		return
 	}
 	file_spring_sqltools_sqltools_proto_msgTypes[0].OneofWrappers = []any{}
-	file_spring_sqltools_sqltools_proto_msgTypes[4].OneofWrappers = []any{}
-	file_spring_sqltools_sqltools_proto_msgTypes[6].OneofWrappers = []any{}
-	file_spring_sqltools_sqltools_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

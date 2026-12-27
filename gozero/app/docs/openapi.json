@@ -524,7 +524,7 @@
     },
     "/sql-tools/internal/query": {
       "post": {
-        "description": "执行受限的只读参数化SQL查询，表名白名单控制，强制参数化占位符和LIMIT",
+        "description": "在白名单表范围内执行只读参数化 SQL 查询，返回 data 包含 columns（列名）、rows（按列顺序排列的行值）与 row_count（返回行数）；query 使用 :param 占位并必须包含 LIMIT（上限 100），params 值可为字符串、数字、布尔或 null",
         "tags": [
           "SQL工具模块"
         ],
@@ -596,22 +596,12 @@
     },
     "/sql-tools/internal/tables": {
       "get": {
-        "description": "获取白名单内MySQL表的结构信息，可选指定表名",
+        "description": "获取白名单内 MySQL 表结构列表，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息，每项包含 name、type、key、comment）；不传 table 返回所有白名单表，传 table 返回单表结构",
         "tags": [
           "SQL工具模块"
         ],
         "summary": "获取表结构信息",
         "operationId": "sqlToolsSqlToolsGetTablesHandler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GozeroSqlToolsInternalTablesGetRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "",
@@ -663,7 +653,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "table",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "表名，可选；不传则返回白名单内全部表"
+          }
+        ]
       }
     },
     "/sse": {
@@ -2614,17 +2615,15 @@
         ],
         "properties": {
           "params": {
-            "description": "占位符参数，key 为参数名",
+            "description": "命名参数键值对，值可为字符串、数字、布尔或 null",
             "type": [
               "object",
               "null"
             ],
-            "additionalProperties": {
-              "type": "string"
-            }
+            "additionalProperties": {}
           },
           "query": {
-            "description": "只读 SQL，须使用参数占位符",
+            "description": "只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）",
             "type": "string"
           }
         }
@@ -2648,18 +2647,18 @@
             "required": [
               "columns",
               "rows",
-              "rowCount"
+              "row_count"
             ],
             "properties": {
               "columns": {
-                "description": "结果列名",
+                "description": "结果列名，顺序与每行值的顺序一致",
                 "type": "array",
                 "items": {
                   "type": "string"
                 }
               },
-              "rowCount": {
-                "description": "返回行数",
+              "row_count": {
+                "description": "返回行数，空结果为 0",
                 "type": "integer"
               },
               "rows": {
@@ -2680,18 +2679,6 @@
           "msg",
           "data"
         ]
-      },
-      "GozeroSqlToolsInternalTablesGetRequest": {
-        "type": "object",
-        "properties": {
-          "table": {
-            "description": "表名，可选；不传则返回白名单内全部表",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
       },
       "GozeroSqlToolsInternalTablesGetResponse": {
         "type": "object",
@@ -2715,11 +2702,13 @@
             "items": {
               "type": "object",
               "required": [
-                "table"
+                "table",
+                "row_count",
+                "columns"
               ],
               "properties": {
                 "columns": {
-                  "description": "列信息",
+                  "description": "列信息，按表列顺序排列",
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -2731,11 +2720,11 @@
                     ],
                     "properties": {
                       "comment": {
-                        "description": "列注释",
+                        "description": "列注释，无则为空字符串",
                         "type": "string"
                       },
                       "key": {
-                        "description": "键类型，如 PRI",
+                        "description": "键类型，如 PRI，无则为空字符串",
                         "type": "string"
                       },
                       "name": {
@@ -2748,6 +2737,10 @@
                       }
                     }
                   }
+                },
+                "row_count": {
+                  "description": "表行数，无法统计时为 -1",
+                  "type": "integer"
                 },
                 "table": {
                   "description": "表名",

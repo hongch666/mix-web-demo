@@ -458,12 +458,15 @@ describe("grpcCodec 基础转换器", () => {
       toProtoMessage("spring.user.GetUserByIdRequest", { id: 34 }),
     ).toEqual({ id: 34 });
 
-    // map<string, string>
+    // map<string, Value>
     const mps = toProtoMessage(
       "gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest",
-      { params: { a: "1", b: "x" } },
+      { params: { a: "1", b: 2 } },
     );
-    expect(mps.params).toEqual({ a: "1", b: "x" });
+    expect(mps.params).toEqual({
+      a: { stringValue: "1" },
+      b: { numberValue: 2 },
+    });
 
     // body 嵌套与 repeated 标量
     const idsWire = toProtoMessage("spring.article.GetArticlesByIdsRequest", {
@@ -503,10 +506,10 @@ describe("grpcCodec 基础转换器", () => {
     expect(decoded.data).toEqual(sqlData);
   });
 
-  it("json_name 双向映射：row_count ↔ rowCount 与 mongo_id ↔ _id", () => {
+  it("json_name 映射：row_count 与 mongo_id ↔ _id", () => {
     expect(
       toProtoMessage("gozero.sqltools.ExecuteQueryData", {
-        rowCount: 42,
+        row_count: 42,
         columns: ["id"],
       }),
     ).toMatchObject({ row_count: 42 });
@@ -514,8 +517,8 @@ describe("grpcCodec 基础转换器", () => {
       row_count: 42,
       columns: [],
     });
-    expect(fromRowCount.rowCount).toBe(42);
-    expect("row_count" in fromRowCount).toBe(false);
+    expect(fromRowCount.row_count).toBe(42);
+    expect("rowCount" in fromRowCount).toBe(false);
 
     const mongoItem = fromProtoMessage("nestjs.log.SyncApiLogsDataListItem", {
       mongo_id: "mongo-1",
@@ -844,8 +847,8 @@ describe("BSON/Date/Buffer 生产管道归一化与防静默吞数据", () => {
       },
     );
     expect(sqlReq.params).toEqual({
-      k: dt.toISOString(),
-      oid: hex,
+      k: { stringValue: dt.toISOString() },
+      oid: { stringValue: hex },
     });
 
     // 非 string 目标或 default 分支中的特殊值归一化
@@ -869,7 +872,7 @@ describe("BSON/Date/Buffer 生产管道归一化与防静默吞数据", () => {
       }),
     ).toThrow(/map 字段期望普通对象/);
 
-    // mps: map<string, string>
+    // map<string, Value> 传入非对象必须抛错
     expect(() =>
       toProtoMessage("gozero.sqltools.GozeroSqlToolsInternalQueryPostRequest", {
         params: "not-an-object",

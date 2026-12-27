@@ -35,9 +35,12 @@ public class SqlToolsController {
 
     private final SqlToolsService sqlToolsService;
 
-    /** 内部接口，返回白名单内MySQL表的结构信息，可通过 table 参数限定单个表 */
+    /** 内部接口，返回白名单内 MySQL 表结构信息，每项统一包含表名、行数与列信息 */
     @GetMapping("/internal/tables")
-    @Operation(summary = "获取表结构信息（内部）", description = "获取白名单内MySQL表的结构信息，供FastAPI Agent远程调用")
+    @Operation(
+        summary = "获取表结构信息（内部）",
+        description = "获取白名单内 MySQL 表结构列表，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）"
+            + "与 columns（列信息，每项包含 name、type、key、comment）；不传 table 返回所有白名单表，传 table 返回单表结构")
     @RequireInternalToken
     @ApiLog(value = "内部获取表结构信息", skipMq = true)
     public Mono<Result<List<SqlTableSchemaVO>>> getTables(
@@ -45,9 +48,12 @@ public class SqlToolsController {
         return sqlToolsService.getTables(table).map(Result::success);
     }
 
-    /** 内部接口，执行经过校验与白名单限制的只读参数化SQL查询并返回结果集 */
+    /** 内部接口，执行只读参数化 SQL 查询，统一返回列名、行与行数 */
     @PostMapping("/internal/query")
-    @Operation(summary = "执行只读SQL查询（内部）", description = "执行受限的只读参数化SQL查询，供FastAPI Agent远程调用")
+    @Operation(
+        summary = "执行只读SQL查询（内部）",
+        description = "执行白名单内只读参数化 SQL 查询，返回 data 包含 columns（列名）、rows（按列顺序排列的行值）"
+            + "与 row_count（返回行数）；query 使用 :param 占位并必须包含 LIMIT（上限 100），params 值可为字符串、数字、布尔或 null")
     @RequireInternalToken
     @ApiLog(value = "内部执行SQL查询", skipMq = true)
     public Mono<Result<SqlQueryResultVO>> executeQuery(

@@ -23,12 +23,23 @@ class _FakeResult:
 
 
 class _FakeSession:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        rows: list[dict[str, Any]],
+        counts: dict[str, int] | None = None,
+    ) -> None:
         self._rows = rows
+        self._counts = counts or {}
         self.executed: tuple[Any, Any] | None = None
 
-    async def execute(self, statement: Any, params: Any) -> _FakeResult:
+    async def execute(self, statement: Any, params: Any = None) -> _FakeResult:
         self.executed = (statement, params)
+        sql = str(statement)
+        if self._counts and "COUNT(" in sql.upper():
+            for table, count in self._counts.items():
+                if f"`{table}`" in sql:
+                    return _FakeResult([{"cnt": count}])
+            return _FakeResult([])
         return _FakeResult(self._rows)
 
 
@@ -118,7 +129,7 @@ async def test_execute_query_returns_structured_rows_for_admin(
     assert json.loads(result) == {
         "columns": ["id", "title"],
         "rows": [[1, "标题"]],
-        "rowCount": 1,
+        "row_count": 1,
     }
     assert session.executed is not None
     assert session.executed[1] == {}
@@ -134,7 +145,7 @@ async def test_execute_query_returns_empty_result_set_for_admin(
 
     result = await FastapiSqlTool().execute_query("SELECT id FROM ai_history LIMIT 5")
 
-    assert json.loads(result) == {"columns": [], "rows": [], "rowCount": 0}
+    assert json.loads(result) == {"columns": [], "rows": [], "row_count": 0}
 
 
 # 会话获取失败时包装为查询失败消息
@@ -154,7 +165,7 @@ async def test_execute_query_wraps_session_failure(
     assert result == Messages.SQL_TOOL_QUERY_FAILED("FastAPI", RuntimeError("db down"))
 
 
-# 指定表返回从 information_schema 动态读取的列结构
+# 指定表返回从 information_schema 动态读取的列结构与行数
 @pytest.mark.anyio
 async def test_get_tables_returns_single_table_schema(
     monkeypatch: pytest.MonkeyPatch,
@@ -168,19 +179,23 @@ async def test_get_tables_returns_single_table_schema(
                 "col_key": "PRI",
                 "comment": "主键ID",
             }
-        ]
+        ],
+        counts={"ai_history": 5},
     )
     monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
 
     result = await FastapiSqlTool().get_tables("ai_history")
 
     payload = json.loads(result)
-    assert payload == {
-        "table": "ai_history",
-        "columns": [
-            {"name": "id", "type": "bigint", "key": "PRI", "comment": "主键ID"}
-        ],
-    }
+    assert payload == [
+        {
+            "table": "ai_history",
+            "row_count": 5,
+            "columns": [
+                {"name": "id", "type": "bigint", "key": "PRI", "comment": "主键ID"}
+            ],
+        }
+    ]
 
 
 # 未知表返回不在白名单消息
@@ -217,7 +232,10 @@ async def test_get_tables_lists_all_whitelisted_tables(
                 "comment": "敏感字段",
             }
         )
-    session = _FakeSession(rows)
+    session = _FakeSession(
+        rows,
+        counts={table: 2 for table in Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST},
+    )
     monkeypatch.setattr(sql_module, "get_db", _fake_get_db(session))
 
     result = await FastapiSqlTool().get_tables("")
@@ -226,6 +244,7 @@ async def test_get_tables_lists_all_whitelisted_tables(
     assert {item["table"] for item in payload} == set(
         Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST
     )
+    assert all(item["row_count"] == 2 for item in payload)
     mcp_config = next(item for item in payload if item["table"] == "mcp_server_config")
     assert [column["name"] for column in mcp_config["columns"]] == ["id"]
 
@@ -320,7 +339,7 @@ async def test_execute_query_allows_non_sensitive_columns_on_sensitive_table(
         "SELECT id, server_name FROM mcp_server_config LIMIT 10"
     )
 
-    assert json.loads(result)["rowCount"] == 1
+    assert json.loads(result)["row_count"] == 1
     assert session.executed is not None
 
 

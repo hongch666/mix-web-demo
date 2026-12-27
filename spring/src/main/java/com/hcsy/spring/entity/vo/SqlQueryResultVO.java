@@ -17,12 +17,12 @@ import lombok.NoArgsConstructor;
 @Schema(description = "只读SQL查询结果")
 public class SqlQueryResultVO {
 
-    @Schema(description = "结果列名，顺序与每行值的顺序一致")
+    @Schema(description = "结果列名，顺序与每行值的顺序一致", requiredMode = Schema.RequiredMode.REQUIRED)
     private List<String> columns;
 
-    @Schema(description = "结果行，每行按列顺序排列")
+    @Schema(description = "结果行，每行按列顺序排列", requiredMode = Schema.RequiredMode.REQUIRED)
     private List<List<Object>> rows;
 
-    @Schema(description = "返回行数")
+    @Schema(description = "返回行数，空结果为 0", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer rowCount;
 }

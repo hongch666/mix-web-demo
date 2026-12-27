@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
@@ -24,7 +25,11 @@ func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
 	svcImpl := &sqlToolsService{
 		getTablesFn: func(ctx context.Context, req *types.SqlToolsGetTablesReq) (*types.SqlToolsGetTablesResp, error) {
 			gotTableReq = req
-			return &types.SqlToolsGetTablesResp{Data: []types.SqlToolsTableInfo{{Table: req.Table}}}, nil
+			return &types.SqlToolsGetTablesResp{Data: []types.SqlToolsTableInfo{{
+				Table:    req.Table,
+				RowCount: 2,
+				Columns:  []types.SqlToolsColumnInfo{{Name: "id", Type: "bigint", Key: "PRI", Comment: "主键"}},
+			}}}, nil
 		},
 		queryFn: func(ctx context.Context, req *types.SqlToolsQueryReq) (*types.SqlToolsQueryResp, error) {
 			gotQueryReq = req
@@ -39,38 +44,42 @@ func TestSQLToolsServiceGetTablesAndExecuteQueryContract(t *testing.T) {
 		},
 	}
 
-	// GetTables 从强类型 body.table 读取表名并直出 typed data 列表
+	// GetTables 读取平铺的 table 查询参数，并直出含 row_count 与 columns 的 typed data 列表
 	tableName := "chat_messages"
-	resp, err := svcImpl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{
-		Body: &sqltoolspb.GozeroSqlToolsInternalTablesGetRequest{Table: &tableName},
-	})
+	resp, err := svcImpl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{Table: &tableName})
 	assert.NoError(t, err)
 	assert.Equal(t, "chat_messages", gotTableReq.Table)
 	require.Len(t, resp.Data, 1)
 	assert.Equal(t, "chat_messages", resp.Data[0].Table)
+	assert.Equal(t, int64(2), resp.Data[0].RowCount)
+	require.Len(t, resp.Data[0].Columns, 1)
+	assert.Equal(t, "id", resp.Data[0].Columns[0].Name)
+	assert.Equal(t, "PRI", resp.Data[0].Columns[0].Key)
 	tablesM := rpcclient.ProtoToMap(resp)["data"].([]any)
 	assert.Len(t, tablesM, 1)
 	assert.Equal(t, "chat_messages", tablesM[0].(map[string]any)["table"])
+	assert.Equal(t, int64(2), tablesM[0].(map[string]any)["row_count"])
 	_, hasNestedData := tablesM[0].(map[string]any)["data"]
 	assert.False(t, hasNestedData)
 
-	// 空 body 视为表名为空交原 logic 处理，不报错
+	// 空请求视为表名为空交原 logic 处理，不报错
 	_, err = svcImpl.GetTables(context.Background(), &sqltoolspb.GetTablesRequest{})
 	assert.NoError(t, err)
 	assert.Empty(t, gotTableReq.Table)
 
-	// ExecuteQuery 直接读取强类型 body 的 query 与 params，typed data 的 RowCount 映射自 json_name rowCount
+	// ExecuteQuery 读取强类型 body 的 query 与 params，params 值保留字符串、数字、布尔或 null
 	qResp, err := svcImpl.ExecuteQuery(context.Background(), &sqltoolspb.ExecuteQueryRequest{
 		Body: &sqltoolspb.GozeroSqlToolsInternalQueryPostRequest{
-			Query: "SELECT :a", Params: map[string]string{"a": "7"},
+			Query:  "SELECT :a",
+			Params: map[string]*structpb.Value{"a": structpb.NewStringValue("7")},
 		},
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, "SELECT :a", gotQueryReq.Query)
-	assert.Equal(t, map[string]string{"a": "7"}, gotQueryReq.Params)
+	assert.Equal(t, map[string]interface{}{"a": "7"}, gotQueryReq.Params)
 	require.NotNil(t, qResp.Data)
 	assert.Equal(t, int64(1), qResp.Data.RowCount)
-	assert.Equal(t, int64(1), rpcclient.ProtoToMap(qResp)["data"].(map[string]any)["rowCount"])
+	assert.Equal(t, int64(1), rpcclient.ProtoToMap(qResp)["data"].(map[string]any)["row_count"])
 	require.Len(t, qResp.Data.Rows, 1)
 	assert.Equal(t, "1", qResp.Data.Rows[0].Values[0].GetStringValue())
 

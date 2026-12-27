@@ -13,6 +13,7 @@ import (
 // SqlToolsModel SQL 工具表结构元数据访问接口
 type SqlToolsModel interface {
 	GetTableSchemas(ctx context.Context, tableNames []string) (map[string][]constants.SqlToolsColumnInfo, error)
+	CountRows(ctx context.Context, tableNames []string) (map[string]int64, error)
 }
 
 // customSqlToolsModel 基于标准库 MySQL 连接查询 information_schema 的模型实现
@@ -62,6 +63,31 @@ func (m *customSqlToolsModel) GetTableSchemas(ctx context.Context, tableNames []
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	return result, nil
+}
+
+// CountRows 按白名单逐表统计行数，单表查询失败时该表行数记为 -1
+func (m *customSqlToolsModel) CountRows(ctx context.Context, tableNames []string) (map[string]int64, error) {
+	result := make(map[string]int64, len(tableNames))
+	if len(tableNames) == 0 {
+		return result, nil
+	}
+	if m == nil || m.db == nil {
+		return nil, errors.New(constants.SQL_TOOLS_MYSQL_UNINITIALIZED)
+	}
+	for _, tableName := range tableNames {
+		normalized := strings.ToLower(tableName)
+		if !constants.SqlToolsTableWhitelist[normalized] {
+			continue
+		}
+		result[normalized] = -1
+		query := fmt.Sprintf(constants.SqlToolsCountRowsTemplate, normalized)
+		var count int64
+		if err := m.db.QueryRowContext(ctx, query).Scan(&count); err != nil {
+			continue
+		}
+		result[normalized] = count
 	}
 	return result, nil
 }

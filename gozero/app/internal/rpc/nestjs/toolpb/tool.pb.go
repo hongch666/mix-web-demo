@@ -537,14 +537,14 @@ func (x *AggregateMongoDto) GetPipeline() []*structpb.Value {
 	return nil
 }
 
-// SQL 查询结果
+// SQL 查询结果，包含列名、行值与返回行数
 type ExecuteSqlQueryData struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列名
+	// 结果列名，顺序与每行值的顺序一致
 	Columns []string `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 行数
-	RowCount *float64 `protobuf:"fixed64,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
-	// 行数据
+	// 返回行数，空结果为 0
+	RowCount int64 `protobuf:"varint,2,opt,name=row_count,proto3" json:"row_count,omitempty"`
+	// 结果行，每行按列顺序排列
 	Rows          []*structpb.ListValue `protobuf:"bytes,3,rep,name=rows,proto3" json:"rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -587,9 +587,9 @@ func (x *ExecuteSqlQueryData) GetColumns() []string {
 	return nil
 }
 
-func (x *ExecuteSqlQueryData) GetRowCount() float64 {
-	if x != nil && x.RowCount != nil {
-		return *x.RowCount
+func (x *ExecuteSqlQueryData) GetRowCount() int64 {
+	if x != nil {
+		return x.RowCount
 	}
 	return 0
 }
@@ -601,15 +601,15 @@ func (x *ExecuteSqlQueryData) GetRows() []*structpb.ListValue {
 	return nil
 }
 
-// 列表项
+// 表结构信息，包含表名、行数与列信息
 type GetSqlTablesDataItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 列定义
-	Columns []*structpb.Value `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
-	// 数据行数
-	RowCount *float64 `protobuf:"fixed64,2,opt,name=row_count,proto3,oneof" json:"row_count,omitempty"`
+	// 列信息，按表列顺序排列；每项包含 name（列名）、type（列类型）、key（键类型，如 PRI，无则为空字符串）、comment（列注释，无则为空字符串）
+	Columns []*GetSqlTablesDataItemColumnsItem `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
+	// 表行数，无法统计时为 -1
+	RowCount int64 `protobuf:"varint,2,opt,name=row_count,proto3" json:"row_count,omitempty"`
 	// 表名
-	Table         *string `protobuf:"bytes,3,opt,name=table,proto3,oneof" json:"table,omitempty"`
+	Table         string `protobuf:"bytes,3,opt,name=table,proto3" json:"table,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -644,23 +644,96 @@ func (*GetSqlTablesDataItem) Descriptor() ([]byte, []int) {
 	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *GetSqlTablesDataItem) GetColumns() []*structpb.Value {
+func (x *GetSqlTablesDataItem) GetColumns() []*GetSqlTablesDataItemColumnsItem {
 	if x != nil {
 		return x.Columns
 	}
 	return nil
 }
 
-func (x *GetSqlTablesDataItem) GetRowCount() float64 {
-	if x != nil && x.RowCount != nil {
-		return *x.RowCount
+func (x *GetSqlTablesDataItem) GetRowCount() int64 {
+	if x != nil {
+		return x.RowCount
 	}
 	return 0
 }
 
 func (x *GetSqlTablesDataItem) GetTable() string {
-	if x != nil && x.Table != nil {
-		return *x.Table
+	if x != nil {
+		return x.Table
+	}
+	return ""
+}
+
+// 列信息，包含 name、type、key、comment
+type GetSqlTablesDataItemColumnsItem struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 列注释，无则为空字符串
+	Comment string `protobuf:"bytes,1,opt,name=comment,proto3" json:"comment,omitempty"`
+	// 键类型，如 PRI，无则为空字符串
+	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	// 列名
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// 列类型
+	Type          string `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSqlTablesDataItemColumnsItem) Reset() {
+	*x = GetSqlTablesDataItemColumnsItem{}
+	mi := &file_nestjs_tool_tool_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSqlTablesDataItemColumnsItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSqlTablesDataItemColumnsItem) ProtoMessage() {}
+
+func (x *GetSqlTablesDataItemColumnsItem) ProtoReflect() protoreflect.Message {
+	mi := &file_nestjs_tool_tool_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSqlTablesDataItemColumnsItem.ProtoReflect.Descriptor instead.
+func (*GetSqlTablesDataItemColumnsItem) Descriptor() ([]byte, []int) {
+	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetSqlTablesDataItemColumnsItem) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *GetSqlTablesDataItemColumnsItem) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *GetSqlTablesDataItemColumnsItem) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GetSqlTablesDataItemColumnsItem) GetType() string {
+	if x != nil {
+		return x.Type
 	}
 	return ""
 }
@@ -680,7 +753,7 @@ type ListMongodbCollectionsDataItem struct {
 
 func (x *ListMongodbCollectionsDataItem) Reset() {
 	*x = ListMongodbCollectionsDataItem{}
-	mi := &file_nestjs_tool_tool_proto_msgTypes[13]
+	mi := &file_nestjs_tool_tool_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -692,7 +765,7 @@ func (x *ListMongodbCollectionsDataItem) String() string {
 func (*ListMongodbCollectionsDataItem) ProtoMessage() {}
 
 func (x *ListMongodbCollectionsDataItem) ProtoReflect() protoreflect.Message {
-	mi := &file_nestjs_tool_tool_proto_msgTypes[13]
+	mi := &file_nestjs_tool_tool_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -705,7 +778,7 @@ func (x *ListMongodbCollectionsDataItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMongodbCollectionsDataItem.ProtoReflect.Descriptor instead.
 func (*ListMongodbCollectionsDataItem) Descriptor() ([]byte, []int) {
-	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{13}
+	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListMongodbCollectionsDataItem) GetDocumentCount() float64 {
@@ -744,7 +817,7 @@ type QueryMongoDto struct {
 
 func (x *QueryMongoDto) Reset() {
 	*x = QueryMongoDto{}
-	mi := &file_nestjs_tool_tool_proto_msgTypes[14]
+	mi := &file_nestjs_tool_tool_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -756,7 +829,7 @@ func (x *QueryMongoDto) String() string {
 func (*QueryMongoDto) ProtoMessage() {}
 
 func (x *QueryMongoDto) ProtoReflect() protoreflect.Message {
-	mi := &file_nestjs_tool_tool_proto_msgTypes[14]
+	mi := &file_nestjs_tool_tool_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -769,7 +842,7 @@ func (x *QueryMongoDto) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryMongoDto.ProtoReflect.Descriptor instead.
 func (*QueryMongoDto) Descriptor() ([]byte, []int) {
-	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{14}
+	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *QueryMongoDto) GetCollectionName() string {
@@ -796,9 +869,9 @@ func (x *QueryMongoDto) GetLimit() float64 {
 // SqlQueryDto 契约结构
 type SqlQueryDto struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 参数键值对
+	// 参数键值对，值可为字符串、数字、布尔或 null
 	Params map[string]*structpb.Value `protobuf:"bytes,1,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// 参数化SQL（使用 :paramName 占位符）
+	// 参数化SQL（使用 :paramName 占位符），只读 SELECT 语句且必须包含 LIMIT（上限 100）
 	Query         string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -806,7 +879,7 @@ type SqlQueryDto struct {
 
 func (x *SqlQueryDto) Reset() {
 	*x = SqlQueryDto{}
-	mi := &file_nestjs_tool_tool_proto_msgTypes[15]
+	mi := &file_nestjs_tool_tool_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -818,7 +891,7 @@ func (x *SqlQueryDto) String() string {
 func (*SqlQueryDto) ProtoMessage() {}
 
 func (x *SqlQueryDto) ProtoReflect() protoreflect.Message {
-	mi := &file_nestjs_tool_tool_proto_msgTypes[15]
+	mi := &file_nestjs_tool_tool_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -831,7 +904,7 @@ func (x *SqlQueryDto) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlQueryDto.ProtoReflect.Descriptor instead.
 func (*SqlQueryDto) Descriptor() ([]byte, []int) {
-	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{15}
+	return file_nestjs_tool_tool_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SqlQueryDto) GetParams() map[string]*structpb.Value {
@@ -877,20 +950,20 @@ const file_nestjs_tool_tool_proto_rawDesc = "" +
 	"\x0fcollection_name\x18\x01 \x01(\tR\x0fcollection_name\x12\x19\n" +
 	"\x05limit\x18\x02 \x01(\x01H\x00R\x05limit\x88\x01\x01\x122\n" +
 	"\bpipeline\x18\x03 \x03(\v2\x16.google.protobuf.ValueR\bpipelineB\b\n" +
-	"\x06_limit\"\x90\x01\n" +
+	"\x06_limit\"}\n" +
 	"\x13ExecuteSqlQueryData\x12\x18\n" +
-	"\acolumns\x18\x01 \x03(\tR\acolumns\x12!\n" +
-	"\trow_count\x18\x02 \x01(\x01H\x00R\trow_count\x88\x01\x01\x12.\n" +
-	"\x04rows\x18\x03 \x03(\v2\x1a.google.protobuf.ListValueR\x04rowsB\f\n" +
-	"\n" +
-	"_row_count\"\x9e\x01\n" +
-	"\x14GetSqlTablesDataItem\x120\n" +
-	"\acolumns\x18\x01 \x03(\v2\x16.google.protobuf.ValueR\acolumns\x12!\n" +
-	"\trow_count\x18\x02 \x01(\x01H\x00R\trow_count\x88\x01\x01\x12\x19\n" +
-	"\x05table\x18\x03 \x01(\tH\x01R\x05table\x88\x01\x01B\f\n" +
-	"\n" +
-	"_row_countB\b\n" +
-	"\x06_table\"\xa8\x01\n" +
+	"\acolumns\x18\x01 \x03(\tR\acolumns\x12\x1c\n" +
+	"\trow_count\x18\x02 \x01(\x03R\trow_count\x12.\n" +
+	"\x04rows\x18\x03 \x03(\v2\x1a.google.protobuf.ListValueR\x04rows\"\x92\x01\n" +
+	"\x14GetSqlTablesDataItem\x12F\n" +
+	"\acolumns\x18\x01 \x03(\v2,.nestjs.tool.GetSqlTablesDataItemColumnsItemR\acolumns\x12\x1c\n" +
+	"\trow_count\x18\x02 \x01(\x03R\trow_count\x12\x14\n" +
+	"\x05table\x18\x03 \x01(\tR\x05table\"u\n" +
+	"\x1fGetSqlTablesDataItemColumnsItem\x12\x18\n" +
+	"\acomment\x18\x01 \x01(\tR\acomment\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\"\xa8\x01\n" +
 	"\x1eListMongodbCollectionsDataItem\x12+\n" +
 	"\x0edocument_count\x18\x01 \x01(\x01H\x00R\x0edocument_count\x88\x01\x01\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x01R\x04name\x88\x01\x01\x12$\n" +
@@ -930,45 +1003,46 @@ func file_nestjs_tool_tool_proto_rawDescGZIP() []byte {
 	return file_nestjs_tool_tool_proto_rawDescData
 }
 
-var file_nestjs_tool_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_nestjs_tool_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_nestjs_tool_tool_proto_goTypes = []any{
-	(*ListMongodbCollectionsRequest)(nil),  // 0: nestjs.tool.ListMongodbCollectionsRequest
-	(*QueryMongodbRequest)(nil),            // 1: nestjs.tool.QueryMongodbRequest
-	(*AggregateMongodbRequest)(nil),        // 2: nestjs.tool.AggregateMongodbRequest
-	(*GetSqlTablesRequest)(nil),            // 3: nestjs.tool.GetSqlTablesRequest
-	(*ExecuteSqlQueryRequest)(nil),         // 4: nestjs.tool.ExecuteSqlQueryRequest
-	(*ListMongodbCollectionsResponse)(nil), // 5: nestjs.tool.ListMongodbCollectionsResponse
-	(*QueryMongodbResponse)(nil),           // 6: nestjs.tool.QueryMongodbResponse
-	(*AggregateMongodbResponse)(nil),       // 7: nestjs.tool.AggregateMongodbResponse
-	(*GetSqlTablesResponse)(nil),           // 8: nestjs.tool.GetSqlTablesResponse
-	(*ExecuteSqlQueryResponse)(nil),        // 9: nestjs.tool.ExecuteSqlQueryResponse
-	(*AggregateMongoDto)(nil),              // 10: nestjs.tool.AggregateMongoDto
-	(*ExecuteSqlQueryData)(nil),            // 11: nestjs.tool.ExecuteSqlQueryData
-	(*GetSqlTablesDataItem)(nil),           // 12: nestjs.tool.GetSqlTablesDataItem
-	(*ListMongodbCollectionsDataItem)(nil), // 13: nestjs.tool.ListMongodbCollectionsDataItem
-	(*QueryMongoDto)(nil),                  // 14: nestjs.tool.QueryMongoDto
-	(*SqlQueryDto)(nil),                    // 15: nestjs.tool.SqlQueryDto
-	nil,                                    // 16: nestjs.tool.QueryMongoDto.FilterEntry
-	nil,                                    // 17: nestjs.tool.SqlQueryDto.ParamsEntry
-	(*structpb.Value)(nil),                 // 18: google.protobuf.Value
-	(*structpb.ListValue)(nil),             // 19: google.protobuf.ListValue
+	(*ListMongodbCollectionsRequest)(nil),   // 0: nestjs.tool.ListMongodbCollectionsRequest
+	(*QueryMongodbRequest)(nil),             // 1: nestjs.tool.QueryMongodbRequest
+	(*AggregateMongodbRequest)(nil),         // 2: nestjs.tool.AggregateMongodbRequest
+	(*GetSqlTablesRequest)(nil),             // 3: nestjs.tool.GetSqlTablesRequest
+	(*ExecuteSqlQueryRequest)(nil),          // 4: nestjs.tool.ExecuteSqlQueryRequest
+	(*ListMongodbCollectionsResponse)(nil),  // 5: nestjs.tool.ListMongodbCollectionsResponse
+	(*QueryMongodbResponse)(nil),            // 6: nestjs.tool.QueryMongodbResponse
+	(*AggregateMongodbResponse)(nil),        // 7: nestjs.tool.AggregateMongodbResponse
+	(*GetSqlTablesResponse)(nil),            // 8: nestjs.tool.GetSqlTablesResponse
+	(*ExecuteSqlQueryResponse)(nil),         // 9: nestjs.tool.ExecuteSqlQueryResponse
+	(*AggregateMongoDto)(nil),               // 10: nestjs.tool.AggregateMongoDto
+	(*ExecuteSqlQueryData)(nil),             // 11: nestjs.tool.ExecuteSqlQueryData
+	(*GetSqlTablesDataItem)(nil),            // 12: nestjs.tool.GetSqlTablesDataItem
+	(*GetSqlTablesDataItemColumnsItem)(nil), // 13: nestjs.tool.GetSqlTablesDataItemColumnsItem
+	(*ListMongodbCollectionsDataItem)(nil),  // 14: nestjs.tool.ListMongodbCollectionsDataItem
+	(*QueryMongoDto)(nil),                   // 15: nestjs.tool.QueryMongoDto
+	(*SqlQueryDto)(nil),                     // 16: nestjs.tool.SqlQueryDto
+	nil,                                     // 17: nestjs.tool.QueryMongoDto.FilterEntry
+	nil,                                     // 18: nestjs.tool.SqlQueryDto.ParamsEntry
+	(*structpb.Value)(nil),                  // 19: google.protobuf.Value
+	(*structpb.ListValue)(nil),              // 20: google.protobuf.ListValue
 }
 var file_nestjs_tool_tool_proto_depIdxs = []int32{
-	14, // 0: nestjs.tool.QueryMongodbRequest.body:type_name -> nestjs.tool.QueryMongoDto
+	15, // 0: nestjs.tool.QueryMongodbRequest.body:type_name -> nestjs.tool.QueryMongoDto
 	10, // 1: nestjs.tool.AggregateMongodbRequest.body:type_name -> nestjs.tool.AggregateMongoDto
-	15, // 2: nestjs.tool.ExecuteSqlQueryRequest.body:type_name -> nestjs.tool.SqlQueryDto
-	13, // 3: nestjs.tool.ListMongodbCollectionsResponse.data:type_name -> nestjs.tool.ListMongodbCollectionsDataItem
-	18, // 4: nestjs.tool.QueryMongodbResponse.data:type_name -> google.protobuf.Value
-	18, // 5: nestjs.tool.AggregateMongodbResponse.data:type_name -> google.protobuf.Value
+	16, // 2: nestjs.tool.ExecuteSqlQueryRequest.body:type_name -> nestjs.tool.SqlQueryDto
+	14, // 3: nestjs.tool.ListMongodbCollectionsResponse.data:type_name -> nestjs.tool.ListMongodbCollectionsDataItem
+	19, // 4: nestjs.tool.QueryMongodbResponse.data:type_name -> google.protobuf.Value
+	19, // 5: nestjs.tool.AggregateMongodbResponse.data:type_name -> google.protobuf.Value
 	12, // 6: nestjs.tool.GetSqlTablesResponse.data:type_name -> nestjs.tool.GetSqlTablesDataItem
 	11, // 7: nestjs.tool.ExecuteSqlQueryResponse.data:type_name -> nestjs.tool.ExecuteSqlQueryData
-	18, // 8: nestjs.tool.AggregateMongoDto.pipeline:type_name -> google.protobuf.Value
-	19, // 9: nestjs.tool.ExecuteSqlQueryData.rows:type_name -> google.protobuf.ListValue
-	18, // 10: nestjs.tool.GetSqlTablesDataItem.columns:type_name -> google.protobuf.Value
-	16, // 11: nestjs.tool.QueryMongoDto.filter:type_name -> nestjs.tool.QueryMongoDto.FilterEntry
-	17, // 12: nestjs.tool.SqlQueryDto.params:type_name -> nestjs.tool.SqlQueryDto.ParamsEntry
-	18, // 13: nestjs.tool.QueryMongoDto.FilterEntry.value:type_name -> google.protobuf.Value
-	18, // 14: nestjs.tool.SqlQueryDto.ParamsEntry.value:type_name -> google.protobuf.Value
+	19, // 8: nestjs.tool.AggregateMongoDto.pipeline:type_name -> google.protobuf.Value
+	20, // 9: nestjs.tool.ExecuteSqlQueryData.rows:type_name -> google.protobuf.ListValue
+	13, // 10: nestjs.tool.GetSqlTablesDataItem.columns:type_name -> nestjs.tool.GetSqlTablesDataItemColumnsItem
+	17, // 11: nestjs.tool.QueryMongoDto.filter:type_name -> nestjs.tool.QueryMongoDto.FilterEntry
+	18, // 12: nestjs.tool.SqlQueryDto.params:type_name -> nestjs.tool.SqlQueryDto.ParamsEntry
+	19, // 13: nestjs.tool.QueryMongoDto.FilterEntry.value:type_name -> google.protobuf.Value
+	19, // 14: nestjs.tool.SqlQueryDto.ParamsEntry.value:type_name -> google.protobuf.Value
 	0,  // 15: nestjs.tool.ToolInternalService.ListMongodbCollections:input_type -> nestjs.tool.ListMongodbCollectionsRequest
 	1,  // 16: nestjs.tool.ToolInternalService.QueryMongodb:input_type -> nestjs.tool.QueryMongodbRequest
 	2,  // 17: nestjs.tool.ToolInternalService.AggregateMongodb:input_type -> nestjs.tool.AggregateMongodbRequest
@@ -993,17 +1067,15 @@ func file_nestjs_tool_tool_proto_init() {
 	}
 	file_nestjs_tool_tool_proto_msgTypes[3].OneofWrappers = []any{}
 	file_nestjs_tool_tool_proto_msgTypes[10].OneofWrappers = []any{}
-	file_nestjs_tool_tool_proto_msgTypes[11].OneofWrappers = []any{}
-	file_nestjs_tool_tool_proto_msgTypes[12].OneofWrappers = []any{}
-	file_nestjs_tool_tool_proto_msgTypes[13].OneofWrappers = []any{}
 	file_nestjs_tool_tool_proto_msgTypes[14].OneofWrappers = []any{}
+	file_nestjs_tool_tool_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nestjs_tool_tool_proto_rawDesc), len(file_nestjs_tool_tool_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

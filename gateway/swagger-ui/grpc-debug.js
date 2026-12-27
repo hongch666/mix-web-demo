@@ -37,6 +37,32 @@
     return String(serviceName || "").split(".")[0];
   }
 
+  // 把方法上的短类型名解析为带 package 的完整名。
+  // 各服务 proto 存在同名消息（如 spring.sqltools.GetTablesRequest 与 gozero.sqltools.GetTablesRequest），
+  // 直接 root.lookupType(短名) 会拿到其他 package 的同名类型，必须用绝对全名查找
+  function qualifiedTypeName(serviceFull, rawTypeName) {
+    if (!rawTypeName) {
+      return "";
+    }
+    var raw = String(rawTypeName).replace(/^\./, "");
+    if (raw.indexOf(".") >= 0) {
+      return raw;
+    }
+    var serviceName = String(serviceFull || "").replace(/^\./, "");
+    var parts = serviceName.split(".");
+    parts.pop();
+    var packageName = parts.join(".");
+    return packageName ? packageName + "." + raw : raw;
+  }
+
+  function resolveMethodType(serviceFull, method, resolvedKey, rawKey) {
+    var resolved = method ? method[resolvedKey] : null;
+    if (resolved && resolved.fullName) {
+      return String(resolved.fullName).replace(/^\./, "");
+    }
+    return qualifiedTypeName(serviceFull, method ? method[rawKey] : "");
+  }
+
   // 遍历 protobufjs Root 的命名空间树，收集全部 service 及其 RPC 方法
   function indexServices(protoRoot, protobufLib) {
     var list = [];
@@ -46,12 +72,23 @@
         var child = nested[name];
         var full = prefix ? prefix + "." + name : name;
         if (child && child.methods && !child.fields) {
+          var serviceFull = String(child.fullName || "." + full).replace(/^\./, "");
           var methods = Object.keys(child.methods).map(function (methodName) {
             var method = child.methods[methodName];
             return {
               name: methodName,
-              requestType: method.requestType,
-              responseType: method.responseType,
+              requestType: resolveMethodType(
+                serviceFull,
+                method,
+                "resolvedRequestType",
+                "requestType",
+              ),
+              responseType: resolveMethodType(
+                serviceFull,
+                method,
+                "resolvedResponseType",
+                "responseType",
+              ),
             };
           });
           methods.sort(function (a, b) {
@@ -116,6 +153,16 @@
     return result;
   }
 
+  // 真正的 oneof 组至少包含两个互斥字段；proto3 optional 在 protobufjs 中会生成单字段的合成 oneof（如 _table），
+  // 这类字段应照常生成默认值并在字段说明中展示，不应按 oneof 跳过
+  function isRealOneof(field) {
+    if (!field || !field.partOf || !field.partOf.oneof) {
+      return false;
+    }
+    var fields = field.partOf.fieldsArray;
+    return Array.isArray(fields) ? fields.length > 1 : true;
+  }
+
   function buildSampleValue(field, depth, protobufLib) {
     if (field.map) {
       return {};
@@ -148,7 +195,7 @@
     var out = {};
     depth = depth || 0;
     type.fieldsArray.forEach(function (field) {
-      if (field.partOf && field.partOf.oneof) {
+      if (isRealOneof(field)) {
         return;
       }
       if (field.repeated) {
@@ -168,7 +215,7 @@
           : field.type;
         var kind = field.repeated ? "repeated " : field.map ? "map<" + field.keyType + ", " : "";
         var suffix = field.map ? ">" : "";
-        var oneof = field.partOf && field.partOf.oneof ? "（oneof " + field.partOf.name + "）" : "";
+        var oneof = isRealOneof(field) ? "（oneof " + field.partOf.name + "）" : "";
         return field.name + " : " + kind + typeName + suffix + oneof;
       })
       .join("\n");

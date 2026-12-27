@@ -10,6 +10,10 @@ from app.internal.agents.permissions.toolScope import (
     enforce_sql_row_scope,
     log_scope_denial,
 )
+from app.internal.agents.tools.sqlToolSupport import (
+    normalize_sql_query_result,
+    normalize_sql_tables,
+)
 from app.internal.agents.tools.toolSchemas import SqlQueryInput, TableSchemaInput
 from app.internal.clients import NestjsClient
 
@@ -26,7 +30,9 @@ class NestjsSqlTool:
         """获取 NestJS 侧 MySQL 表结构"""
         try:
             table_param = table_name.strip() if table_name else None
-            result: Any = await self._client.get_tables(table_param)
+            result: list[dict[str, Any]] = normalize_sql_tables(
+                await self._client.get_tables(table_param)
+            )
             if not result:
                 return Messages.SQL_TOOL_NO_TABLE_SCHEMA
             return json.dumps(result, ensure_ascii=False, indent=2)
@@ -47,7 +53,9 @@ class NestjsSqlTool:
             if denial:
                 log_scope_denial("NestjsSqlTool", denial)
                 return denial
-            result: dict[str, Any] = await self._client.execute_query(query, params)
+            result: dict[str, Any] = normalize_sql_query_result(
+                await self._client.execute_query(query, params)
+            )
             return json.dumps(result, ensure_ascii=False, indent=2)
         except Exception as e:
             error_msg = Messages.SQL_TOOL_QUERY_FAILED("NestJS", e)

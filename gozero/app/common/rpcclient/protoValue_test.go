@@ -25,9 +25,9 @@ func TestProtoValueExecuteQueryRowCountAndListValueRoundTrip(t *testing.T) {
 	bigRowCount := int64(9007199254740993)
 	input := map[string]any{
 		"data": map[string]any{
-			"columns":  []string{"id", "name"},
-			"rowCount": bigRowCount,
-			"rows":     [][]string{{"1", "go"}, {"2", "grpc"}},
+			"columns":   []string{"id", "name"},
+			"row_count": bigRowCount,
+			"rows":      [][]string{{"1", "go"}, {"2", "grpc"}},
 		},
 	}
 	resp := &sqltoolspb.ExecuteQueryResponse{}
@@ -42,9 +42,9 @@ func TestProtoValueExecuteQueryRowCountAndListValueRoundTrip(t *testing.T) {
 func TestProtoValueWKTAndRowsContent(t *testing.T) {
 	input := map[string]any{
 		"data": map[string]any{
-			"columns":  []any{"id", "name"},
-			"rowCount": int64(2),
-			"rows":     []any{[]any{"1", "go"}, []any{"2", "grpc"}},
+			"columns":   []any{"id", "name"},
+			"row_count": int64(2),
+			"rows":      []any{[]any{"1", "go"}, []any{"2", "grpc"}},
 		},
 	}
 	resp := &sqltoolspb.ExecuteQueryResponse{}
@@ -60,18 +60,16 @@ func TestProtoValueWKTAndRowsContent(t *testing.T) {
 	out := ProtoToMap(resp)
 	dataMap, ok := out["data"].(map[string]any)
 	require.True(t, ok)
-	_, hasSnake := dataMap["row_count"]
-	assert.False(t, hasSnake, "输出 map 键必须使用 json_name rowCount")
-	_, ok = dataMap["rowCount"].(int64)
+	rowCountValue, ok := dataMap["row_count"].(int64)
 	assert.True(t, ok, "int64 标量转换后必须保持 int64 类型")
-	assert.Equal(t, int64(2), dataMap["rowCount"])
+	assert.Equal(t, int64(2), rowCountValue)
 	rows, ok := dataMap["rows"].([]any)
 	require.True(t, ok)
 	assert.Len(t, rows, 2)
 	row0 := rows[0].([]any)
 	assert.Equal(t, "go", row0[1])
 
-	// proto 字段名 row_count 作为输入键也应回退命中
+	// proto 字段名 row_count 作为输入键命中
 	byProtoName := &sqltoolspb.ExecuteQueryResponse{}
 	require.NoError(t, MapToProto(map[string]any{
 		"data": map[string]any{"row_count": 7},
@@ -96,19 +94,22 @@ func TestProtoValueLargeInt64PrecisionPreserved(t *testing.T) {
 	assert.Equal(t, largeID, decoded.ID)
 }
 
-func TestProtoValueMapStringStringAndOptionalPresence(t *testing.T) {
+func TestProtoValueMapValueAndOptionalPresence(t *testing.T) {
 	msg := &sqltoolspb.GozeroSqlToolsInternalQueryPostRequest{}
 	require.NoError(t, MapToProto(map[string]any{
 		"query":  "SELECT * FROM t WHERE a = :a",
-		"params": map[string]string{"a": "7", "b": "8"},
+		"params": map[string]any{"a": "7", "b": 8},
 	}, msg))
-	assert.Equal(t, map[string]string{"a": "7", "b": "8"}, msg.Params)
+	require.Len(t, msg.Params, 2)
+	assert.Equal(t, "7", msg.Params["a"].AsInterface())
+	assert.Equal(t, float64(8), msg.Params["b"].AsInterface())
 	out := ProtoToMap(msg)
 	paramsOut := out["params"].(map[string]any)
 	assert.Equal(t, "7", paramsOut["a"])
+	assert.Equal(t, int64(8), paramsOut["b"])
 
 	// optional string 指针 presence：显式空串与未设置区分
-	body := &sqltoolspb.GozeroSqlToolsInternalTablesGetRequest{}
+	body := &sqltoolspb.GetTablesRequest{}
 	require.NoError(t, MapToProto(map[string]any{"table": nil}, body))
 	assert.Nil(t, body.Table)
 	assert.NotContains(t, ProtoToMap(body), "table")
@@ -257,7 +258,7 @@ func TestProtoValueWellKnownTypesDirectFillAndErrors(t *testing.T) {
 	// 错误分支：类型不匹配与非 slice 传入 repeated 字段返回错误
 	require.Error(t, MapToProto(map[string]any{"params": "bad"}, &sqltoolspb.GozeroSqlToolsInternalQueryPostRequest{}))
 	require.Error(t, MapToProto(map[string]any{"columns": "bad"}, &sqltoolspb.ExecuteQueryData{}))
-	require.Error(t, MapToProto(map[string]any{"rowCount": "bad"}, &sqltoolspb.ExecuteQueryData{}))
+	require.Error(t, MapToProto(map[string]any{"row_count": "bad"}, &sqltoolspb.ExecuteQueryData{}))
 	assert.Nil(t, ProtoToMap(nil))
 	require.NoError(t, MapToProto(nil, nil))
 	var _ proto.Message = v

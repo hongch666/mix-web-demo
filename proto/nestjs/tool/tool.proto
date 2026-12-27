@@ -87,24 +87,36 @@ message AggregateMongoDto {
   repeated google.protobuf.Value pipeline = 3 [json_name = "pipeline"];
 }
 
-// SQL 查询结果
+// SQL 查询结果，包含列名、行值与返回行数
 message ExecuteSqlQueryData {
-  // 列名
+  // 结果列名，顺序与每行值的顺序一致
   repeated string columns = 1 [json_name = "columns"];
-  // 行数
-  optional double row_count = 2 [json_name = "row_count"];
-  // 行数据
+  // 返回行数，空结果为 0
+  int64 row_count = 2 [json_name = "row_count"];
+  // 结果行，每行按列顺序排列
   repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
 }
 
-// 列表项
+// 表结构信息，包含表名、行数与列信息
 message GetSqlTablesDataItem {
-  // 列定义
-  repeated google.protobuf.Value columns = 1 [json_name = "columns"];
-  // 数据行数
-  optional double row_count = 2 [json_name = "row_count"];
+  // 列信息，按表列顺序排列；每项包含 name（列名）、type（列类型）、key（键类型，如 PRI，无则为空字符串）、comment（列注释，无则为空字符串）
+  repeated GetSqlTablesDataItemColumnsItem columns = 1 [json_name = "columns"];
+  // 表行数，无法统计时为 -1
+  int64 row_count = 2 [json_name = "row_count"];
   // 表名
-  optional string table = 3 [json_name = "table"];
+  string table = 3 [json_name = "table"];
+}
+
+// 列信息，包含 name、type、key、comment
+message GetSqlTablesDataItemColumnsItem {
+  // 列注释，无则为空字符串
+  string comment = 1 [json_name = "comment"];
+  // 键类型，如 PRI，无则为空字符串
+  string key = 2 [json_name = "key"];
+  // 列名
+  string name = 3 [json_name = "name"];
+  // 列类型
+  string type = 4 [json_name = "type"];
 }
 
 // 列表项
@@ -129,8 +141,8 @@ message QueryMongoDto {
 
 // SqlQueryDto 契约结构
 message SqlQueryDto {
-  // 参数键值对
+  // 参数键值对，值可为字符串、数字、布尔或 null
   map<string, google.protobuf.Value> params = 1 [json_name = "params"];
-  // 参数化SQL（使用 :paramName 占位符）
+  // 参数化SQL（使用 :paramName 占位符），只读 SELECT 语句且必须包含 LIMIT（上限 100）
   string query = 2 [json_name = "query"];
 }

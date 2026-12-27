@@ -15,8 +15,8 @@ func TestSqlToolsQueryValidationRejectsUnsafeSQL(t *testing.T) {
 // 验证命名参数按出现顺序替换为占位符
 func TestReplaceNamedParamsKeepsArgumentOrder(t *testing.T) {
 	logic := &SqlToolsQueryLogic{}
-	query, args := logic.replaceNamedParams("SELECT * FROM articles WHERE id=:id AND title=:title LIMIT 10", map[string]string{"id": "1", "title": "Go"})
-	if query != "SELECT * FROM articles WHERE id=? AND title=? LIMIT 10" || len(args) != 2 || args[0] != "1" || args[1] != "Go" {
+	query, args := logic.replaceNamedParams("SELECT * FROM articles WHERE id=:id AND title=:title LIMIT 10", map[string]interface{}{"id": 1, "title": "Go"})
+	if query != "SELECT * FROM articles WHERE id=? AND title=? LIMIT 10" || len(args) != 2 || args[0] != 1 || args[1] != "Go" {
 		t.Fatalf("参数替换结果不正确: %q %#v", query, args)
 	}
 }

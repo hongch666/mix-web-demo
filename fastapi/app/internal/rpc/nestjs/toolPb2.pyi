@@ -81,19 +81,31 @@ class ExecuteSqlQueryData(_message.Message):
     ROW_COUNT_FIELD_NUMBER: _ClassVar[int]
     ROWS_FIELD_NUMBER: _ClassVar[int]
     columns: _containers.RepeatedScalarFieldContainer[str]
-    row_count: float
+    row_count: int
     rows: _containers.RepeatedCompositeFieldContainer[_struct_pb2.ListValue]
-    def __init__(self, columns: _Optional[_Iterable[str]] = ..., row_count: _Optional[float] = ..., rows: _Optional[_Iterable[_Union[_struct_pb2.ListValue, _Mapping]]] = ...) -> None: ...
+    def __init__(self, columns: _Optional[_Iterable[str]] = ..., row_count: _Optional[int] = ..., rows: _Optional[_Iterable[_Union[_struct_pb2.ListValue, _Mapping]]] = ...) -> None: ...
 
 class GetSqlTablesDataItem(_message.Message):
     __slots__ = ()
     COLUMNS_FIELD_NUMBER: _ClassVar[int]
     ROW_COUNT_FIELD_NUMBER: _ClassVar[int]
     TABLE_FIELD_NUMBER: _ClassVar[int]
-    columns: _containers.RepeatedCompositeFieldContainer[_struct_pb2.Value]
-    row_count: float
+    columns: _containers.RepeatedCompositeFieldContainer[GetSqlTablesDataItemColumnsItem]
+    row_count: int
     table: str
-    def __init__(self, columns: _Optional[_Iterable[_Union[_struct_pb2.Value, _Mapping]]] = ..., row_count: _Optional[float] = ..., table: _Optional[str] = ...) -> None: ...
+    def __init__(self, columns: _Optional[_Iterable[_Union[GetSqlTablesDataItemColumnsItem, _Mapping]]] = ..., row_count: _Optional[int] = ..., table: _Optional[str] = ...) -> None: ...
+
+class GetSqlTablesDataItemColumnsItem(_message.Message):
+    __slots__ = ()
+    COMMENT_FIELD_NUMBER: _ClassVar[int]
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    comment: str
+    key: str
+    name: str
+    type: str
+    def __init__(self, comment: _Optional[str] = ..., key: _Optional[str] = ..., name: _Optional[str] = ..., type: _Optional[str] = ...) -> None: ...
 
 class ListMongodbCollectionsDataItem(_message.Message):
     __slots__ = ()

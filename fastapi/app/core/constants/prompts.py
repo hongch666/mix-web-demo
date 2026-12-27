@@ -211,7 +211,8 @@ class Prompts:
 
     # ===== MongoDB 日志工具描述 =====
 
-    MONGODB_LIST_COLLECTIONS_TOOL_DESC: str = """列出 MongoDB 日志数据库中的所有 collection 及其基本信息。
+    MONGODB_LIST_COLLECTIONS_TOOL_DESC: str = """列出 MongoDB 日志数据库中允许查询的 collection 及其基本信息。
+    可查集合: apilogs (接口调用日志)、articlelogs (文章行为日志)、logdeletions (日志删除墓碑)
     返回每个 collection 的记录数和样本字段，帮助确认可查询的数据集合。
     参数格式: 无参数。
     使用场景: 用户需要先了解日志库里有哪些 collection 以及大致字段结构时使用。
@@ -219,25 +220,27 @@ class Prompts:
     """列出 MongoDB 集合工具的说明"""
 
     MONGODB_QUERY_TOOL_DESC: str = """MongoDB 日志查询工具，仅用于查询日志相关 collection 的原始记录。
+    可查集合: apilogs (接口调用日志)、articlelogs (文章行为日志)、logdeletions (日志删除墓碑)
     参数按字段类型直接传值，不要把整个参数拼成一个字符串:
     collection_name 是字符串, filter_dict 是对象, limit 是整数。
-    参数示例: {"collection_name": "api_logs", "filter_dict": {"response_time": {"$gt": 200}}, "limit": 10}
-    使用场景: 已明确 collection 后，按条件查询 API 日志、错误日志、操作日志等数据时使用。
+    参数示例: {"collection_name": "apilogs", "filter_dict": {"responseTime": {"$gt": 200}}, "limit": 10}
+    使用场景: 已明确 collection 后，按条件查询 API 日志、文章行为日志、日志删除记录等数据时使用。
     limit 只表示本次最多返回多少条记录，是返回条数上限而不是过滤条件，取值受服务端上限约束。
     耗时、状态码、时间范围、用户范围这类阈值条件必须写入 filter_dict，
-    例如统计耗时超过 200 毫秒的接口要用 {"response_time": {"$gt": 200}}，不能靠放大 limit 实现。
+    例如统计耗时超过 200 毫秒的接口要用 {"responseTime": {"$gt": 200}}，不能靠放大 limit 实现。
     需要计数、分组、排序、取 TOP 这类聚合统计时改用 aggregate_mongodb 工具，本工具只返回原始样本。
-    logdeletions 是删除墓碑集合，只服务数仓删除传播，不在本工具的可查范围内。
+    logdeletions 是日志删除墓碑集合，记录被删除日志的类型与事件标识（不含日志正文）。
     """
     """MongoDB 日志查询工具的说明"""
 
     MONGODB_AGGREGATE_TOOL_DESC: str = """MongoDB 日志聚合查询工具，用于日志的统计、分组、排序与阈值分析。
+    可查集合: apilogs (接口调用日志)、articlelogs (文章行为日志)、logdeletions (日志删除墓碑)
     参数按字段类型直接传值，不要把整个参数拼成一个字符串:
     collection_name 是字符串, pipeline 是数组, limit 是整数。
     pipeline 的每一项必须是「只包含一个阶段操作符的对象」, 不能只是操作符名字符串, 允许的阶段:
     $match 过滤、$project 裁剪字段、$addFields 新增派生字段、$group 分组统计、
     $sort 排序、$limit 截断、$count 计数、$unwind 展开数组字段。
-    参数示例: {"collection_name": "api_logs", "pipeline": [{"$match": {"response_time": {"$gt": 200}}}, {"$group": {"_id": "$path", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}], "limit": 20}
+    参数示例: {"collection_name": "apilogs", "pipeline": [{"$match": {"responseTime": {"$gt": 200}}}, {"$group": {"_id": "$apiPath", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}], "limit": 20}
     使用场景:
         * 统计满足条件的记录数量, 例如 $match 后接 {"$count": "total"}
         * 按接口路径、状态码、用户等维度分组计数或求平均耗时
@@ -259,7 +262,8 @@ class Prompts:
            ai_call (AI调用记录)、ai_user_config (AI用户模型配置)、
            mcp_server_config (MCP服务配置)
     安全限制: mcp_server_config 仅返回非敏感字段，env_json、headers_json、args_json 三个私密字段不会出现在表结构中。
-    参数格式: 表名(字符串)，如 'ai_history'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'ai_history'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询AI对话、AI调用记录、模型配置、MCP服务配置前，先了解表结构。
     """
     """FastAPI 数据库表结构工具的说明"""
@@ -271,7 +275,8 @@ class Prompts:
     禁止使用 * 或 别名.* 通配符（COUNT(*) 除外），必须显式列出非敏感字段。
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM ai_history WHERE user_id = :uid LIMIT 10", params={"uid": 123}
     使用场景: 查询AI对话历史、AI调用记录、模型配置、MCP服务配置（不含私密字段）。
     """
@@ -284,7 +289,8 @@ class Prompts:
            category(分类), sub_category(子分类), category_reference(权威参考文本),
            articles(文章), authorization(第三方账号绑定), notification_outbox(通知事件),
            sync_event_outbox(同步事件)
-    参数格式: 表名(字符串)，如 'comments'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'comments'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询用户信息、排行榜、分类统计、互动数据、文章与同步事件前，先了解表结构。
     """
     """Spring 业务库表结构工具的说明"""
@@ -296,7 +302,8 @@ class Prompts:
            sync_event_outbox(同步事件)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM comments WHERE user_id = :uid LIMIT 10", params={"uid": 123}
     使用场景: 查询用户信息、排行榜、分类统计、互动数据、文章与同步事件。
     """
@@ -307,7 +314,8 @@ class Prompts:
     NESTJS_SQL_TABLE_TOOL_DESC: str = """获取 NestJS 服务的 MySQL 设置数据库表结构信息。
     可查表: user_table_settings(用户表格列设置), oss_object(OSS对象账本),
            download(下载审计), oauth2(OAuth2回调审计), task(任务执行记录), verification_code(验证码发送记录)
-    参数格式: 表名(字符串)，如 'user_table_settings'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'user_table_settings'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询用户自定义表格列配置、OSS 上传账本、下载/OAuth2/任务/验证码审计前，先了解表结构。
     """
     """NestJS 日志库表结构工具的说明"""
@@ -317,7 +325,8 @@ class Prompts:
            download(下载审计), oauth2(OAuth2回调审计), task(任务执行记录), verification_code(验证码发送记录)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM oss_object WHERE prefix_type = :prefix LIMIT 10", params={"prefix": "pic"}
     oss_object 没有 user_id 列，按上传者过滤要用 uploader_user_id，按来源过滤用 source，
     按前缀类型过滤用 prefix_type，按时间过滤用 create_at 或 update_at。
@@ -330,7 +339,8 @@ class Prompts:
     GOZERO_SQL_TABLE_TOOL_DESC: str = """获取 GoZero 服务的 MySQL 消息数据库表结构信息。
     可查表: chat_messages(聊天消息), user_notifications(用户通知),
            realtime_connections(实时连接审计), realtime_user_cursors(实时消息游标)
-    参数格式: 表名(字符串)，如 'chat_messages'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'chat_messages'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询聊天记录、用户通知、实时连接审计前，先了解表结构。
     """
     """GoZero 信息库表结构工具的说明"""
@@ -340,7 +350,8 @@ class Prompts:
            realtime_connections(实时连接审计), realtime_user_cursors(实时消息游标)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM chat_messages WHERE sender_id = :sid LIMIT 10", params={"sid": "u123"}
     使用场景: 查询聊天记录、用户通知、实时连接审计、消息游标统计。
     """

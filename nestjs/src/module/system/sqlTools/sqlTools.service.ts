@@ -4,6 +4,8 @@ import { ErrorIds, HttpCode, Messages, SqlTools } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
 import { DataSource } from "typeorm";
 
+import { SqlColumnInfo, TableInfo } from "./sqlTools.interface";
+
 const TABLE_WHITELIST = new Set<string>(SqlTools.TABLE_WHITELIST);
 const ALLOWED_PREFIXES = SqlTools.ALLOWED_PREFIXES;
 const MAX_LIMIT = SqlTools.MAX_LIMIT;
@@ -26,12 +28,16 @@ function createNamedParamRegex(): RegExp {
 }
 
 /**
- * 白名单表信息结构，含表名与行数
+ * 把数据库列元数据值转换为字符串，非标量统一返回空字符串
  */
-interface TableInfo {
-  table: string;
-  rowCount?: number;
-  columns?: unknown[];
+function columnText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "";
 }
 
 /**
@@ -46,8 +52,8 @@ export class SqlToolsService {
    * 获取表结构信息
    * @param table 表名，为空则返回所有白名单表
    */
-  async getTables(table?: string): Promise<unknown> {
-    if (table) {
+  async getTables(table?: string): Promise<TableInfo[]> {
+    if (table && table.trim()) {
       return this.getSingleTableSchema(table.trim());
     }
     return this.getAllTableSchemas();
@@ -196,7 +202,7 @@ export class SqlToolsService {
   /**
    * 获取单个表结构
    */
-  private async getSingleTableSchema(tableName: string): Promise<unknown> {
+  private async getSingleTableSchema(tableName: string): Promise<TableInfo[]> {
     if (!TABLE_WHITELIST.has(tableName)) {
       throw new BusinessException(
         Messages.SQL_PROXY_TABLE_NOT_ALLOWED(tableName),
@@ -206,16 +212,11 @@ export class SqlToolsService {
     }
 
     try {
-      const columns = await this.dataSource.query(
-        SqlTools.SHOW_COLUMNS_SQL(tableName),
-      );
-      const columnList = columns.map((col: Record<string, unknown>) => ({
-        name: col.Field,
-        type: col.Type,
-        key: col.Key,
-        comment: col.Comment ?? "",
-      }));
-      return { table: tableName, columns: columnList };
+      const [columns, rowCount] = await Promise.all([
+        this.describeTableColumns(tableName),
+        this.countTableRows(tableName),
+      ]);
+      return [{ table: tableName, rowCount, columns }];
     } catch (e) {
       throw new BusinessException(
         Messages.SQL_PROXY_TABLE_SCHEMA_FAILED((e as Error).message),
@@ -226,24 +227,56 @@ export class SqlToolsService {
   }
 
   /**
-   * 获取所有白名单表基本信息和行数，并行执行所有 COUNT 查询
+   * 获取所有白名单表的行数与列信息，单表部分失败时降级为 -1 与空列表
    */
   private async getAllTableSchemas(): Promise<TableInfo[]> {
     const tableNames: string[] = Array.from(TABLE_WHITELIST);
     const results = await Promise.allSettled(
       tableNames.map(async (tableName) => {
-        const [row] = await this.dataSource.query(
-          SqlTools.COUNT_ROWS_SQL(tableName),
-        );
-        const rowCount = row && typeof row.cnt === "number" ? row.cnt : -1;
-        return { table: tableName, rowCount };
+        const [columns, rowCount] = await Promise.all([
+          this.describeTableColumns(tableName).catch((): SqlColumnInfo[] => []),
+          this.countTableRows(tableName),
+        ]);
+        return { table: tableName, rowCount, columns };
       }),
     );
     return results.map(
       (r, i): TableInfo =>
         r.status === "fulfilled"
           ? r.value
-          : { table: tableNames[i]!, rowCount: -1 },
+          : { table: tableNames[i]!, rowCount: -1, columns: [] },
     );
+  }
+
+  /**
+   * 查询单张白名单表的列信息，字段空值统一转为空字符串
+   */
+  private async describeTableColumns(
+    tableName: string,
+  ): Promise<SqlColumnInfo[]> {
+    const columns = await this.dataSource.query(
+      SqlTools.SHOW_COLUMNS_SQL(tableName),
+    );
+    return (columns as Record<string, unknown>[]).map((col) => ({
+      name: columnText(col.Field),
+      type: columnText(col.Type),
+      key: columnText(col.Key),
+      comment: columnText(col.Comment),
+    }));
+  }
+
+  /**
+   * 统计单张白名单表行数，查询失败时降级为 -1
+   */
+  private async countTableRows(tableName: string): Promise<number> {
+    try {
+      const [row] = await this.dataSource.query(
+        SqlTools.COUNT_ROWS_SQL(tableName),
+      );
+      const count = row && row.cnt !== undefined ? Number(row.cnt) : NaN;
+      return Number.isFinite(count) ? count : -1;
+    } catch {
+      return -1;
+    }
   }
 }

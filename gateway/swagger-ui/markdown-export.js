@@ -639,6 +639,30 @@
     fastapi: "FastAPI 服务",
   };
 
+  // 把方法上的短类型名解析为带 package 的完整名（不同服务存在同名消息，不能按短名全局查找）
+  function qualifiedTypeName(serviceFull, rawTypeName) {
+    if (!rawTypeName) {
+      return "";
+    }
+    var raw = String(rawTypeName).replace(/^\./, "");
+    if (raw.indexOf(".") >= 0) {
+      return raw;
+    }
+    var serviceName = String(serviceFull || "").replace(/^\./, "");
+    var parts = serviceName.split(".");
+    parts.pop();
+    var packageName = parts.join(".");
+    return packageName ? packageName + "." + raw : raw;
+  }
+
+  function resolveMethodType(serviceFull, method, resolvedKey, rawKey) {
+    var resolved = method ? method[resolvedKey] : null;
+    if (resolved && resolved.fullName) {
+      return String(resolved.fullName).replace(/^\./, "");
+    }
+    return qualifiedTypeName(serviceFull, method ? method[rawKey] : "");
+  }
+
   function collectGrpcServices(grpcRoot) {
     var list = [];
     function collect(ns, prefix) {
@@ -647,12 +671,23 @@
         var child = nested[name];
         var full = prefix ? prefix + "." + name : name;
         if (child && child.methods && !child.fields) {
+          var serviceFull = String(child.fullName || "." + full).replace(/^\./, "");
           var methods = Object.keys(child.methods).map(function (methodName) {
             var method = child.methods[methodName];
             return {
               name: methodName,
-              requestType: method.requestType,
-              responseType: method.responseType,
+              requestType: resolveMethodType(
+                serviceFull,
+                method,
+                "resolvedRequestType",
+                "requestType",
+              ),
+              responseType: resolveMethodType(
+                serviceFull,
+                method,
+                "resolvedResponseType",
+                "responseType",
+              ),
             };
           });
           methods.sort(function (a, b) {
@@ -671,6 +706,15 @@
     return list;
   }
 
+  // proto3 optional 在 protobufjs 中会生成单字段合成 oneof（如 _table），只对真正的多字段 oneof 标注
+  function isRealOneof(field) {
+    if (!field || !field.partOf || !field.partOf.oneof) {
+      return false;
+    }
+    var fields = field.partOf.fieldsArray;
+    return Array.isArray(fields) ? fields.length > 1 : true;
+  }
+
   function renderProtoFields(type) {
     var rows = type.fieldsArray.map(function (field) {
       var typeName = field.resolvedType
@@ -678,7 +722,7 @@
         : field.type || "unknown";
       var kind = field.repeated ? "repeated " : field.map ? "map<" + field.keyType + ", " : "";
       var suffix = field.map ? ">" : "";
-      var extra = field.partOf && field.partOf.oneof ? "oneof " + field.partOf.name : "-";
+      var extra = isRealOneof(field) ? "oneof " + field.partOf.name : "-";
       return ["`" + field.name + "`", "`" + kind + typeName + suffix + "`", extra];
     });
     return table(["字段", "类型", "备注"], rows);

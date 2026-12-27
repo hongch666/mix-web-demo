@@ -16,8 +16,8 @@ service SqlToolsInternalService {
 
 // GetTables 强类型请求参数（GET /sql-tools/internal/tables）
 message GetTablesRequest {
-  // 原 HTTP JSON 请求体对应的强类型消息
-  GozeroSqlToolsInternalTablesGetRequest body = 1 [json_name = "body"];
+  // 表名，可选；不传则返回白名单内全部表
+  optional string table = 2 [json_name = "table"];
 }
 
 // ExecuteQuery 强类型请求参数（POST /sql-tools/internal/query）
@@ -40,27 +40,29 @@ message ExecuteQueryResponse {
 
 // 查询结果
 message ExecuteQueryData {
-  // 结果列名
+  // 结果列名，顺序与每行值的顺序一致
   repeated string columns = 1 [json_name = "columns"];
-  // 返回行数
-  int64 row_count = 2 [json_name = "rowCount"];
+  // 返回行数，空结果为 0
+  int64 row_count = 2 [json_name = "row_count"];
   // 结果行，每行按列顺序排列
   repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
 }
 
 // GetTablesDataItem 内联对象结构
 message GetTablesDataItem {
-  // 列信息
+  // 列信息，按表列顺序排列
   repeated GetTablesDataItemColumnsItem columns = 1 [json_name = "columns"];
   // 表名
   string table = 2 [json_name = "table"];
+  // 表行数，无法统计时为 -1
+  int64 row_count = 3 [json_name = "row_count"];
 }
 
 // GetTablesDataItemColumnsItem 内联对象结构
 message GetTablesDataItemColumnsItem {
-  // 列注释
+  // 列注释，无则为空字符串
   string comment = 1 [json_name = "comment"];
-  // 键类型，如 PRI
+  // 键类型，如 PRI，无则为空字符串
   string key = 2 [json_name = "key"];
   // 列名
   string name = 3 [json_name = "name"];
@@ -70,14 +72,8 @@ message GetTablesDataItemColumnsItem {
 
 // GozeroSqlToolsInternalQueryPostRequest 契约结构
 message GozeroSqlToolsInternalQueryPostRequest {
-  // 占位符参数，key 为参数名
-  map<string, string> params = 1 [json_name = "params"];
-  // 只读 SQL，须使用参数占位符
+  // 命名参数键值对，值可为字符串、数字、布尔或 null
+  map<string, google.protobuf.Value> params = 1 [json_name = "params"];
+  // 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
   string query = 2 [json_name = "query"];
-}
-
-// GozeroSqlToolsInternalTablesGetRequest 契约结构
-message GozeroSqlToolsInternalTablesGetRequest {
-  // 表名，可选；不传则返回白名单内全部表
-  optional string table = 1 [json_name = "table"];
 }

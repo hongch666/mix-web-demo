@@ -18,17 +18,19 @@ class TableSchemaInput(BaseModel):
 
     table_name: str = Field(
         default="",
-        description="表名，留空则返回所有白名单表",
+        description="表名，留空则返回所有白名单表的结构（含行数与列信息），指定表名返回该表结构",
     )
 
 
 class SqlQueryInput(BaseModel):
     """SQL 查询工具的参数模型，包含 SQL 语句与可选参数字典"""
 
-    query: str = Field(description="完整的只读 SQL 查询语句")
+    query: str = Field(
+        description="完整的只读 SQL 查询语句，使用 :paramName 占位符并必须包含 LIMIT（上限 100）"
+    )
     params: JsonObjectArgument = Field(
         default_factory=dict,
-        description="参数化查询参数，对象形式的键值对，不要写成字符串",
+        description="参数化查询参数，对象形式的键值对，值可为字符串、数字、布尔或 null，不要写成字符串",
     )
 
 

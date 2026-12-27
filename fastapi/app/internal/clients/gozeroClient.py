@@ -26,7 +26,8 @@ class GozeroClient:
                 self.SERVICE_NAME,
                 "/gozero.sqltools.SqlToolsInternalService/GetTables",
                 build_request(
-                    gozero_sqltools_pb.GetTablesRequest, body={"table": table}
+                    gozero_sqltools_pb.GetTablesRequest,
+                    {"table": table} if table else None,
                 ),
                 idempotent=True,
                 fallback_http=partial(self._get_tables_http, table),

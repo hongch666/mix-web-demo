@@ -11,8 +11,11 @@ import (
 
 type fakeSqlToolsModel struct {
 	schemas   map[string][]constants.SqlToolsColumnInfo
+	rowCounts map[string]int64
+	countErr  error
 	err       error
 	gotTables []string
+	gotCounts []string
 }
 
 // GetTableSchemas 记录查询表名并返回预置表结构或错误
@@ -27,6 +30,18 @@ func (f *fakeSqlToolsModel) GetTableSchemas(_ context.Context, tableNames []stri
 	return f.schemas, nil
 }
 
+// CountRows 记录统计表名并返回预置表行数或错误
+func (f *fakeSqlToolsModel) CountRows(_ context.Context, tableNames []string) (map[string]int64, error) {
+	f.gotCounts = append([]string(nil), tableNames...)
+	if f.countErr != nil {
+		return nil, f.countErr
+	}
+	if f.rowCounts == nil {
+		return map[string]int64{}, nil
+	}
+	return f.rowCounts, nil
+}
+
 // 验证单表结构从模型动态读取并忽略表名大小写
 func TestGetSingleTableSchemaUsesDynamicSchemaModel(t *testing.T) {
 	model := &fakeSqlToolsModel{
@@ -36,6 +51,7 @@ func TestGetSingleTableSchemaUsesDynamicSchemaModel(t *testing.T) {
 				{Name: "receiver_seq", Type: "bigint unsigned", Comment: "接收者聊天补发序号"},
 			},
 		},
+		rowCounts: map[string]int64{"chat_messages": 7},
 	}
 	logic := &SqlToolsGetTablesLogic{schemaModel: model}
 
@@ -43,11 +59,17 @@ func TestGetSingleTableSchemaUsesDynamicSchemaModel(t *testing.T) {
 	if err != nil || len(resp.Data) != 1 || resp.Data[0].Table != "chat_messages" {
 		t.Fatalf("单表结构结果不正确: %+v, %v", resp, err)
 	}
+	if resp.Data[0].RowCount != 7 {
+		t.Fatalf("单表行数不正确: %+v", resp.Data[0])
+	}
 	if len(resp.Data[0].Columns) != 2 || resp.Data[0].Columns[0].Name != "client_msg_id" {
 		t.Fatalf("动态表结构列不正确: %+v", resp.Data[0].Columns)
 	}
 	if len(model.gotTables) != 1 || model.gotTables[0] != "chat_messages" {
 		t.Fatalf("模型查询表名不正确: %v", model.gotTables)
+	}
+	if len(model.gotCounts) != 1 || model.gotCounts[0] != "chat_messages" {
+		t.Fatalf("模型统计表名不正确: %v", model.gotCounts)
 	}
 }
 
@@ -59,9 +81,11 @@ func TestGetSingleTableSchemaRejectsForbiddenTable(t *testing.T) {
 	}
 }
 
-// 验证全部表结构按白名单表名排序返回
+// 验证全部表结构按白名单表名排序返回且包含行数与列信息
 func TestSqlToolsGetTablesReturnsSortedWhitelist(t *testing.T) {
-	logic := &SqlToolsGetTablesLogic{schemaModel: &fakeSqlToolsModel{}}
+	logic := &SqlToolsGetTablesLogic{schemaModel: &fakeSqlToolsModel{
+		rowCounts: map[string]int64{"chat_messages": 3},
+	}}
 	resp, err := logic.SqlToolsGetTables(&types.SqlToolsGetTablesReq{})
 	if err != nil {
 		t.Fatalf("查询全部表结构失败: %v", err)
@@ -74,6 +98,24 @@ func TestSqlToolsGetTablesReturnsSortedWhitelist(t *testing.T) {
 		if resp.Data[i].Table != want {
 			t.Fatalf("第 %d 个表名应为 %s，实际 %s", i, want, resp.Data[i].Table)
 		}
+		if resp.Data[i].Columns == nil {
+			t.Fatalf("第 %d 个表列信息不应为 nil", i)
+		}
+	}
+	if resp.Data[0].RowCount != 3 {
+		t.Fatalf("chat_messages 行数应为 3，实际 %d", resp.Data[0].RowCount)
+	}
+}
+
+// 验证行数统计失败时降级为 -1 且仍返回表结构
+func TestSqlToolsGetTablesDegradesRowCountFailure(t *testing.T) {
+	logic := &SqlToolsGetTablesLogic{schemaModel: &fakeSqlToolsModel{countErr: errors.New("count down")}}
+	resp, err := logic.SqlToolsGetTables(&types.SqlToolsGetTablesReq{Table: "chat_messages"})
+	if err != nil {
+		t.Fatalf("行数统计失败不应阻断表结构查询: %v", err)
+	}
+	if len(resp.Data) != 1 || resp.Data[0].RowCount != -1 {
+		t.Fatalf("行数统计失败应返回 -1: %+v", resp.Data)
 	}
 }
 

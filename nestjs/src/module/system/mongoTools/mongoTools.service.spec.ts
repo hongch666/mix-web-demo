@@ -437,4 +437,17 @@ describe("MongoToolsService 聚合参数校验", () => {
       ).resolveStageLimit("abc", 10),
     ).toThrow(Messages.MONGO_AGGREGATE_STAGE_VALUE_INVALID_MSG("$limit"));
   });
+
+  // 验证日志删除墓碑集合已纳入白名单并可查询
+  it("query 允许查询 logdeletions 墓碑集合", async () => {
+    const { connection, find } = createFindConnection([
+      { _id: "1", logType: "api", eventId: "e1" },
+    ]);
+    const service = new MongoToolsService(connection);
+
+    const result = await service.query("logdeletions", { logType: "api" }, 5);
+
+    expect(find).toHaveBeenCalledWith({ logType: "api" });
+    expect(result).toEqual([{ _id: "1", logType: "api", eventId: "e1" }]);
+  });
 });

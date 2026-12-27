@@ -291,6 +291,9 @@ def add_chinese_tags_to_dict(swagger_data):
     # 修正 SSE 长连接接口的响应声明
     fix_streaming_endpoints(swagger_data)
 
+    # GET 操作的 requestBody 对象属性迁移为 query 参数并移除 requestBody（HTTP 与 gRPC 契约统一）
+    move_get_request_body_to_query_parameters(swagger_data)
+
     # goctl 只根据 returns 生成 data 的 schema，实际 handler 模板会通过
     # utils.Success/Error 统一包装为 {code, msg, data}，这里补齐文档外壳
     wrap_unified_responses(swagger_data)
@@ -324,6 +327,90 @@ def add_chinese_tags_to_dict(swagger_data):
     mark_nullable_properties(swagger_data)
 
     return swagger_data, websocket_endpoints
+
+
+def _schema_ref_used(node, schema_name):
+    """递归判断节点内部是否引用了指定组件 schema"""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.endswith(f"/{schema_name}"):
+            return True
+        return any(_schema_ref_used(value, schema_name) for value in node.values())
+    if isinstance(node, list):
+        return any(_schema_ref_used(item, schema_name) for item in node)
+    return False
+
+
+def _drop_schema_if_unused(swagger_data, schema_name, schemas):
+    """组件 schema 不再被路径或其他模型引用时移除，避免产生孤儿模型"""
+    if _schema_ref_used(swagger_data.get("paths") or {}, schema_name):
+        return
+    for other_name, other_schema in schemas.items():
+        if other_name == schema_name:
+            continue
+        if _schema_ref_used(other_schema, schema_name):
+            return
+    schemas.pop(schema_name, None)
+
+
+def move_get_request_body_to_query_parameters(swagger_data):
+    """把 GET 操作的 requestBody 对象属性迁移为 query 参数并移除 requestBody
+
+    goctl 会把 GET 请求参数模型生成成 requestBody，OpenAPI 表达不准确且会让 proto 多出
+    body 包装；迁移为 query 参数并清理不再引用的请求体模型，使 HTTP 与 gRPC 契约一致
+    """
+    paths = swagger_data.get("paths")
+    components = swagger_data.get("components") or {}
+    schemas = components.get("schemas") if isinstance(components, dict) else {}
+    if not isinstance(paths, dict):
+        return
+    removed_schema_names: set[str] = set()
+    for path_item in paths.values():
+        if not isinstance(path_item, dict):
+            continue
+        for method, operation in path_item.items():
+            if method.lower() != "get" or not isinstance(operation, dict):
+                continue
+            request_body = operation.get("requestBody")
+            if not isinstance(request_body, dict):
+                continue
+            media = (request_body.get("content") or {}).get("application/json") or {}
+            schema = media.get("schema")
+            if not isinstance(schema, dict):
+                continue
+            ref_name = None
+            if "$ref" in schema and isinstance(schemas, dict):
+                ref_name = str(schema["$ref"]).split("/")[-1]
+                schema = schemas.get(ref_name) or {}
+            properties = schema.get("properties") if isinstance(schema, dict) else None
+            if not isinstance(properties, dict) or not properties:
+                continue
+            parameters = operation.setdefault("parameters", [])
+            existing_names = {
+                str(item.get("name"))
+                for item in parameters
+                if isinstance(item, dict) and item.get("in") == "query"
+            }
+            required_names = set(schema.get("required") or [])
+            for name, prop in properties.items():
+                if name in existing_names or not isinstance(prop, dict):
+                    continue
+                query_schema = {k: v for k, v in prop.items() if k != "description"}
+                parameter = {
+                    "name": name,
+                    "in": "query",
+                    "required": name in required_names,
+                    "schema": query_schema or {"type": "string"},
+                }
+                if prop.get("description"):
+                    parameter["description"] = prop["description"]
+                parameters.append(parameter)
+            operation.pop("requestBody", None)
+            if ref_name:
+                removed_schema_names.add(ref_name)
+    if isinstance(schemas, dict):
+        for schema_name in sorted(removed_schema_names):
+            _drop_schema_if_unused(swagger_data, schema_name, schemas)
 
 
 def wrap_unified_responses(swagger_data):
