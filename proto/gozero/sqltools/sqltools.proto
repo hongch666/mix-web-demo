@@ -16,8 +16,6 @@ service SqlToolsInternalService {
 
 // GetTables 强类型请求参数（GET /sql-tools/internal/tables）
 message GetTablesRequest {
-  // 原 HTTP JSON 请求体对应的强类型消息
-  GozeroSqlToolsInternalTablesGetRequest body = 1 [json_name = "body"];
   // 表名，可选；不传则返回白名单内全部表
   optional string table = 2 [json_name = "table"];
 }
@@ -45,7 +43,7 @@ message ExecuteQueryData {
   // 结果列名，顺序与每行值的顺序一致
   repeated string columns = 1 [json_name = "columns"];
   // 返回行数，空结果为 0
-  int64 row_count = 2 [json_name = "rowCount"];
+  int64 row_count = 2 [json_name = "row_count"];
   // 结果行，每行按列顺序排列
   repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
 }
@@ -75,13 +73,7 @@ message GetTablesDataItemColumnsItem {
 // GozeroSqlToolsInternalQueryPostRequest 契约结构
 message GozeroSqlToolsInternalQueryPostRequest {
   // 命名参数键值对，值可为字符串、数字、布尔或 null
-  map<string, string> params = 1 [json_name = "params"];
+  map<string, google.protobuf.Value> params = 1 [json_name = "params"];
   // 只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）
   string query = 2 [json_name = "query"];
-}
-
-// GozeroSqlToolsInternalTablesGetRequest 契约结构
-message GozeroSqlToolsInternalTablesGetRequest {
-  // 表名，可选；不传则返回白名单内全部表
-  optional string table = 1 [json_name = "table"];
 }

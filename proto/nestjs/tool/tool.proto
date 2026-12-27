@@ -92,7 +92,7 @@ message ExecuteSqlQueryData {
   // 结果列名，顺序与每行值的顺序一致
   repeated string columns = 1 [json_name = "columns"];
   // 返回行数，空结果为 0
-  optional double row_count = 2 [json_name = "row_count"];
+  int64 row_count = 2 [json_name = "row_count"];
   // 结果行，每行按列顺序排列
   repeated google.protobuf.ListValue rows = 3 [json_name = "rows"];
 }
@@ -100,11 +100,23 @@ message ExecuteSqlQueryData {
 // 表结构信息，包含表名、行数与列信息
 message GetSqlTablesDataItem {
   // 列信息，按表列顺序排列；每项包含 name（列名）、type（列类型）、key（键类型，如 PRI，无则为空字符串）、comment（列注释，无则为空字符串）
-  repeated google.protobuf.Value columns = 1 [json_name = "columns"];
+  repeated GetSqlTablesDataItemColumnsItem columns = 1 [json_name = "columns"];
   // 表行数，无法统计时为 -1
-  optional double row_count = 2 [json_name = "row_count"];
+  int64 row_count = 2 [json_name = "row_count"];
   // 表名
-  optional string table = 3 [json_name = "table"];
+  string table = 3 [json_name = "table"];
+}
+
+// 列信息，包含 name、type、key、comment
+message GetSqlTablesDataItemColumnsItem {
+  // 列注释，无则为空字符串
+  string comment = 1 [json_name = "comment"];
+  // 键类型，如 PRI，无则为空字符串
+  string key = 2 [json_name = "key"];
+  // 列名
+  string name = 3 [json_name = "name"];
+  // 列类型
+  string type = 4 [json_name = "type"];
 }
 
 // 列表项
