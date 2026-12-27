@@ -8,27 +8,27 @@ option go_package = "app/internal/rpc/spring/collectpb;collectpb";
 
 // ArticleCollectInternalService 承载 spring 服务 collect 域内部强类型接口契约
 service ArticleCollectInternalService {
-  // GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetUserTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetUserTotalCollects(GetUserTotalCollectsRequest) returns (GetUserTotalCollectsResponse);
-  // GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetAuthorReceivedCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetAuthorReceivedCollects(GetAuthorReceivedCollectsRequest) returns (GetAuthorReceivedCollectsResponse);
   // GetTotalCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetTotalCollects(GetTotalCollectsRequest) returns (GetTotalCollectsResponse);
   // GetAverageCollects 对应内部 HTTP 接口：GET /collects/internal/statistics/average（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetAverageCollects(GetAverageCollectsRequest) returns (GetAverageCollectsResponse);
-  // GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetMonthlyCollectTrend 对应内部 HTTP 接口：GET /collects/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetMonthlyCollectTrend(GetMonthlyCollectTrendRequest) returns (GetMonthlyCollectTrendResponse);
   // GetNeo4jSyncCollects 对应内部 HTTP 接口：GET /collects/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetNeo4jSyncCollects(GetNeo4jSyncCollectsRequest) returns (GetNeo4jSyncCollectsResponse);
 }
 
-// GetUserTotalCollects 强类型请求参数（GET /collects/internal/statistics/user/{userId}）
+// GetUserTotalCollects 强类型请求参数（GET /collects/internal/statistics/user/{user_id}）
 message GetUserTotalCollectsRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
 }
 
-// GetAuthorReceivedCollects 强类型请求参数（GET /collects/internal/statistics/author/{userId}）
+// GetAuthorReceivedCollects 强类型请求参数（GET /collects/internal/statistics/author/{user_id}）
 message GetAuthorReceivedCollectsRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
@@ -40,7 +40,7 @@ message GetTotalCollectsRequest {}
 // GetAverageCollects 强类型请求参数（GET /collects/internal/statistics/average）
 message GetAverageCollectsRequest {}
 
-// GetMonthlyCollectTrend 强类型请求参数（GET /collects/internal/statistics/monthly-trend/{userId}）
+// GetMonthlyCollectTrend 强类型请求参数（GET /collects/internal/statistics/monthly-trend/{user_id}）
 message GetMonthlyCollectTrendRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
@@ -52,13 +52,13 @@ message GetNeo4jSyncCollectsRequest {
   optional string updated_after = 1 [json_name = "updated_after"];
 }
 
-// GetUserTotalCollects 强类型响应（GET /collects/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserTotalCollects 强类型响应（GET /collects/internal/statistics/user/{user_id}，成功直接返回 data）
 message GetUserTotalCollectsResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
 }
 
-// GetAuthorReceivedCollects 强类型响应（GET /collects/internal/statistics/author/{userId}，成功直接返回 data）
+// GetAuthorReceivedCollects 强类型响应（GET /collects/internal/statistics/author/{user_id}，成功直接返回 data）
 message GetAuthorReceivedCollectsResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
@@ -76,7 +76,7 @@ message GetAverageCollectsResponse {
   optional double data = 1 [json_name = "data"];
 }
 
-// GetMonthlyCollectTrend 强类型响应（GET /collects/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+// GetMonthlyCollectTrend 强类型响应（GET /collects/internal/statistics/monthly-trend/{user_id}，成功直接返回 data）
 message GetMonthlyCollectTrendResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   MapDataVO data = 1 [json_name = "data"];

@@ -8,27 +8,27 @@ option go_package = "app/internal/rpc/spring/likepb;likepb";
 
 // ArticleLikeInternalService 承载 spring 服务 like 域内部强类型接口契约
 service ArticleLikeInternalService {
-  // GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetUserTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetUserTotalLikes(GetUserTotalLikesRequest) returns (GetUserTotalLikesResponse);
-  // GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetAuthorReceivedLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/author/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetAuthorReceivedLikes(GetAuthorReceivedLikesRequest) returns (GetAuthorReceivedLikesResponse);
   // GetTotalLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/total（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetTotalLikes(GetTotalLikesRequest) returns (GetTotalLikesResponse);
   // GetAverageLikes 对应内部 HTTP 接口：GET /likes/internal/statistics/average（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetAverageLikes(GetAverageLikesRequest) returns (GetAverageLikesResponse);
-  // GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetMonthlyLikeTrend 对应内部 HTTP 接口：GET /likes/internal/statistics/monthly-trend/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetMonthlyLikeTrend(GetMonthlyLikeTrendRequest) returns (GetMonthlyLikeTrendResponse);
   // GetNeo4jSyncLikes 对应内部 HTTP 接口：GET /likes/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetNeo4jSyncLikes(GetNeo4jSyncLikesRequest) returns (GetNeo4jSyncLikesResponse);
 }
 
-// GetUserTotalLikes 强类型请求参数（GET /likes/internal/statistics/user/{userId}）
+// GetUserTotalLikes 强类型请求参数（GET /likes/internal/statistics/user/{user_id}）
 message GetUserTotalLikesRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
 }
 
-// GetAuthorReceivedLikes 强类型请求参数（GET /likes/internal/statistics/author/{userId}）
+// GetAuthorReceivedLikes 强类型请求参数（GET /likes/internal/statistics/author/{user_id}）
 message GetAuthorReceivedLikesRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
@@ -40,7 +40,7 @@ message GetTotalLikesRequest {}
 // GetAverageLikes 强类型请求参数（GET /likes/internal/statistics/average）
 message GetAverageLikesRequest {}
 
-// GetMonthlyLikeTrend 强类型请求参数（GET /likes/internal/statistics/monthly-trend/{userId}）
+// GetMonthlyLikeTrend 强类型请求参数（GET /likes/internal/statistics/monthly-trend/{user_id}）
 message GetMonthlyLikeTrendRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
@@ -52,13 +52,13 @@ message GetNeo4jSyncLikesRequest {
   optional string updated_after = 1 [json_name = "updated_after"];
 }
 
-// GetUserTotalLikes 强类型响应（GET /likes/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserTotalLikes 强类型响应（GET /likes/internal/statistics/user/{user_id}，成功直接返回 data）
 message GetUserTotalLikesResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
 }
 
-// GetAuthorReceivedLikes 强类型响应（GET /likes/internal/statistics/author/{userId}，成功直接返回 data）
+// GetAuthorReceivedLikes 强类型响应（GET /likes/internal/statistics/author/{user_id}，成功直接返回 data）
 message GetAuthorReceivedLikesResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   optional int64 data = 1 [json_name = "data"];
@@ -76,7 +76,7 @@ message GetAverageLikesResponse {
   optional double data = 1 [json_name = "data"];
 }
 
-// GetMonthlyLikeTrend 强类型响应（GET /likes/internal/statistics/monthly-trend/{userId}，成功直接返回 data）
+// GetMonthlyLikeTrend 强类型响应（GET /likes/internal/statistics/monthly-trend/{user_id}，成功直接返回 data）
 message GetMonthlyLikeTrendResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   MapDataVO data = 1 [json_name = "data"];

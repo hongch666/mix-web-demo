@@ -34,7 +34,7 @@ service ArticleInternalService {
   rpc GetCategoryArticleCount(GetCategoryArticleCountRequest) returns (GetCategoryArticleCountResponse);
   // GetMonthlyPublishCount 对应内部 HTTP 接口：GET /articles/internal/statistics/monthly-publish-count（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetMonthlyPublishCount(GetMonthlyPublishCountRequest) returns (GetMonthlyPublishCountResponse);
-  // GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{userId}（只读幂等，允许瞬时故障回退 HTTP）
+  // GetUserArticleStats 对应内部 HTTP 接口：GET /articles/internal/statistics/user/{user_id}（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetUserArticleStats(GetUserArticleStatsRequest) returns (GetUserArticleStatsResponse);
   // GetNeo4jSyncArticles 对应内部 HTTP 接口：GET /articles/internal/neo4j-sync（只读幂等，允许瞬时故障回退 HTTP）
   rpc GetNeo4jSyncArticles(GetNeo4jSyncArticlesRequest) returns (GetNeo4jSyncArticlesResponse);
@@ -96,7 +96,7 @@ message GetCategoryArticleCountRequest {}
 // GetMonthlyPublishCount 强类型请求参数（GET /articles/internal/statistics/monthly-publish-count）
 message GetMonthlyPublishCountRequest {}
 
-// GetUserArticleStats 强类型请求参数（GET /articles/internal/statistics/user/{userId}）
+// GetUserArticleStats 强类型请求参数（GET /articles/internal/statistics/user/{user_id}）
 message GetUserArticleStatsRequest {
   // path 参数 user_id
   int64 user_id = 1 [json_name = "user_id"];
@@ -186,7 +186,7 @@ message GetMonthlyPublishCountResponse {
   repeated MonthlyPublishCountVO data = 1 [json_name = "data"];
 }
 
-// GetUserArticleStats 强类型响应（GET /articles/internal/statistics/user/{userId}，成功直接返回 data）
+// GetUserArticleStats 强类型响应（GET /articles/internal/statistics/user/{user_id}，成功直接返回 data）
 message GetUserArticleStatsResponse {
   // 业务结果数据（不套外层 code/msg 包装）
   UserArticleStatsVO data = 1 [json_name = "data"];
