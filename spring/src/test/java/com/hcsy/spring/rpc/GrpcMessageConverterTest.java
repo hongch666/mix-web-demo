@@ -132,9 +132,8 @@ class GrpcMessageConverterTest {
         assertThat(GrpcMessageConverter.toJsonNode(fromJsonName).get("rowCount").asLong()).isEqualTo(77L);
         assertThat(GrpcMessageConverter.toJsonNode(fromJsonName).has("row_count")).isFalse();
 
-        Descriptors.Descriptor mongoItem = findTopLevelMessage("SyncApiLogsDataListItem");
-        Descriptors.FieldDescriptor mongoId = mongoItem.findFieldByName("mongo_id");
-        DynamicMessage mongoMsg = GrpcMessageConverter.toDynamicMessage(mongoItem,
+        Descriptors.FieldDescriptor mongoId = customDesc.findFieldByName("mongo_id");
+        DynamicMessage mongoMsg = GrpcMessageConverter.toDynamicMessage(customDesc,
             objectMapper.readTree("{\"_id\":\"mongo-1\"}"));
         assertThat(mongoMsg.getField(mongoId)).isEqualTo("mongo-1");
         assertThat(GrpcMessageConverter.toJsonNode(mongoMsg).get("_id").asText()).isEqualTo("mongo-1");
@@ -274,18 +273,6 @@ class GrpcMessageConverterTest {
             objectMapper.readTree("1.25"))).asDouble()).isEqualTo(1.25d);
     }
 
-    private Descriptors.Descriptor findTopLevelMessage(String messageName) {
-        for (String path : registry.allRpcPaths()) {
-            for (Descriptors.Descriptor messageType : registry.methodDescriptor(path)
-                .getInputType().getFile().getMessageTypes()) {
-                if (messageType.getName().equals(messageName)) {
-                    return messageType;
-                }
-            }
-        }
-        throw new IllegalStateException("未找到测试消息: " + messageName);
-    }
-
     private Descriptors.Descriptor wktType(String name) throws Exception {
         Set<Descriptors.FileDescriptor> visited = new HashSet<>();
         for (String path : registry.allRpcPaths()) {
@@ -402,6 +389,10 @@ class GrpcMessageConverterTest {
             .setName("row_count").setNumber(4)
             .setType(DescriptorProtos.FieldDescriptorProto.Type.TYPE_INT64)
             .setJsonName("rowCount").build();
+        DescriptorProtos.FieldDescriptorProto mongoId = DescriptorProtos.FieldDescriptorProto.newBuilder()
+            .setName("mongo_id").setNumber(6)
+            .setType(DescriptorProtos.FieldDescriptorProto.Type.TYPE_STRING)
+            .setJsonName("_id").build();
         DescriptorProtos.FieldDescriptorProto labels = DescriptorProtos.FieldDescriptorProto.newBuilder()
             .setName("labels").setNumber(5)
             .setLabel(DescriptorProtos.FieldDescriptorProto.Label.LABEL_REPEATED)
@@ -418,6 +409,7 @@ class GrpcMessageConverterTest {
         DescriptorProtos.DescriptorProto message = DescriptorProtos.DescriptorProto.newBuilder()
             .setName("ConverterSample")
             .addField(optCount).addField(optFlag).addField(plainCount).addField(rowCount).addField(labels)
+            .addField(mongoId)
             .addNestedType(labelsEntry)
             .addOneofDecl(DescriptorProtos.OneofDescriptorProto.newBuilder().setName("_opt_count"))
             .addOneofDecl(DescriptorProtos.OneofDescriptorProto.newBuilder().setName("_opt_flag"))
