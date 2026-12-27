@@ -772,7 +772,9 @@ paths:
         - MongoDB工具模块
   /sql-tools/internal/tables:
     get:
-      description: 查询白名单内 MySQL 表的结构信息，不传表名时返回所有白名单表列表，供内部服务远程调用
+      description: >-
+        获取白名单内 MySQL 表结构列表，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与
+        columns（列信息，每项包含 name、type、key、comment）；不传 table 返回所有白名单表，传 table 返回单表结构
       operationId: SqlToolsController_getTables
       parameters:
         - name: table
@@ -817,7 +819,10 @@ paths:
         - SQL工具
   /sql-tools/internal/query:
     post:
-      description: 在白名单表范围内执行参数化只读 SQL 查询并返回结果，供内部服务远程调用
+      description: >-
+        在白名单表范围内执行只读参数化 SQL 查询，返回 data 包含 columns（列名）、rows（按列顺序排列的行值）与
+        row_count（返回行数）；query 使用 :param 占位并必须包含 LIMIT（上限 100），params
+        值可为字符串、数字、布尔或 null
       operationId: SqlToolsController_executeQuery
       parameters: []
       requestBody:
@@ -2440,7 +2445,7 @@ components:
       properties:
         query:
           type: string
-          description: 参数化SQL（使用 :paramName 占位符）
+          description: 参数化SQL（使用 :paramName 占位符），只读 SELECT 语句且必须包含 LIMIT（上限 100）
           example: >-
             SELECT * FROM user_table_settings WHERE user_id = :userId LIMIT
             :limit
@@ -2448,7 +2453,7 @@ components:
           type:
             - object
             - 'null'
-          description: 参数键值对
+          description: 参数键值对，值可为字符串、数字、布尔或 null
           example:
             user_id: 1
             limit: 10
@@ -3026,23 +3031,48 @@ components:
           description: 响应消息
         data:
           type: array
-          description: 数据表结构列表
+          description: 数据表结构列表，每项包含表名、行数与列信息
           items:
             type: object
+            description: 表结构信息，包含表名、行数与列信息
+            required:
+              - table
+              - row_count
+              - columns
             properties:
               table:
                 type: string
                 description: 表名
               row_count:
-                type: number
-                description: 数据行数
+                type: integer
+                format: int64
+                description: 表行数，无法统计时为 -1
               columns:
                 type: array
-                description: 列定义
+                description: >-
+                  列信息，按表列顺序排列；每项包含 name（列名）、type（列类型）、key（键类型，如
+                  PRI，无则为空字符串）、comment（列注释，无则为空字符串）
                 items:
                   type: object
-                  description: 列表项
-            description: 列表项
+                  description: 列信息，包含 name、type、key、comment
+                  required:
+                    - name
+                    - type
+                    - key
+                    - comment
+                  properties:
+                    name:
+                      type: string
+                      description: 列名
+                    type:
+                      type: string
+                      description: 列类型
+                    key:
+                      type: string
+                      description: 键类型，如 PRI，无则为空字符串
+                    comment:
+                      type: string
+                      description: 列注释，无则为空字符串
       required:
         - code
         - msg
@@ -3062,23 +3092,30 @@ components:
           description: 响应消息
         data:
           type: object
-          description: SQL 查询结果
+          description: SQL 查询结果，包含列名、行值与返回行数
+          required:
+            - columns
+            - rows
+            - row_count
           properties:
             columns:
               type: array
-              description: 列名
+              description: 结果列名，顺序与每行值的顺序一致
               items:
                 type: string
                 description: 列名
             rows:
               type: array
-              description: 行数据
+              description: 结果行，每行按列顺序排列
               items:
                 type: array
-                description: 列表项
+                description: 行值
+                items:
+                  description: 列表项
             row_count:
-              type: number
-              description: 行数
+              type: integer
+              format: int64
+              description: 返回行数，空结果为 0
       required:
         - code
         - msg

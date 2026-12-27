@@ -7,7 +7,8 @@ import { Messages } from "src/common/constants";
  */
 export class SqlQueryDto {
   @ApiProperty({
-    description: "参数化SQL（使用 :paramName 占位符）",
+    description:
+      "参数化SQL（使用 :paramName 占位符），只读 SELECT 语句且必须包含 LIMIT（上限 100）",
     example:
       "SELECT * FROM user_table_settings WHERE user_id = :userId LIMIT :limit",
   })
@@ -16,7 +17,7 @@ export class SqlQueryDto {
   query!: string;
 
   @ApiPropertyOptional({
-    description: "参数键值对",
+    description: "参数键值对，值可为字符串、数字、布尔或 null",
     example: { userId: 1, limit: 10 },
   })
   @IsOptional()

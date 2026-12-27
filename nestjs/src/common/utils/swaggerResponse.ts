@@ -178,6 +178,11 @@ const numberField = (description: string): SchemaObject => ({
   type: "number",
   description,
 });
+const integerField = (description: string): SchemaObject => ({
+  type: "integer",
+  format: "int64",
+  description,
+});
 
 const articleLogItem: SchemaObject = {
   type: "object",
@@ -325,16 +330,29 @@ export const SwaggerApiLogCalledCountData: SchemaObject = {
 
 export const SwaggerSqlTablesData: SchemaObject = {
   type: "array",
-  description: "数据表结构列表",
+  description: "数据表结构列表，每项包含表名、行数与列信息",
   items: {
     type: "object",
+    description: "表结构信息，包含表名、行数与列信息",
+    required: ["table", "row_count", "columns"],
     properties: {
       table: stringField("表名"),
-      rowCount: numberField("数据行数"),
+      row_count: integerField("表行数，无法统计时为 -1"),
       columns: {
         type: "array",
-        description: "列定义",
-        items: { type: "object" },
+        description:
+          "列信息，按表列顺序排列；每项包含 name（列名）、type（列类型）、key（键类型，如 PRI，无则为空字符串）、comment（列注释，无则为空字符串）",
+        items: {
+          type: "object",
+          description: "列信息，包含 name、type、key、comment",
+          required: ["name", "type", "key", "comment"],
+          properties: {
+            name: stringField("列名"),
+            type: stringField("列类型"),
+            key: stringField("键类型，如 PRI，无则为空字符串"),
+            comment: stringField("列注释，无则为空字符串"),
+          },
+        },
       },
     },
   },
@@ -342,11 +360,20 @@ export const SwaggerSqlTablesData: SchemaObject = {
 
 export const SwaggerSqlQueryData: SchemaObject = {
   type: "object",
-  description: "SQL 查询结果",
+  description: "SQL 查询结果，包含列名、行值与返回行数",
+  required: ["columns", "rows", "row_count"],
   properties: {
-    columns: { type: "array", description: "列名", items: stringField("列名") },
-    rows: { type: "array", description: "行数据", items: { type: "array" } },
-    rowCount: numberField("行数"),
+    columns: {
+      type: "array",
+      description: "结果列名，顺序与每行值的顺序一致",
+      items: stringField("列名"),
+    },
+    rows: {
+      type: "array",
+      description: "结果行，每行按列顺序排列",
+      items: { type: "array", description: "行值", items: {} },
+    },
+    row_count: integerField("返回行数，空结果为 0"),
   },
 };
 

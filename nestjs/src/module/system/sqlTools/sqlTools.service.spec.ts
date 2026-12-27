@@ -80,30 +80,58 @@ describe("SqlToolsService", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it("查询白名单表的字段结构", async () => {
-    query.mockResolvedValue([
-      { Field: "user_id", Type: "bigint", Key: "PRI", Comment: null },
-    ]);
-
-    await expect(service.getTables(" user_table_settings ")).resolves.toEqual({
-      table: "user_table_settings",
-      columns: [{ name: "user_id", type: "bigint", key: "PRI", comment: "" }],
+  it("查询白名单表的字段结构返回数组且包含行数与列信息", async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("SHOW COLUMNS")) {
+        return [
+          { Field: "user_id", Type: "bigint", Key: "PRI", Comment: null },
+        ];
+      }
+      return [{ cnt: 4 }];
     });
+
+    await expect(service.getTables(" user_table_settings ")).resolves.toEqual([
+      {
+        table: "user_table_settings",
+        rowCount: 4,
+        columns: [{ name: "user_id", type: "bigint", key: "PRI", comment: "" }],
+      },
+    ]);
     expect(query).toHaveBeenCalledWith(
       "SHOW COLUMNS FROM `user_table_settings`",
     );
+    expect(query).toHaveBeenCalledWith(
+      "SELECT COUNT(*) AS cnt FROM `user_table_settings` WHERE 1 LIMIT 1",
+    );
   });
 
-  it("查询全部表时对单个表的失败返回 -1", async () => {
+  it("单表行数统计失败时降级为 -1 且仍返回列信息", async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("SHOW COLUMNS")) {
+        return [{ Field: "id", Type: "int", Key: "PRI", Comment: "主键" }];
+      }
+      throw new Error("count failed");
+    });
+
+    await expect(service.getTables("task")).resolves.toEqual([
+      {
+        table: "task",
+        rowCount: -1,
+        columns: [{ name: "id", type: "int", key: "PRI", comment: "主键" }],
+      },
+    ]);
+  });
+
+  it("查询全部表时对单个表的失败返回 -1 与空列信息", async () => {
     query.mockRejectedValue(new Error("database unavailable"));
 
     await expect(service.getTables()).resolves.toEqual([
-      { table: "user_table_settings", rowCount: -1 },
-      { table: "oss_object", rowCount: -1 },
-      { table: "download", rowCount: -1 },
-      { table: "oauth2", rowCount: -1 },
-      { table: "task", rowCount: -1 },
-      { table: "verification_code", rowCount: -1 },
+      { table: "user_table_settings", rowCount: -1, columns: [] },
+      { table: "oss_object", rowCount: -1, columns: [] },
+      { table: "download", rowCount: -1, columns: [] },
+      { table: "oauth2", rowCount: -1, columns: [] },
+      { table: "task", rowCount: -1, columns: [] },
+      { table: "verification_code", rowCount: -1, columns: [] },
     ]);
     expect(query).toHaveBeenCalledWith(
       "SELECT COUNT(*) AS cnt FROM `user_table_settings` WHERE 1 LIMIT 1",
