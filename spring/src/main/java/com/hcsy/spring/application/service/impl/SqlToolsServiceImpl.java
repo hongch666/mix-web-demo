@@ -3,6 +3,7 @@ package com.hcsy.spring.application.service.impl;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -156,22 +157,20 @@ public class SqlToolsServiceImpl implements SqlToolsService {
     }
 
     /**
-     * 查询白名单内所有表的行数，单表失败时行数返回-1
+     * 查询白名单内所有表的行数与列信息，单表行数或列查询失败时降级为 -1 与空列表
      */
     private Mono<List<SqlTableSchemaVO>> getAllTableSchemas() {
         List<String> tableNames = new ArrayList<>(SqlTools.TABLE_WHITELIST);
-        // 异步获取每个表的行数（表名来自白名单，使用反引号包裹避免保留字冲突）
         return Flux.fromIterable(tableNames)
-            .flatMap(tableName -> databaseClient.sql(SqlTools.countRowsSql(tableName))
-                .fetch()
-                .one()
-                .map(row -> new SqlTableSchemaVO(tableName, ((Number) row.get("cnt")).intValue(), null))
-                .onErrorResume(e -> Mono.just(new SqlTableSchemaVO(tableName, -1, null))))
+            .flatMap(tableName -> Mono.zip(
+                countTableRows(tableName),
+                describeTableColumns(tableName).onErrorResume(e -> Mono.just(List.of())))
+                .map(tuple -> new SqlTableSchemaVO(tableName, tuple.getT1(), tuple.getT2())))
             .collectList();
     }
 
     /**
-     * 查询白名单内单表的字段、类型、键与注释信息
+     * 查询白名单内单表的行数与列信息，行数统计失败时降级为 -1，列查询失败抛出业务异常
      */
     private Mono<List<SqlTableSchemaVO>> getSingleTableSchema(String tableName) {
         if (!SqlTools.TABLE_WHITELIST.contains(tableName)) {
@@ -179,22 +178,37 @@ public class SqlToolsServiceImpl implements SqlToolsService {
                 String.format(Messages.SQL_PROXY_TABLE_NOT_IN_WHITELIST, tableName));
         }
 
+        return Mono.zip(countTableRows(tableName), describeTableColumns(tableName))
+            .map(tuple -> List.of(new SqlTableSchemaVO(tableName, tuple.getT1(), tuple.getT2())))
+            .onErrorMap(e -> e instanceof BusinessException
+                ? e
+                : new BusinessException(
+                    String.format(Messages.SQL_PROXY_TABLE_SCHEMA_ERROR, e.getMessage())));
+    }
+
+    /**
+     * 统计单张白名单表行数，失败时返回 -1
+     */
+    private Mono<Integer> countTableRows(String tableName) {
+        return databaseClient.sql(SqlTools.countRowsSql(tableName))
+            .fetch()
+            .one()
+            .map(row -> ((Number) row.get("cnt")).intValue())
+            .onErrorResume(e -> Mono.just(-1));
+    }
+
+    /**
+     * 查询单张白名单表的列信息，空值统一转为空字符串
+     */
+    private Mono<List<SqlColumnInfoVO>> describeTableColumns(String tableName) {
         return databaseClient.sql(SqlTools.describeTableSql(tableName))
             .fetch()
             .all()
-            .collectList()
-            .map(columns -> {
-                List<SqlColumnInfoVO> columnList = new ArrayList<>();
-                for (Map<String, Object> col : columns) {
-                    columnList.add(new SqlColumnInfoVO(
-                        String.valueOf(col.get("Field")),
-                        String.valueOf(col.get("Type")),
-                        String.valueOf(col.get("Key")),
-                        String.valueOf(col.getOrDefault("Comment", ""))));
-                }
-                return List.of(new SqlTableSchemaVO(tableName, null, columnList));
-            })
-            .onErrorMap(e -> new BusinessException(
-                String.format(Messages.SQL_PROXY_TABLE_SCHEMA_ERROR, e.getMessage())));
+            .map(col -> new SqlColumnInfoVO(
+                Objects.toString(col.get("Field"), ""),
+                Objects.toString(col.get("Type"), ""),
+                Objects.toString(col.get("Key"), ""),
+                Objects.toString(col.get("Comment"), "")))
+            .collectList();
     }
 }

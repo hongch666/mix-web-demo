@@ -2,8 +2,10 @@ package com.hcsy.spring.application.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,7 @@ import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.SimpleLogger;
 
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
@@ -175,6 +178,79 @@ class SqlToolsServiceImplTest {
         assertThatThrownBy(() -> sqlToolsService.getTables("secret_table"))
             .isInstanceOf(BusinessException.class)
             .hasMessage(String.format(Messages.SQL_PROXY_TABLE_NOT_IN_WHITELIST, "secret_table"));
+    }
+
+    @Test
+    @DisplayName("单表查询同时返回行数与列信息且空值归一为空字符串")
+    void returnsSingleTableSchemaWithRowCountAndColumns() {
+        when(databaseClient.sql(SqlTools.countRowsSql("comments"))).thenReturn(executeSpec);
+        when(databaseClient.sql(SqlTools.describeTableSql("comments"))).thenReturn(executeSpec);
+        when(executeSpec.fetch()).thenReturn(fetchSpec);
+        when(fetchSpec.one()).thenReturn(Mono.just(Map.of("cnt", 3)));
+        Map<String, Object> idColumn = new HashMap<>();
+        idColumn.put("Field", "id");
+        idColumn.put("Type", "bigint");
+        idColumn.put("Key", "PRI");
+        idColumn.put("Comment", "主键");
+        Map<String, Object> contentColumn = new HashMap<>();
+        contentColumn.put("Field", "content");
+        contentColumn.put("Type", "text");
+        contentColumn.put("Key", null);
+        contentColumn.put("Comment", null);
+        when(fetchSpec.all()).thenReturn(Flux.just(idColumn, contentColumn));
+
+        StepVerifier.create(sqlToolsService.getTables(" comments "))
+            .assertNext(tables -> {
+                assertThat(tables).hasSize(1);
+                assertThat(tables.get(0).getTable()).isEqualTo("comments");
+                assertThat(tables.get(0).getRowCount()).isEqualTo(3);
+                assertThat(tables.get(0).getColumns()).hasSize(2);
+                assertThat(tables.get(0).getColumns().get(0).getName()).isEqualTo("id");
+                assertThat(tables.get(0).getColumns().get(0).getKey()).isEqualTo("PRI");
+                assertThat(tables.get(0).getColumns().get(1).getKey()).isEmpty();
+                assertThat(tables.get(0).getColumns().get(1).getComment()).isEmpty();
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("全表查询每张表都返回行数与列信息")
+    void returnsAllTableSchemasWithRowCountAndColumns() {
+        when(databaseClient.sql(anyString())).thenReturn(executeSpec);
+        when(executeSpec.fetch()).thenReturn(fetchSpec);
+        when(fetchSpec.one()).thenReturn(Mono.just(Map.of("cnt", 5)));
+        when(fetchSpec.all())
+            .thenReturn(Flux.just(Map.of("Field", "id", "Type", "bigint", "Key", "PRI", "Comment", "")));
+
+        StepVerifier.create(sqlToolsService.getTables(null))
+            .assertNext(tables -> {
+                assertThat(tables).hasSize(SqlTools.TABLE_WHITELIST.size());
+                assertThat(tables).allSatisfy(table -> {
+                    assertThat(table.getRowCount()).isEqualTo(5);
+                    assertThat(table.getColumns()).hasSize(1);
+                    assertThat(table.getColumns().get(0).getName()).isEqualTo("id");
+                });
+            })
+            .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("全表查询单表统计或列查询失败时降级为 -1 与空列表")
+    void degradesFailedTableSchemaInAllTables() {
+        when(databaseClient.sql(anyString())).thenReturn(executeSpec);
+        when(executeSpec.fetch()).thenReturn(fetchSpec);
+        when(fetchSpec.one()).thenReturn(Mono.error(new RuntimeException("db down")));
+        when(fetchSpec.all()).thenReturn(Flux.error(new RuntimeException("db down")));
+
+        StepVerifier.create(sqlToolsService.getTables(""))
+            .assertNext(tables -> {
+                assertThat(tables).hasSize(SqlTools.TABLE_WHITELIST.size());
+                assertThat(tables).allSatisfy(table -> {
+                    assertThat(table.getRowCount()).isEqualTo(-1);
+                    assertThat(table.getColumns()).isEmpty();
+                });
+            })
+            .verifyComplete();
     }
 
     private boolean isBusinessError(Throwable error, int expectedStatus, String expectedMessage) {

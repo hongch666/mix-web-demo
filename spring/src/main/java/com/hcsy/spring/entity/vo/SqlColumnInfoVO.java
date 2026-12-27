@@ -15,15 +15,15 @@ import lombok.NoArgsConstructor;
 @Schema(description = "数据库列信息")
 public class SqlColumnInfoVO {
 
-    @Schema(description = "列名")
+    @Schema(description = "列名", requiredMode = Schema.RequiredMode.REQUIRED)
     private String name;
 
-    @Schema(description = "列类型")
+    @Schema(description = "列类型", requiredMode = Schema.RequiredMode.REQUIRED)
     private String type;
 
-    @Schema(description = "键类型，如 PRI")
+    @Schema(description = "键类型，如 PRI，无则为空字符串", requiredMode = Schema.RequiredMode.REQUIRED)
     private String key;
 
-    @Schema(description = "列注释")
+    @Schema(description = "列注释，无则为空字符串", requiredMode = Schema.RequiredMode.REQUIRED)
     private String comment;
 }

@@ -2481,7 +2481,8 @@ paths:
       tags:
       - "SQL工具"
       summary: "执行只读SQL查询（内部）"
-      description: "执行受限的只读参数化SQL查询，供FastAPI Agent远程调用"
+      description: "执行白名单内只读参数化 SQL 查询，返回 data 包含 columns（列名）、rows（按列顺序排列的行值）与 row_count（\
+        返回行数）；query 使用 :param 占位并必须包含 LIMIT（上限 100），params 值可为字符串、数字、布尔或 null"
       operationId: "executeQuery"
       requestBody:
         content:
@@ -3788,7 +3789,8 @@ paths:
       tags:
       - "SQL工具"
       summary: "获取表结构信息（内部）"
-      description: "获取白名单内MySQL表的结构信息，供FastAPI Agent远程调用"
+      description: "获取白名单内 MySQL 表结构列表，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（\
+        列信息，每项包含 name、type、key、comment）；不传 table 返回所有白名单表，传 table 返回单表结构"
       operationId: "getTables"
       parameters:
       - name: "table"
@@ -8196,13 +8198,13 @@ components:
       properties:
         query:
           type: "string"
-          description: "只读 SELECT 语句，使用 :param 占位"
+          description: "只读 SELECT 语句，使用 :param 占位，必须包含 LIMIT（上限 100）"
         params:
           type:
           - "object"
           - "null"
           additionalProperties: {}
-          description: "命名参数"
+          description: "命名参数键值对，值可为字符串、数字、布尔或 null"
       required:
       - "query"
     ResultSqlQueryResultVO:
@@ -8225,26 +8227,24 @@ components:
       description: "只读SQL查询结果"
       properties:
         columns:
-          type:
-          - "array"
-          - "null"
+          type: "array"
           description: "结果列名，顺序与每行值的顺序一致"
           items:
             type: "string"
         rows:
-          type:
-          - "array"
-          - "null"
+          type: "array"
           description: "结果行，每行按列顺序排列"
           items:
             type: "array"
             items: {}
         row_count:
-          type:
-          - "integer"
-          - "null"
+          type: "integer"
           format: "int32"
-          description: "返回行数"
+          description: "返回行数，空结果为 0"
+      required:
+      - "columns"
+      - "row_count"
+      - "rows"
     ArticleLikeDTO:
       description: "文章点赞请求"
       properties:
@@ -9155,46 +9155,41 @@ components:
       description: "数据库列信息"
       properties:
         name:
-          type:
-          - "string"
-          - "null"
+          type: "string"
           description: "列名"
         type:
-          type:
-          - "string"
-          - "null"
+          type: "string"
           description: "列类型"
         key:
-          type:
-          - "string"
-          - "null"
-          description: "键类型，如 PRI"
+          type: "string"
+          description: "键类型，如 PRI，无则为空字符串"
         comment:
-          type:
-          - "string"
-          - "null"
-          description: "列注释"
+          type: "string"
+          description: "列注释，无则为空字符串"
+      required:
+      - "comment"
+      - "key"
+      - "name"
+      - "type"
     SqlTableSchemaVO:
-      description: "数据库表结构"
+      description: "数据库表结构，包含表名、行数与列信息"
       properties:
         table:
-          type:
-          - "string"
-          - "null"
+          type: "string"
           description: "表名"
         row_count:
-          type:
-          - "integer"
-          - "null"
+          type: "integer"
           format: "int32"
-          description: "表行数，无法统计时为 -1，未查询时为空"
+          description: "表行数，无法统计时为 -1"
         columns:
-          type:
-          - "array"
-          - "null"
-          description: "列信息，仅在指定表名查询时返回"
+          type: "array"
+          description: "列信息，按表列顺序排列；不传表名查询全部表时也会返回"
           items:
             $ref: "#/components/schemas/SqlColumnInfoVO"
+      required:
+      - "columns"
+      - "row_count"
+      - "table"
     ResultListString:
       description: "统一响应"
       properties:
