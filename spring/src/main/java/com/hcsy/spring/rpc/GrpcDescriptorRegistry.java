@@ -5,14 +5,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 import com.google.protobuf.DescriptorProtos;
@@ -21,27 +25,40 @@ import com.google.protobuf.DynamicMessage;
 import io.grpc.MethodDescriptor;
 
 /**
- * 从 classpath 合并描述符集按依赖拓扑加载 proto 契约并提供 DynamicMessage gRPC 方法描述符
+ * 从 classpath 多个按 provider 拆分的描述符集按依赖拓扑加载 proto 契约并提供 DynamicMessage gRPC 方法描述符
  */
 @Component
 public class GrpcDescriptorRegistry {
 
-    private static final String PROTOSET_RESOURCE = "/grpc/internal.protoset";
+    private static final String PROTOSET_PATTERN = "classpath*:grpc/*.protoset";
     private static final String SPRING_PACKAGE_PREFIX = "spring.";
 
     private final Map<String, Descriptors.MethodDescriptor> methodsByPath = new LinkedHashMap<>();
     private final Map<String, List<Descriptors.MethodDescriptor>> methodsByService = new LinkedHashMap<>();
     private final Map<String, MethodDescriptor<DynamicMessage, DynamicMessage>> grpcMethods = new ConcurrentHashMap<>();
 
-    /** 加载 internal.protoset 并按依赖拓扑构建全部 FileDescriptor 后建立 RPC 路径索引 */
+    /** 加载 classpath 下全部 grpc/*.protoset 并按依赖拓扑构建全部 FileDescriptor 后建立 RPC 路径索引 */
     public GrpcDescriptorRegistry() {
-        try (InputStream input = GrpcDescriptorRegistry.class.getResourceAsStream(PROTOSET_RESOURCE)) {
-            if (input == null) {
-                throw new IllegalStateException("缺少 gRPC 描述符资源 " + PROTOSET_RESOURCE);
+        try {
+            Resource[] resources = new PathMatchingResourcePatternResolver().getResources(PROTOSET_PATTERN);
+            if (resources.length == 0) {
+                throw new IllegalStateException("缺少 gRPC 描述符资源 " + PROTOSET_PATTERN);
             }
-            DescriptorProtos.FileDescriptorSet set = DescriptorProtos.FileDescriptorSet.parseFrom(input);
-            Map<String, Descriptors.FileDescriptor> builtFiles = buildAllFiles(set.getFileList());
-            for (DescriptorProtos.FileDescriptorProto fileProto : set.getFileList()) {
+            Arrays.sort(resources, Comparator.comparing(resource -> {
+                String filename = resource.getFilename();
+                return filename == null ? "" : filename;
+            }));
+            Map<String, DescriptorProtos.FileDescriptorProto> fileProtos = new LinkedHashMap<>();
+            for (Resource resource : resources) {
+                try (InputStream input = resource.getInputStream()) {
+                    DescriptorProtos.FileDescriptorSet set = DescriptorProtos.FileDescriptorSet.parseFrom(input);
+                    for (DescriptorProtos.FileDescriptorProto fileProto : set.getFileList()) {
+                        fileProtos.putIfAbsent(fileProto.getName(), fileProto);
+                    }
+                }
+            }
+            Map<String, Descriptors.FileDescriptor> builtFiles = buildAllFiles(new ArrayList<>(fileProtos.values()));
+            for (DescriptorProtos.FileDescriptorProto fileProto : fileProtos.values()) {
                 Descriptors.FileDescriptor file = builtFiles.get(fileProto.getName());
                 for (Descriptors.ServiceDescriptor service : file.getServices()) {
                     List<Descriptors.MethodDescriptor> serviceMethods = new ArrayList<>();
