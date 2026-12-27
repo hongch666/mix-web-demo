@@ -26,6 +26,9 @@ class Scripts:
     )
     """SQL 工具按白名单动态读取表结构的查询模板"""
 
+    SQL_TOOL_TABLE_COUNT_QUERY: str = "SELECT COUNT(*) AS cnt FROM `{table}`"
+    """SQL 工具统计单张白名单表行数的查询模板，表名经白名单校验后填入"""
+
     # ===== 数据脱敏规则 =====
 
     SANITIZER_MAX_STRING_LENGTH: int = 500

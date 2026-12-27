@@ -38,17 +38,18 @@ class FastapiSqlTool:
             schemas: dict[str, list[dict[str, str]]] = await self._fetch_table_schemas(
                 target_tables
             )
-            if name:
-                if name not in schemas:
-                    return Messages.SQL_TOOL_TABLE_SCHEMA_NOT_FOUND(name)
-                return json.dumps(
-                    {"table": name, "columns": schemas[name]},
-                    ensure_ascii=False,
-                    indent=2,
-                )
+            if name and name not in schemas:
+                return Messages.SQL_TOOL_TABLE_SCHEMA_NOT_FOUND(name)
+            row_counts: dict[str, int] = await self._fetch_table_row_counts(
+                target_tables
+            )
             tables = [
-                {"table": table, "columns": schemas.get(table, [])}
-                for table in whitelist
+                {
+                    "table": table,
+                    "row_count": row_counts.get(table, -1),
+                    "columns": schemas.get(table, []),
+                }
+                for table in target_tables
             ]
             return json.dumps(tables, ensure_ascii=False, indent=2)
         except Exception as e:
@@ -112,7 +113,7 @@ class FastapiSqlTool:
 
                 if not rows_list:
                     return json.dumps(
-                        {"columns": [], "rows": [], "rowCount": 0},
+                        {"columns": [], "rows": [], "row_count": 0},
                         ensure_ascii=False,
                     )
 
@@ -122,7 +123,7 @@ class FastapiSqlTool:
                     {
                         "columns": columns,
                         "rows": row_values,
-                        "rowCount": len(rows_list),
+                        "row_count": len(rows_list),
                     },
                     ensure_ascii=False,
                     default=str,
@@ -150,6 +151,26 @@ class FastapiSqlTool:
                 args_schema=SqlQueryInput,
             ),
         ]
+
+    async def _fetch_table_row_counts(self, table_names: list[str]) -> dict[str, int]:
+        """按白名单表名逐表统计行数，单表统计失败时降级为 -1"""
+        counts: dict[str, int] = {table: -1 for table in table_names}
+        whitelist = set(Messages.SQL_TOOL_FASTAPI_TABLE_WHITELIST)
+        async for session in get_db():
+            for table in table_names:
+                if table not in whitelist:
+                    continue
+                try:
+                    result = await session.execute(
+                        text(Scripts.SQL_TOOL_TABLE_COUNT_QUERY.format(table=table))
+                    )
+                    rows = result.mappings().all()
+                    if rows:
+                        counts[table] = int(rows[0]["cnt"])
+                except Exception:
+                    counts[table] = -1
+            return counts
+        return counts
 
     async def _fetch_table_schemas(
         self, table_names: list[str]

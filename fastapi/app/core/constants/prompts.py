@@ -262,7 +262,8 @@ class Prompts:
            ai_call (AI调用记录)、ai_user_config (AI用户模型配置)、
            mcp_server_config (MCP服务配置)
     安全限制: mcp_server_config 仅返回非敏感字段，env_json、headers_json、args_json 三个私密字段不会出现在表结构中。
-    参数格式: 表名(字符串)，如 'ai_history'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'ai_history'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询AI对话、AI调用记录、模型配置、MCP服务配置前，先了解表结构。
     """
     """FastAPI 数据库表结构工具的说明"""
@@ -274,7 +275,8 @@ class Prompts:
     禁止使用 * 或 别名.* 通配符（COUNT(*) 除外），必须显式列出非敏感字段。
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM ai_history WHERE user_id = :uid LIMIT 10", params={"uid": 123}
     使用场景: 查询AI对话历史、AI调用记录、模型配置、MCP服务配置（不含私密字段）。
     """
@@ -287,7 +289,8 @@ class Prompts:
            category(分类), sub_category(子分类), category_reference(权威参考文本),
            articles(文章), authorization(第三方账号绑定), notification_outbox(通知事件),
            sync_event_outbox(同步事件)
-    参数格式: 表名(字符串)，如 'comments'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'comments'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询用户信息、排行榜、分类统计、互动数据、文章与同步事件前，先了解表结构。
     """
     """Spring 业务库表结构工具的说明"""
@@ -299,7 +302,8 @@ class Prompts:
            sync_event_outbox(同步事件)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM comments WHERE user_id = :uid LIMIT 10", params={"uid": 123}
     使用场景: 查询用户信息、排行榜、分类统计、互动数据、文章与同步事件。
     """
@@ -310,7 +314,8 @@ class Prompts:
     NESTJS_SQL_TABLE_TOOL_DESC: str = """获取 NestJS 服务的 MySQL 设置数据库表结构信息。
     可查表: user_table_settings(用户表格列设置), oss_object(OSS对象账本),
            download(下载审计), oauth2(OAuth2回调审计), task(任务执行记录), verification_code(验证码发送记录)
-    参数格式: 表名(字符串)，如 'user_table_settings'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'user_table_settings'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询用户自定义表格列配置、OSS 上传账本、下载/OAuth2/任务/验证码审计前，先了解表结构。
     """
     """NestJS 日志库表结构工具的说明"""
@@ -320,7 +325,8 @@ class Prompts:
            download(下载审计), oauth2(OAuth2回调审计), task(任务执行记录), verification_code(验证码发送记录)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM oss_object WHERE prefix_type = :prefix LIMIT 10", params={"prefix": "pic"}
     oss_object 没有 user_id 列，按上传者过滤要用 uploader_user_id，按来源过滤用 source，
     按前缀类型过滤用 prefix_type，按时间过滤用 create_at 或 update_at。
@@ -333,7 +339,8 @@ class Prompts:
     GOZERO_SQL_TABLE_TOOL_DESC: str = """获取 GoZero 服务的 MySQL 消息数据库表结构信息。
     可查表: chat_messages(聊天消息), user_notifications(用户通知),
            realtime_connections(实时连接审计), realtime_user_cursors(实时消息游标)
-    参数格式: 表名(字符串)，如 'chat_messages'，留空则返回所有表。
+    参数格式: table_name 为表名字符串（如 'chat_messages'），留空返回所有白名单表。
+    返回格式: JSON 数组，每项包含 table（表名）、row_count（表行数，无法统计时为 -1）与 columns（列信息数组，每项包含 name、type、key、comment）；指定表名时也返回只含该表的单元素数组。
     使用场景: 查询聊天记录、用户通知、实时连接审计前，先了解表结构。
     """
     """GoZero 信息库表结构工具的说明"""
@@ -343,7 +350,8 @@ class Prompts:
            realtime_connections(实时连接审计), realtime_user_cursors(实时消息游标)
     必须使用参数化占位符（:paramName），禁止拼接值。
     必须包含 LIMIT 子句（最大 100 行）。
-    参数格式: query 为完整只读SQL，params 为参数字典。
+    参数格式: query 为完整只读 SQL，params 为参数字典（值可为字符串、数字、布尔或 null）。
+    返回格式: JSON 对象，包含 columns（列名数组）、rows（按列顺序排列的行值二维数组）与 row_count（返回行数，空结果为 0）。
     示例: query="SELECT * FROM chat_messages WHERE sender_id = :sid LIMIT 10", params={"sid": "u123"}
     使用场景: 查询聊天记录、用户通知、实时连接审计、消息游标统计。
     """

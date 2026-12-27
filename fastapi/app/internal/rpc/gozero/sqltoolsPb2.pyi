@@ -10,8 +10,10 @@ DESCRIPTOR: _descriptor.FileDescriptor
 class GetTablesRequest(_message.Message):
     __slots__ = ()
     BODY_FIELD_NUMBER: _ClassVar[int]
+    TABLE_FIELD_NUMBER: _ClassVar[int]
     body: GozeroSqlToolsInternalTablesGetRequest
-    def __init__(self, body: _Optional[_Union[GozeroSqlToolsInternalTablesGetRequest, _Mapping]] = ...) -> None: ...
+    table: str
+    def __init__(self, body: _Optional[_Union[GozeroSqlToolsInternalTablesGetRequest, _Mapping]] = ..., table: _Optional[str] = ...) -> None: ...
 
 class ExecuteQueryRequest(_message.Message):
     __slots__ = ()
@@ -45,9 +47,11 @@ class GetTablesDataItem(_message.Message):
     __slots__ = ()
     COLUMNS_FIELD_NUMBER: _ClassVar[int]
     TABLE_FIELD_NUMBER: _ClassVar[int]
+    ROW_COUNT_FIELD_NUMBER: _ClassVar[int]
     columns: _containers.RepeatedCompositeFieldContainer[GetTablesDataItemColumnsItem]
     table: str
-    def __init__(self, columns: _Optional[_Iterable[_Union[GetTablesDataItemColumnsItem, _Mapping]]] = ..., table: _Optional[str] = ...) -> None: ...
+    row_count: int
+    def __init__(self, columns: _Optional[_Iterable[_Union[GetTablesDataItemColumnsItem, _Mapping]]] = ..., table: _Optional[str] = ..., row_count: _Optional[int] = ...) -> None: ...
 
 class GetTablesDataItemColumnsItem(_message.Message):
     __slots__ = ()

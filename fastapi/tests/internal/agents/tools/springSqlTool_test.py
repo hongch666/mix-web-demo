@@ -22,15 +22,20 @@ def _tool() -> tuple[SpringSqlTool, AsyncMock]:
     return SpringSqlTool(client), client
 
 
-# 表结构请求透传表名并返回远程 schema 载荷
+# 表结构请求透传表名并返回统一表结构载荷
 @pytest.mark.anyio
 async def test_get_tables_returns_schema_payload() -> None:
     tool, client = _tool()
-    client.get_tables.return_value = [{"table": "t", "columns": ["id"]}]
+    schema = {
+        "table": "t",
+        "row_count": 3,
+        "columns": [{"name": "id", "type": "bigint", "key": "PRI", "comment": ""}],
+    }
+    client.get_tables.return_value = [schema]
 
     result = await tool.get_tables("t")
 
-    assert json.loads(result) == [{"table": "t", "columns": ["id"]}]
+    assert json.loads(result) == [schema]
     client.get_tables.assert_awaited_once_with("t")
 
 
@@ -38,7 +43,7 @@ async def test_get_tables_returns_schema_payload() -> None:
 @pytest.mark.anyio
 async def test_get_tables_passes_none_when_table_blank() -> None:
     tool, client = _tool()
-    client.get_tables.return_value = [{"table": "t"}]
+    client.get_tables.return_value = [{"table": "t", "row_count": -1, "columns": []}]
 
     await tool.get_tables("")
 
@@ -86,16 +91,24 @@ async def test_execute_query_denies_non_admin_scope() -> None:
     client.execute_query.assert_not_awaited()
 
 
-# 管理员查询返回远程结果并透传 SQL 与参数
+# 管理员查询返回统一查询结果并透传 SQL 与参数
 @pytest.mark.anyio
 async def test_execute_query_returns_remote_result_for_admin() -> None:
     tool, client = _tool()
-    client.execute_query.return_value = {"columns": ["id"], "rows": [[1]]}
+    client.execute_query.return_value = {
+        "columns": ["id"],
+        "rows": [[1]],
+        "row_count": 1,
+    }
     set_tool_scope(user_id=1, is_admin=True)
 
     result = await tool.execute_query("SELECT id FROM t LIMIT 10", {"a": 1})
 
-    assert json.loads(result) == {"columns": ["id"], "rows": [[1]]}
+    assert json.loads(result) == {
+        "columns": ["id"],
+        "rows": [[1]],
+        "row_count": 1,
+    }
     client.execute_query.assert_awaited_once_with("SELECT id FROM t LIMIT 10", {"a": 1})
 
 
@@ -117,7 +130,11 @@ async def test_execute_query_wraps_client_failure() -> None:
 @pytest.mark.anyio
 async def test_execute_query_accepts_json_string_params() -> None:
     tool, client = _tool()
-    client.execute_query.return_value = {"columns": ["id"], "rows": [[1]]}
+    client.execute_query.return_value = {
+        "columns": ["id"],
+        "rows": [[1]],
+        "row_count": 1,
+    }
     set_tool_scope(user_id=1, is_admin=True)
     query_tool = tool.get_langchain_tools()[1]
 
