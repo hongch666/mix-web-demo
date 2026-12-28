@@ -53,6 +53,20 @@ lint_unused_constants() {
     return 0
 }
 
+# Agent 规则单一真源检查（AGENTS.md 为唯一入口，防止各工具规则文件复制正文漂移）
+lint_agent_rules() {
+    if command -v python >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python "$WORKDIR/scripts/quality/agent-rules.py"
+        return
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONIOENCODING=utf-8 python3 "$WORKDIR/scripts/quality/agent-rules.py"
+        return
+    fi
+    print_warn "未检测到 python，跳过 Agent 规则检查"
+    return 0
+}
+
 # Proto 契约与四服务生成产物目录结构检查（共享契约源，四个服务 lint 均执行）
 lint_proto_layout() {
     if command -v python >/dev/null 2>&1; then
@@ -275,6 +289,8 @@ fi
 lint_spring() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Agent 规则单一真源..."
+    lint_agent_rules || return 1
     print_info "检查 Proto 契约与生成产物目录结构..."
     lint_proto_layout spring || return 1
     print_info "检查 Spring YAML 注释规范（段标题、行内注释格式、中文标点）..."
@@ -301,6 +317,8 @@ lint_spring() {
 lint_gozero() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Agent 规则单一真源..."
+    lint_agent_rules || return 1
     print_info "检查 Proto 契约与生成产物目录结构..."
     lint_proto_layout gozero || return 1
     print_info "检查 GoZero YAML 注释规范（段标题、行内注释格式、中文标点）..."
@@ -330,6 +348,8 @@ lint_gozero() {
 lint_nestjs() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Agent 规则单一真源..."
+    lint_agent_rules || return 1
     print_info "检查 Proto 契约与生成产物目录结构..."
     lint_proto_layout nestjs || return 1
     print_info "检查 NestJS YAML 注释规范（段标题、行内注释格式、中文标点）..."
@@ -359,6 +379,8 @@ lint_nestjs() {
 lint_fastapi() {
     print_info "检查内部 Client 与 OpenAPI 路径/方法契约..."
     lint_internal_client_contracts || return 1
+    print_info "检查 Agent 规则单一真源..."
+    lint_agent_rules || return 1
     print_info "检查 Proto 契约与生成产物目录结构..."
     lint_proto_layout fastapi || return 1
     print_info "检查 FastAPI YAML 注释规范（段标题、行内注释格式、中文标点）..."
