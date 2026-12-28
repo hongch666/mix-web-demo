@@ -264,7 +264,25 @@ copy_file "$WORKDIR/scripts/docker/prepull-images.sh" "$TARGET/scripts/docker/pr
 copy_file "$WORKDIR/scripts/gateway/gateway-cleanup.sh" "$TARGET/scripts/gateway/gateway-cleanup.sh"
 copy_file "$WORKDIR/scripts/observability/loki-control.sh" "$TARGET/scripts/observability/loki-control.sh"
 copy_file "$WORKDIR/scripts/deploy/nacos-config.sh" "$TARGET/scripts/deploy/nacos-config.sh"
-copy_file "$WORKDIR/.env.example" "$TARGET/.env.example"
+# 最小部署目录无需本地开发凭证：生成的 .env.example 只保留普通部署需要的变量
+write_slim_env_example() {
+    cat > "$TARGET/.env.example" << 'ENV_EXAMPLE_EOF'
+# 最小部署目录变量示例
+# 部署仅通过 CI/CD 触发：Nacos 配置与密钥由 GitHub 变量/Secret 注入，无需在部署机维护 .env
+# 服务运行配置由 Nacos 导出为临时 <service>.env.docker，启动完成后删除
+
+# 部署机/CI 访问 Nacos 配置中心的地址（CI 由 vars.NACOS_CONFIG_URL 覆盖）
+NACOS_CONFIG_URL=http://127.0.0.1:8848
+
+# 配置中心与注册中心为同一个 Nacos，CI 由现有 Nacos 账号密码自动推导容器网络服务发现地址，无需配置
+# NACOS_DISCOVERY_HOST=http://nacos:8848
+
+# 命名空间留空表示 public；分组默认 DEFAULT_GROUP（CI 由 vars 覆盖）
+# NACOS_CONFIG_NAMESPACE=
+# NACOS_CONFIG_GROUP=DEFAULT_GROUP
+ENV_EXAMPLE_EOF
+}
+write_slim_env_example
 
 mkdir -p "$TARGET/static/pic" "$TARGET/static/excel" "$TARGET/static/upload" "$TARGET/static/word"
 

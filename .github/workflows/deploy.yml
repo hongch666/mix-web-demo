@@ -20,7 +20,7 @@ name: Deploy
 # 部署机要求（一次配置）：
 #   - 自托管 runner，labels 含 deploy（svc.sh 注册为 systemd 服务）
 #   - 配置仓库克隆于仓库变量 DEPLOY_DIR（如 /home/hongch666/mix-web-demo）
-#   - 目录内 .env 只放 compose 级变量（HOST_UID / HOST_GID / NACOS_CONFIG_URL），不带任何服务凭证
+#   - 目录内无需 .env：Nacos 配置与发现地址均由 GitHub 变量/Secret 注入，不带任何服务凭证
 #   - 四个服务的 env 文件由 Nacos 提供，本地 Nacos 需可从 runner 直接访问
 #   - runner 用户具备 docker 权限
 on:
@@ -223,6 +223,20 @@ jobs:
           echo "deploy_dir=$DEPLOY_DIR" >> "$GITHUB_OUTPUT"
           echo "::notice::配置提交 ${commit:0:7}（上一次 ${prev_commit:0:7}）源码提交 ${source_commit:0:7} 镜像 tag=$tag"
 
+      # 配置中心与注册中心是同一个 Nacos：runner 侧用 NACOS_CONFIG_URL（127.0.0.1:8848）访问配置，
+      # 容器侧统一由现有 Nacos 账号密码推导容器网络地址 nacos:8848，不单独维护发现地址配置
+      - name: 推导 Nacos 服务发现地址
+        if: steps.sync.outputs.tag
+        run: |
+          set -euo pipefail
+          if [ -n "${NACOS_CONFIG_USERNAME:-}" ] && [ -n "${NACOS_CONFIG_PASSWORD:-}" ]; then
+            user_enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$NACOS_CONFIG_USERNAME")"
+            pass_enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$NACOS_CONFIG_PASSWORD")"
+            echo "NACOS_DISCOVERY_HOST=http://${user_enc}:${pass_enc}@nacos:8848" >> "$GITHUB_ENV"
+          else
+            echo "NACOS_DISCOVERY_HOST=http://nacos:8848" >> "$GITHUB_ENV"
+          fi
+
       - name: 部署前检查
         if: steps.sync.outputs.tag
         run: |
@@ -236,10 +250,7 @@ jobs:
             echo "::error::docker-compose.yml 未固化 ghcr.io 镜像前缀，检查生成器与 .env.example"
             exit 1
           fi
-          # .env 只承载 compose 级变量；缺省时 HOST_UID 取 1000，与常见 WSL 用户一致
-          if [ ! -f .env ]; then
-            echo "::warning::缺少 .env（建议配置 HOST_UID / HOST_GID / NACOS_CONFIG_URL）"
-          fi
+          # 无需 .env：HOST_UID/HOST_GID 默认 1000，Nacos 变量由 GitHub 注入
           if [ ! -f scripts/deploy/nacos-config.sh ]; then
             echo "::error::缺少 scripts/deploy/nacos-config.sh，配置仓库生成不完整"
             exit 1
