@@ -2562,7 +2562,7 @@ skills/
 
 `references/` 下放置供按需加载的参考文件，`mix-workflow/SKILL.md` 会指明在哪些任务下必须完整读取（例如创建、修改或评审测试时必须读 `references/unit-testing.md`）。
 
-项目根目录的 `.codebuddy/rules/代码规范.mdc`、`.github/copilot-instructions.md`、`CLAUDE.md`、`AGENTS.md`（Codex）四处规则文件统一指向这套技能与路由表，新增 Agent 工具时按同样方式补一份入口即可。
+项目根目录的 **`AGENTS.md` 是 Agent 规则与技能路由的唯一真源**（CodeBuddy/Cursor、Claude Code ≥ 2.1.277、GitHub Copilot CLI 等原生读取），不再维护 `CLAUDE.md`、`.github/copilot-instructions.md`、`.codebuddy/rules/代码规范.mdc` 的正文副本；仅旧版 Claude Code 允许保留 1 行 `@AGENTS.md` 的 `CLAUDE.md` shim。`./mix lint` 通过 `scripts/quality/agent-rules.py` 检查防复生，新增 Agent 工具时先确认是否原生读取 `AGENTS.md`，禁止复制正文。
 
 #### 同步到本机 Agent 工具（./mix skills）
 
