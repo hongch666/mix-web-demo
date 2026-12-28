@@ -2952,6 +2952,8 @@
         // 主题切换
         function applyTheme(theme) {
           document.body.setAttribute("data-theme", theme);
+          // 新版 swagger-ui.css 自带 html.dark-mode 深色样式，主题统一由 body[data-theme] 控制，清理 html 上的深色类
+          document.documentElement.classList.remove("dark-mode");
           localStorage.setItem("swagger-ui-theme", theme);
           var btn = document.getElementById("themeToggle");
           if (btn) {
@@ -3376,6 +3378,12 @@
                 presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
                 plugins: [SwaggerUIBundle.plugins.DownloadUrl],
                 layout: "StandaloneLayout",
+                components: {
+                  // 禁用内置 DarkModeToggle，避免其挂载时按系统深色偏好在 <html> 加 dark-mode 导致浅色模式被污染
+                  DarkModeToggle: function () {
+                    return null;
+                  },
+                },
                 validatorUrl: null,
                 requestInterceptor: function (req) {
                   return prepareHttpRequest(req);
@@ -3397,6 +3405,8 @@
                   return res;
                 },
                 onComplete: function () {
+                  // 兜底清理 StandalonePreset 可能挂载写入的 html.dark-mode 类
+                  document.documentElement.classList.remove("dark-mode");
                   // Swagger UI 渲染完成后，绑定滚动监听
                   setupScrollSpy();
                   // 覆盖 deepLinking 可能触发的自动滚动，确保页面在最顶部
