@@ -34,8 +34,9 @@ jobs:
           fi
           cd "$DEPLOY_DIR"
           git log -1 --oneline
-          [ -f .env ] || { echo "::error::缺少 .env（需含 DOCKER_IMAGE_PREFIX）"; exit 1; }
-          grep -q '^DOCKER_IMAGE_PREFIX=' .env && echo ".env 就绪（DOCKER_IMAGE_PREFIX 已配置）"
-          for f in spring/.env.docker gozero/app/.env.docker nestjs/.env.docker fastapi/.env.docker; do
-            [ -f "$f" ] || echo "::warning::缺少 $f"
+          grep -q 'image: ghcr\.io/' docker-compose.yml || { echo "::error::docker-compose.yml 未固化镜像前缀"; exit 1; }
+          [ -f scripts/deploy/nacos-config.sh ] || { echo "::error::缺少 scripts/deploy/nacos-config.sh"; exit 1; }
+          echo "部署目录就绪（镜像前缀已固化，Nacos 配置与发现地址由 CI 注入，无需 .env）"
+          for f in spring.env.docker gozero.env.docker nestjs.env.docker fastapi.env.docker; do
+            [ -f "$f" ] || echo "::warning::缺少 $f（部署时由 Nacos 导出）"
           done
