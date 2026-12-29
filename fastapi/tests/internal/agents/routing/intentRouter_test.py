@@ -1,5 +1,6 @@
 """IntentRouter 意图识别与权限校验的单元测试"""
 
+import asyncio
 import warnings
 from typing import Any, Generic, Optional
 from unittest.mock import AsyncMock, Mock
@@ -297,17 +298,6 @@ def test_serializer_warning_filter_suppresses_unbound_generic_dump_noise() -> No
     ]
 
 
-# set_user_context 覆盖路由器的用户 ID 与数据库会话
-def test_set_user_context_overwrites_identity_and_session() -> None:
-    router = IntentRouter(llm=_FakeLLM(), use_structured_output=False)
-    session = Mock()
-
-    router.set_user_context(11, session)
-
-    assert router.user_id == 11
-    assert router.db is session
-
-
 # 文本意图解析按关键词映射到对应意图
 @pytest.mark.parametrize(
     ("text", "expected"),
@@ -599,18 +589,55 @@ async def test_combined_restricted_intent_without_login_is_rejected() -> None:
     )
 
 
-# 请求传入的身份覆盖路由器默认用户与会话
+# 同一共享路由器并发处理不同用户时身份与会话不串号
 @pytest.mark.anyio
-async def test_request_supplied_identity_overrides_router_defaults(
+async def test_concurrent_permission_checks_isolate_user_and_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    entered = {3: asyncio.Event(), 9: asyncio.Event()}
+    release = {3: asyncio.Event(), 9: asyncio.Event()}
+    observed: dict[int, object] = {}
     manager = _FakePermissionManager()
+
+    async def get_role(user_id: int, db: object) -> str:
+        """在两个请求都进入权限检查后再放行，强制跨 await 交错"""
+        observed[user_id] = db
+        entered[user_id].set()
+        await release[user_id].wait()
+        return "user"
+
+    manager.get_user_role_async = AsyncMock(side_effect=get_role)
     _patch_permission_manager(monkeypatch, manager)
-    router = _router_with_intent("article_search")
-    session = Mock()
+    router = _router_with_intent("database_query")
+    session_a, session_b = Mock(name="session-a"), Mock(name="session-b")
 
-    await router.route_with_permission_check_async("找文章", user_id=3, db=session)
+    first = asyncio.create_task(
+        router.route_with_permission_check_async(
+            "查询统计", user_id=3, db=session_a
+        )
+    )
+    second = asyncio.create_task(
+        router.route_with_permission_check_async(
+            "查询统计", user_id=9, db=session_b
+        )
+    )
+    await asyncio.gather(entered[3].wait(), entered[9].wait())
+    release[3].set()
+    release[9].set()
+    results = await asyncio.gather(first, second)
 
-    assert router.user_id == 3
-    assert router.db is session
-    manager.apply_tool_scope.assert_called_once_with(3, "user")
+    assert results == [
+        ("database_query", True, "", "structured"),
+        ("database_query", True, "", "structured"),
+    ]
+    assert observed == {3: session_a, 9: session_b}
+    assert manager.can_access_sql_tools_async.await_args_list[0].args[:2] == (
+        3,
+        session_a,
+    )
+    assert manager.can_access_sql_tools_async.await_args_list[1].args[:2] == (
+        9,
+        session_b,
+    )
+    assert not hasattr(router, "user_id")
+    assert not hasattr(router, "db")

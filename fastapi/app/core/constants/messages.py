@@ -1202,6 +1202,16 @@ class Messages:
         return f"AI评论生成并保存完成，文章ID：{article_id}"
 
     @staticmethod
+    def AI_COMMENT_TASK_TIMEOUT(article_id: int, timeout_seconds: float) -> str:
+        """构造单篇文章 AI 评论后台任务超时的错误消息"""
+        return f"AI评论生成超时，文章ID：{article_id}，耗时上限：{timeout_seconds}秒"
+
+    @staticmethod
+    def AI_COMMENT_TASK_FAILED(article_id: int, error: object) -> str:
+        """构造单篇文章 AI 评论后台任务异常的错误消息"""
+        return f"AI评论生成失败，文章ID：{article_id}，原因：{error}"
+
+    @staticmethod
     def ARTICLE_NOT_FOUND_WITH_ID(article_id: int) -> str:
         """构造指定 ID 文章不存在的错误消息"""
         return f"文章不存在: {article_id}"
@@ -1999,6 +2009,21 @@ class Messages:
     def REDIS_LOCK_RELEASE_SUCCESS_MESSAGE(lock_key: str) -> str:
         """构造释放分布式锁成功的日志消息"""
         return f"[分布式锁] 释放锁成功，key: {lock_key}"
+
+    @staticmethod
+    def DISTRIBUTED_LOCK_WAIT_TIMEOUT(lock_key: str, wait_seconds: float) -> str:
+        """构造等待分布式锁超时的错误消息"""
+        return f"[分布式锁] 等待锁超时（{wait_seconds}秒），key: {lock_key}"
+
+    @staticmethod
+    def REDIS_LOCK_RENEW_FAILED(lock_key: str, error: object) -> str:
+        """构造分布式锁续期失败的告警消息"""
+        return f"[分布式锁] 续期失败，key: {lock_key}，原因: {error}"
+
+    @staticmethod
+    def BACKGROUND_TASKS_DRAIN_TIMEOUT(count: int) -> str:
+        """构造停机等待在途后台任务超时的告警消息"""
+        return f"[停机] 等待 {count} 个在途后台任务超时，已取消剩余任务"
 
     @staticmethod
     def SQL_TOOL_TABLE_NOT_IN_WHITELIST(table_name: str) -> str:

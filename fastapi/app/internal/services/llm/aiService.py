@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import is_memory_user, normalize_user_id
-from app.core.base import Logger, LoggerProtocol
+from app.core.base import Logger, LoggerProtocol, task_serial_locks
 from app.core.config import load_config
 from app.core.constants import Messages, Prompts
 from app.core.db import AsyncSessionLocal
@@ -418,6 +418,22 @@ class AiService:
         Returns:
             tuple[str, list[AiChatHistoryItem]]: 历史摘要与注入的原文轮次
         """
+        async with task_serial_locks.locked(f"ai:user-summary:{user_id}"):
+            return await self._load_ai_chat_memory_unlocked(
+                user_id, message, system_prompt, db, use_tools, runnable_config, notes
+            )
+
+    async def _load_ai_chat_memory_unlocked(
+        self,
+        user_id: int,
+        message: str,
+        system_prompt: str,
+        db: AsyncSession,
+        use_tools: bool,
+        runnable_config: Optional[dict] = None,
+        notes: Optional[list[str]] = None,
+    ) -> tuple[str, list[AiChatHistoryItem]]:
+        """已持有按用户串行锁时加载记忆摘要并按需压缩落库"""
         summary_row = await self._load_memory_summary(user_id, db)
         watermark = summary_row.last_summarized_history_id if summary_row else 0
         existing_summary = summary_row.summary if summary_row else ""
@@ -1640,6 +1656,7 @@ class AiServiceRegistry:
         self._lock = asyncio.Lock()
 
     async def configs(self) -> list[AiUserConfigData]:
+        """读取模型配置清单，并在同一把锁内清理已停用的模型缓存"""
         async def load() -> list[dict[str, Any]]:
             async with AsyncSessionLocal() as db:
                 configs = await self._mapper.list_all(db)
@@ -1656,8 +1673,9 @@ class AiServiceRegistry:
         )
         configs = [AiUserConfigData.model_validate(row) for row in rows or []]
         enabled = {config.service_key for config in configs if config.enabled}
-        for key in self._models.keys() - enabled:
-            del self._models[key]
+        async with self._lock:
+            for key in self._models.keys() - enabled:
+                del self._models[key]
         return configs
 
     async def resolve(self, service_key: str | None) -> AiService:

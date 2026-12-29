@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -243,28 +244,50 @@ async def test_start_consumes_all_targets_and_stop_cancels_channels() -> None:
 
     await manager.start()
 
-    channel = connection.channels[0]
-    assert channel.qos == [1]
-    for queue_name in (
+    assert len(connection.channels) == 3
+    assert all(channel.qos == [1] for channel in connection.channels)
+    queue_names = (
         RabbitQueues.VECTOR_SYNC,
         RabbitQueues.NEO4J_SYNC,
         RabbitQueues.WAREHOUSE_SYNC,
-    ):
+    )
+    for index, queue_name in enumerate(queue_names):
+        channel = connection.channels[index]
+        assert set(channel.queues) == {queue_name}
         queue = channel.queues[queue_name]
         assert len(queue.consumed) == 1
         assert queue.consumed[0][1] is False
 
     await manager.stop()
 
-    assert channel.close_calls == 1
+    assert all(channel.close_calls == 1 for channel in connection.channels)
     assert all(
-        channel.queues[name].cancelled == [f"{name}-tag-1"]
-        for name in (
-            RabbitQueues.VECTOR_SYNC,
-            RabbitQueues.NEO4J_SYNC,
-            RabbitQueues.WAREHOUSE_SYNC,
-        )
+        connection.channels[index].queues[name].cancelled == [f"{name}-tag-1"]
+        for index, name in enumerate(queue_names)
     )
+
+
+# 并发 start 不会重复注册重连回调或重复消费同一队列
+@pytest.mark.anyio
+async def test_start_serializes_concurrent_registration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handlers = {SyncConstants.TARGET_VECTOR: AsyncMock()}
+    manager, _, connection = _manager_with_handlers(handlers)
+    original_channel = connection.channel
+
+    async def channel_with_yield() -> _FakeChannel:
+        """在通道创建处让出控制权，制造并发 start 交错"""
+        await asyncio.sleep(0)
+        return await original_channel()
+
+    monkeypatch.setattr(connection, "channel", channel_with_yield)
+
+    await asyncio.gather(manager.start(), manager.start())
+
+    assert len(connection.channels) == 3
+    assert len(connection.reconnect_callbacks.callbacks) == 1
+    assert len(connection.channels[0].queues[RabbitQueues.VECTOR_SYNC].consumed) == 1
 
 
 @pytest.mark.anyio
@@ -349,13 +372,15 @@ async def test_reconnect_reopens_consumers_and_stopped_manager_does_not() -> Non
     reconnect_callback = connection.reconnect_callbacks.callbacks[0]
 
     await reconnect_callback(None)
-    assert len(connection.channels) == 2
-    assert connection.channels[0].close_calls == 1
-    assert len(connection.channels[1].queues[RabbitQueues.VECTOR_SYNC].consumed) == 1
+    assert len(connection.channels) == 6
+    assert all(channel.close_calls == 1 for channel in connection.channels[:3])
+    assert (
+        len(connection.channels[3].queues[RabbitQueues.VECTOR_SYNC].consumed) == 1
+    )
 
     await manager.stop()
     await reconnect_callback(None)
-    assert len(connection.channels) == 2
+    assert len(connection.channels) == 6
 
 
 @pytest.mark.anyio

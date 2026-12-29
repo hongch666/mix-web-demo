@@ -5,7 +5,7 @@ from typing import Any, Optional
 
 from opentelemetry import trace
 
-from app.core.base import Logger
+from app.core.base import Logger, track_inflight_background_task
 from app.core.constants import Messages, RabbitQueues
 from app.core.db import send_to_queue_async
 
@@ -76,29 +76,30 @@ async def run_recorded_task(
     **kwargs: Any,
 ) -> Any:
     """执行任务函数并在结束时投递执行记录，异常原样抛给调用方"""
-    started_at: datetime = datetime.now(UTC)
-    started_loop: float = asyncio.get_running_loop().time()
-    status: str = "success"
-    error_message: Optional[str] = None
-    try:
-        return await func(*args, **kwargs)
-    except Exception as error:
-        status = "failure"
-        error_message = _error_message(error)
-        raise
-    finally:
-        finished_at: datetime = datetime.now(UTC)
-        duration_ms: int = int(
-            (asyncio.get_running_loop().time() - started_loop) * 1000
-        )
-        await publish_task_run_record(
-            task_name=task_name,
-            trigger_type=trigger_type,
-            status=status,
-            started_at=started_at,
-            finished_at=finished_at,
-            duration_ms=duration_ms,
-            operator_id=operator_id,
-            detail=detail,
-            error_message=error_message,
-        )
+    async with track_inflight_background_task():
+        started_at: datetime = datetime.now(UTC)
+        started_loop: float = asyncio.get_running_loop().time()
+        status: str = "success"
+        error_message: Optional[str] = None
+        try:
+            return await func(*args, **kwargs)
+        except Exception as error:
+            status = "failure"
+            error_message = _error_message(error)
+            raise
+        finally:
+            finished_at: datetime = datetime.now(UTC)
+            duration_ms: int = int(
+                (asyncio.get_running_loop().time() - started_loop) * 1000
+            )
+            await publish_task_run_record(
+                task_name=task_name,
+                trigger_type=trigger_type,
+                status=status,
+                started_at=started_at,
+                finished_at=finished_at,
+                duration_ms=duration_ms,
+                operator_id=operator_id,
+                detail=detail,
+                error_message=error_message,
+            )

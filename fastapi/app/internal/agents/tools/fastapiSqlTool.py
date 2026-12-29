@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from functools import lru_cache
@@ -35,14 +36,12 @@ class FastapiSqlTool:
             if name and name not in whitelist:
                 return Messages.SQL_TOOL_TABLE_NOT_IN_WHITELIST(name)
             target_tables: list[str] = [name] if name else list(whitelist)
-            schemas: dict[str, list[dict[str, str]]] = await self._fetch_table_schemas(
-                target_tables
+            schemas, row_counts = await asyncio.gather(
+                self._fetch_table_schemas(target_tables),
+                self._fetch_table_row_counts(target_tables),
             )
             if name and name not in schemas:
                 return Messages.SQL_TOOL_TABLE_SCHEMA_NOT_FOUND(name)
-            row_counts: dict[str, int] = await self._fetch_table_row_counts(
-                target_tables
-            )
             tables = [
                 {
                     "table": table,

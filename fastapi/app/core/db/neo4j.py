@@ -1,3 +1,4 @@
+import asyncio
 import io
 import logging
 from functools import lru_cache
@@ -101,6 +102,7 @@ class Neo4jClient:
         self.user: str = ""
         self.password: str = ""
         self._schema_installed: bool = False
+        self._connect_lock: asyncio.Lock = asyncio.Lock()
         self._initialize_config()
 
     def _initialize_config(self) -> None:
@@ -142,22 +144,23 @@ class Neo4jClient:
         return f"{scheme}://{username}:{password}@{host}"
 
     async def connect(self) -> bool:
-        """建立 neomodel 连接（幂等），全进程复用同一条连接"""
-        if adb.driver is not None:
-            return True
+        """建立 neomodel 连接（幂等），全进程复用同一条连接，并发调用串行化"""
+        async with self._connect_lock:
+            if adb.driver is not None:
+                return True
 
-        if not self.uri:
-            self.logger.warning(Messages.NEO4J_CONFIG_NOT_INITIALIZED_MESSAGE)
-            return False
+            if not self.uri:
+                self.logger.warning(Messages.NEO4J_CONFIG_NOT_INITIALIZED_MESSAGE)
+                return False
 
-        try:
-            # 驱动创建、连接池、事务管理全部交给 neomodel
-            await adb.set_connection(url=self._build_connection_url())
-            self.logger.info(Messages.NEO4J_DRIVER_INITIALIZED(self.uri))
-            return True
-        except Exception as e:
-            self.logger.error(Messages.NEO4J_CONNECTION_FAILED(e))
-            return False
+            try:
+                # 驱动创建、连接池、事务管理全部交给 neomodel
+                await adb.set_connection(url=self._build_connection_url())
+                self.logger.info(Messages.NEO4J_DRIVER_INITIALIZED(self.uri))
+                return True
+            except Exception as e:
+                self.logger.error(Messages.NEO4J_CONNECTION_FAILED(e))
+                return False
 
     async def install_schema(self) -> None:
         """按 neomodel 模型声明安装图谱约束与索引

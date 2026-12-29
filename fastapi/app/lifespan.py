@@ -9,7 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.base import Logger
+from app.core.base import Logger, drain_inflight_background_tasks
 from app.core.client import (
     get_grpc_internal_client,
     set_internal_http_client,
@@ -150,18 +150,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         """构造一个新的异步数据库会话，供定时任务执行时使用"""
         return AsyncSessionLocal()
 
-    # 定时任务开关关闭时不注册本地调度任务，任务改由外部调度器（DolphinScheduler）触发 /task/* 接口
-    if resolve_task_enabled(load_config("task")):
-        scheduler = start_scheduler(
-            analyze_service=analyze_service,
-            db_factory=db_factory,
-            nestjs_client=get_nestjs_client(),
-            spring_client=get_spring_client(),
-        )
-    else:
-        Logger.info(Messages.SCHEDULER_DISABLED)
-
-    # 初始化跨服务调用的 httpx 长连接池（复用连接，降低延迟）
+    # 先初始化跨服务调用的 httpx 长连接池，确保调度器启动即执行的任务能拿到 HTTP 客户端
     remote_call_config: dict[str, Any] = load_config("remote_call")
     default_timeout: float = float(remote_call_config["timeout"])
     # 内网服务间调用固定 trust_env=False，忽略容器内由 Docker CLI 注入的 HTTP(S)_PROXY
@@ -180,6 +169,17 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     )
     set_shared_http_client(shared_http_client)
     Logger.info(Messages.HTTP_CLIENT_POOL_INITIALIZED)
+
+    # 定时任务开关关闭时不注册本地调度任务，任务改由外部调度器（DolphinScheduler）触发 /task/* 接口
+    if resolve_task_enabled(load_config("task")):
+        scheduler = start_scheduler(
+            analyze_service=analyze_service,
+            db_factory=db_factory,
+            nestjs_client=get_nestjs_client(),
+            spring_client=get_spring_client(),
+        )
+    else:
+        Logger.info(Messages.SCHEDULER_DISABLED)
 
     # 指标端点启用时定期采集当前事件循环中的 asyncio task 数量
     if load_config("telemetry")["enabled"]:
@@ -205,10 +205,13 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         with suppress(asyncio.CancelledError):
             await asyncio_task_monitor
 
-    # 定时任务调度器关闭
+    # 定时任务调度器关闭并等待在途任务结束
     if scheduler:
-        scheduler.shutdown(wait=False)
+        scheduler.shutdown(wait=True)
         Logger.info(Messages.SCHEDULER_STOPPED)
+
+    # 等待在途后台任务结束再释放连接池，超时则取消剩余任务
+    await drain_inflight_background_tasks()
 
     # 停止缓存失效广播订阅
     await stop_cache_invalidation_subscriber()

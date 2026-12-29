@@ -5,6 +5,7 @@ from typing import Optional
 from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.constants import Defaults
 from app.core.middleware import get_current_user_id
 from app.internal.clients import NestjsClient, SpringClient
 from app.internal.services.analyze import AnalyzeService
@@ -46,6 +47,7 @@ class TaskService:
             self._analyze_service,
             self._db_factory,
             operator_id=self._current_operator_id(),
+            max_wait_seconds=Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS,
         )
 
     def trigger_vector_sync(self, background_tasks: BackgroundTasks) -> None:
@@ -57,6 +59,7 @@ class TaskService:
             sync_article_vectors_manually_async,
             build_vector_sync_dependencies(),
             operator_id=self._current_operator_id(),
+            max_wait_seconds=Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS,
         )
 
     def trigger_init_hash_cache(self, background_tasks: BackgroundTasks) -> None:
@@ -68,6 +71,7 @@ class TaskService:
             initialize_article_content_hash_cache_async,
             operator_id=self._current_operator_id(),
             dependencies=build_vector_sync_dependencies(),
+            max_wait_seconds=Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS,
         )
 
     def trigger_clear_analyze_caches(self, background_tasks: BackgroundTasks) -> None:
@@ -79,6 +83,7 @@ class TaskService:
             clear_analyze_caches_manually_async,
             self._analyze_service,
             operator_id=self._current_operator_id(),
+            max_wait_seconds=Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS,
         )
 
     def trigger_neo4j_sync(
@@ -95,6 +100,7 @@ class TaskService:
             full_sync,
             operator_id=self._current_operator_id(),
             detail={"force_full": full_sync},
+            max_wait_seconds=Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS,
         )
 
     def trigger_warehouse_sync(self, background_tasks: BackgroundTasks) -> None:
@@ -107,6 +113,7 @@ class TaskService:
             spring_client=self._spring_client,
             nestjs_client=self._nestjs_client,
             operator_id=self._current_operator_id(),
+            max_wait_seconds=Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS,
         )
 
     def _current_operator_id(self) -> Optional[int]:

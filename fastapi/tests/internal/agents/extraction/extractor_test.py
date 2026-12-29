@@ -1,5 +1,6 @@
 """ReferenceContentExtractor 文本提取与降级逻辑的单元测试"""
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -404,10 +405,49 @@ async def test_pdf_content_downloads_parses_and_cleans_up(
 
     assert "概念定义很重要" in result
     assert written.chunks == [b"%PDF-1.4 fake"]
-    expected_path = Defaults.TEMP_PDF_PATH_TEMPLATE.format(
-        hash("http://example.com/a.pdf")
+    cleanup.assert_called_once()
+    cleaned_path = cleanup.call_args.args[0]
+    prefix = f"/tmp/temp_pdf_{hash('http://example.com/a.pdf')}_"
+    assert cleaned_path.startswith(prefix)
+    assert cleaned_path.endswith(".pdf")
+    assert len(cleaned_path[len(prefix) : -len(".pdf")]) == 32
+
+
+# 同一 PDF URL 并发提取时各请求使用独立临时文件，互不写删冲突
+@pytest.mark.anyio
+async def test_concurrent_pdf_extractions_use_unique_temp_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths: list[str] = []
+    cleanup = Mock()
+
+    def open_file(path: str, mode: str) -> _FakeOpenFile:
+        """记录每次下载使用的临时文件路径"""
+        paths.append(path)
+        return _FakeOpenFile(_FakeAsyncFile())
+
+    monkeypatch.setattr(
+        extractor_module,
+        "anyio",
+        SimpleNamespace(open_file=open_file),
     )
-    cleanup.assert_called_once_with(expected_path)
+    monkeypatch.setattr(extractor_module, "PyPDFLoader", _FakePyPDFLoader)
+    monkeypatch.setattr(
+        extractor_module,
+        "get_shared_http_client",
+        lambda: _FakePdfAsyncClientWithBytes(),
+    )
+    monkeypatch.setattr(extractor_module, "_cleanup_temp_file", cleanup)
+
+    results = await asyncio.gather(
+        ReferenceContentExtractor.extract_pdf_content("http://example.com/shared.pdf"),
+        ReferenceContentExtractor.extract_pdf_content("http://example.com/shared.pdf"),
+    )
+
+    assert len(paths) == 2
+    assert paths[0] != paths[1]
+    assert all("概念定义很重要" in result for result in results)
+    assert {call.args[0] for call in cleanup.call_args_list} == set(paths)
 
 
 # PDF 解析失败时返回空字符串且仍执行临时文件清理

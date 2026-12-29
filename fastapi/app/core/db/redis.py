@@ -396,6 +396,29 @@ class RedisClient:
             Logger.error(Messages.REDIS_LOCK_RELEASE_FAILED(lock_key, e))
             return False
 
+    async def renew_lock(
+        self, lock_key: str, lock_value: str, expire_seconds: int
+    ) -> bool:
+        """续期分布式锁（仅当锁仍由当前持有者持有时刷新 TTL）"""
+        try:
+            client: Optional[Any] = await self._ensure_client()
+            if not client:
+                return False
+            renew_script: str = """
+            if redis.call("get", KEYS[1]) == ARGV[1] then
+                return redis.call("expire", KEYS[1], ARGV[2])
+            else
+                return 0
+            end
+            """
+            result: Any = await client.eval(
+                renew_script, 1, lock_key, lock_value, expire_seconds
+            )
+            return result == 1
+        except Exception as e:
+            Logger.error(Messages.REDIS_LOCK_RENEW_FAILED(lock_key, e))
+            return False
+
 
 _redis_client: Optional[RedisClient] = None
 

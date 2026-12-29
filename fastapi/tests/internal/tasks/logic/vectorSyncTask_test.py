@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Generator
 from contextlib import nullcontext
 from datetime import datetime
@@ -10,7 +11,7 @@ from app.internal.tasks.logic import vectorSyncTask as task
 
 
 class FakeRedisClient:
-    """最小化模拟 Redis 客户端，覆盖锁与 hash/时间戳读写"""
+    """最小化模拟 Redis 客户端，覆盖锁与 hash/时间戳批量读写"""
 
     def __init__(self, lock_value: str | None = "lock-value") -> None:
         self.try_lock = AsyncMock(return_value=lock_value)
@@ -19,6 +20,28 @@ class FakeRedisClient:
         self.exists = AsyncMock(return_value=0)
         self.set = AsyncMock()
         self.delete = AsyncMock()
+        self.get_many = AsyncMock(side_effect=self._fake_get_many)
+        self.set_many = AsyncMock(side_effect=self._fake_set_many)
+
+    async def _fake_get_many(self, keys: list[str]) -> dict[str, object]:
+        """批量读取代理到单键 get，兼容测试里对 get 的自定义桩"""
+        values = await asyncio.gather(*(self.get(key) for key in keys))
+        return {
+            key: value
+            for key, value in zip(keys, values, strict=True)
+            if value is not None
+        }
+
+    async def _fake_set_many(
+        self, mapping: dict[str, object], ex: int | None = None
+    ) -> bool:
+        """批量写入代理到单键 set，兼容测试里对 set 的断言"""
+        for key, value in mapping.items():
+            if ex is None:
+                await self.set(key, value)
+            else:
+                await self.set(key, value, ex=ex)
+        return True
 
 
 @pytest.fixture(autouse=True)
@@ -571,20 +594,24 @@ async def test_hash_init_skips_existing_hashes_and_saves_timestamp(
     spring_client.get_published_articles = AsyncMock(
         return_value={"records": articles, "total": 3}
     )
-    monkeypatch.setattr(
-        task, "_get_article_content_hash", AsyncMock(side_effect=["existing", None])
+    redis_client = FakeRedisClient()
+    redis_client.get_many = AsyncMock(
+        return_value={RedisKeys.article_content_hash(1): "existing"}
     )
-    save = AsyncMock()
-    monkeypatch.setattr(task, "_save_article_content_hash", save)
     save_time = AsyncMock()
     monkeypatch.setattr(task, "_save_sync_time", save_time)
 
     await task._initialize_article_content_hash_cache(
-        dependencies=_fake_dependencies(spring_client=spring_client)
+        dependencies=_fake_dependencies(
+            spring_client=spring_client, redis_client=redis_client
+        )
     )
 
-    save.assert_awaited_once()
-    assert save.await_args.args[0] == 2
+    redis_client.get_many.assert_awaited_once()
+    redis_client.set_many.assert_awaited_once()
+    assert set(redis_client.set_many.await_args.args[0]) == {
+        RedisKeys.article_content_hash(2)
+    }
     save_time.assert_awaited_once()
 
 
@@ -758,9 +785,18 @@ async def test_vector_delete_tombstone_helpers() -> None:
         RedisKeys.article_deleted(9), "1", ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS
     )
 
-    redis_client.exists = AsyncMock(side_effect=[True, False])
+    redis_client.get_many = AsyncMock(
+        return_value={RedisKeys.article_deleted(9): "1"}
+    )
     active, tombstoned = await task._filter_tombstoned_article_ids(
         [9, 10], redis_client
     )
     assert active == [10]
     assert tombstoned == [9]
+    redis_client.get_many.assert_awaited_once_with(
+        [RedisKeys.article_deleted(9), RedisKeys.article_deleted(10)]
+    )
+    redis_client.set_many.assert_awaited_once_with(
+        {RedisKeys.article_deleted(9): "1"},
+        ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+    )

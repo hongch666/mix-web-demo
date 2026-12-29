@@ -4,7 +4,13 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
 
-from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.base import (
+    Logger,
+    distributed_lock_heartbeat,
+    distributed_lock_waiting,
+    manual_task_lock,
+    task_serial_locks,
+)
 from app.core.constants import Defaults, Messages, RedisKeys, Scripts
 from app.core.db import Neo4jClient, get_neo4j_client, get_redis_client
 from app.internal.cache import get_graph_candidate_cache, get_graph_signal_cache
@@ -1232,15 +1238,18 @@ async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
         await _sync_neo4j_changes(events)
 
 
-async def sync_neo4j_manually_async(force_full: bool) -> None:
-    """手动触发 Neo4j 增量兜底或全量重建，使用 Redis 分布式锁等待上一个任务完成"""
+async def sync_neo4j_manually_async(
+    force_full: bool, max_wait_seconds: Optional[float] = None
+) -> None:
+    """手动触发 Neo4j 增量兜底或全量重建，进程串行加有限等待分布式锁"""
     redis_client = get_redis_client()
     lock_key: str = RedisKeys.LOCK_TASK_NEO4J_SYNC
-    async with distributed_lock_waiting(
+    async with manual_task_lock(
         redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=max_wait_seconds,
     ):
         await _sync_mysql_to_neo4j(force_full=force_full)
 
@@ -1310,8 +1319,11 @@ async def sync_mysql_to_neo4j_async(force_full: bool = False) -> None:
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        async with task_serial_locks.locked(lock_key):
-            await _sync_mysql_to_neo4j(force_full=force_full)
+        async with distributed_lock_heartbeat(
+            redis_client, lock_key, lock_value, lock_expire
+        ):
+            async with task_serial_locks.locked(lock_key):
+                await _sync_mysql_to_neo4j(force_full=force_full)
     finally:
         released = await redis_client.unlock(lock_key, lock_value)
         if released:

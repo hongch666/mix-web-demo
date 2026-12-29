@@ -23,6 +23,16 @@ class Defaults:
 
     LOCK_TASK_WAIT_INTERVAL_SECONDS: float = 0.1
     """手动触发任务等待前一个任务释放分布式锁时的重试间隔（秒）"""
+    LOCK_TASK_MANUAL_WAIT_SECONDS: float = 30.0
+    """手动触发任务等待分布式锁的最长时间（秒），超时后明确报错而不堆积后台任务"""
+    LOCK_HEARTBEAT_RATIO: float = 0.3
+    """长任务持锁时的续期间隔占锁 TTL 的比例，避免 TTL 到期后跨实例重叠执行"""
+    AI_COMMENT_TASK_LOCK_PREFIX: str = "ai:comment:task:"
+    """文章 AI 评论进程串行锁的键前缀，按文章 ID 隔离同一文章的并发生成"""
+    AI_COMMENT_TASK_TIMEOUT_SECONDS: float = 600.0
+    """单篇文章 AI 评论后台任务的总超时时间（秒）"""
+    LIFESPAN_BACKGROUND_DRAIN_TIMEOUT_SECONDS: float = 30.0
+    """停机时等待在途后台任务结束的最大时长（秒）"""
 
     # ===== 远程调用边界 =====
 
@@ -129,8 +139,8 @@ class Defaults:
 
     # ===== 参考资料提取器 =====
 
-    TEMP_PDF_PATH_TEMPLATE: str = "/tmp/temp_pdf_{}.pdf"
-    """参考资料 PDF 临时文件路径模板"""
+    TEMP_PDF_PATH_TEMPLATE: str = "/tmp/temp_pdf_{}_{}.pdf"
+    """参考资料 PDF 临时文件路径模板，占位依次为 URL 哈希与请求唯一 UUID"""
     EXTRACTOR_REQUEST_HEADERS: dict = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
