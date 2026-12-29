@@ -1,10 +1,11 @@
 from collections.abc import Generator
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 
-from app.core.client import client as client_module
+from app.core.client import client as client_module, nacos as nacos_module
 from app.core.constants import Messages
 from app.core.errors import BusinessException
 from app.core.middleware.contextMiddleware import (
@@ -384,3 +385,104 @@ async def test_call_with_client_counts_5xx_as_breaker_failure(
             )
 
     assert breaker.failure_count == 1
+
+
+@pytest.mark.anyio
+async def test_call_with_client_prefers_untried_instances_on_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证单次调用重试时优先选择尚未尝试过的健康实例，2 实例 1 坏在第 2 次尝试即成功"""
+    fake_nacos = SimpleNamespace(
+        list_naming_instance=lambda *args, **kwargs: {
+            "hosts": [
+                {"ip": "10.0.0.1", "port": 8081, "healthy": True, "enabled": True},
+                {"ip": "10.0.0.2", "port": 8082, "healthy": True, "enabled": True},
+                {
+                    "ip": "10.0.0.3",
+                    "port": 8083,
+                    "healthy": False,
+                    "enabled": True,
+                },
+            ]
+        }
+    )
+    monkeypatch.setattr(nacos_module, "client", fake_nacos)
+    nacos_module._round_robin_counters["spring"] = 0
+    seen_hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_hosts.append(request.url.host)
+        if request.url.host == "10.0.0.1":
+            return httpx.Response(503, request=request, json={"message": "busy"})
+        return httpx.Response(200, request=request, json={"code": 200, "data": "ok"})
+
+    breaker = client_module.SimpleCircuitBreaker(5, 30)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ) as http_client:
+            result = await client_module._call_with_client(
+                http_client,
+                "spring",
+                "/resource",
+                "GET",
+                {},
+                None,
+                None,
+                None,
+                3,
+                breaker,
+                1,
+            )
+    finally:
+        nacos_module._round_robin_counters.pop("spring", None)
+
+    assert result["data"] == "ok"
+    assert seen_hosts == ["10.0.0.1", "10.0.0.2"]
+    assert breaker.failure_count == 0
+
+
+@pytest.mark.anyio
+async def test_call_with_client_reuses_instances_only_after_candidates_exhausted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证重试次数多于实例数时先遍历未尝试实例，耗尽后才重访已失败实例"""
+    fake_nacos = SimpleNamespace(
+        list_naming_instance=lambda *args, **kwargs: {
+            "hosts": [
+                {"ip": "10.0.0.1", "port": 8081},
+                {"ip": "10.0.0.2", "port": 8082},
+            ]
+        }
+    )
+    monkeypatch.setattr(nacos_module, "client", fake_nacos)
+    nacos_module._round_robin_counters["spring"] = 0
+    seen_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """记录每次请求 URL 并固定返回 503 触发重试"""
+        seen_urls.append(str(request.url))
+        return httpx.Response(503, request=request, json={"message": "busy"})
+
+    breaker = client_module.SimpleCircuitBreaker(5, 30)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        with pytest.raises(BusinessException):
+            await client_module._call_with_client(
+                http_client,
+                "spring",
+                "/resource",
+                "GET",
+                {},
+                None,
+                None,
+                None,
+                3,
+                breaker,
+                1,
+            )
+
+    assert len(seen_urls) == 3
+    assert {seen_urls[0], seen_urls[1]} == {
+        "http://10.0.0.1:8081/resource",
+        "http://10.0.0.2:8082/resource",
+    }

@@ -304,12 +304,14 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 查询指定服务在 Nacos 中的全部可用实例列表
+   * 查询指定服务在 Nacos 中的可用实例列表，剔除明确标记为停用或不健康的实例
    */
   async getServiceInstances(serviceName: string): Promise<NacosInstance[]> {
     const instances: NacosInstance[] =
       await this.client.getAllInstances(serviceName);
-    return instances;
+    return instances.filter(
+      (instance) => instance.enabled !== false && instance.healthy !== false,
+    );
   }
 
   /**
@@ -357,7 +359,7 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 发起服务间调用，经 Nacos 服务发现取实例、轮询选点并经熔断器包装请求，附带用户上下文与内部令牌请求头，失败时降级或抛出网关错误
+   * 发起服务间调用，经 Nacos 服务发现取可用实例并按轮询起点顺序调用，失败符合切换条件时自动尝试下一实例，附带用户上下文与内部令牌请求头，全部失败或熔断打开时按约定降级或抛出网关错误
    */
   async call(opts: CallOptions): Promise<Record<string, unknown>> {
     const startedAt: bigint = process.hrtime.bigint();
@@ -379,10 +381,9 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    // 负载均衡策略：轮询
-    const currentIndex = this.roundRobinCounters.get(opts.serviceName) || 0;
-    const instance: NacosInstance = instances[currentIndex % instances.length]!;
-    this.roundRobinCounters.set(opts.serviceName, currentIndex + 1);
+    // 负载均衡策略：从轮询起点轮转候选列表，单次调用内每个候选实例最多尝试一次
+    const startIndex = this.roundRobinCounters.get(opts.serviceName) || 0;
+    this.roundRobinCounters.set(opts.serviceName, startIndex + 1);
 
     // 替换 pathParams
     let path: string = opts.path;
@@ -392,11 +393,10 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    // 拼接 URL
+    // 拼接查询串，URL 在逐个候选实例内拼装
     const queryString: string = opts.queryParams
       ? `?${qs.stringify(opts.queryParams)}`
       : "";
-    const url: string = `http://${instance.ip}:${instance.port}${path}${queryString}`;
 
     // 默认请求头
     const userName: string = this.cls.get<string>("username") || "";
@@ -426,59 +426,17 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
     };
 
     try {
-      // 使用熔断器包装请求
-      const response = await breaker.fire(async () => {
-        const res = await axios.request({
-          url,
-          method: opts.method,
-          data: opts.body,
+      // 跨实例重试放在同一次熔断执行内，只要任一候选成功即计为调用成功，避免单个坏实例误触发整服务熔断
+      const responseData = (await breaker.fire(async () =>
+        this.callWithFailover(
+          instances,
+          startIndex,
+          opts,
+          path,
+          queryString,
           headers,
-          timeout: this.remoteCallConfig.timeout,
-          validateStatus: opts.acceptedBusinessStatuses
-            ? (status: number) =>
-                (status >= 200 && status < 300) ||
-                opts.acceptedBusinessStatuses!.includes(status)
-            : undefined,
-          /*
-           * 内网服务间调用必须直连，禁止走环境变量注入的 HTTP(S)_PROXY
-           * Docker CLI 会把宿主代理写入容器，而 axios 依赖的 proxy-from-env 做 no_proxy
-           * 匹配时只支持主机名与通配后缀，不支持 CIDR（如 172.16.0.0/12）
-           * 且此处 URL 用的 Nacos 实例 IP 而非服务名，会被转发到宿主代理返回 502/超时
-           */
-          proxy: false,
-          // 使用服务自持的 agent，停机时可主动断开 keep-alive 连接
-          httpAgent: this.httpAgent,
-          httpsAgent: this.httpsAgent,
-        });
-
-        // 校验业务响应码
-        const responseData: Record<string, unknown> = res.data;
-        if (
-          responseData.code !== HttpCode.OK &&
-          !opts.acceptedBusinessStatuses?.includes(Number(responseData.code))
-        ) {
-          const errorMsg: string =
-            (responseData.msg as string) || Messages.UNKNOWN_ERROR;
-          this.logger.error(
-            Messages.SERVICE_BUSINESS_ERROR_DETAIL(
-              opts.serviceName,
-              String(responseData.code),
-              errorMsg,
-            ),
-          );
-          throw BusinessException.badGateway(
-            Messages.SERVICE_CALL_FAILED_WITH_MSG(opts.serviceName, errorMsg),
-            ErrorIds.SERVICE_CALL_FAILED,
-          );
-        }
-
-        return responseData;
-      });
-
-      const responseData: Record<string, unknown> = response as Record<
-        string,
-        unknown
-      >;
+        ),
+      )) as Record<string, unknown>;
       const outcome: string =
         responseData.code === HttpCode.OK ? "success" : "failure";
       clientRequests.labels(opts.serviceName, opts.method, outcome).inc();
@@ -515,5 +473,124 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
         ErrorIds.SERVICE_CALL_FAILED,
       );
     }
+  }
+
+  /**
+   * 按轮转顺序逐个候选实例发起请求，遇到可切换错误时换下一实例，直到有实例成功或候选耗尽
+   */
+  private async callWithFailover(
+    instances: NacosInstance[],
+    startIndex: number,
+    opts: CallOptions,
+    path: string,
+    queryString: string,
+    headers: Record<string, string>,
+  ): Promise<Record<string, unknown>> {
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < instances.length; attempt++) {
+      const instance: NacosInstance =
+        instances[(startIndex + attempt) % instances.length]!;
+      const url: string = `http://${instance.ip}:${instance.port}${path}${queryString}`;
+      try {
+        return await this.executeInstanceRequest(opts, url, headers);
+      } catch (err) {
+        lastError = err;
+        if (!this.isFailoverEligible(opts.method, err)) {
+          throw err;
+        }
+        if (attempt + 1 < instances.length) {
+          this.logger.warning(
+            Messages.SERVICE_INSTANCE_FAILOVER(
+              opts.serviceName,
+              url,
+              err instanceof Error ? err.message : String(err),
+              attempt + 1,
+              instances.length,
+            ),
+          );
+        }
+      }
+    }
+    throw lastError;
+  }
+
+  /**
+   * 向指定实例发起一次 HTTP 请求并校验业务响应码
+   */
+  private async executeInstanceRequest(
+    opts: CallOptions,
+    url: string,
+    headers: Record<string, string>,
+  ): Promise<Record<string, unknown>> {
+    const res = await axios.request({
+      url,
+      method: opts.method,
+      data: opts.body,
+      headers,
+      timeout: this.remoteCallConfig.timeout,
+      validateStatus: opts.acceptedBusinessStatuses
+        ? (status: number) =>
+            (status >= 200 && status < 300) ||
+            opts.acceptedBusinessStatuses!.includes(status)
+        : undefined,
+      /*
+       * 内网服务间调用必须直连，禁止走环境变量注入的 HTTP(S)_PROXY
+       * Docker CLI 会把宿主代理写入容器，而 axios 依赖的 proxy-from-env 做 no_proxy
+       * 匹配时只支持主机名与通配后缀，不支持 CIDR（如 172.16.0.0/12）
+       * 且此处 URL 用的 Nacos 实例 IP 而非服务名，会被转发到宿主代理返回 502/超时
+       */
+      proxy: false,
+      // 使用服务自持的 agent，停机时可主动断开 keep-alive 连接
+      httpAgent: this.httpAgent,
+      httpsAgent: this.httpsAgent,
+    });
+
+    // 校验业务响应码
+    const responseData: Record<string, unknown> = res.data;
+    if (
+      responseData.code !== HttpCode.OK &&
+      !opts.acceptedBusinessStatuses?.includes(Number(responseData.code))
+    ) {
+      const errorMsg: string =
+        (responseData.msg as string) || Messages.UNKNOWN_ERROR;
+      this.logger.error(
+        Messages.SERVICE_BUSINESS_ERROR_DETAIL(
+          opts.serviceName,
+          String(responseData.code),
+          errorMsg,
+        ),
+      );
+      throw BusinessException.badGateway(
+        Messages.SERVICE_CALL_FAILED_WITH_MSG(opts.serviceName, errorMsg),
+        ErrorIds.SERVICE_CALL_FAILED,
+      );
+    }
+
+    return responseData;
+  }
+
+  /**
+   * 判断是否允许切换下一实例重试：4xx 与业务异常不切换，幂等方法在网络/超时/5xx 时切换，非幂等方法仅在连接未建立错误时切换
+   */
+  private isFailoverEligible(method: Method, error: unknown): boolean {
+    if (error instanceof BusinessException) {
+      return false;
+    }
+    const err = (error ?? {}) as {
+      response?: { status?: number };
+      code?: string;
+    };
+    const status = err.response?.status;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      return false;
+    }
+    const upperMethod = String(method).toUpperCase();
+    if (["GET", "HEAD", "OPTIONS", "PUT", "DELETE"].includes(upperMethod)) {
+      return status === undefined || status >= 500;
+    }
+    return (
+      err.code !== undefined &&
+      ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(err.code)
+    );
   }
 }

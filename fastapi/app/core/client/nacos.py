@@ -134,12 +134,29 @@ _round_robin_counters: dict[str, int] = {}
 _round_robin_lock = threading.Lock()
 
 
-def get_service_instance(service_name: str) -> dict[str, Any]:
-    """获取服务实例，使用轮询负载均衡策略"""
+def get_service_instance(
+    service_name: str, exclude_endpoints: Optional[set[str]] = None
+) -> dict[str, Any]:
+    """获取健康且启用的服务实例，使用轮询负载均衡策略并尽量避开已尝试地址"""
     instances: dict[str, Any] = client.list_naming_instance(
         service_name, group_name=GROUP_NAME
     )
-    hosts: list[dict[str, Any]] = instances.get("hosts", [])
+    hosts: list[dict[str, Any]] = [
+        host
+        for host in (instances.get("hosts") or [])
+        if isinstance(host, dict)
+        and host.get("healthy") is not False
+        and host.get("enabled") is not False
+        and host.get("enable") is not False
+    ]
+    if exclude_endpoints:
+        preferred: list[dict[str, Any]] = [
+            host
+            for host in hosts
+            if f"{host.get('ip')}:{host.get('port')}" not in exclude_endpoints
+        ]
+        if preferred:
+            hosts = preferred
     if not hosts:
         raise BusinessException(
             Messages.AI_CHAT_NO_INSTANCE_MESSAGE,

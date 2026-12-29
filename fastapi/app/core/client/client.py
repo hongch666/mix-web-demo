@@ -169,15 +169,24 @@ def _merge_headers(headers: Optional[dict[str, str]]) -> dict[str, str]:
     return merged_headers
 
 
-async def _resolve_service_url(service_name: str, path: str) -> str:
-    """通过服务发现生成远程调用 URL
+async def _resolve_service_url(
+    service_name: str,
+    path: str,
+    excluded_endpoints: Optional[set[str]] = None,
+) -> str:
+    """通过服务发现生成远程调用 URL，可传入本次调用已尝试的 ip:port 排除集合
 
     Nacos SDK 的实例查询为同步 HTTP 调用，使用 to_thread 放入线程池执行，
     避免在重试循环中反复阻塞事件循环
     """
-    instance: dict[str, Any] = await asyncio.to_thread(
-        get_service_instance, service_name
-    )
+    if excluded_endpoints is None:
+        instance: dict[str, Any] = await asyncio.to_thread(
+            get_service_instance, service_name
+        )
+    else:
+        instance = await asyncio.to_thread(
+            get_service_instance, service_name, excluded_endpoints
+        )
     return f"http://{instance['ip']}:{instance['port']}{path}"
 
 
@@ -385,8 +394,9 @@ async def _call_with_client(
     breaker: SimpleCircuitBreaker,
     timeout: float,
 ) -> dict[str, Any]:
-    """使用指定客户端执行远程调用（含熔断和重试）"""
+    """使用指定客户端执行远程调用（含熔断、优先未尝试实例与瞬时错误重试）"""
     started_at: float = time.perf_counter()
+    attempted_endpoints: set[str] = set()
     try:
         breaker.allow_request()
         async for attempt in AsyncRetrying(
@@ -397,7 +407,11 @@ async def _call_with_client(
             reraise=True,
         ):
             with attempt:
-                url: str = await _resolve_service_url(service_name, path)
+                url: str = await _resolve_service_url(
+                    service_name, path, excluded_endpoints=attempted_endpoints
+                )
+                parsed_url = httpx.URL(url)
+                attempted_endpoints.add(f"{parsed_url.host}:{parsed_url.port}")
                 Logger.info(
                     Messages.REMOTE_SERVICE_REQUEST(
                         service_name, method, url, attempt.retry_state.attempt_number
@@ -439,6 +453,8 @@ async def _call_with_client(
         )
         if _is_breaker_failure(e):
             breaker.record_failure()
+        if isinstance(e, BusinessException):
+            raise
         raise _build_remote_service_error(service_name, e) from e
 
     raise BusinessException(

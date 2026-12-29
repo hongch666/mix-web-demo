@@ -217,12 +217,6 @@ class GrpcChannelPool:
             return cached[1]
         return None
 
-    def _pick_target(self, ordered: list[str]) -> str:
-        """对已排序的非空目标列表按轮询游标选取一个地址"""
-        selected: str = ordered[self._rr_counter % len(ordered)]
-        self._rr_counter += 1
-        return selected
-
     async def _close_channel(self, channel: grpc.aio.Channel) -> None:
         """关闭单个 Channel 并容忍异常，失败时记 WARNING 日志"""
         try:
@@ -239,16 +233,16 @@ class GrpcChannelPool:
                 await self._close_channel(channel)
         self._known_targets[service_name] = active
 
-    async def resolve_target(self, service_name: str) -> str:
-        """从缓存或 Nacos 健康实例中筛选带合法 grpc_port 的地址，清理失效 Channel 后轮询返回一个 ip:port"""
+    async def _load_targets(self, service_name: str) -> list[str]:
+        """从缓存或 Nacos 健康实例加载排序后的 grpc_port 目标列表并清理失效 Channel"""
         cached = self._cached_targets(service_name)
         if cached is not None:
-            return self._pick_target(cached)
+            return cached
 
         async with self._targets_lock:
             cached = self._cached_targets(service_name)
             if cached is not None:
-                return self._pick_target(cached)
+                return cached
             try:
                 result: Any = await asyncio.to_thread(
                     self._nacos_client.list_naming_instance,
@@ -293,7 +287,18 @@ class GrpcChannelPool:
                 time.monotonic() + _TARGET_CACHE_TTL_SECONDS,
                 ordered,
             )
-            return self._pick_target(ordered)
+            return ordered
+
+    async def resolve_targets(self, service_name: str) -> list[str]:
+        """获取完整候选 gRPC 目标列表并按轮询游标轮转起点，供单次逻辑 RPC 去重遍历"""
+        ordered: list[str] = await self._load_targets(service_name)
+        offset: int = self._rr_counter % len(ordered)
+        self._rr_counter += 1
+        return ordered[offset:] + ordered[:offset]
+
+    async def resolve_target(self, service_name: str) -> str:
+        """从缓存或 Nacos 健康实例中筛选带合法 grpc_port 的地址，清理失效 Channel 后轮询返回一个 ip:port"""
+        return (await self.resolve_targets(service_name))[0]
 
     def _channel_options(self) -> tuple[tuple[str, int], ...]:
         """读取 yaml grpc.client.max_message_size 组装收发消息上限 options，缺省用 32 MiB"""
@@ -385,7 +390,7 @@ class GrpcInternalClient:
         fallback_http: Callable[[], Awaitable[Any]] | None = None,
         fallback_path: str = "",
     ) -> Any:
-        """优先发起一次 gRPC 调用并返回 data 解析结果，寻址未发出请求时允许回退 HTTP，只读瞬时错误允许回退"""
+        """优先发起 gRPC 调用，幂等瞬时错误先跨目标各试一次，寻址未发出或候选全败且开启回退时走 HTTP"""
         if not self.enabled:
             if fallback_http is None:
                 raise BusinessException(
@@ -404,10 +409,19 @@ class GrpcInternalClient:
         allow_discovery_fallback: bool = (
             self._settings.fallback_http and fallback_http is not None
         )
-        allow_rpc_fallback: bool = idempotent and allow_discovery_fallback
 
+        candidates: list[str] = []
         try:
-            target = await self._pool.resolve_target(service_name)
+            resolve_targets_fn: Callable[[str], Awaitable[list[str]]] | None = getattr(
+                self._pool, "resolve_targets", None
+            )
+            if resolve_targets_fn is not None:
+                try:
+                    candidates = list(await resolve_targets_fn(service_name))
+                except GrpcTargetNotFoundError:
+                    candidates = []
+            if not candidates:
+                candidates = [await self._pool.resolve_target(service_name)]
         except GrpcTargetNotFoundError as exc:
             duration_ms: int = int((time.perf_counter() - started_at) * 1000)
             self._record_grpc_metrics(
@@ -430,29 +444,95 @@ class GrpcInternalClient:
                     started_at,
                 )
             raise BusinessException(
-                f"服务 {service_name} 无可用 gRPC 实例",
+                Messages.GRPC_CLIENT_NO_AVAILABLE_INSTANCE(service_name),
                 HttpCode.SERVICE_UNAVAILABLE,
                 Messages.ERROR_SERVICE_CALL_FAILED,
             ) from exc
 
         metadata: tuple[tuple[str, str], ...] = self._build_metadata()
-        channel: grpc.aio.Channel = self._pool.get_channel(target)
         resp_type: type[Message] = response_cls or self._infer_response_type(
             request_message
         )
-        rpc_call: Any = channel.unary_unary(
-            full_method,
-            request_serializer=_serialize_request,
-            response_deserializer=resp_type.FromString,
-        )
+        total_candidates: int = len(candidates)
 
-        try:
-            response: Message = await rpc_call(
-                request_message,
-                timeout=timeout_sec,
-                metadata=metadata,
+        for index, target in enumerate(candidates):
+            is_last_target: bool = index == total_candidates - 1
+            channel: grpc.aio.Channel = self._pool.get_channel(target)
+            rpc_call: Any = channel.unary_unary(
+                full_method,
+                request_serializer=_serialize_request,
+                response_deserializer=resp_type.FromString,
             )
-            data: Any = response_to_data(response)
+            try:
+                response: Message = await rpc_call(
+                    request_message,
+                    timeout=timeout_sec,
+                    metadata=metadata,
+                )
+                data: Any = response_to_data(response)
+            except grpc.RpcError as exc:
+                code: Optional[grpc.StatusCode] = exc.code()
+                details: str = exc.details() or str(exc) or type(exc).__name__
+                duration_ms = int((time.perf_counter() - started_at) * 1000)
+                is_transient: bool = code in _TRANSIENT_GRPC_CODES
+                can_retry_target: bool = (
+                    idempotent and is_transient and not is_last_target
+                )
+                will_fallback: bool = (
+                    idempotent
+                    and is_transient
+                    and is_last_target
+                    and allow_discovery_fallback
+                    and fallback_http is not None
+                )
+                code_name: str = code.name if code is not None else "UNKNOWN"
+                self._record_grpc_metrics(
+                    service_name,
+                    full_method,
+                    started_at,
+                    code_name.lower(),
+                    "failure",
+                )
+                summary: str = details[:200]
+                message: str = (
+                    f"[gRPC] client failed path={full_method} target={target} "
+                    f"code={code_name} duration={duration_ms}ms error={summary} "
+                    f"fallback={'http' if will_fallback else 'none'} "
+                    f"action={'retry_target' if can_retry_target else 'stop'}"
+                )
+                if is_transient:
+                    Logger.warning(message)
+                else:
+                    Logger.error(message)
+
+                if can_retry_target:
+                    Logger.warning(
+                        Messages.GRPC_CLIENT_RETRY_NEXT_TARGET(
+                            full_method,
+                            target,
+                            candidates[index + 1],
+                            code_name,
+                        )
+                    )
+                    continue
+
+                if will_fallback and fallback_http is not None:
+                    grpc_fallback.labels(service_name, full_method).inc()
+                    return await self._run_http_fallback(
+                        full_method,
+                        target,
+                        f"{code_name}: {summary}",
+                        fallback_http,
+                        fallback_path,
+                        started_at,
+                    )
+                raise self._map_rpc_error(code, details) from exc
+            except Exception:
+                self._record_grpc_metrics(
+                    service_name, full_method, started_at, "unknown", "failure"
+                )
+                raise
+
             self._record_grpc_metrics(
                 service_name, full_method, started_at, "ok", "success"
             )
@@ -464,46 +544,12 @@ class GrpcInternalClient:
                     f"items={_response_items_count(data)}"
                 )
             return data
-        except grpc.RpcError as exc:
-            code: Optional[grpc.StatusCode] = exc.code()
-            details: str = exc.details() or str(exc) or type(exc).__name__
-            duration_ms = int((time.perf_counter() - started_at) * 1000)
-            will_fallback: bool = code in _TRANSIENT_GRPC_CODES and allow_rpc_fallback
-            code_name: str = code.name if code is not None else "UNKNOWN"
-            self._record_grpc_metrics(
-                service_name,
-                full_method,
-                started_at,
-                code_name.lower(),
-                "failure",
-            )
-            summary: str = details[:200]
-            message: str = (
-                f"[gRPC] client failed path={full_method} target={target} "
-                f"code={code_name} duration={duration_ms}ms error={summary} "
-                f"fallback={'http' if will_fallback else 'none'}"
-            )
-            if code in _TRANSIENT_GRPC_CODES:
-                Logger.warning(message)
-            else:
-                Logger.error(message)
 
-            if will_fallback and fallback_http is not None:
-                grpc_fallback.labels(service_name, full_method).inc()
-                return await self._run_http_fallback(
-                    full_method,
-                    target,
-                    f"{code_name}: {summary}",
-                    fallback_http,
-                    fallback_path,
-                    started_at,
-                )
-            raise self._map_rpc_error(code, details) from exc
-        except Exception:
-            self._record_grpc_metrics(
-                service_name, full_method, started_at, "unknown", "failure"
-            )
-            raise
+        raise BusinessException(
+            Messages.GRPC_CLIENT_NO_AVAILABLE_INSTANCE(service_name),
+            HttpCode.SERVICE_UNAVAILABLE,
+            Messages.ERROR_SERVICE_CALL_FAILED,
+        )
 
     @staticmethod
     def _record_grpc_metrics(

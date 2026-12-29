@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -115,6 +116,9 @@ class GrpcJsonClientTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<Metadata> receivedHeaders = new CopyOnWriteArrayList<>();
     private final Map<String, Integer> callCounts = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> targetCallCounters = new ConcurrentHashMap<>();
+    private final List<Server> extraServers = new ArrayList<>();
+    private final List<ManagedChannel> extraChannels = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -158,6 +162,15 @@ class GrpcJsonClientTest {
 
     @AfterEach
     void tearDown() {
+        for (ManagedChannel channel : extraChannels) {
+            channel.shutdownNow();
+        }
+        for (Server targetServer : extraServers) {
+            targetServer.shutdownNow();
+        }
+        extraChannels.clear();
+        extraServers.clear();
+        targetCallCounters.clear();
         if (rawChannel != null) {
             rawChannel.shutdownNow();
         }
@@ -692,6 +705,259 @@ class GrpcJsonClientTest {
         StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, false,
             "GET /ai-users/internal/configured-user-ids", JsonNode::toString, () -> Mono.just("http")))
             .expectError(IllegalStateException.class).verify();
+    }
+
+    @Test
+    void idempotentReadUnavailableOnFirstTargetRetriesNextTargetWithoutHttpFallback() throws Exception {
+        String target1 = "10.0.0.21:18084";
+        String target2 = "10.0.0.22:18084";
+        List<ServiceInstance> instances = List.of(
+            instance("10.0.0.21", "18084"), instance("10.0.0.22", "18084"));
+        when(discoveryClient.getInstances("fastapi")).thenReturn(instances);
+        registerTargetBackend(target1, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(Status.UNAVAILABLE), new AtomicReference<>("[1]"));
+        registerTargetBackend(target2, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(null), new AtomicReference<>("[7,8]"));
+
+        Span upstream = tracerProvider.get("upstream-test").spanBuilder("upstream-read").startSpan();
+        Context otelParent = Context.root().with(upstream);
+        PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        GrpcJsonClient client = clientWithMetrics(prometheus, true, true, true);
+        Supplier<Mono<String>> httpFallback = mock(Supplier.class);
+        try {
+            StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, true,
+                "GET /ai-users/internal/configured-user-ids", JsonNode::toString, httpFallback)
+                .contextWrite(ctx -> ctx.put(GrpcReactorContexts.OTEL_CONTEXT_KEY, otelParent)))
+                .expectNext("[7,8]").verifyComplete();
+        } finally {
+            upstream.end();
+        }
+
+        assertThat(targetCalls(target1)).isEqualTo(1);
+        assertThat(targetCalls(target2)).isEqualTo(1);
+        verify(httpFallback, never()).get();
+        assertThat(prometheus.find("mix_grpc_fallback_total").counter()).isNull();
+        assertThat(prometheus.get("mix_grpc_client_requests_total")
+            .tags("target_service", "fastapi", "rpc_method", READ_RPC, "grpc_code", "unavailable")
+            .counter().count()).isEqualTo(1.0);
+        assertThat(prometheus.get("mix_grpc_client_requests_total")
+            .tags("target_service", "fastapi", "rpc_method", READ_RPC, "grpc_code", "ok")
+            .counter().count()).isEqualTo(1.0);
+        List<SpanData> clientSpans = exporter.getFinishedSpanItems().stream()
+            .filter(span -> span.getKind() == SpanKind.CLIENT).toList();
+        assertThat(clientSpans).hasSize(2).allMatch(span -> span.getSpanContext().getTraceId()
+            .equals(upstream.getSpanContext().getTraceId()));
+    }
+
+    @Test
+    void idempotentCrossTargetRetryDoesNotDependOnFallbackHttpSwitch() throws Exception {
+        String target1 = "10.0.0.23:18084";
+        String target2 = "10.0.0.24:18084";
+        List<ServiceInstance> instances = List.of(
+            instance("10.0.0.23", "18084"), instance("10.0.0.24", "18084"));
+        when(discoveryClient.getInstances("fastapi")).thenReturn(instances);
+        registerTargetBackend(target1, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(Status.DEADLINE_EXCEEDED), new AtomicReference<>("[1]"));
+        registerTargetBackend(target2, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(null), new AtomicReference<>("[9]"));
+
+        GrpcJsonClient client = client(true, false, false);
+        Supplier<Mono<String>> httpFallback = mock(Supplier.class);
+        StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, true,
+            "GET /ai-users/internal/configured-user-ids", JsonNode::toString, httpFallback))
+            .expectNext("[9]").verifyComplete();
+
+        assertThat(targetCalls(target1)).isEqualTo(1);
+        assertThat(targetCalls(target2)).isEqualTo(1);
+        verify(httpFallback, never()).get();
+    }
+
+    @Test
+    void nonIdempotentWriteUnavailableDoesNotSwitchSecondTarget() throws Exception {
+        String target1 = "10.0.0.31:18083";
+        String target2 = "10.0.0.32:18083";
+        List<ServiceInstance> instances = List.of(
+            instance("10.0.0.31", "18083"), instance("10.0.0.32", "18083"));
+        when(discoveryClient.getInstances("nestjs")).thenReturn(instances);
+        registerTargetBackend(target1, "nestjs.message.MessageInternalService", "SendSmsCode",
+            new AtomicReference<>(Status.UNAVAILABLE), new AtomicReference<>("null"));
+        registerTargetBackend(target2, "nestjs.message.MessageInternalService", "SendSmsCode",
+            new AtomicReference<>(null), new AtomicReference<>("null"));
+
+        PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        GrpcJsonClient client = clientWithMetrics(prometheus, true, true, true);
+        Supplier<Mono<String>> httpFallback = mock(Supplier.class);
+        StepVerifier.create(client.call("nestjs", WRITE_RPC, Map.of(), Map.of("phone", "13800000000"),
+            false, "POST /sms/internal/send-code", JsonNode::toString, httpFallback))
+            .expectErrorSatisfies(error -> {
+                assertThat(error).isInstanceOf(BusinessException.class);
+                assertThat(((BusinessException) error).getHttpStatus()).isEqualTo(503);
+            })
+            .verify();
+
+        assertThat(targetCalls(target1)).isEqualTo(1);
+        assertThat(targetCalls(target2)).isZero();
+        verify(httpFallback, never()).get();
+        assertThat(prometheus.find("mix_grpc_fallback_total").counter()).isNull();
+    }
+
+    @Test
+    void allTargetsFailIdempotentExhaustsEachTargetOnceAndFallsBackToHttpOnce() throws Exception {
+        String target1 = "10.0.0.41:18084";
+        String target2 = "10.0.0.42:18084";
+        String target3 = "10.0.0.43:18084";
+        List<ServiceInstance> instances = List.of(
+            instance("10.0.0.41", "18084"), instance("10.0.0.42", "18084"),
+            instance("10.0.0.43", "18084"));
+        when(discoveryClient.getInstances("fastapi")).thenReturn(instances);
+        registerTargetBackend(target1, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(Status.UNAVAILABLE), new AtomicReference<>("null"));
+        registerTargetBackend(target2, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(Status.DEADLINE_EXCEEDED), new AtomicReference<>("null"));
+        registerTargetBackend(target3, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(Status.RESOURCE_EXHAUSTED), new AtomicReference<>("null"));
+
+        PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        GrpcJsonClient client = clientWithMetrics(prometheus, true, true, true);
+        Supplier<Mono<String>> httpFallback = mock(Supplier.class);
+        when(httpFallback.get()).thenReturn(Mono.just("http-after-all-failed"));
+
+        StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, true,
+            "GET /ai-users/internal/configured-user-ids", JsonNode::toString, httpFallback))
+            .expectNext("http-after-all-failed").verifyComplete();
+
+        assertThat(targetCalls(target1)).isEqualTo(1);
+        assertThat(targetCalls(target2)).isEqualTo(1);
+        assertThat(targetCalls(target3)).isEqualTo(1);
+        verify(httpFallback, times(1)).get();
+        assertThat(prometheus.get("mix_grpc_fallback_total")
+            .tags("target_service", "fastapi", "rpc_method", READ_RPC)
+            .counter().count()).isEqualTo(1.0);
+        assertThat(prometheus.get("mix_client_requests_total")
+            .tags("target_service", "fastapi", "method", "gRPC", "outcome", "failure")
+            .counter().count()).isEqualTo(3.0);
+        assertThat(prometheus.get("mix_grpc_client_requests_total")
+            .tags("target_service", "fastapi", "rpc_method", READ_RPC, "grpc_code", "unavailable")
+            .counter().count()).isEqualTo(1.0);
+        assertThat(prometheus.get("mix_grpc_client_requests_total")
+            .tags("target_service", "fastapi", "rpc_method", READ_RPC, "grpc_code", "deadline_exceeded")
+            .counter().count()).isEqualTo(1.0);
+        assertThat(prometheus.get("mix_grpc_client_requests_total")
+            .tags("target_service", "fastapi", "rpc_method", READ_RPC, "grpc_code", "resource_exhausted")
+            .counter().count()).isEqualTo(1.0);
+        verify(logger, times(2)).warning(argThat(message -> message.contains("willRetryTarget=true")
+            && message.contains("action=retry_next_target")));
+        verify(logger).warning(argThat(message -> message.contains("willRetryTarget=false")
+            && message.contains("willFallback=true")));
+    }
+
+    @Test
+    void businessErrorCodeDoesNotSwitchTargetOrFallbackHttp() throws Exception {
+        String target1 = "10.0.0.51:18084";
+        String target2 = "10.0.0.52:18084";
+        List<ServiceInstance> instances = List.of(
+            instance("10.0.0.51", "18084"), instance("10.0.0.52", "18084"));
+        when(discoveryClient.getInstances("fastapi")).thenReturn(instances);
+        AtomicReference<Status> firstStatus = new AtomicReference<>();
+        registerTargetBackend(target1, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            firstStatus, new AtomicReference<>("null"));
+        registerTargetBackend(target2, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(null), new AtomicReference<>("[2]"));
+
+        Supplier<Mono<String>> httpFallback = mock(Supplier.class);
+        Map<Status.Code, Integer> expectedHttpStatus = Map.of(
+            Status.Code.INVALID_ARGUMENT, 400,
+            Status.Code.UNAUTHENTICATED, 401,
+            Status.Code.PERMISSION_DENIED, 403,
+            Status.Code.NOT_FOUND, 404);
+        int expectedFirstCalls = 0;
+        for (Map.Entry<Status.Code, Integer> entry : expectedHttpStatus.entrySet()) {
+            firstStatus.set(Status.fromCode(entry.getKey()).withDescription("business rejected"));
+            GrpcJsonClient client = client(true, true, true);
+            expectedFirstCalls++;
+            StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, true,
+                "GET /ai-users/internal/configured-user-ids", JsonNode::toString, httpFallback))
+                .expectErrorSatisfies(error -> {
+                    assertThat(error).isInstanceOf(BusinessException.class);
+                    assertThat(((BusinessException) error).getHttpStatus())
+                        .isEqualTo(entry.getValue());
+                })
+                .verify();
+            assertThat(targetCalls(target1)).isEqualTo(expectedFirstCalls);
+            assertThat(targetCalls(target2)).isZero();
+        }
+        verify(httpFallback, never()).get();
+    }
+
+    @Test
+    void roundRobinStartRotatesCandidatesAcrossLogicalCalls() throws Exception {
+        String target1 = "10.0.0.61:18084";
+        String target2 = "10.0.0.62:18084";
+        List<ServiceInstance> instances = List.of(
+            instance("10.0.0.61", "18084"), instance("10.0.0.62", "18084"));
+        when(discoveryClient.getInstances("fastapi")).thenReturn(instances);
+        registerTargetBackend(target1, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(null), new AtomicReference<>("[1]"));
+        registerTargetBackend(target2, "fastapi.ai.AiInternalService", "GetConfiguredUserIds",
+            new AtomicReference<>(null), new AtomicReference<>("[2]"));
+
+        GrpcJsonClient client = client(true, true, false);
+        StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, true,
+            "GET /ai-users/internal/configured-user-ids", JsonNode::toString, () -> Mono.just("http")))
+            .expectNext("[1]").verifyComplete();
+        StepVerifier.create(client.call("fastapi", READ_RPC, Map.of(), null, true,
+            "GET /ai-users/internal/configured-user-ids", JsonNode::toString, () -> Mono.just("http")))
+            .expectNext("[2]").verifyComplete();
+
+        assertThat(targetCalls(target1)).isEqualTo(1);
+        assertThat(targetCalls(target2)).isEqualTo(1);
+    }
+
+    private int targetCalls(String target) {
+        AtomicInteger counter = targetCallCounters.get(target);
+        return counter != null ? counter.get() : 0;
+    }
+
+    /** 为指定 target 注册独立的内存 gRPC 服务端与通道，不监听端口也不访问外部网络 */
+    private void registerTargetBackend(String target, String fullService, String rpcName,
+        AtomicReference<Status> statusRef, AtomicReference<String> responseRef) throws IOException {
+        String serverName = InProcessServerBuilder.generateName();
+        String rpcPath = "/" + fullService + "/" + rpcName;
+        AtomicInteger calls = new AtomicInteger();
+        ServerServiceDefinition service = ServerServiceDefinition.builder(fullService)
+            .addMethod(registry.grpcMethod(rpcPath), ServerCalls.asyncUnaryCall((request, observer) -> {
+                calls.incrementAndGet();
+                Status status = statusRef.get();
+                if (status != null && !status.isOk()) {
+                    observer.onError(status.asRuntimeException());
+                    return;
+                }
+                try {
+                    Descriptors.Descriptor outType = registry.methodDescriptor(rpcPath).getOutputType();
+                    DynamicMessage response;
+                    if (outType.findFieldByName("data") == null) {
+                        response = DynamicMessage.getDefaultInstance(outType);
+                    } else {
+                        ObjectNode node = mapper.createObjectNode();
+                        node.set("data", mapper.readTree(responseRef.get()));
+                        response = GrpcMessageConverter.toDynamicMessage(outType, node);
+                    }
+                    observer.onNext(response);
+                    observer.onCompleted();
+                } catch (Exception error) {
+                    observer.onError(error);
+                }
+            }))
+            .build();
+        Server targetServer = InProcessServerBuilder.forName(serverName)
+            .directExecutor().addService(service).build().start();
+        ManagedChannel targetChannel = InProcessChannelBuilder.forName(serverName)
+            .directExecutor().build();
+        extraServers.add(targetServer);
+        extraChannels.add(targetChannel);
+        targetCallCounters.put(target, calls);
+        when(channelFactory.getChannel(target)).thenReturn(
+            ClientInterceptors.intercept(targetChannel, new GrpcOtelClientInterceptor()));
     }
 
     private void awaitUninterruptibly(CountDownLatch latch) {

@@ -22,4 +22,5 @@ export type {
   GrpcClientRequestOptions,
   GrpcHandlerRegistration,
   GrpcWireMessage,
+  ResolvedTarget,
 } from "./grpc.interface";

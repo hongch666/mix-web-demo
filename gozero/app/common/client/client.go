@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -78,10 +80,41 @@ func newHTTPClient(cfg RemoteCallConfig) *http.Client {
 
 // 获取服务实例（带缓存和轮询负载均衡）
 func (sd *ServiceDiscovery) GetInstance(serviceName string) (*model.Instance, error) {
+	return sd.getInstanceExcluding(serviceName, nil)
+}
+
+// instanceRetryState 记录单次 callWithRetry 内已失败的实例地址集合与缓存强制刷新状态
+type instanceRetryState struct {
+	exclude        map[string]struct{}
+	refreshedCache bool
+}
+
+// getInstanceExcluding 在排除已失败实例后按轮询选择实例；无剩余未试实例时最多刷新一次缓存重查，仍无新实例则复用全部实例
+func (sd *ServiceDiscovery) getInstanceExcluding(serviceName string, state *instanceRetryState) (*model.Instance, error) {
 	// 1. 查询缓存或从Nacos获取最新实例
 	instances, err := sd.getServiceInstances(serviceName)
 	if err != nil {
 		return nil, err
+	}
+
+	if state != nil && len(state.exclude) > 0 {
+		remaining := filterUntriedInstances(instances, state.exclude)
+		if len(remaining) == 0 {
+			// 30 秒缓存内实例已全部试过，强制刷新一次以发现缓存期新上线实例，失败则沿用缓存列表
+			if !state.refreshedCache && sd.namingClient != nil {
+				state.refreshedCache = true
+				if fresh, refreshErr := sd.refreshServiceInstances(serviceName); refreshErr == nil {
+					instances = fresh
+					remaining = filterUntriedInstances(fresh, state.exclude)
+				}
+			}
+		}
+		if len(remaining) == 0 {
+			// 候选实例少于重试次数时复用全部候选，并重置排除集合开启下一轮去重选择
+			state.exclude = make(map[string]struct{})
+			remaining = instances
+		}
+		instances = remaining
 	}
 
 	// 2. 负载均衡策略（轮询）
@@ -90,7 +123,27 @@ func (sd *ServiceDiscovery) GetInstance(serviceName string) (*model.Instance, er
 	index := sd.lbIndex[serviceName] % uint64(len(instances))
 	sd.lbIndex[serviceName]++
 
-	return &instances[index], nil
+	instance := instances[index]
+	return &instance, nil
+}
+
+// filterUntriedInstances 返回不在已失败地址集合中的实例列表，空集合直接返回原列表
+func filterUntriedInstances(instances []model.Instance, exclude map[string]struct{}) []model.Instance {
+	if len(exclude) == 0 {
+		return instances
+	}
+	remaining := make([]model.Instance, 0, len(instances))
+	for _, inst := range instances {
+		if _, excluded := exclude[instanceAddress(&inst)]; !excluded {
+			remaining = append(remaining, inst)
+		}
+	}
+	return remaining
+}
+
+// instanceAddress 返回实例 ip:port 标识，IPv6 地址由 net.JoinHostPort 自动加方括号
+func instanceAddress(inst *model.Instance) string {
+	return net.JoinHostPort(inst.Ip, strconv.Itoa(int(inst.Port)))
 }
 
 // service 按目标服务获取 httpc 服务实例，熔断器与链路追踪均绑定服务名，故按服务缓存复用
@@ -194,17 +247,21 @@ func (sd *ServiceDiscovery) CallService(ctx context.Context, serviceName string,
 	return result, nil
 }
 
-// callWithRetry 按最大重试次数循环调用下游服务，失败时指数退避等待，不可重试或上下文取消时提前终止
+// callWithRetry 按最大重试次数循环调用下游服务，优先覆盖未尝试过的实例，失败时指数退避等待，不可重试或上下文取消时提前终止
 func (sd *ServiceDiscovery) callWithRetry(ctx context.Context, serviceName string, path string, opts RequestOptions) (Result, error) {
 	var lastErr error
+	state := &instanceRetryState{exclude: make(map[string]struct{})}
 
 	for attempt := 1; attempt <= sd.config.MaxRetries; attempt++ {
-		result, err := sd.doCall(ctx, serviceName, path, opts)
+		result, failedAddr, err := sd.doCall(ctx, serviceName, path, opts, state)
 		if err == nil {
 			return result, nil
 		}
 
 		lastErr = err
+		if failedAddr != "" {
+			state.exclude[failedAddr] = struct{}{}
+		}
 		if !shouldRetry(err) || attempt == sd.config.MaxRetries {
 			break
 		}
@@ -222,14 +279,15 @@ func (sd *ServiceDiscovery) callWithRetry(ctx context.Context, serviceName strin
 	return Result{}, lastErr
 }
 
-// doCall 执行单次下游调用：选择实例并拼装 URL、构建请求体后经 httpc 发送，校验 HTTP 状态码与业务码
-func (sd *ServiceDiscovery) doCall(ctx context.Context, serviceName string, path string, opts RequestOptions) (Result, error) {
+// doCall 执行单次下游调用：按排除集合选择实例并拼装 URL、构建请求体后经 httpc 发送，返回已尝试实例地址供重试排除
+func (sd *ServiceDiscovery) doCall(ctx context.Context, serviceName string, path string, opts RequestOptions, state *instanceRetryState) (Result, string, error) {
 	var result Result
 
-	instance, err := sd.GetInstance(serviceName)
+	instance, err := sd.getInstanceExcluding(serviceName, state)
 	if err != nil {
-		return Result{}, err
+		return Result{}, "", err
 	}
+	instanceAddr := instanceAddress(instance)
 
 	baseURL := fmt.Sprintf("http://%s:%d%s", instance.Ip, instance.Port, path)
 	if opts.PathParams != nil {
@@ -243,7 +301,7 @@ func (sd *ServiceDiscovery) doCall(ctx context.Context, serviceName string, path
 
 	bodyBytes, contentType, err := buildRequestBody(opts.BodyData)
 	if err != nil {
-		return Result{}, err
+		return Result{}, instanceAddr, err
 	}
 
 	attemptCtx, cancel := context.WithTimeout(ctx, sd.config.Timeout)
@@ -256,7 +314,7 @@ func (sd *ServiceDiscovery) doCall(ctx context.Context, serviceName string, path
 
 	req, err := http.NewRequestWithContext(attemptCtx, opts.Method, baseURL, body)
 	if err != nil {
-		return Result{}, err
+		return Result{}, instanceAddr, err
 	}
 
 	if opts.Headers != nil {
@@ -271,21 +329,21 @@ func (sd *ServiceDiscovery) doCall(ctx context.Context, serviceName string, path
 	// 用户上下文与内部令牌由 httpc 的请求选项注入，发送过程由 httpc 统一处理熔断与链路追踪
 	resp, err := sd.service(serviceName).DoRequest(req)
 	if err != nil {
-		return Result{}, err
+		return Result{}, instanceAddr, err
 	}
 	defer resp.Body.Close()
 
 	body1, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return Result{}, err
+		return Result{}, instanceAddr, err
 	}
 
 	if resp.StatusCode < constants.HttpOK || resp.StatusCode >= constants.HttpMultipleChoices {
-		return Result{}, newHTTPStatusError(resp.StatusCode, string(body1))
+		return Result{}, instanceAddr, newHTTPStatusError(resp.StatusCode, string(body1))
 	}
 
 	if err := json.Unmarshal(body1, &result); err != nil {
-		return Result{}, err
+		return Result{}, instanceAddr, err
 	}
 
 	if result.Code < constants.HttpOK || result.Code >= constants.HttpMultipleChoices {
@@ -295,10 +353,10 @@ func (sd *ServiceDiscovery) doCall(ctx context.Context, serviceName string, path
 			logx.Errorf(constants.SERVICE_BUSINESS_ERROR_LOG, serviceName, result.Code, result.Msg)
 		}
 		errorMsg := fmt.Sprintf(constants.SERVICE_CALL_FAILED, result.Msg)
-		return Result{}, errors.New(errorMsg)
+		return Result{}, instanceAddr, errors.New(errorMsg)
 	}
 
-	return result, nil
+	return result, "", nil
 }
 
 // buildRequestBody 按请求数据类型序列化请求体并返回对应的 Content-Type
@@ -343,6 +401,15 @@ func (sd *ServiceDiscovery) getServiceInstances(serviceName string) ([]model.Ins
 		if cached, ok := v.(*serviceCache); ok && time.Since(cached.timestamp) < 30*time.Second {
 			return cached.instances, nil
 		}
+	}
+
+	return sd.refreshServiceInstances(serviceName)
+}
+
+// refreshServiceInstances 跳过 30 秒缓存直接从 Nacos 查询健康实例并更新缓存，供过期刷新与单次重试耗尽候选时重查
+func (sd *ServiceDiscovery) refreshServiceInstances(serviceName string) ([]model.Instance, error) {
+	if sd.namingClient == nil {
+		return nil, errors.New(constants.SERVICE_DISCOVERY_ERROR)
 	}
 
 	// 从Nacos查询实例

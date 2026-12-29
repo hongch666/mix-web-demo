@@ -19,6 +19,8 @@ def main() -> None:
         port = int(os.environ.get("MAIL_PORT") or "465")
         secure = os.environ.get("MAIL_SECURE", "").lower()
         config = {
+            # 中文邮件模板随 observability/alertmanager 目录挂载到 /etc/alertmanager
+            "templates": ["/etc/alertmanager/templates/*.tmpl"],
             "global": {
                 "smtp_smarthost": f"{host}:{port}",
                 "smtp_from": os.environ.get("MAIL_FROM") or username,

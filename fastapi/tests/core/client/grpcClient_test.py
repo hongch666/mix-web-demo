@@ -23,6 +23,7 @@ from app.core.client import (
     load_grpc_client_settings,
     value_to_pb,
 )
+from app.core.constants import HttpCode
 from app.core.errors import BusinessException
 from app.core.middleware import (
     get_current_session_id,
@@ -1059,3 +1060,259 @@ async def test_grpc_settings_and_channel_pool_use_max_message_size_from_yaml(
     opts = insecure.call_args.kwargs["options"]
     assert ("grpc.max_receive_message_length", 12345678) in opts
     assert ("grpc.max_send_message_length", 12345678) in opts
+
+
+def _multi_target_client(
+    channels: dict[str, _FakeChannel],
+    fallback_http_enabled: bool = True,
+) -> tuple[GrpcInternalClient, dict[str, str]]:
+    """按目标地址构造两个健康 gRPC 实例的真实连接池与客户端，返回客户端与排序后的目标映射"""
+    targets: list[str] = sorted(channels)
+    labels: dict[str, str] = {"first": targets[0], "second": targets[1]}
+    hosts: list[dict[str, Any]] = [
+        {
+            "ip": target.split(":")[0],
+            "healthy": True,
+            "enabled": True,
+            "metadata": {"grpc_port": target.split(":")[1]},
+        }
+        for target in targets
+    ]
+    nacos = SimpleNamespace(list_naming_instance=Mock(return_value={"hosts": hosts}))
+    pool = GrpcChannelPool(
+        nacos_client=nacos,
+        group_name="TEST_GROUP",
+        channel_factory=lambda target: channels[target],
+    )
+    client = GrpcInternalClient(
+        pool=pool,
+        settings=GrpcClientSettings(
+            enabled=True,
+            fallback_http=fallback_http_enabled,
+            access_log=False,
+        ),
+        token_util=_FakeTokenUtil(),  # type: ignore[arg-type]
+    )
+    return client, labels
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "code",
+    [
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.StatusCode.DEADLINE_EXCEEDED,
+        grpc.StatusCode.RESOURCE_EXHAUSTED,
+    ],
+)
+async def test_call_idempotent_transient_error_switches_target_without_http_fallback(
+    code: grpc.StatusCode, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """验证幂等调用首目标瞬时错误后切换第二目标成功，且跨目标重试不依赖也不触发 HTTP 回退"""
+    monkeypatch.setattr(Logger, "warning", Mock())
+    fallback_http_enabled = code != grpc.StatusCode.DEADLINE_EXCEEDED
+    ch_first = _FakeChannel(error=_FakeRpcError(code, "first target down"))
+    ch_second = _FakeChannel(_response([2]))
+    client, labels = _multi_target_client(
+        {"10.0.0.1:18081": ch_first, "10.0.0.2:18081": ch_second},
+        fallback_http_enabled=fallback_http_enabled,
+    )
+    method = "/spring.user.UserInternalService/GetUsersByIds"
+    fallback = AsyncMock(return_value=[{"id": 99}])
+    before_fb = _metric_val(
+        "mix_grpc_fallback_total",
+        {"target_service": "spring", "rpc_method": method},
+    )
+
+    try:
+        result = await client.call(
+            "spring",
+            method,
+            user_pb.GetUsersByIdsRequest(),
+            user_pb.GetUsersByIdsResponse,
+            idempotent=True,
+            fallback_http=fallback,
+        )
+    finally:
+        await client.pool.close()
+
+    assert [item["id"] for item in result] == [2]
+    assert len(ch_first.calls) == 1
+    assert len(ch_second.calls) == 1
+    fallback.assert_not_awaited()
+    assert labels["first"] == "10.0.0.1:18081"
+    assert labels["second"] == "10.0.0.2:18081"
+    assert (
+        _metric_val(
+            "mix_grpc_fallback_total",
+            {"target_service": "spring", "rpc_method": method},
+        )
+        == before_fb
+    )
+
+
+@pytest.mark.anyio
+async def test_call_non_idempotent_failure_never_switches_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证非幂等写首目标瞬时失败时既不切换目标也不回退 HTTP"""
+    monkeypatch.setattr(Logger, "warning", Mock())
+    ch_first = _FakeChannel(error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "down"))
+    ch_second = _FakeChannel(_response([2]))
+    client, _ = _multi_target_client(
+        {"10.0.0.1:18081": ch_first, "10.0.0.2:18081": ch_second}
+    )
+    fallback = AsyncMock(return_value=[{"id": 99}])
+
+    try:
+        with pytest.raises(BusinessException) as exc_info:
+            await client.call(
+                "spring",
+                "/spring.user.UserInternalService/UpdateAiUser",
+                user_pb.GetUsersByIdsRequest(),
+                user_pb.GetUsersByIdsResponse,
+                idempotent=False,
+                fallback_http=fallback,
+            )
+    finally:
+        await client.pool.close()
+
+    assert exc_info.value.status_code == HttpCode.SERVICE_UNAVAILABLE
+    assert len(ch_first.calls) == 1
+    assert ch_second.calls == []
+    fallback.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_call_all_targets_failed_idempotent_falls_back_http_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证幂等调用所有候选目标均瞬时失败后只回退 HTTP 一次且只累加一次回退指标"""
+    monkeypatch.setattr(Logger, "warning", Mock())
+    ch_first = _FakeChannel(error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "down-a"))
+    ch_second = _FakeChannel(error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "down-b"))
+    client, _ = _multi_target_client(
+        {"10.0.0.1:18081": ch_first, "10.0.0.2:18081": ch_second}
+    )
+    method = "/spring.user.UserInternalService/GetUsersByIds"
+    fallback = AsyncMock(return_value=[{"via": "http"}])
+    fb_labels = {"target_service": "spring", "rpc_method": method}
+    fail_labels = {
+        "target_service": "spring",
+        "rpc_method": method,
+        "grpc_code": "unavailable",
+    }
+    before_fb = _metric_val("mix_grpc_fallback_total", fb_labels)
+    before_fail = _metric_val("mix_grpc_client_requests_total", fail_labels)
+
+    try:
+        result = await client.call(
+            "spring",
+            method,
+            user_pb.GetUsersByIdsRequest(),
+            user_pb.GetUsersByIdsResponse,
+            idempotent=True,
+            fallback_http=fallback,
+            fallback_path="POST /users/internal/batch",
+        )
+        assert result == [{"via": "http"}]
+        assert len(ch_first.calls) == 1
+        assert len(ch_second.calls) == 1
+        fallback.assert_awaited_once()
+        assert _metric_val("mix_grpc_fallback_total", fb_labels) == before_fb + 1
+        assert (
+            _metric_val("mix_grpc_client_requests_total", fail_labels)
+            == before_fail + 2
+        )
+
+        client_no_fb, _ = _multi_target_client(
+            {
+                "10.0.0.1:18081": _FakeChannel(
+                    error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "down-a")
+                ),
+                "10.0.0.2:18081": _FakeChannel(
+                    error=_FakeRpcError(grpc.StatusCode.UNAVAILABLE, "down-b")
+                ),
+            },
+            fallback_http_enabled=False,
+        )
+        no_fb_cb = AsyncMock(return_value=[])
+        try:
+            with pytest.raises(BusinessException):
+                await client_no_fb.call(
+                    "spring",
+                    method,
+                    user_pb.GetUsersByIdsRequest(),
+                    user_pb.GetUsersByIdsResponse,
+                    idempotent=True,
+                    fallback_http=no_fb_cb,
+                )
+        finally:
+            await client_no_fb.pool.close()
+        no_fb_cb.assert_not_awaited()
+        assert _metric_val("mix_grpc_fallback_total", fb_labels) == before_fb + 1
+    finally:
+        await client.pool.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("code", "expected_status"),
+    [
+        (grpc.StatusCode.INVALID_ARGUMENT, 400),
+        (grpc.StatusCode.UNAUTHENTICATED, 401),
+        (grpc.StatusCode.PERMISSION_DENIED, 403),
+        (grpc.StatusCode.NOT_FOUND, 404),
+    ],
+)
+async def test_call_business_code_never_switches_target_or_fallback(
+    code: grpc.StatusCode, expected_status: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """验证业务类 gRPC 错误码在幂等场景下也不切换目标且不回退 HTTP"""
+    monkeypatch.setattr(Logger, "error", Mock())
+    ch_first = _FakeChannel(error=_FakeRpcError(code, "business rejected"))
+    ch_second = _FakeChannel(_response([2]))
+    client, _ = _multi_target_client(
+        {"10.0.0.1:18081": ch_first, "10.0.0.2:18081": ch_second}
+    )
+    fallback = AsyncMock(return_value=[{"id": 99}])
+
+    try:
+        with pytest.raises(BusinessException) as exc_info:
+            await client.call(
+                "spring",
+                "/spring.user.UserInternalService/GetUsersByIds",
+                user_pb.GetUsersByIdsRequest(),
+                user_pb.GetUsersByIdsResponse,
+                idempotent=True,
+                fallback_http=fallback,
+            )
+    finally:
+        await client.pool.close()
+
+    assert exc_info.value.status_code == expected_status
+    assert len(ch_first.calls) == 1
+    assert ch_second.calls == []
+    fallback.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_pool_resolve_targets_rotates_full_candidate_list() -> None:
+    """验证连接池 resolve_targets 每次返回全部去重候选并按轮询游标轮转起点"""
+    nacos = SimpleNamespace(
+        list_naming_instance=Mock(
+            return_value={
+                "hosts": [
+                    {"ip": "10.0.0.2", "metadata": {"grpc_port": "18081"}},
+                    {"ip": "10.0.0.1", "metadata": {"grpc_port": "18081"}},
+                    {"ip": "10.0.0.1", "metadata": {"grpc_port": "18081"}},
+                ]
+            }
+        )
+    )
+    pool = GrpcChannelPool(nacos_client=nacos)
+    first = await pool.resolve_targets("spring")
+    second = await pool.resolve_targets("spring")
+    assert first == ["10.0.0.1:18081", "10.0.0.2:18081"]
+    assert second == ["10.0.0.2:18081", "10.0.0.1:18081"]
+    assert nacos.list_naming_instance.call_count == 1

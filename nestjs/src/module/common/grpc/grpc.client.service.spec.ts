@@ -1095,3 +1095,198 @@ describe("GrpcClientService 在途引用、pendingClose 健康恢复与停机", 
     );
   });
 });
+
+describe("GrpcClientService 跨目标重试", () => {
+  function mockHealthyGrpcTargets(
+    nacosService: { getServiceInstances: jest.Mock },
+    ports: string[],
+  ): string[] {
+    nacosService.getServiceInstances.mockResolvedValue(
+      ports.map((port, idx) => ({
+        ip: `10.10.0.${idx + 1}`,
+        port: 8081,
+        healthy: true,
+        enabled: true,
+        metadata: { grpc_port: port },
+      })),
+    );
+    return ports.map((port, idx) => `10.10.0.${idx + 1}:${port}`);
+  }
+
+  function grpcError(code: grpc.status, details: string): Error {
+    return Object.assign(new Error(details), { code, details });
+  }
+
+  it("resolveTargets 按轮询起点返回轮转后的全部健康候选目标，resolveTarget 返回首个候选", async () => {
+    const { service, nacosService } = createHarness();
+    const expected = mockHealthyGrpcTargets(nacosService, ["18081", "18082"]);
+
+    const firstBatch = await service.resolveTargets("spring");
+    const secondBatch = await service.resolveTargets("spring");
+    expect(firstBatch.map((item) => item.target)).toEqual(expected);
+    expect(secondBatch.map((item) => item.target)).toEqual([
+      expected[1],
+      expected[0],
+    ]);
+
+    const single = await service.resolveTarget("spring");
+    expect(single).toEqual({ target: expected[0] });
+  });
+
+  it("首目标 UNAVAILABLE 时切换第二目标成功且不触发 HTTP fallback，fallbackHttp=false 也生效", async () => {
+    for (const fallbackHttp of [true, false]) {
+      const { service, nacosService } = createHarness({
+        "grpc.client.fallbackHttp": fallbackHttp,
+      });
+      const targets = mockHealthyGrpcTargets(nacosService, ["18081", "18082"]);
+      const executeSpy = jest
+        .spyOn(service, "executeUnary")
+        .mockImplementation(async (target: string) => {
+          if (target === targets[0]) {
+            throw grpcError(grpc.status.UNAVAILABLE, "connection refused");
+          }
+          return { data: { id: 7, name: "second-node" } };
+        });
+      const httpFallback = jest.fn();
+
+      const result = await service.callJson(baseRequest(), httpFallback);
+
+      expect(result.code).toBe(200);
+      expect(result.data).toEqual(
+        expect.objectContaining({ id: 7, name: "second-node" }),
+      );
+      expect(executeSpy).toHaveBeenCalledTimes(2);
+      expect(executeSpy.mock.calls.map((args) => args[0])).toEqual(targets);
+      expect(httpFallback).not.toHaveBeenCalled();
+    }
+  });
+
+  it("非幂等写首目标瞬时失败不切换第二目标也不回退 HTTP", async () => {
+    for (const code of [
+      grpc.status.UNAVAILABLE,
+      grpc.status.DEADLINE_EXCEEDED,
+      grpc.status.RESOURCE_EXHAUSTED,
+    ]) {
+      const { service, nacosService } = createHarness();
+      const targets = mockHealthyGrpcTargets(nacosService, ["18081", "18082"]);
+      const executeSpy = jest
+        .spyOn(service, "executeUnary")
+        .mockRejectedValue(grpcError(code, "write transient failure"));
+      const httpFallback = jest.fn();
+
+      await expect(
+        service.callJson(baseRequest({ idempotent: false }), httpFallback),
+      ).rejects.toBeInstanceOf(BusinessException);
+
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      expect(executeSpy.mock.calls[0]?.[0]).toBe(targets[0]);
+      expect(httpFallback).not.toHaveBeenCalled();
+    }
+  });
+
+  it("所有候选目标幂等瞬时失败时每个目标只尝试一次，HTTP fallback 只调用一次且指标只增一次", async () => {
+    const svcName = "spring-failover-metric";
+    const rpcPath = "/spring.user.UserInternalService/GetUserById";
+    const { service, nacosService } = createHarness();
+    const targets = mockHealthyGrpcTargets(nacosService, [
+      "18081",
+      "18082",
+      "18083",
+    ]);
+    const codes = [
+      grpc.status.UNAVAILABLE,
+      grpc.status.DEADLINE_EXCEEDED,
+      grpc.status.RESOURCE_EXHAUSTED,
+    ];
+    let callIdx = 0;
+    const executeSpy = jest
+      .spyOn(service, "executeUnary")
+      .mockImplementation(async () => {
+        const code = codes[callIdx] ?? grpc.status.UNAVAILABLE;
+        callIdx += 1;
+        throw grpcError(code, `target ${callIdx} down`);
+      });
+    const httpResult = { code: 200, msg: "success", data: { from: "http" } };
+    const httpFallback = jest.fn().mockResolvedValue(httpResult);
+
+    const readCounter = async (): Promise<number> => {
+      const metric = await metricsRegistry
+        .getSingleMetric("mix_grpc_fallback_total")
+        ?.get();
+      return (
+        metric?.values.find(
+          (v) =>
+            v.labels.target_service === svcName &&
+            v.labels.rpc_method === rpcPath,
+        )?.value ?? 0
+      );
+    };
+    const fallbackBefore = await readCounter();
+
+    const result = await service.callJson(
+      baseRequest({ serviceName: svcName, idempotent: true }),
+      httpFallback,
+    );
+
+    expect(result).toEqual(httpResult);
+    expect(httpFallback).toHaveBeenCalledTimes(1);
+    expect(executeSpy).toHaveBeenCalledTimes(3);
+    expect(executeSpy.mock.calls.map((args) => args[0])).toEqual(targets);
+    expect(await readCounter()).toBe(fallbackBefore + 1);
+
+    // fallbackHttp=false 时跨目标重试仍执行完全部候选，但最终不回退 HTTP
+    const { service: noFbService, nacosService: noFbNacos } = createHarness({
+      "grpc.client.fallbackHttp": false,
+    });
+    const noFbTargets = mockHealthyGrpcTargets(noFbNacos, ["18081", "18082"]);
+    const noFbExecute = jest
+      .spyOn(noFbService, "executeUnary")
+      .mockRejectedValue(grpcError(grpc.status.UNAVAILABLE, "still down"));
+    const noFbHttp = jest.fn();
+    await expect(
+      noFbService.callJson(baseRequest(), noFbHttp),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(noFbExecute).toHaveBeenCalledTimes(2);
+    expect(noFbExecute.mock.calls.map((args) => args[0])).toEqual(noFbTargets);
+    expect(noFbHttp).not.toHaveBeenCalled();
+  });
+
+  it("业务错误码与非瞬时错误码不切换第二目标也不回退 HTTP", async () => {
+    const cases: Array<{ code: grpc.status; httpStatus: number }> = [
+      { code: grpc.status.INVALID_ARGUMENT, httpStatus: 400 },
+      { code: grpc.status.UNAUTHENTICATED, httpStatus: 401 },
+      { code: grpc.status.PERMISSION_DENIED, httpStatus: 403 },
+      { code: grpc.status.NOT_FOUND, httpStatus: 404 },
+      { code: grpc.status.INTERNAL, httpStatus: 502 },
+    ];
+    for (const item of cases) {
+      const { service, nacosService } = createHarness();
+      mockHealthyGrpcTargets(nacosService, ["18081", "18082"]);
+      const executeSpy = jest
+        .spyOn(service, "executeUnary")
+        .mockRejectedValue(grpcError(item.code, "biz failure"));
+      const httpFallback = jest.fn();
+
+      await expect(
+        service.callJson(baseRequest(), httpFallback),
+      ).rejects.toMatchObject({ status: item.httpStatus });
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      expect(httpFallback).not.toHaveBeenCalled();
+    }
+
+    // acceptedHttpStatuses 命中的业务码同样不切换目标
+    const { service, nacosService } = createHarness();
+    mockHealthyGrpcTargets(nacosService, ["18081", "18082"]);
+    const executeSpy = jest
+      .spyOn(service, "executeUnary")
+      .mockRejectedValue(grpcError(grpc.status.ALREADY_EXISTS, "[409] 已存在"));
+    const httpFallback = jest.fn();
+    const accepted = await service.callJson(
+      baseRequest({ acceptedHttpStatuses: [409] }),
+      httpFallback,
+    );
+    expect(accepted).toEqual({ code: 409, msg: "已存在", data: null });
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    expect(httpFallback).not.toHaveBeenCalled();
+  });
+});

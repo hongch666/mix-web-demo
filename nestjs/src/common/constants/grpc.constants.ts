@@ -95,6 +95,16 @@ export class GrpcConstants {
   ): string =>
     `[gRPC] client failed path=${rpcPath} target=${target} code=${code} msg=${message} duration=${durationMs}ms fallback=${willFallback}`;
 
+  /** 构造客户端幂等请求切换下一 gRPC 候选目标的告警日志消息 */
+  static readonly CLIENT_RETRY_TARGET = (
+    rpcPath: string,
+    target: string,
+    nextTarget: string,
+    code: string,
+    reason: string,
+  ): string =>
+    `[gRPC] client retry next target path=${rpcPath} target=${target} nextTarget=${nextTarget} code=${code} reason=${reason}`;
+
   /** 构造客户端回退 HTTP 结果日志消息 */
   static readonly CLIENT_FALLBACK = (
     rpcPath: string,
