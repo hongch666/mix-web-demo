@@ -124,6 +124,8 @@ public class Defaults {
     public static final long LOCK_TASK_SYNC_OUTBOX_EXPIRE = 300L;
     /** 等待分布式锁释放时的重试间隔（毫秒） */
     public static final long LOCK_WAIT_INTERVAL_MS = 100L;
+    /** 手动任务等待分布式锁的最大时长（毫秒），超时后放弃避免后台轮询无限堆积 */
+    public static final long LOCK_ACQUIRE_MAX_WAIT_MS = 10_000L;
     /** 刷新令牌换发锁的过期秒数 */
     public static final long LOCK_TOKEN_REFRESH_EXPIRE = 10L;
 

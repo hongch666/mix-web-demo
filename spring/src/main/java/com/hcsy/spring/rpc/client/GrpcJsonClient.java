@@ -86,6 +86,7 @@ public class GrpcJsonClient {
     private final LongSupplier clockMillis;
     private final ConcurrentMap<String, AtomicInteger> roundRobinCounters = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CachedTargets> targetCache = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Object> targetLoadLocks = new ConcurrentHashMap<>();
 
     /** 初始化通用 gRPC JSON 客户端依赖与指标记录器 */
     @Autowired
@@ -151,16 +152,24 @@ public class GrpcJsonClient {
         });
     }
 
-    /** 解析目标服务所有带合法 grpc_port 元数据的健康实例地址，带 5 秒本地缓存减少 Nacos 同步查询 */
+    /** 解析目标服务所有带合法 grpc_port 元数据的健康实例地址，带 5 秒本地缓存与按服务单飞加载避免 TTL 到期并发击穿 Nacos */
     public List<String> resolveTargets(String serviceName) {
         long now = clockMillis.getAsLong();
         CachedTargets cached = targetCache.get(serviceName);
         if (cached != null && now < cached.expiresAtMillis) {
             return cached.targets;
         }
-        List<String> loaded = loadTargets(serviceName);
-        targetCache.put(serviceName, new CachedTargets(loaded, now + TARGET_CACHE_TTL_MILLIS));
-        return loaded;
+        Object loadLock = targetLoadLocks.computeIfAbsent(serviceName, ignored -> new Object());
+        synchronized (loadLock) {
+            now = clockMillis.getAsLong();
+            cached = targetCache.get(serviceName);
+            if (cached != null && now < cached.expiresAtMillis) {
+                return cached.targets;
+            }
+            List<String> loaded = loadTargets(serviceName);
+            targetCache.put(serviceName, new CachedTargets(loaded, now + TARGET_CACHE_TTL_MILLIS));
+            return loaded;
+        }
     }
 
     /** 按服务名计数器轮询选择一个可用 target */

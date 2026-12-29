@@ -8,6 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -134,6 +138,47 @@ class SyncOutboxServiceImplTest {
         StepVerifier.create(service.publishPending()).verifyComplete();
         verify(repository).markSent(acknowledged.getId(), acknowledged.getAttempts(), acknowledged.getEventId());
         verify(repository).recordRetry(eq(2L), eq("event-2"), eq(0), eq(1), eq("pending"), any(), anyString());
+    }
+
+    @Test
+    void concurrentConfirmCallbacksMarkEveryAcknowledgedRowSent() throws Exception {
+        int count = 12;
+        List<SyncEventOutbox> rows = new ArrayList<>();
+        for (long id = 1; id <= count; id++) {
+            rows.add(row(id, 0));
+        }
+        stubRows(rows);
+        for (SyncEventOutbox row : rows) {
+            when(repository.markSent(row.getId(), row.getAttempts(), row.getEventId()))
+                .thenReturn(Mono.just(1));
+        }
+        when(mq.sendJsonBatch(anyString(), anyMap())).thenReturn(Flux.create(sink -> {
+            ExecutorService pool = Executors.newFixedThreadPool(4);
+            CountDownLatch emitted = new CountDownLatch(count);
+            for (SyncEventOutbox row : rows) {
+                pool.submit(() -> {
+                    try {
+                        sink.next(confirm(row.getId(), false));
+                    } finally {
+                        emitted.countDown();
+                    }
+                });
+            }
+            try {
+                emitted.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+            } finally {
+                pool.shutdownNow();
+                sink.complete();
+            }
+        }));
+
+        StepVerifier.create(service.publishPending()).verifyComplete();
+
+        for (SyncEventOutbox row : rows) {
+            verify(repository).markSent(row.getId(), row.getAttempts(), row.getEventId());
+        }
     }
 
     SyncEventOutbox row(Long id, int attempts) {

@@ -9,6 +9,11 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Component;
 
@@ -20,12 +25,13 @@ import com.hcsy.spring.config.properties.LoggingProperties;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * 简单日志记录器
- * 同时输出到 SLF4J 与按日期滚动的日志文件
+ * 同时输出到 SLF4J 与按日期滚动的日志文件，文件写入由单守护线程异步串行完成
  */
 @Slf4j
 @Component
@@ -34,12 +40,19 @@ public class SimpleLogger {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final int LOG_QUEUE_CAPACITY = 16384;
+    private static final long SHUTDOWN_WAIT_MILLIS = 5000L;
+    private static final String WRITER_THREAD_NAME = "simple-log-writer";
 
     private final LoggingProperties loggingProperties;
     private final LoggingFileProperties loggingFileProperties;
+    private final BlockingQueue<LogEntryTask> queue = new ArrayBlockingQueue<>(LOG_QUEUE_CAPACITY);
+    private final AtomicBoolean writerStarted = new AtomicBoolean(false);
+    private final AtomicBoolean stopped = new AtomicBoolean(false);
+    private volatile Thread writerThread;
 
     /**
-     * 初始化日志目录
+     * 初始化日志目录并启动后台单写者线程
      */
     @PostConstruct
     public void init() {
@@ -48,6 +61,28 @@ public class SimpleLogger {
             logDir.mkdirs();
         }
         log.info(Messages.LOG_INIT, loggingFileProperties.path());
+        startWriter();
+    }
+
+    /**
+     * 关闭前排空队列中已提交的日志并停止后台写线程，避免启动时与关闭时丢失日志
+     */
+    @PreDestroy
+    public void shutdown() {
+        if (stopped.compareAndSet(false, true)) {
+            startWriter();
+            CountDownLatch drained = new CountDownLatch(1);
+            try {
+                queue.put(new LogEntryTask(null, null, drained));
+                drained.await(SHUTDOWN_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+                Thread thread = writerThread;
+                if (thread != null) {
+                    thread.join(SHUTDOWN_WAIT_MILLIS);
+                }
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     /**
@@ -118,47 +153,106 @@ public class SimpleLogger {
     }
 
     /**
-     * 直接写入日志到文件
+     * 等待队列中已经提交的日志全部落盘，供测试与关闭流程同步
+     */
+    void awaitFlush() throws InterruptedException {
+        startWriter();
+        CountDownLatch drained = new CountDownLatch(1);
+        queue.put(new LogEntryTask(null, "", drained));
+        drained.await(SHUTDOWN_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * 按需启动唯一的守护写线程，保证多次构造与未调用 init 的场景也能异步落盘
+     */
+    private void startWriter() {
+        if (writerStarted.compareAndSet(false, true)) {
+            Thread thread = new Thread(this::writeLoop, WRITER_THREAD_NAME);
+            thread.setDaemon(true);
+            writerThread = thread;
+            thread.start();
+        }
+    }
+
+    /**
+     * 在调用线程捕获当前 trace_id 与时间戳并生成日志行，随后交给异步队列，不阻塞 eventLoop
      */
     private void writeLog(String message, String level) {
-        try {
-            // 确保日志目录存在
-            File logDir = new File(loggingFileProperties.path());
-            if (!logDir.exists()) {
-                logDir.mkdirs();
+        String timestamp = LocalDateTime.now().format(TIMESTAMP_FORMATTER);
+        SpanContext spanContext = Span.current().getSpanContext();
+        String traceId = spanContext.isValid()
+            ? spanContext.getTraceId()
+            : TelemetryConstants.EMPTY_TRACE_ID;
+        String logEntry = loggingProperties.includeTimestamp()
+            ? String.format(TelemetryConstants.LOG_ENTRY_FORMAT, timestamp, level, traceId, message)
+            : String.format(TelemetryConstants.LOG_ENTRY_FORMAT_NO_TIMESTAMP, level, traceId, message);
+        String fileName = String.format("app_%s.log", LocalDateTime.now().format(DATE_FORMATTER));
+        enqueue(new LogEntryTask(fileName, logEntry, null));
+    }
+
+    /**
+     * 非阻塞提交日志任务，队列满时只通过 SLF4J 告警，不阻塞调用方
+     */
+    private void enqueue(LogEntryTask task) {
+        if (stopped.get()) {
+            log.error(Messages.LOG_WRITE, "日志写入器已关闭");
+            return;
+        }
+        startWriter();
+        if (!queue.offer(task)) {
+            log.error(Messages.LOG_QUEUE_FULL);
+        }
+    }
+
+    /**
+     * 单写者消费循环，串行追加日志直到收到关闭信号，保证同一文件的写入顺序与完整性
+     */
+    private void writeLoop() {
+        while (true) {
+            LogEntryTask task;
+            try {
+                task = queue.take();
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return;
             }
+            if (task.entry() == null) {
+                task.completion().countDown();
+                return;
+            }
+            if (!task.entry().isEmpty()) {
+                appendToFile(task.fileName(), task.entry());
+            }
+            if (task.completion() != null) {
+                task.completion().countDown();
+            }
+        }
+    }
 
-            // 日志文件名 (按日期)
-            String today = LocalDateTime.now().format(DATE_FORMATTER);
-            String logFileName = String.format("app_%s.log", today);
-            File logFile = new File(logDir, logFileName);
-
-            // 格式化日志消息
-            String timestamp = LocalDateTime.now().format(TIMESTAMP_FORMATTER);
-            SpanContext spanContext = Span.current().getSpanContext();
-            String traceId = spanContext.isValid()
-                ? spanContext.getTraceId()
-                : TelemetryConstants.EMPTY_TRACE_ID;
-            String logEntry = loggingProperties.includeTimestamp()
-                ? String.format(TelemetryConstants.LOG_ENTRY_FORMAT,
-                    timestamp,
-                    level,
-                    traceId,
-                    message)
-                : String.format(TelemetryConstants.LOG_ENTRY_FORMAT_NO_TIMESTAMP,
-                    level,
-                    traceId,
-                    message);
-
-            // 写入文件，指定UTF-8编码
+    /**
+     * 以 UTF-8 追加单条日志到按日期命名的文件，目录缺失时按需创建
+     */
+    private void appendToFile(String fileName, String entry) {
+        try {
+            File logDir = new File(loggingFileProperties.path());
+            if (!logDir.exists() && !logDir.mkdirs() && !logDir.exists()) {
+                log.error(Messages.LOG_WRITE, "无法创建日志目录 " + logDir);
+                return;
+            }
+            File logFile = new File(logDir, fileName);
             try (OutputStreamWriter writer = new OutputStreamWriter(
                 new FileOutputStream(logFile, true), StandardCharsets.UTF_8)) {
-                writer.write(logEntry);
+                writer.write(entry);
                 writer.flush();
             }
-
-        } catch (IOException e) {
-            log.error(Messages.LOG_WRITE, e.getMessage(), e);
+        } catch (IOException error) {
+            log.error(Messages.LOG_WRITE, error.getMessage(), error);
         }
+    }
+
+    /**
+     * 异步日志队列中的单个任务，completion 用于关闭或测试时等待落盘完成
+     */
+    private record LogEntryTask(String fileName, String entry, CountDownLatch completion) {
     }
 }

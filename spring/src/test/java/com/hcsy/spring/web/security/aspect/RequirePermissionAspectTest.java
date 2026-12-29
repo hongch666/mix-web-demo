@@ -33,6 +33,7 @@ import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
 
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 import reactor.util.context.Context;
 
@@ -175,6 +176,41 @@ class RequirePermissionAspectTest {
             .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
 
         StepVerifier.create(result).expectNextMatches("ok"::equals).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("已登录且允许公开时并行发起公开性与角色校验，角色命中即放行")
+    void checksPublishedAndRoleInParallelForLoggedInUser() throws Throwable {
+        Sinks.One<Boolean> publishedSink = Sinks.one();
+        Sinks.One<Boolean> roleSink = Sinks.one();
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(publishedSink.asMono());
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" })).thenReturn(roleSink.asMono());
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result)
+            .then(() -> {
+                verify(permissionChecker).hasAnyRole(7L, new String[] { "admin" });
+                roleSink.emitValue(true, Sinks.EmitFailureHandler.FAIL_FAST);
+                publishedSink.emitValue(false, Sinks.EmitFailureHandler.FAIL_FAST);
+            })
+            .expectNextMatches("ok"::equals)
+            .verifyComplete();
+        verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("已登录用户访问已发布文章时公开性通过即放行且跳过归属查询")
+    void allowsPublishedForLoggedInUserWithoutOwnershipCheck() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(true));
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" })).thenReturn(Mono.just(false));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result).expectNextMatches("ok"::equals).verifyComplete();
+        verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
     }
 
     private Mono<?> invoke(String methodName, Class<?>[] parameterTypes, Object... arguments) throws Throwable {

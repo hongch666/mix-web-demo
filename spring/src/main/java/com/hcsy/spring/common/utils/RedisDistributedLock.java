@@ -9,7 +9,10 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import com.hcsy.spring.common.constants.Defaults;
+import com.hcsy.spring.common.constants.HttpCode;
+import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.Scripts;
+import com.hcsy.spring.common.exceptions.BusinessException;
 
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
@@ -38,12 +41,18 @@ public class RedisDistributedLock {
     }
 
     /**
-     * 阻塞式获取分布式锁，锁被占用时按固定间隔重试，直到前一个持有者释放后返回锁标识
+     * 阻塞式获取分布式锁，按固定间隔重试但受默认最大等待时长限制，兼容旧的两参调用
      */
     public Mono<String> acquireLock(String lockKey, long expireSeconds) {
-        return tryLock(lockKey, expireSeconds)
-            .switchIfEmpty(Mono.defer(() -> Mono.delay(Duration.ofMillis(Defaults.LOCK_WAIT_INTERVAL_MS))
-                .then(acquireLock(lockKey, expireSeconds))));
+        return acquireLock(lockKey, expireSeconds, Duration.ofMillis(Defaults.LOCK_ACQUIRE_MAX_WAIT_MS));
+    }
+
+    /**
+     * 在指定最大等待时长内按固定间隔重试获取分布式锁，超时返回 429 繁忙错误
+     */
+    public Mono<String> acquireLock(String lockKey, long expireSeconds, Duration maxWait) {
+        long maxWaitNanos = maxWait == null ? 0L : maxWait.toNanos();
+        return Mono.defer(() -> attemptLock(lockKey, expireSeconds, maxWaitNanos, System.nanoTime()));
     }
 
     /**
@@ -54,5 +63,24 @@ public class RedisDistributedLock {
             .next()
             .map(result -> result == 1L)
             .defaultIfEmpty(false);
+    }
+
+    /**
+     * 单次抢锁，失败时按剩余等待时长退避重试或直接返回繁忙错误
+     */
+    private Mono<String> attemptLock(String lockKey, long expireSeconds, long maxWaitNanos, long startedAt) {
+        return tryLock(lockKey, expireSeconds)
+            .switchIfEmpty(Mono.defer(() -> {
+                long remainingNanos = maxWaitNanos - (System.nanoTime() - startedAt);
+                if (remainingNanos <= 0L) {
+                    return Mono.error(BusinessException.builder()
+                        .httpStatus(HttpCode.TOO_MANY_REQUESTS)
+                        .errorMessage(Messages.LOCK_BUSY)
+                        .build());
+                }
+                long delayNanos = Math.min(Defaults.LOCK_WAIT_INTERVAL_MS * 1_000_000L, remainingNanos);
+                return Mono.delay(Duration.ofNanos(delayNanos))
+                    .then(Mono.defer(() -> attemptLock(lockKey, expireSeconds, maxWaitNanos, startedAt)));
+            }));
     }
 }

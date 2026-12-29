@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -23,8 +24,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -414,6 +419,52 @@ class GrpcJsonClientTest {
             .expectNextCount(1).verifyComplete();
         assertThat(queryThread.get()).isNotNull().isNotEqualTo(Thread.currentThread().getName());
         assertThat(queryThread.get()).contains("boundedElastic");
+    }
+
+    @Test
+    void resolveTargetsCollapsesConcurrentCacheMissIntoSingleDiscoveryQuery() throws Exception {
+        AtomicLong now = new AtomicLong(10_000L);
+        GrpcJsonClient cachedClient = new GrpcJsonClient(
+            new GrpcProperties(new GrpcProperties.GrpcServer(true, 18081, true, 33554432),
+                new GrpcProperties.GrpcClient(true, true, 2000L, true, 33554432)),
+            registry, tokenUtil, channelFactory, new ObjectMapper(), logger, discoveryProvider(),
+            new MetricsRecorder(new SimpleMeterRegistry()), now::get);
+        assertThat(cachedClient.resolveTargets("fastapi")).containsExactly("10.0.0.9:18084");
+        verify(discoveryClient, times(1)).getInstances("fastapi");
+        now.addAndGet(5_100L);
+
+        AtomicInteger queries = new AtomicInteger();
+        CountDownLatch enteredDiscovery = new CountDownLatch(1);
+        CountDownLatch releaseDiscovery = new CountDownLatch(1);
+        when(discoveryClient.getInstances("fastapi")).thenAnswer(inv -> {
+            queries.incrementAndGet();
+            enteredDiscovery.countDown();
+            assertThat(releaseDiscovery.await(5, TimeUnit.SECONDS)).isTrue();
+            return List.of(instance("10.0.0.9", "18084"));
+        });
+
+        int threadCount = 6;
+        ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch launched = new CountDownLatch(threadCount);
+        try {
+            List<Future<List<String>>> futures = new ArrayList<>();
+            for (int index = 0; index < threadCount; index++) {
+                futures.add(pool.submit(() -> {
+                    launched.countDown();
+                    return cachedClient.resolveTargets("fastapi");
+                }));
+            }
+            assertThat(enteredDiscovery.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(launched.await(5, TimeUnit.SECONDS)).isTrue();
+            releaseDiscovery.countDown();
+            for (Future<List<String>> future : futures) {
+                assertThat(future.get(5, TimeUnit.SECONDS)).containsExactly("10.0.0.9:18084");
+            }
+            assertThat(queries.get()).isEqualTo(1);
+        } finally {
+            releaseDiscovery.countDown();
+            pool.shutdownNow();
+        }
     }
 
     @Test
