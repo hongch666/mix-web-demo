@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger as NestLogger,
+  OnApplicationShutdown,
   OnModuleDestroy,
   OnModuleInit,
 } from "@nestjs/common";
@@ -8,7 +9,7 @@ import { ConfigService } from "@nestjs/config";
 import { context, isSpanContextValid, trace } from "@opentelemetry/api";
 import * as fs from "fs";
 import * as path from "path";
-import { Messages, TelemetryConstants } from "src/common/constants";
+import { Defaults, Messages, TelemetryConstants } from "src/common/constants";
 
 /**
  * 日志服务
@@ -17,7 +18,9 @@ import { Messages, TelemetryConstants } from "src/common/constants";
  * 替代原先模块级单例的工具类实现
  */
 @Injectable()
-export class LoggerService implements OnModuleInit, OnModuleDestroy {
+export class LoggerService
+  implements OnModuleInit, OnModuleDestroy, OnApplicationShutdown
+{
   private readonly nestLogger = new NestLogger(LoggerService.name);
   private logPath!: string;
   /**
@@ -26,6 +29,8 @@ export class LoggerService implements OnModuleInit, OnModuleDestroy {
   private includeTimestamp: boolean = true;
   /** 串行写队列，保证同一进程内异步落盘顺序与日志调用顺序一致 */
   private writeQueue: Promise<void> = Promise.resolve();
+  /** 当前排队与正在写入的文件日志任务数，配合上限防止内存无限增长 */
+  private pendingWrites: number = 0;
   /** 日志目录是否已初始化，避免每条日志重复检查与创建目录 */
   private directoryReady: boolean = false;
 
@@ -39,10 +44,34 @@ export class LoggerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 模块销毁时等待在途日志写入完成，避免进程退出丢失尾部日志
+   * 模块销毁时排空当前在途日志写入，避免进程退出丢失尾部日志
    */
   async onModuleDestroy(): Promise<void> {
-    await this.writeQueue;
+    await this.drainWriteQueue();
+  }
+
+  /**
+   * 应用关闭阶段再次排空日志队列，覆盖其它消费者在 onApplicationShutdown 收尾时产生的日志
+   */
+  async onApplicationShutdown(): Promise<void> {
+    await this.drainWriteQueue();
+  }
+
+  /**
+   * 等待文件写队列排空，直到捕获的队列引用在等待后未变化或达到最大轮数
+   */
+  private async drainWriteQueue(): Promise<void> {
+    for (
+      let round: number = 0;
+      round < Defaults.LOG_DRAIN_MAX_ROUNDS;
+      round += 1
+    ) {
+      const current: Promise<void> = this.writeQueue;
+      await current;
+      if (this.writeQueue === current) {
+        return;
+      }
+    }
   }
 
   /**
@@ -113,10 +142,18 @@ export class LoggerService implements OnModuleInit, OnModuleDestroy {
       spanContext && isSpanContextValid(spanContext)
         ? spanContext.traceId
         : TelemetryConstants.EMPTY_TRACE_ID;
+    if (this.pendingWrites >= Defaults.LOG_PENDING_LIMIT) {
+      this.nestLogger.warn(
+        Messages.LOG_QUEUE_OVERFLOW_SKIPPED(Defaults.LOG_PENDING_LIMIT),
+      );
+      return;
+    }
+
     const logEntry: string = this.includeTimestamp
       ? `${timestamp} - ${level} - ${TelemetryConstants.TRACE_ID_FIELD}=${traceId} - ${message}\n`
       : `${level} - ${TelemetryConstants.TRACE_ID_FIELD}=${traceId} - ${message}\n`;
 
+    this.pendingWrites += 1;
     this.writeQueue = this.writeQueue
       .then(async (): Promise<void> => {
         await this.ensureLogDirectory();
@@ -127,6 +164,9 @@ export class LoggerService implements OnModuleInit, OnModuleDestroy {
         const errorMessage: string =
           error instanceof Error ? error.message : String(error);
         this.nestLogger.error(Messages.LOG_WRITE_FAILED(errorMessage));
+      })
+      .finally((): void => {
+        this.pendingWrites -= 1;
       });
   }
 

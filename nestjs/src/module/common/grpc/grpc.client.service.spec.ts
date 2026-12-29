@@ -137,7 +137,7 @@ describe("GrpcClientService 寻址与连接池", () => {
     expect(third.target).toBe("10.0.0.1:18081");
   });
 
-  it("按 target 复用缓存 Client，onModuleDestroy 统一关闭全部连接", () => {
+  it("按 target 复用缓存 Client，onModuleDestroy 统一关闭全部连接", async () => {
     const { service } = createHarness();
     const first = service.getOrCreateClient("10.0.0.1:18081");
     const again = service.getOrCreateClient("10.0.0.1:18081");
@@ -147,7 +147,7 @@ describe("GrpcClientService 寻址与连接池", () => {
     const closeSpy1 = jest.spyOn(first, "close");
     const closeSpy2 = jest.spyOn(second, "close");
 
-    service.onModuleDestroy();
+    await service.onModuleDestroy();
     expect(closeSpy1).toHaveBeenCalledTimes(1);
     expect(closeSpy2).toHaveBeenCalledTimes(1);
   });
@@ -776,7 +776,7 @@ describe("GrpcClientService 补充回退、脱敏、缓存淘汰与指标分支"
     jest.spyOn(errClient, "close").mockImplementation(() => {
       throw new Error("close fail");
     });
-    expect(() => service.onModuleDestroy()).not.toThrow();
+    await expect(service.onModuleDestroy()).resolves.toBeUndefined();
   });
 
   it("客户端 5 个专属指标准确命名注册到 metricsRegistry，标签与计数及联动 clientRequests 正确", async () => {
@@ -863,5 +863,235 @@ describe("GrpcClientService 补充回退、脱敏、缓存淘汰与指标分支"
       "mix_grpc_client_request_duration_seconds_seconds",
     );
     expect(text).not.toContain("mix_grpc_client_requests_total_total");
+  });
+});
+
+describe("GrpcClientService 在途引用、pendingClose 健康恢复与停机", () => {
+  interface FakeUnaryClient {
+    client: grpc.Client;
+    close: jest.Mock;
+    complete: () => void;
+  }
+
+  function seedFakeClient(
+    service: GrpcClientService,
+    target: string,
+  ): FakeUnaryClient {
+    let reply:
+      | ((err: grpc.ServiceError | null, value?: unknown) => void)
+      | undefined;
+    const close = jest.fn();
+    const client = {
+      close,
+      makeUnaryRequest: jest.fn(
+        (
+          _path: unknown,
+          _ser: unknown,
+          _des: unknown,
+          _payload: unknown,
+          _md: unknown,
+          _opts: unknown,
+          cb: (err: grpc.ServiceError | null, value?: unknown) => void,
+        ): void => {
+          reply = cb;
+        },
+      ),
+    } as unknown as grpc.Client;
+    const internals = service as unknown as {
+      clients: Map<string, grpc.Client>;
+      clientLastUsedAt: Map<string, number>;
+    };
+    internals.clients.set(target, client);
+    internals.clientLastUsedAt.set(target, Date.now());
+    return {
+      client,
+      close,
+      complete: (): void => reply?.(null, {}),
+    };
+  }
+
+  it("在途请求未完成时淘汰延迟关闭并在释放后关闭", async () => {
+    const { service } = createHarness();
+    const target = "10.0.0.1:18081";
+    const { close, complete } = seedFakeClient(service, target);
+    const methodDef = service.getMethodDefinition(
+      "spring.user.UserInternalService",
+      "GetUserById",
+    );
+
+    const pending = service.executeUnary(
+      target,
+      methodDef,
+      {},
+      new grpc.Metadata(),
+      2000,
+    );
+    service.pruneClients(
+      undefined,
+      undefined,
+      Date.now() + GrpcConstants.CHANNEL_IDLE_TIMEOUT_MS + 1000,
+    );
+    expect(close).not.toHaveBeenCalled();
+
+    complete();
+    await expect(pending).resolves.toEqual({});
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("pendingClose 标记后 target 恢复健康时清理标记不误关复用连接", async () => {
+    const { service, nacosService } = createHarness();
+    const target = "10.0.0.1:18081";
+    const {
+      client: cachedClient,
+      close,
+      complete,
+    } = seedFakeClient(service, target);
+    const methodDef = service.getMethodDefinition(
+      "spring.user.UserInternalService",
+      "GetUserById",
+    );
+    nacosService.getServiceInstances.mockResolvedValue([
+      {
+        ip: "10.0.0.1",
+        healthy: true,
+        enabled: true,
+        metadata: { grpc_port: "18081" },
+      },
+    ]);
+    await service.resolveTarget("spring");
+
+    const firstCall = service.executeUnary(
+      target,
+      methodDef,
+      {},
+      new grpc.Metadata(),
+      2000,
+    );
+    nacosService.getServiceInstances.mockResolvedValueOnce([]);
+    await expect(service.resolveTarget("spring")).rejects.toThrow(
+      /no healthy instance/,
+    );
+    expect(close).not.toHaveBeenCalled();
+
+    // target 恢复健康后重新进入健康列表，pendingClose 标记被清理
+    const resolved = await service.resolveTarget("spring");
+    expect(resolved.target).toBe(target);
+    complete();
+    await expect(firstCall).resolves.toEqual({});
+
+    expect(close).not.toHaveBeenCalled();
+    expect(service.getOrCreateClient(target)).toBe(cachedClient);
+
+    // getOrCreateClient 复用路径同样清除 pendingClose 标记
+    const secondCall = service.executeUnary(
+      target,
+      methodDef,
+      {},
+      new grpc.Metadata(),
+      2000,
+    );
+    service.pruneClients(
+      undefined,
+      undefined,
+      Date.now() + GrpcConstants.CHANNEL_IDLE_TIMEOUT_MS + 1000,
+    );
+    expect(close).not.toHaveBeenCalled();
+    expect(service.getOrCreateClient(target)).toBe(cachedClient);
+    complete();
+    await expect(secondCall).resolves.toEqual({});
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("executeUnary 同步抛错时释放 inFlight 计数并拒绝 Promise", async () => {
+    const { service } = createHarness();
+    const target = "10.0.0.2:18082";
+    const { client, close } = seedFakeClient(service, target);
+    const methodDef = service.getMethodDefinition(
+      "spring.user.UserInternalService",
+      "GetUserById",
+    );
+    jest.spyOn(client, "makeUnaryRequest").mockImplementation(((): never => {
+      throw new Error("sync rpc failure");
+    }) as never);
+
+    await expect(
+      service.executeUnary(target, methodDef, {}, new grpc.Metadata(), 1000),
+    ).rejects.toThrow("sync rpc failure");
+
+    // 若 inFlight 泄漏为 1，下面闲置淘汰只会标记延迟关闭而不会立即 close
+    service.pruneClients(
+      undefined,
+      undefined,
+      Date.now() + GrpcConstants.CHANNEL_IDLE_TIMEOUT_MS + 1000,
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("onModuleDestroy 在途连接等待释放关闭并清空缓存", async () => {
+    const { service } = createHarness();
+    const busyTarget = "10.0.0.3:18083";
+    const idleTarget = "10.0.0.4:18084";
+    const busy = seedFakeClient(service, busyTarget);
+    const idle = seedFakeClient(service, idleTarget);
+    const methodDef = service.getMethodDefinition(
+      "spring.user.UserInternalService",
+      "GetUserById",
+    );
+
+    const pending = service.executeUnary(
+      busyTarget,
+      methodDef,
+      {},
+      new grpc.Metadata(),
+      2000,
+    );
+    const destroying = service.onModuleDestroy();
+    expect(idle.close).toHaveBeenCalledTimes(1);
+    expect(busy.close).not.toHaveBeenCalled();
+
+    busy.complete();
+    await expect(pending).resolves.toEqual({});
+    await expect(destroying).resolves.toBeUndefined();
+    expect(busy.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("onModuleDestroy 在途请求超时不返回时按超时兜底关闭且不死等", async () => {
+    const { service } = createHarness();
+    const target = "10.0.0.5:18085";
+    const { close } = seedFakeClient(service, target);
+    const methodDef = service.getMethodDefinition(
+      "spring.user.UserInternalService",
+      "GetUserById",
+    );
+
+    let timeoutCallback: (() => void) | undefined;
+    const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(((
+      cb: () => void,
+    ): NodeJS.Timeout => {
+      timeoutCallback = cb;
+      return { unref: jest.fn() } as unknown as NodeJS.Timeout;
+    }) as typeof setTimeout);
+    const clearTimeoutSpy = jest
+      .spyOn(global, "clearTimeout")
+      .mockImplementation(() => {});
+
+    void service.executeUnary(
+      target,
+      methodDef,
+      {},
+      new grpc.Metadata(),
+      60000,
+    );
+    const destroying = service.onModuleDestroy();
+    expect(close).not.toHaveBeenCalled();
+
+    timeoutCallback?.();
+    await expect(destroying).resolves.toBeUndefined();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+    expect(timeoutSpy).toHaveBeenCalledWith(
+      expect.any(Function),
+      GrpcConstants.SHUTDOWN_TIMEOUT_MS,
+    );
   });
 });

@@ -16,6 +16,7 @@ import {
 import { LoggerService } from "src/module/common/logger";
 import { CACHE_ACCESSOR } from "./cacheAccessor";
 import type { CacheAccessor, CacheWriteOptions } from "./cacheAccessor";
+import type { InFlightCacheTask } from "./cache.explorer.interface";
 
 /** 可被织入缓存逻辑的异步方法签名 */
 type CacheableMethod = (...args: unknown[]) => Promise<unknown>;
@@ -33,8 +34,8 @@ function resolveCacheKey(key: CacheKey<unknown[]>, args: unknown[]): string {
  */
 @Injectable()
 export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
-  // 同一 key 正在进行中的回源任务，避免并发未命中时重复打库
-  private readonly inFlight = new Map<string, Promise<unknown>>();
+  // 同一 key 正在进行中的回源任务及代际，避免并发未命中重复打库且防止失效后复用旧任务
+  private readonly inFlight = new Map<string, InFlightCacheTask>();
   // 每个 key 的失效代际号，evict 时递增，用于阻止慢回源把旧值回填进缓存
   private readonly generations = new Map<string, number>();
 
@@ -136,12 +137,12 @@ export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
         return cached;
       }
 
-      const pending: Promise<unknown> | undefined = this.inFlight.get(key);
-      if (pending) {
-        return pending;
+      const generation: number = this.generations.get(key) ?? 0;
+      const pending: InFlightCacheTask | undefined = this.inFlight.get(key);
+      if (pending && pending.generation === generation) {
+        return pending.promise;
       }
 
-      const generation: number = this.generations.get(key) ?? 0;
       const task: Promise<unknown> = this.loadAndFill(
         key,
         original,
@@ -149,11 +150,14 @@ export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
         options,
         generation,
       );
-      this.inFlight.set(key, task);
+      const entry: InFlightCacheTask = { promise: task, generation };
+      this.inFlight.set(key, entry);
       try {
         return await task;
       } finally {
-        this.inFlight.delete(key);
+        if (this.inFlight.get(key) === entry) {
+          this.inFlight.delete(key);
+        }
       }
     };
   }

@@ -1,5 +1,9 @@
-import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
-import { Injectable, OnApplicationShutdown } from "@nestjs/common";
+import { Nack, RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
+import {
+  Injectable,
+  OnApplicationShutdown,
+  OnModuleDestroy,
+} from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { trace } from "@opentelemetry/api";
 import { ClsService } from "nestjs-cls";
@@ -22,7 +26,9 @@ type RawArticleLogMessage = Partial<ArticleLogMessage> & {
  * 消费 RabbitMQ 的文章日志消息并攒批写入 MongoDB
  */
 @Injectable()
-export class LogConsumerService implements OnApplicationShutdown {
+export class LogConsumerService
+  implements OnModuleDestroy, OnApplicationShutdown
+{
   private readonly batchBuffer: BatchBuffer<CreateArticleLogDto>;
 
   constructor(
@@ -68,37 +74,46 @@ export class LogConsumerService implements OnApplicationShutdown {
   }
 
   /**
-   * 应用关闭时停止攒批缓冲并将剩余日志落库
+   * 模块销毁时先停止攒批缓冲并落库剩余日志，避免 MQ 通道关闭后丢失已消费消息
+   */
+  async onModuleDestroy(): Promise<void> {
+    await this.batchBuffer.shutdown();
+  }
+
+  /**
+   * 应用关闭时再次确认攒批缓冲已关闭，重复调用幂等
    */
   async onApplicationShutdown(): Promise<void> {
     await this.batchBuffer.shutdown();
   }
 
   /**
-   * 订阅 article-log-queue 消息，校验必填字段与操作类型后构建 DTO 入攒批队列
+   * 订阅 article-log-queue 消息，校验通过后等待批次落库成功才确认 ack，落库失败返回 Nack 重投
    */
   @RabbitSubscribe({
     queue: Defaults.RABBITMQ_ARTICLE_LOG_QUEUE,
   })
-  async handleArticleLog(msg: unknown): Promise<void> {
+  async handleArticleLog(msg: unknown): Promise<Nack | undefined> {
     // MQ 消费没有请求上下文，手动开启 CLS 上下文与根 span，让消费日志关联到本次处理
-    await this.clsService.run(async () => {
-      await trace
+    const persisted: boolean = await this.clsService.run(async () => {
+      return trace
         .getTracer(Defaults.OTEL_TRACER_NAME)
         .startActiveSpan("mq:article-log-consume", async (span) => {
           try {
-            await this.processArticleLog(msg);
+            return await this.processArticleLog(msg);
           } finally {
             span.end();
           }
         });
     });
+    return persisted ? undefined : new Nack(true);
   }
 
   /**
-   * 处理单条文章日志消息：字段校验与操作类型判断后入攒批队列
+   * 处理单条文章日志消息：格式非法消息确认后忽略避免毒丸死循环，合法消息等待落库成功返回 true
    */
-  private async processArticleLog(msg: unknown): Promise<void> {
+  private async processArticleLog(msg: unknown): Promise<boolean> {
+    let dto: CreateArticleLogDto | null;
     try {
       // 处理两种消息格式：1.对象, 2.JSON 字符串
       let logData: RawArticleLogMessage;
@@ -109,21 +124,31 @@ export class LogConsumerService implements OnApplicationShutdown {
         logData = msg as RawArticleLogMessage;
       }
 
-      const dto = this.buildDto({
+      dto = this.buildDto({
         action: logData.action!,
         content: logData.content!,
         msg: logData.msg,
         userId: logData.userId ?? logData.user_id ?? -1,
         articleId: logData.articleId ?? logData.article_id ?? -1,
       });
-
-      if (dto) {
-        this.batchBuffer.enqueue(dto);
-      }
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
       this.logger.error(Messages.ARTICLE_LOG_PROCESS_FAILED(errorMessage));
+      return true;
+    }
+
+    if (!dto) {
+      return true;
+    }
+    try {
+      await this.batchBuffer.enqueueConfirmed(dto);
+      return true;
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(Messages.ARTICLE_LOG_PROCESS_FAILED(errorMessage));
+      return false;
     }
   }
 

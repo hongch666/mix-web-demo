@@ -1,7 +1,8 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import Redis from "ioredis";
-import { Defaults, RedisKeys } from "src/common/constants";
+import { Defaults, Messages, RedisKeys } from "src/common/constants";
 import { v4 as uuidv4 } from "uuid";
+import { LoggerService } from "src/module/common/logger";
 import type {
   DistributedLockOptions,
   DistributedLockRunResult,
@@ -17,7 +18,10 @@ import type {
 export class RedisService {
   private readonly redis: Redis | null;
 
-  constructor(@Inject(RedisKeys.REDIS_CLIENT) redis: Redis | null) {
+  constructor(
+    @Inject(RedisKeys.REDIS_CLIENT) redis: Redis | null,
+    @Optional() private readonly logger?: LoggerService,
+  ) {
     this.redis = redis;
   }
 
@@ -155,14 +159,14 @@ export class RedisService {
    * @param lockKey 锁的 Redis key
    * @param expireSeconds 锁的过期时间（秒）
    * @param retryIntervalMs 锁被占用时的重试间隔（毫秒）
-   * @param maxWaitMs 最大等待毫秒数，缺省时不限制等待时长以兼容旧调用
+   * @param maxWaitMs 最大等待毫秒数，缺省按 Defaults.LOCK_DEFAULT_MAX_WAIT_MS 有界等待
    * @returns 锁的唯一标识，未配置 Redis 或等待超时返回 null
    */
   async acquireLock(
     lockKey: string,
     expireSeconds: number,
     retryIntervalMs: number = Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
-    maxWaitMs?: number,
+    maxWaitMs: number = Defaults.LOCK_DEFAULT_MAX_WAIT_MS,
   ): Promise<string | null> {
     if (!this.redis) {
       return null;
@@ -173,7 +177,7 @@ export class RedisService {
       if (lockValue !== null) {
         return lockValue;
       }
-      if (maxWaitMs !== undefined && Date.now() - startedAt >= maxWaitMs) {
+      if (Date.now() - startedAt >= maxWaitMs) {
         return null;
       }
       await new Promise<void>((resolve): void => {
@@ -208,13 +212,13 @@ export class RedisService {
   }
 
   /**
-   * 在持有分布式锁期间启动心跳续期，任务结束后清理定时器
+   * 在持有分布式锁期间启动心跳续期，防止慢续期重叠，锁丢失时任务结束后抛错且结束后清理定时器
    * @param lockKey 锁的 Redis key
    * @param lockValue 锁的唯一标识
    * @param expireSeconds 锁的过期时间（秒）
    * @param task 持锁执行的任务
    * @param heartbeatIntervalMs 心跳间隔（毫秒），缺省为锁 TTL 的三分之一
-   * @returns 任务返回值
+   * @returns 任务返回值，心跳期间丢失锁时任务完成后抛出锁丢失错误
    */
   async withLockHeartbeat<T>(
     lockKey: string,
@@ -226,17 +230,48 @@ export class RedisService {
       Math.floor((expireSeconds * 1000) / 3),
     ),
   ): Promise<T> {
-    const timer = setInterval((): void => {
-      void this.extendLock(lockKey, lockValue, expireSeconds).catch(
-        (): void => {
-          // 续期失败不中断任务，下一次心跳或 unlock 阶段再校验持有权
-        },
+    let lockLost = false;
+    let renewing = false;
+    let stopped = false;
+    const renewalState: { promise: Promise<void> | null } = { promise: null };
+    const markLost = (detail: string): void => {
+      lockLost = true;
+      this.logger?.warning(
+        Messages.REDIS_LOCK_HEARTBEAT_FAILED(lockKey, detail),
       );
+    };
+    const timer = setInterval((): void => {
+      if (stopped || renewing || lockLost) {
+        return;
+      }
+      renewing = true;
+      renewalState.promise = this.extendLock(lockKey, lockValue, expireSeconds)
+        .then((extended: boolean): void => {
+          if (!extended) {
+            markLost(Messages.REDIS_LOCK_RENEW_REJECTED);
+          }
+        })
+        .catch((error: unknown): void => {
+          const detail: string =
+            error instanceof Error ? error.message : String(error);
+          markLost(detail);
+        })
+        .finally((): void => {
+          renewing = false;
+        });
     }, heartbeatIntervalMs);
     timer.unref?.();
     try {
-      return await task();
+      const result: T = await task();
+      if (renewalState.promise) {
+        await renewalState.promise;
+      }
+      if (lockLost) {
+        throw new Error(Messages.REDIS_LOCK_LOST(lockKey));
+      }
+      return result;
     } finally {
+      stopped = true;
       clearInterval(timer);
     }
   }
@@ -283,8 +318,17 @@ export class RedisService {
         await task();
       }
     } finally {
-      released = await this.unlock(lockKey, lockValue);
-      options.onReleased?.(released);
+      try {
+        released = await this.unlock(lockKey, lockValue);
+      } catch (error: unknown) {
+        const detail: string =
+          error instanceof Error ? error.message : String(error);
+        this.logger?.error(
+          `${Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey)}，${detail}`,
+        );
+        released = null;
+      }
+      options.onReleased?.(released ?? false);
     }
     return { acquired: true, released };
   }

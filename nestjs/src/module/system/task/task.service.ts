@@ -1,5 +1,5 @@
 import { AmqpConnection } from "@golevelup/nestjs-rabbitmq";
-import { Injectable } from "@nestjs/common";
+import { Injectable, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Cron } from "@nestjs/schedule";
@@ -24,7 +24,10 @@ import type { TaskRunInput } from "./task.interface";
  * 定时任务服务，通过 Cron 定时并配合 Redis 分布式锁清理过期的 API 日志与文章日志，并投递任务执行记录
  */
 @Injectable()
-export class TaskService {
+export class TaskService implements OnModuleDestroy {
+  /** 手动触发后在后台执行的任务 Promise 集合，停机时等待其在途与解锁收尾完成 */
+  private readonly backgroundTasks = new Set<Promise<void>>();
+
   constructor(
     private readonly apiLogService: ApiLogService,
     private readonly redisService: RedisService,
@@ -36,6 +39,35 @@ export class TaskService {
     private readonly taskRepository: Repository<Task>,
     private readonly clsService: ClsService,
   ) {}
+
+  /**
+   * 停机时等待当前在途手动后台任务与解锁全部完成，超过有界超时后记录告警并继续关闭
+   */
+  async onModuleDestroy(): Promise<void> {
+    if (this.backgroundTasks.size === 0) {
+      return;
+    }
+    const inFlight: Promise<void>[] = Array.from(this.backgroundTasks);
+    let timer: NodeJS.Timeout | undefined;
+    const timeout: Promise<void> = new Promise<void>((resolve): void => {
+      timer = setTimeout((): void => {
+        this.logger.warning(
+          Messages.TASK_SHUTDOWN_DRAIN_TIMEOUT(
+            Defaults.TASK_SHUTDOWN_DRAIN_TIMEOUT_MS,
+          ),
+        );
+        resolve();
+      }, Defaults.TASK_SHUTDOWN_DRAIN_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    try {
+      await Promise.race([Promise.all(inFlight).then((): void => {}), timeout]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
 
   /**
    * 每天凌晨2点执行的调度入口，负责分布式锁获取与释放、运行次数与耗时指标等后台处理，并调用日志清理逻辑
@@ -185,6 +217,7 @@ export class TaskService {
       () => this.executeApiLogCleanupWithMetrics(triggerType),
       {
         wait: false,
+        heartbeat: true,
         onLocked: () =>
           this.logger.info(
             Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
@@ -303,7 +336,7 @@ export class TaskService {
   }
 
   /**
-   * 在后台持锁执行手动任务并心跳续期，结束后释放锁且失败只记录日志
+   * 在后台持锁执行手动任务并心跳续期，登记在途 Promise 供停机排空，结束后等待释放锁完成且失败只记录日志
    */
   private runManualTaskWithLock(
     lockKey: string,
@@ -312,30 +345,46 @@ export class TaskService {
     task: () => Promise<void>,
     formatError: (message: string) => string,
   ): void {
-    void this.redisService
-      .withLockHeartbeat(lockKey, lockValue, expireSeconds, task)
-      .catch((error: unknown) => {
+    const running: Promise<void> = (async (): Promise<void> => {
+      try {
+        await this.redisService.withLockHeartbeat(
+          lockKey,
+          lockValue,
+          expireSeconds,
+          task,
+        );
+      } catch (error: unknown) {
         const errorMessage: string =
           error instanceof Error ? error.message : String(error);
         this.logger.error(formatError(errorMessage));
-      })
-      .finally(() => {
-        void this.redisService
-          .unlock(lockKey, lockValue)
-          .then((released: boolean): void => {
-            this.logger.info(
-              released
-                ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
-                : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-            );
-          })
-          .catch((error: unknown): void => {
-            this.logger.error(
-              Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey) +
-                String(error),
-            );
-          });
-      });
+      } finally {
+        try {
+          const released: boolean = await this.redisService.unlock(
+            lockKey,
+            lockValue,
+          );
+          this.logger.info(
+            released
+              ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
+              : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
+          );
+        } catch (error: unknown) {
+          this.logger.error(
+            Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey) +
+              String(error),
+          );
+        }
+      }
+    })();
+    this.backgroundTasks.add(running);
+    void running.then(
+      (): void => {
+        this.backgroundTasks.delete(running);
+      },
+      (): void => {
+        this.backgroundTasks.delete(running);
+      },
+    );
   }
 
   /**

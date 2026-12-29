@@ -785,6 +785,34 @@ export class Messages {
   static readonly OPENAPI_DOC_GENERATION_FAILED = (): string =>
     "NestJS OpenAPI 文档生成失败";
 
+  // ===== 并发与可靠性保护消息 =====
+
+  /** 构造锁心跳续期失败的告警消息，附带锁 key 与失败原因 */
+  static readonly REDIS_LOCK_HEARTBEAT_FAILED = (
+    lockKey: string,
+    detail: string,
+  ): string => `分布式锁心跳续期失败，key: ${lockKey}，原因: ${detail}`;
+
+  /** 构造锁已丢失的错误消息，用于在任务结束后拒绝返回 */
+  static readonly REDIS_LOCK_LOST = (lockKey: string): string =>
+    `分布式锁已丢失（过期或易主），本次任务结果不可信，key: ${lockKey}`;
+
+  /** 构造日志文件队列超限跳过落盘的告警消息 */
+  static readonly LOG_QUEUE_OVERFLOW_SKIPPED = (limit: number): string =>
+    `文件日志排队任务数已达上限 ${limit}，本条日志仅输出到控制台`;
+
+  /** 构造停机等待后台手动任务超时继续关闭的告警消息 */
+  static readonly TASK_SHUTDOWN_DRAIN_TIMEOUT = (timeoutMs: number): string =>
+    `停机等待后台手动任务超过 ${timeoutMs}ms 未完成，继续关闭容器`;
+
+  /** 构造 OAuth state 使用 getdel 失败后降级 Lua 脚本的告警消息 */
+  static readonly OAUTH_STATE_GETDEL_FALLBACK = (detail: string): string =>
+    `Redis getdel 执行失败，降级 Lua 脚本原子消费 state: ${detail}`;
+
+  /** 构造数据库并发建索引或集合遇到已存在冲突时忽略的日志消息 */
+  static readonly DATABASE_DUPLICATE_DDL_IGNORED = (target: string): string =>
+    `数据库对象已存在（并发初始化冲突），忽略重复定义继续启动: ${target}`;
+
   // ===== 微信小程序扫码日志 =====
 
   /** 构造微信上游接口调用失败的日志消息，附带 SDK 给出的错误码与错误说明 */
@@ -1085,6 +1113,9 @@ export class Messages {
 
   /** 分布式锁释放失败的日志消息 */
   static readonly REDIS_LOCK_RELEASE_FAIL = "释放分布式锁失败，key: %s";
+
+  /** 心跳续期脚本返回非持有者标识的说明 */
+  static readonly REDIS_LOCK_RENEW_REJECTED = "续期脚本返回当前实例未持有锁";
 
   // ===== SQL 代理校验 =====
 

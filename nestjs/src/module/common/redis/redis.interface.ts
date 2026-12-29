@@ -13,7 +13,7 @@ export interface DistributedLockOptions {
   wait: boolean;
   /** 等待重试间隔（毫秒），wait 为 true 时生效 */
   retryIntervalMs?: number;
-  /** 等待获取锁的最大时长（毫秒），超时返回未获取，缺省不限制 */
+  /** 等待获取锁的最大时长（毫秒），超时返回未获取，缺省使用 Defaults.LOCK_DEFAULT_MAX_WAIT_MS 有界等待 */
   maxWaitMs?: number;
   /** 执行任务期间是否按锁 TTL 的三分之一周期自动续期 */
   heartbeat?: boolean;

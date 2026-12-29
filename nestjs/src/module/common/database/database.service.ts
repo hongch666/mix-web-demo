@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/mongoose";
 import { InjectDataSource } from "@nestjs/typeorm";
 import type { Connection } from "mongoose";
-import { Messages } from "src/common/constants";
+import { Defaults, Messages } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
 import type { EntityMetadata } from "typeorm";
 import { DataSource, Table } from "typeorm";
@@ -70,10 +70,28 @@ export class DatabaseService implements OnApplicationBootstrap {
         );
       }
 
-      // 外键依赖被引用表，索引与外键都必须等全部表建好后再补，否则会因目标表不存在而失败
+      // 外键依赖被引用表，索引与外键都必须等全部表建好后再补；多实例并发建同一张表时跳过重复索引/外键冲突
       for (const table of createdTables) {
-        await queryRunner.createIndices(table, table.indices);
-        await queryRunner.createForeignKeys(table, table.foreignKeys);
+        try {
+          await queryRunner.createIndices(table, table.indices);
+        } catch (error) {
+          if (!this.isMysqlDuplicateDdlError(error)) {
+            throw error;
+          }
+          this.loggerService.info(
+            Messages.DATABASE_DUPLICATE_DDL_IGNORED(table.name),
+          );
+        }
+        try {
+          await queryRunner.createForeignKeys(table, table.foreignKeys);
+        } catch (error) {
+          if (!this.isMysqlDuplicateDdlError(error)) {
+            throw error;
+          }
+          this.loggerService.info(
+            Messages.DATABASE_DUPLICATE_DDL_IGNORED(table.name),
+          );
+        }
       }
     } catch (error) {
       this.loggerService.error(
@@ -106,8 +124,26 @@ export class DatabaseService implements OnApplicationBootstrap {
           continue;
         }
 
-        await model.createCollection();
-        await model.createIndexes();
+        try {
+          await model.createCollection();
+        } catch (error) {
+          if (!this.isMongoDuplicateDdlError(error)) {
+            throw error;
+          }
+          this.loggerService.info(
+            Messages.DATABASE_DUPLICATE_DDL_IGNORED(collectionName),
+          );
+        }
+        try {
+          await model.createIndexes();
+        } catch (error) {
+          if (!this.isMongoDuplicateDdlError(error)) {
+            throw error;
+          }
+          this.loggerService.info(
+            Messages.DATABASE_DUPLICATE_DDL_IGNORED(collectionName),
+          );
+        }
         this.loggerService.info(
           Messages.MONGO_COLLECTION_CREATED(collectionName),
         );
@@ -120,5 +156,37 @@ export class DatabaseService implements OnApplicationBootstrap {
       );
       throw error;
     }
+  }
+
+  /** 按驱动 errno 或 code 标识判断 MySQL 重复索引/外键错误，不按错误文案匹配 */
+  private isMysqlDuplicateDdlError(error: unknown): boolean {
+    if (!error || typeof error !== "object") {
+      return false;
+    }
+    const source: Record<string, unknown> = error as Record<string, unknown>;
+    const nested: unknown = source.driverError;
+    const targets: Record<string, unknown>[] =
+      nested && typeof nested === "object"
+        ? [source, nested as Record<string, unknown>]
+        : [source];
+    return targets.some(
+      (item): boolean =>
+        (typeof item.errno === "number" &&
+          Defaults.MYSQL_DUPLICATE_DDL_ERRNOS.includes(item.errno)) ||
+        (typeof item.code === "string" &&
+          Defaults.MYSQL_DUPLICATE_DDL_CODES.includes(item.code)),
+    );
+  }
+
+  /** 按 MongoDB 数值错误码判断集合或索引已存在冲突（如 48 NamespaceExists），不按错误文案匹配 */
+  private isMongoDuplicateDdlError(error: unknown): boolean {
+    if (!error || typeof error !== "object") {
+      return false;
+    }
+    const code: unknown = (error as Record<string, unknown>).code;
+    return (
+      typeof code === "number" &&
+      Defaults.MONGO_DUPLICATE_DDL_CODES.includes(code)
+    );
   }
 }

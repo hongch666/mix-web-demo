@@ -75,6 +75,10 @@ function buildRedis(acquired: boolean = true): any {
 }
 
 describe("TaskService", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   // 验证日志清理锁竞争时跳过执行
   it("API 日志清理锁竞争时跳过", async () => {
     const api = { cleanupOldLogs: jest.fn() };
@@ -109,7 +113,7 @@ describe("TaskService", () => {
       RedisKeys.LOCK_TASK_API_LOG_CLEANUP,
       Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
       expect.any(Function),
-      expect.objectContaining({ wait: false }),
+      expect.objectContaining({ wait: false, heartbeat: true }),
     );
   });
 
@@ -168,7 +172,7 @@ describe("TaskService", () => {
     const service = buildService(api, redis);
 
     await service.triggerApiLogCleanup();
-    await new Promise((resolve) => setImmediate(resolve));
+    await service.onModuleDestroy();
 
     expect(redis.acquireLock).toHaveBeenCalledWith(
       RedisKeys.LOCK_TASK_API_LOG_CLEANUP,
@@ -196,7 +200,7 @@ describe("TaskService", () => {
     const service = buildService({}, redis, cleanup);
 
     await service.triggerOssCleanup();
-    await new Promise((resolve) => setImmediate(resolve));
+    await service.onModuleDestroy();
 
     expect(redis.acquireLock).toHaveBeenCalledWith(
       RedisKeys.LOCK_TASK_OSS_CLEANUP,
@@ -222,11 +226,12 @@ describe("TaskService", () => {
     const redis = buildRedis(false);
     const service = buildService({}, redis);
 
-    for (const trigger of [
-      service.triggerApiLogCleanup(),
-      service.triggerOssCleanup(),
-    ]) {
-      await expect(trigger).rejects.toMatchObject({
+    const triggers: Array<() => Promise<void>> = [
+      () => service.triggerApiLogCleanup(),
+      () => service.triggerOssCleanup(),
+    ];
+    for (const trigger of triggers) {
+      await expect(trigger()).rejects.toMatchObject({
         status: 409,
         message: Messages.TASK_BUSY,
         error: ErrorIds.TASK_BUSY,
@@ -244,7 +249,7 @@ describe("TaskService", () => {
     const service = buildService(api, redis, undefined, undefined, amqp);
 
     await service.triggerApiLogCleanup();
-    await new Promise((resolve) => setImmediate(resolve));
+    await service.onModuleDestroy();
 
     expect(amqp.publish).toHaveBeenCalledWith(
       "",
@@ -379,11 +384,81 @@ describe("TaskService", () => {
     (service as unknown as { logger: any }).logger = logger;
 
     await service.triggerApiLogCleanup();
-    await new Promise((resolve) => setImmediate(resolve));
-    await new Promise((resolve) => setImmediate(resolve));
+    await service.onModuleDestroy();
 
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining("redis down"),
     );
+  });
+
+  // 停机 drain 会等待在途手动任务执行完并完成 unlock 后才返回
+  it("停机 drain 等待在途手动任务与解锁完成", async () => {
+    let finishCleanup!: (value: number) => void;
+    const cleanupGate = new Promise<number>((resolve): void => {
+      finishCleanup = resolve;
+    });
+    const api = { cleanupOldLogs: jest.fn().mockReturnValue(cleanupGate) };
+    const redis = buildRedis();
+    const service = buildService(api, redis);
+
+    await service.triggerApiLogCleanup();
+    let drained = false;
+    const destroying = service.onModuleDestroy().then((): void => {
+      drained = true;
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await Promise.resolve();
+    }
+    expect(redis.unlock).not.toHaveBeenCalled();
+    expect(drained).toBe(false);
+
+    finishCleanup(2);
+    await destroying;
+    expect(redis.unlock).toHaveBeenCalledTimes(1);
+    expect(api.cleanupOldLogs).toHaveBeenCalledTimes(1);
+  });
+
+  // 手动任务超时未完成时 drain 在设定超时后记录告警并继续关闭，测试通过手动触发定时器回调不等待真实时间
+  it("停机 drain 超时兜底记录告警并清理定时器", async () => {
+    let finishCleanup!: (value: number) => void;
+    const cleanupGate = new Promise<number>((resolve): void => {
+      finishCleanup = resolve;
+    });
+    const api = { cleanupOldLogs: jest.fn().mockReturnValue(cleanupGate) };
+    const redis = buildRedis();
+    const service = buildService(api, redis);
+    const logger = { info: jest.fn(), error: jest.fn(), warning: jest.fn() };
+    (service as unknown as { logger: any }).logger = logger;
+
+    let timeoutCallback: (() => void) | undefined;
+    const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(((
+      cb: () => void,
+    ): NodeJS.Timeout => {
+      timeoutCallback = cb;
+      return { unref: jest.fn() } as unknown as NodeJS.Timeout;
+    }) as typeof setTimeout);
+    const clearTimeoutSpy = jest
+      .spyOn(global, "clearTimeout")
+      .mockImplementation(() => {});
+
+    await service.triggerApiLogCleanup();
+    const destroying = service.onModuleDestroy();
+    expect(timeoutSpy).toHaveBeenCalledWith(
+      expect.any(Function),
+      Defaults.TASK_SHUTDOWN_DRAIN_TIMEOUT_MS,
+    );
+    timeoutCallback?.();
+
+    await expect(destroying).resolves.toBeUndefined();
+    expect(logger.warning).toHaveBeenCalledWith(
+      Messages.TASK_SHUTDOWN_DRAIN_TIMEOUT(
+        Defaults.TASK_SHUTDOWN_DRAIN_TIMEOUT_MS,
+      ),
+    );
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    // 测试收尾释放后台任务，避免残留 Promise 继续持有测试桩
+    finishCleanup(0);
+    await service.onModuleDestroy();
   });
 });

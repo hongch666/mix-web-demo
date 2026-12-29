@@ -201,4 +201,82 @@ describe("DatabaseService", () => {
     expect(connection.models.ApiLog.createCollection).not.toHaveBeenCalled();
     expect(connection.models.ApiLog.createIndexes).not.toHaveBeenCalled();
   });
+
+  // 多实例并发建同一张表时重复索引/外键按错误码忽略，不按错误文案判断
+  it("MySQL 重复索引与外键错误码被忽略且非重复错误向上抛出", async () => {
+    jest.spyOn(Table, "create").mockReturnValue(buildTable());
+    const queryRunner = buildQueryRunner([]);
+    queryRunner.createIndices.mockRejectedValueOnce({
+      errno: 1061,
+      code: "ER_DUP_KEYNAME",
+      message: "Duplicate key name",
+    });
+    queryRunner.createForeignKeys.mockRejectedValueOnce({
+      driverError: { errno: 1826, code: "ER_FK_DUPLICATE_KEY" },
+    });
+    const { service } = buildService(
+      [buildMetadata("mix.user_table_settings")],
+      queryRunner,
+    );
+
+    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    expect(queryRunner.createForeignKeys).toHaveBeenCalledTimes(1);
+    expect(queryRunner.release).toHaveBeenCalledTimes(1);
+
+    // 错误文案包含 Duplicate 但错误码不是重复码时必须继续抛出
+    const failingRunner = buildQueryRunner([]);
+    failingRunner.createIndices.mockRejectedValueOnce({
+      code: "ER_SOME_OTHER_ERROR",
+      message: "Duplicate something in message text",
+    });
+    const failing = buildService(
+      [buildMetadata("mix.user_table_settings")],
+      failingRunner,
+    ).service;
+    await expect(failing.onApplicationBootstrap()).rejects.toMatchObject({
+      code: "ER_SOME_OTHER_ERROR",
+    });
+    expect(failingRunner.release).toHaveBeenCalledTimes(1);
+  });
+
+  // Mongo 集合与索引并发已存在按错误码容错，其他真实错误向上抛出
+  it("Mongo 错误码 48 与索引冲突容错且其他错误抛出", async () => {
+    const connection = buildMongoConnection([]);
+    connection.models.ApiLog.createCollection.mockRejectedValueOnce({
+      code: 48,
+      codeName: "NamespaceExists",
+      message: "some message",
+    });
+    const { service } = buildService([], buildQueryRunner([]), connection);
+
+    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    expect(connection.models.ApiLog.createIndexes).toHaveBeenCalledTimes(1);
+
+    const conflictConn = buildMongoConnection([]);
+    conflictConn.models.ApiLog.createIndexes.mockRejectedValueOnce({
+      code: 85,
+    });
+    const conflictService = buildService(
+      [],
+      buildQueryRunner([]),
+      conflictConn,
+    ).service;
+    await expect(
+      conflictService.onApplicationBootstrap(),
+    ).resolves.toBeUndefined();
+
+    const realErrorConn = buildMongoConnection([]);
+    realErrorConn.models.ApiLog.createCollection.mockRejectedValueOnce({
+      code: 13,
+      message: "Unauthorized",
+    });
+    const realErrorService = buildService(
+      [],
+      buildQueryRunner([]),
+      realErrorConn,
+    ).service;
+    await expect(
+      realErrorService.onApplicationBootstrap(),
+    ).rejects.toMatchObject({ code: 13 });
+  });
 });

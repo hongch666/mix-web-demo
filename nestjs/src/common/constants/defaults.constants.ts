@@ -25,6 +25,9 @@ export class Defaults {
   /** 手动触发任务等待分布式锁的最大时长（毫秒），超时返回任务忙碌异常 */
   static readonly LOCK_TASK_WAIT_MAX_MS = 3000;
 
+  /** acquireLock 未显式传入 maxWaitMs 时的默认最大等待毫秒数，保证任何等待都有上限 */
+  static readonly LOCK_DEFAULT_MAX_WAIT_MS = 10000;
+
   /** OSS 对象清理宽限期（毫秒）：创建未满 1h 的对象不清理，给业务建立引用的时间 */
   static readonly OSS_CLEANUP_GRACE_MS = 60 * 60 * 1000;
 
@@ -91,6 +94,9 @@ export class Defaults {
   /** 任务执行结果：失败 */
   static readonly TASK_STATUS_FAILURE = "failure";
 
+  /** 停机等待手动后台任务与解锁完成的最大毫秒数，超时后继续容器关闭 */
+  static readonly TASK_SHUTDOWN_DRAIN_TIMEOUT_MS = 10000;
+
   // ===== RabbitMQ 日志攒批配置 =====
 
   /** 批量大小：达到此数量立即 flush */
@@ -99,6 +105,12 @@ export class Defaults {
   static readonly LOG_BATCH_FLUSH_INTERVAL_MS = 1000;
   /** 缓冲区最大容量：超过后强制 flush 防止 OOM */
   static readonly LOG_BATCH_MAX_BUFFER_SIZE = 5000;
+
+  /** 文件日志异步队列允许排队的最大任务数，超出后跳过文件写入只保留控制台输出以限制内存增长 */
+  static readonly LOG_PENDING_LIMIT = 10000;
+
+  /** 停机排空文件日志队列的最大轮数，队列引用不再变化即视为排空，防止持续写入造成死循环 */
+  static readonly LOG_DRAIN_MAX_ROUNDS = 10;
   /** 日志清理单批删除上限：分批执行 deleteMany，避免一次性删除整月数据造成数据库压力尖峰 */
   static readonly LOG_CLEANUP_BATCH_SIZE = 5000;
 
@@ -162,6 +174,24 @@ export class Defaults {
   static readonly WECHAT_QRCODE_TICKET_TTL_SECONDS = 300;
   /** 小程序确认令牌的默认有效期 */
   static readonly WECHAT_CONFIRM_TOKEN_TTL_SECONDS = 120;
+
+  // ===== 数据库结构初始化 =====
+
+  /** MySQL 重复索引或外键的驱动 errno 列表，并发建表冲突命中时忽略继续 */
+  static readonly MYSQL_DUPLICATE_DDL_ERRNOS = [
+    1061, 1022, 1826,
+  ] as readonly number[];
+
+  /** MySQL 重复索引或约束的驱动 code 标识列表，命中时忽略而不是按错误文案判断 */
+  static readonly MYSQL_DUPLICATE_DDL_CODES = [
+    "ER_DUP_KEYNAME",
+    "ER_DUP_KEY",
+    "ER_FK_DUPLICATE_KEY",
+    "ER_DUP_CONSTRAINT",
+  ] as readonly string[];
+
+  /** MongoDB 集合或索引已存在的错误码列表（48 NamespaceExists、85/86 索引冲突） */
+  static readonly MONGO_DUPLICATE_DDL_CODES = [48, 85, 86] as readonly number[];
   /** 微信全局凭证缓存的提前刷新时间 */
   static readonly WECHAT_ACCESS_TOKEN_SAFETY_SECONDS = 300;
 }

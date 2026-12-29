@@ -277,6 +277,78 @@ describe("CacheExplorer", () => {
     );
   });
 
+  it("失效后新请求不复用未完成旧代际任务且旧任务收尾不误删新任务", async () => {
+    let resolveFirst!: (value: { id: number }) => void;
+    let resolveSecond!: (value: { id: number }) => void;
+    let markFirstStarted!: () => void;
+    let markSecondStarted!: () => void;
+    const firstStarted = new Promise<void>((resolve): void => {
+      markFirstStarted = resolve;
+    });
+    const secondStarted = new Promise<void>((resolve): void => {
+      markSecondStarted = resolve;
+    });
+    const loader = jest
+      .fn()
+      .mockImplementationOnce(
+        (): Promise<{ id: number }> =>
+          new Promise((resolve): void => {
+            resolveFirst = resolve;
+            markFirstStarted();
+          }),
+      )
+      .mockImplementationOnce(
+        (): Promise<{ id: number }> =>
+          new Promise((resolve): void => {
+            resolveSecond = resolve;
+            markSecondStarted();
+          }),
+      )
+      .mockResolvedValue({ id: 999 });
+    class DemoService {
+      @Cacheable({ key: "user:7" })
+      async load(): Promise<{ id: number }> {
+        return loader() as Promise<{ id: number }>;
+      }
+
+      @CacheEvict({ keys: "user:7" })
+      async save(): Promise<void> {
+        return;
+      }
+    }
+
+    const service = wrap(new DemoService());
+    cache.get.mockResolvedValue(undefined);
+
+    const firstPending = service.load();
+    await firstStarted;
+    await service.save();
+
+    const secondPending = service.load();
+    await secondStarted;
+    resolveFirst({ id: 7 });
+    await expect(firstPending).resolves.toEqual({ id: 7 });
+
+    // 旧任务 finally 已执行完，此时第三个并发请求应继续复用第二代任务而不是发起第三次回源
+    const thirdPending = service.load();
+    resolveSecond({ id: 8 });
+
+    await expect(Promise.all([secondPending, thirdPending])).resolves.toEqual([
+      { id: 8 },
+      { id: 8 },
+    ]);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(cache.set).toHaveBeenCalledTimes(1);
+    expect(cache.set).toHaveBeenCalledWith(
+      "user:7",
+      { id: 8 },
+      {
+        localTtl: undefined,
+        redisTtl: undefined,
+      },
+    );
+  });
+
   it("失效缓存异常时不把故障抛给业务调用方", async () => {
     class DemoService {
       @CacheEvict({ keys: "user:7" })
