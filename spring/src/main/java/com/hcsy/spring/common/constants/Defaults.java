@@ -128,6 +128,10 @@ public class Defaults {
     public static final long LOCK_ACQUIRE_MAX_WAIT_MS = 10_000L;
     /** 刷新令牌换发锁的过期秒数 */
     public static final long LOCK_TOKEN_REFRESH_EXPIRE = 10L;
+    /** 分布式锁持有期间的心跳续期周期与过期时间之比，最小间隔兜底 1 秒 */
+    public static final double LOCK_HEARTBEAT_RATIO = 0.33D;
+    /** 手动后台任务停机 drain 的最大等待毫秒数 */
+    public static final long TASK_SHUTDOWN_DRAIN_TIMEOUT_MS = 5000L;
 
     // ===== 用户角色 =====
 

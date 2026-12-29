@@ -1,15 +1,18 @@
 package com.hcsy.spring.application.task;
 
 import java.time.Instant;
+import java.util.concurrent.Semaphore;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.hcsy.spring.application.service.SyncOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
+import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.RabbitQueues;
 import com.hcsy.spring.common.constants.RedisKeys;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.SimpleLogger;
@@ -36,9 +39,10 @@ public class SyncOutboxTask {
     private final SimpleLogger logger;
     private final MetricsRecorder metricsRecorder;
     private final RabbitMQUtil rabbitMQUtil;
+    private final Semaphore taskPermit = new Semaphore(1);
 
     /**
-     * 每五秒定时投递到期同步事件事件，通过Redis分布式锁防止多实例重复执行，并记录任务成功失败状态与耗时指标
+     * 每五秒定时投递到期同步事件事件，通过进程内信号量与 Redis 分布式锁防止重复执行
      */
     @Scheduled(fixedRate = 5000)
     public Mono<Void> publishPending() {
@@ -46,46 +50,88 @@ public class SyncOutboxTask {
             String lockKey = RedisKeys.lockTaskSyncOutbox();
             Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
             Span span = tracer.spanBuilder("job:" + Defaults.SYNC_OUTBOX_TASK_NAME).startSpan();
-            return Mono.usingWhen(
-                distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_SYNC_OUTBOX_EXPIRE)
-                    .switchIfEmpty(Mono.fromRunnable(
-                        () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey)))),
-                lockValue -> {
-                    logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey));
-                    return executePublish(span, Defaults.TASK_TRIGGER_SCHEDULED);
-                },
+            if (!taskPermit.tryAcquire()) {
+                logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey));
+                span.end();
+                return Mono.empty();
+            }
+            Mono<String> resource = distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_SYNC_OUTBOX_EXPIRE)
+                .doOnNext(ignored -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey)))
+                .switchIfEmpty(Mono.fromRunnable(
+                    () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey))));
+            return Mono.usingWhen(resource,
+                lockValue -> distributedLock.withHeartbeat(lockKey, lockValue,
+                    Defaults.LOCK_TASK_SYNC_OUTBOX_EXPIRE,
+                    executePublish(span, Defaults.TASK_TRIGGER_SCHEDULED)),
                 lockValue -> releaseLock(span, lockKey, lockValue))
-                .doFinally(signalType -> span.end());
+                .doFinally(signalType -> {
+                    taskPermit.release();
+                    span.end();
+                });
         });
     }
 
     /**
-     * 手动触发投递同步事件事件，使用 Redis 分布式锁等待前一个投递任务完成
+     * 手动触发投递同步事件，本地占用立即返回 429，否则在有限等待内获取同一 Redis 分布式锁
      */
     public Mono<Void> publishPendingManually() {
+        return publishPendingManually(() -> {
+        });
+    }
+
+    /**
+     * 手动触发投递同步事件并在锁获取成功后回调通知，供上层 HTTP 抢锁成功即返回
+     */
+    public Mono<Void> publishPendingManually(Runnable onLockAcquired) {
         return Mono.defer(() -> {
             String lockKey = RedisKeys.lockTaskSyncOutbox();
             Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
             Span span = tracer.spanBuilder("job:" + Defaults.SYNC_OUTBOX_TASK_NAME).startSpan();
-            return Mono.usingWhen(
-                distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_SYNC_OUTBOX_EXPIRE),
-                lockValue -> executePublish(span, Defaults.TASK_TRIGGER_MANUAL),
+            if (!taskPermit.tryAcquire()) {
+                logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey));
+                span.end();
+                return Mono.error(busyException());
+            }
+            Mono<String> resource = distributedLock.acquireLock(lockKey,
+                Defaults.LOCK_TASK_SYNC_OUTBOX_EXPIRE);
+            return Mono.usingWhen(resource,
+                lockValue -> {
+                    onLockAcquired.run();
+                    return distributedLock.withHeartbeat(lockKey, lockValue,
+                        Defaults.LOCK_TASK_SYNC_OUTBOX_EXPIRE,
+                        executePublish(span, Defaults.TASK_TRIGGER_MANUAL));
+                },
                 lockValue -> releaseLock(span, lockKey, lockValue))
-                .doFinally(signalType -> span.end());
+                .doFinally(signalType -> {
+                    taskPermit.release();
+                    span.end();
+                });
         });
     }
 
-    /** 在任务成功、失败或取消时释放分布式锁并记录结果 */
+    /** 在任务成功、失败或取消时释放分布式锁并记录结果，释放异常只记日志 */
     private Mono<Void> releaseLock(Span span, String lockKey, String lockValue) {
-        return distributedLock.unlock(lockKey, lockValue)
+        return Mono.defer(() -> distributedLock.unlock(lockKey, lockValue))
             .doOnNext(released -> {
-                if (released) {
+                if (Boolean.TRUE.equals(released)) {
                     logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
                 } else {
                     logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
                 }
             })
+            .onErrorResume(error -> {
+                logError(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey) + ": " + error.getMessage(), error);
+                return Mono.just(false);
+            })
             .then();
+    }
+
+    /** 构建 429 任务繁忙业务异常 */
+    private BusinessException busyException() {
+        return BusinessException.builder()
+            .httpStatus(HttpCode.TOO_MANY_REQUESTS)
+            .errorMessage(Messages.LOCK_BUSY)
+            .build();
     }
 
     /**

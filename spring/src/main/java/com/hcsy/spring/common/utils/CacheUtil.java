@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 import org.springframework.data.redis.listener.ChannelTopic;
@@ -40,6 +41,7 @@ public class CacheUtil {
     private final Map<String, AsyncCache<Object, Object>> localCaches = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> cacheNamesByChannel = new ConcurrentHashMap<>();
     private final Map<String, Disposable> subscriptions = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> generations = new ConcurrentHashMap<>();
 
     /**
      * 按缓存选项先查本地缓存再回源 Redis 或加载器（Class 类型）
@@ -51,7 +53,7 @@ public class CacheUtil {
         Class<V> valueType,
         Supplier<Mono<V>> loader) {
         return getFromLocal(options, localKey,
-            () -> loadFromRedisOrSource(redisKey, valueType, loader, options.l2TtlSeconds()));
+            () -> loadFromRedisOrSource(options.name(), redisKey, valueType, loader, options.l2TtlSeconds()));
     }
 
     /**
@@ -64,34 +66,38 @@ public class CacheUtil {
         TypeReference<V> valueType,
         Supplier<Mono<V>> loader) {
         return getFromLocal(options, localKey,
-            () -> loadFromRedisOrSource(redisKey, valueType, loader, options.l2TtlSeconds()));
+            () -> loadFromRedisOrSource(options.name(), redisKey, valueType, loader, options.l2TtlSeconds()));
     }
 
     /**
-     * 删除指定 Redis key 并失效本地缓存、广播失效通知
+     * 递增相关缓存代际后先删除 L2 Redis，成功后再清理本机 L1 并广播失效；L2 删除失败时记录日志并向上传播错误
      */
     public Mono<Void> evict(String redisKey, CacheOptions<?>... options) {
-        return evictLocal(options)
-            .then(redisUtil.delete(redisKey))
-            .onErrorResume(error -> {
-                logger.error(Messages.CACHE_L2_CLEAR_FAILED, error.getMessage(), error);
-                return Mono.just(false);
-            })
-            .then(publishInvalidation(options));
+        return Mono.defer(() -> {
+            bumpGenerations(options);
+            Mono<Void> clearL2 = redisUtil.delete(redisKey)
+                .doOnError(error -> logger.error(Messages.CACHE_L2_CLEAR_FAILED, error.getMessage(), error))
+                .then();
+            return clearL2
+                .then(evictLocal(options))
+                .then(publishInvalidation(options));
+        });
     }
 
     /**
-     * 按 pattern 批量删除 Redis key 并失效本地缓存、广播失效通知
+     * 递增相关缓存代际后按 pattern 先删除 L2 Redis，成功后再清理本机 L1 并广播失效；L2 删除失败时传播错误且不广播
      */
     public Mono<Void> evictAll(String redisPattern, CacheOptions<?>... options) {
-        return evictLocal(options)
-            .then(redisUtil.getKeys(redisPattern).collectList())
-            .flatMap(keys -> keys.isEmpty() ? Mono.empty() : redisUtil.delete(keys).then())
-            .onErrorResume(error -> {
-                logger.error(Messages.CACHE_L2_CLEAR_FAILED, error.getMessage(), error);
-                return Mono.empty();
-            })
-            .then(publishInvalidation(options));
+        return Mono.defer(() -> {
+            bumpGenerations(options);
+            Mono<Void> clearL2 = redisUtil.getKeys(redisPattern).collectList()
+                .flatMap(keys -> keys.isEmpty() ? Mono.<Long>empty() : redisUtil.delete(keys))
+                .doOnError(error -> logger.error(Messages.CACHE_L2_CLEAR_FAILED, error.getMessage(), error))
+                .then();
+            return clearL2
+                .then(evictLocal(options))
+                .then(publishInvalidation(options));
+        });
     }
 
     /**
@@ -113,8 +119,20 @@ public class CacheUtil {
         register(options);
         AsyncCache<Object, Object> localCache = localCaches.computeIfAbsent(options.name(),
             ignored -> createLocalCache(options));
-        return Mono.defer(() -> Mono.fromFuture(localCache.get(localKey,
-            (ignoredKey, executor) -> loader.get().toFuture())).map(value -> cast(value)));
+        return Mono.defer(() -> Mono.fromFuture(localCache.get(localKey, (ignoredKey, executor) -> {
+            long generation = generationOf(options.name()).get();
+            return loader.get()
+                .map(value -> (Object) value)
+                .flatMap(value -> generationOf(options.name()).get() == generation
+                    ? Mono.just(value)
+                    : Mono.error(new StaleLoadException(value)))
+                .toFuture();
+        })))
+            .map(value -> this.<V>cast(value))
+            .onErrorResume(error -> {
+                StaleLoadException stale = findStaleLoadException(error);
+                return stale != null ? Mono.just(this.<V>cast(stale.value)) : Mono.error(error);
+            });
     }
 
     /**
@@ -160,6 +178,7 @@ public class CacheUtil {
     private Mono<Void> evictLocal(CacheOptions<?>... options) {
         return Mono.fromRunnable(() -> {
             for (CacheOptions<?> option : options) {
+                generationOf(option.name()).incrementAndGet();
                 AsyncCache<Object, Object> localCache = localCaches.get(option.name());
                 if (localCache != null) {
                     localCache.synchronous().invalidateAll();
@@ -171,11 +190,12 @@ public class CacheUtil {
     }
 
     /**
-     * 按失效频道清空关联的全部本地缓存
+     * 按失效频道递增本地代际并清空关联的全部本地缓存
      */
     private Mono<Void> evictLocalByChannel(String channel) {
         return Mono.fromRunnable(() -> {
             cacheNamesByChannel.getOrDefault(channel, Set.of()).forEach(cacheName -> {
+                generationOf(cacheName).incrementAndGet();
                 AsyncCache<Object, Object> localCache = localCaches.get(cacheName);
                 if (localCache != null) {
                     localCache.synchronous().invalidateAll();
@@ -184,6 +204,36 @@ public class CacheUtil {
         })
             .subscribeOn(Schedulers.boundedElastic())
             .then();
+    }
+
+    /**
+     * 递增指定缓存选项的代际号，使在途慢回源完成后不再回填旧值
+     */
+    private void bumpGenerations(CacheOptions<?>... options) {
+        for (CacheOptions<?> option : options) {
+            generationOf(option.name()).incrementAndGet();
+        }
+    }
+
+    /**
+     * 获取指定缓存名的代际计数器，不存在时初始化
+     */
+    private AtomicLong generationOf(String cacheName) {
+        return generations.computeIfAbsent(cacheName, ignored -> new AtomicLong());
+    }
+
+    /**
+     * 从异常链中解包代际已变化的慢回源标记异常
+     */
+    private StaleLoadException findStaleLoadException(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof StaleLoadException stale) {
+                return stale;
+            }
+            current = current.getCause();
+        }
+        return null;
     }
 
     /**
@@ -213,6 +263,7 @@ public class CacheUtil {
      * 从 Redis 读取缓存值，未命中时执行加载器并写回（Class 类型）
      */
     private <V> Mono<V> loadFromRedisOrSource(
+        String cacheName,
         String redisKey,
         Class<V> valueType,
         Supplier<Mono<V>> loader,
@@ -220,15 +271,20 @@ public class CacheUtil {
         return redisUtil.get(redisKey)
             .flatMap(json -> deserialize(json, valueType, redisKey))
             .onErrorResume(error -> cacheReadFallback(redisKey, error))
-            .switchIfEmpty(Mono.defer(() -> loader.get()
-                .flatMap(value -> writeToRedis(redisKey, value, ttlSeconds)
-                    .thenReturn(value))));
+            .switchIfEmpty(Mono.defer(() -> {
+                long generation = generationOf(cacheName).get();
+                return loader.get()
+                    .flatMap(value -> generationOf(cacheName).get() == generation
+                        ? writeToRedis(redisKey, value, ttlSeconds).thenReturn(value)
+                        : Mono.just(value));
+            }));
     }
 
     /**
      * 从 Redis 读取缓存值，未命中时执行加载器并写回（TypeReference 类型）
      */
     private <V> Mono<V> loadFromRedisOrSource(
+        String cacheName,
         String redisKey,
         TypeReference<V> valueType,
         Supplier<Mono<V>> loader,
@@ -236,9 +292,13 @@ public class CacheUtil {
         return redisUtil.get(redisKey)
             .flatMap(json -> deserialize(json, valueType, redisKey))
             .onErrorResume(error -> cacheReadFallback(redisKey, error))
-            .switchIfEmpty(Mono.defer(() -> loader.get()
-                .flatMap(value -> writeToRedis(redisKey, value, ttlSeconds)
-                    .thenReturn(value))));
+            .switchIfEmpty(Mono.defer(() -> {
+                long generation = generationOf(cacheName).get();
+                return loader.get()
+                    .flatMap(value -> generationOf(cacheName).get() == generation
+                        ? writeToRedis(redisKey, value, ttlSeconds).thenReturn(value)
+                        : Mono.just(value));
+            }));
     }
 
     /**
@@ -294,6 +354,18 @@ public class CacheUtil {
      */
     private <V> V cast(Object value) {
         return (V) value;
+    }
+
+    /**
+     * 标记回源期间代际已变化，使 Caffeine 不写入该结果但仍把值透传给当前调用方
+     */
+    private static final class StaleLoadException extends RuntimeException {
+        private final Object value;
+
+        private StaleLoadException(Object value) {
+            super(null, null, false, false);
+            this.value = value;
+        }
     }
 
     /**

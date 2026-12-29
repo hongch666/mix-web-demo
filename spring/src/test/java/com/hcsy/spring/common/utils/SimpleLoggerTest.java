@@ -1,6 +1,8 @@
 package com.hcsy.spring.common.utils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -172,5 +174,87 @@ class SimpleLoggerTest {
         String content = Files.readString(onlyLogFile());
         assertThat(content.lines()).hasSize(total);
         assertThat(content).contains("关闭排空-0", "关闭排空-99");
+    }
+
+    @Test
+    void shouldAtomicallyStopEnqueueWhenShutdownRacesWithProducers() throws Exception {
+        SimpleLogger logger = newLogger(false);
+        int beforeCount = 50;
+        for (int index = 0; index < beforeCount; index++) {
+            logger.info("关闭前日志-" + index);
+        }
+
+        int producerCount = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(producerCount + 1);
+        CountDownLatch producersReady = new CountDownLatch(producerCount);
+        CountDownLatch startConcurrent = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        try {
+            for (int index = 0; index < producerCount; index++) {
+                int threadIndex = index;
+                futures.add(pool.submit(() -> {
+                    try {
+                        producersReady.countDown();
+                        startConcurrent.await();
+                        for (int entry = 0; entry < 200; entry++) {
+                            logger.info("竞争日志-" + threadIndex + "-" + entry);
+                        }
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+            }
+            futures.add(pool.submit(() -> {
+                try {
+                    startConcurrent.await();
+                    logger.shutdown();
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+
+            assertThat(producersReady.await(2, TimeUnit.SECONDS)).isTrue();
+            startConcurrent.countDown();
+            for (Future<?> future : futures) {
+                future.get(6, TimeUnit.SECONDS);
+            }
+            logger.shutdown();
+
+            List<String> lines;
+            try (Stream<String> stream = Files.lines(onlyLogFile())) {
+                lines = stream.toList();
+            }
+            assertThat(lines.size()).isBetween(beforeCount, beforeCount + producerCount * 200);
+            assertThat(lines).filteredOn(line -> line.contains("关闭前日志-"))
+                .hasSize(beforeCount);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldKeepWriterThreadAliveWhenSingleEntryThrowsRuntimeException() throws Exception {
+        LoggingFileProperties fileProps = mock(LoggingFileProperties.class);
+        when(fileProps.path()).thenReturn(null, logDirectory.toString());
+        SimpleLogger logger = new SimpleLogger(new LoggingProperties(false), fileProps);
+        createdLoggers.add(logger);
+
+        Logger backend = (Logger) LoggerFactory.getLogger(SimpleLogger.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        backend.addAppender(appender);
+        try {
+            logger.info("会触发空路径异常的第一条");
+            logger.awaitFlush();
+            logger.info("写线程存活后的第二条");
+            logger.awaitFlush();
+
+            assertThat(Files.readString(onlyLogFile())).contains("写线程存活后的第二条");
+            assertThat(appender.list.stream()
+                .anyMatch(event -> event.getFormattedMessage().startsWith("写入日志失败"))).isTrue();
+        } finally {
+            backend.detachAppender(appender);
+            appender.stop();
+        }
     }
 }

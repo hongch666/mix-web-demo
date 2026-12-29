@@ -24,7 +24,7 @@ import reactor.core.publisher.Mono;
 public class TaskController {
     private final TaskService taskService;
 
-    /** 管理员接口，手动触发清理过期Token任务并立即返回成功 */
+    /** 管理员接口，手动触发清理过期Token任务，抢锁成功后立即返回成功，繁忙时抛出 429 */
     @PostMapping("/clean")
     @Operation(summary = "手动执行清理过期Token", description = "手动触发清理过期Token任务")
     @RequirePermission(roles = { "admin" })
@@ -33,7 +33,7 @@ public class TaskController {
         return taskService.triggerTokenCleanup().thenReturn(Result.success());
     }
 
-    /** 管理员接口，手动触发通知 outbox 投递任务并立即返回成功 */
+    /** 管理员接口，手动触发通知 outbox 投递任务，抢锁成功后立即返回成功，繁忙时抛出 429 */
     @PostMapping("/notification-outbox")
     @Operation(summary = "手动执行通知 outbox 投递", description = "手动触发通知 outbox 投递任务")
     @RequirePermission(roles = { "admin" })

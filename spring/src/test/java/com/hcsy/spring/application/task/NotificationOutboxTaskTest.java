@@ -10,17 +10,23 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.hcsy.spring.application.service.NotificationOutboxService;
 import com.hcsy.spring.common.constants.Defaults;
 import com.hcsy.spring.common.constants.RabbitQueues;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.observability.MetricsRecorder;
 
+import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -34,6 +40,8 @@ class NotificationOutboxTaskTest {
     void manualPublishAcquiresWaitingLockAndReleases() {
         NotificationOutboxService outboxService = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
         when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(outboxService.publishPending()).thenReturn(Mono.empty());
         when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
@@ -59,6 +67,8 @@ class NotificationOutboxTaskTest {
     void manualPublishReleasesLockWhenPublishFails() {
         NotificationOutboxService outboxService = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
         when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(outboxService.publishPending()).thenReturn(Mono.error(new IllegalStateException("publish failed")));
         when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
@@ -80,6 +90,8 @@ class NotificationOutboxTaskTest {
     void scheduledPublishSkipsWhenLocked() {
         NotificationOutboxService service = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
         RabbitMQUtil mq = mock(RabbitMQUtil.class);
         when(lock.tryLock(anyString(), anyLong())).thenReturn(Mono.empty());
         NotificationOutboxTask task = new NotificationOutboxTask(service, lock, mock(SimpleLogger.class),
@@ -97,6 +109,8 @@ class NotificationOutboxTaskTest {
     void scheduledPublishRunsOnEachSubscription() {
         NotificationOutboxService service = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
         RabbitMQUtil mq = mock(RabbitMQUtil.class);
         MetricsRecorder metrics = mock(MetricsRecorder.class);
         when(lock.tryLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
@@ -123,6 +137,8 @@ class NotificationOutboxTaskTest {
     void scheduledPublishReleasesLockOnCancellation() {
         NotificationOutboxService service = mock(NotificationOutboxService.class);
         RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
         when(lock.tryLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
         when(lock.unlock(anyString(), anyString())).thenReturn(Mono.just(true));
         when(service.publishPending()).thenReturn(Mono.never());
@@ -134,5 +150,54 @@ class NotificationOutboxTaskTest {
         subscription.dispose();
 
         verify(lock).unlock(anyString(), eq("lock"));
+    }
+
+    @Test
+    @DisplayName("手动投递本地已占用时返回 429 繁忙异常")
+    void manualPublishReturnsBusyWhenLocalPermitOccupied() throws Exception {
+        NotificationOutboxService service = mock(NotificationOutboxService.class);
+        RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
+        when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
+        CountDownLatch running = new CountDownLatch(1);
+        when(service.publishPending()).thenAnswer(invocation -> {
+            running.countDown();
+            return Mono.never();
+        });
+        when(lock.unlock(anyString(), eq("lock"))).thenReturn(Mono.just(true));
+        NotificationOutboxTask task = new NotificationOutboxTask(service, lock, mock(SimpleLogger.class),
+            mock(MetricsRecorder.class), mock(RabbitMQUtil.class));
+
+        Disposable first = task.publishPendingManually().subscribe();
+        try {
+            Assertions.assertThat(running.await(2, TimeUnit.SECONDS)).isTrue();
+            StepVerifier.create(task.publishPendingManually())
+                .expectErrorMatches(error -> error instanceof BusinessException be
+                    && be.getHttpStatus() == 429)
+                .verify();
+        } finally {
+            first.dispose();
+        }
+        verify(lock, times(1)).acquireLock(anyString(), anyLong());
+    }
+
+    @Test
+    @DisplayName("解锁异常只记录日志不覆盖投递结果")
+    void unlockErrorDoesNotFailManualPublish() {
+        NotificationOutboxService service = mock(NotificationOutboxService.class);
+        RedisDistributedLock lock = mock(RedisDistributedLock.class);
+        when(lock.withHeartbeat(anyString(), anyString(), anyLong(), any()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
+        when(lock.acquireLock(anyString(), anyLong())).thenReturn(Mono.just("lock"));
+        when(service.publishPending()).thenReturn(Mono.empty());
+        when(lock.unlock(anyString(), eq("lock")))
+            .thenReturn(Mono.error(new IllegalStateException("unlock down")));
+        RabbitMQUtil mq = mock(RabbitMQUtil.class);
+        when(mq.sendMessage(eq(RabbitQueues.TASK_RUN_RECORD), any())).thenReturn(Mono.empty());
+        NotificationOutboxTask task = new NotificationOutboxTask(service, lock, mock(SimpleLogger.class),
+            mock(MetricsRecorder.class), mq);
+
+        StepVerifier.create(task.publishPendingManually()).verifyComplete();
     }
 }

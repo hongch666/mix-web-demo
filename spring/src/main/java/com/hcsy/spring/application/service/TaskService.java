@@ -7,12 +7,12 @@ import reactor.core.publisher.Mono;
  */
 public interface TaskService {
     /**
-     * 手动触发一次过期Token清理任务，任务流程在后台异步执行并立即返回Mono空信号
+     * 手动触发一次过期Token清理任务，抢锁成功后后台异步执行并立即返回，锁繁忙时返回 429 错误
      */
     Mono<Void> triggerTokenCleanup();
 
     /**
-     * 手动触发一次通知 outbox 投递任务，任务流程在后台异步执行并立即返回Mono空信号
+     * 手动触发一次通知 outbox 投递任务，抢锁成功后后台异步执行并立即返回，锁繁忙时返回 429 错误
      */
     Mono<Void> triggerNotificationOutbox();
 

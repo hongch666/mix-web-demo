@@ -443,6 +443,8 @@ public class Messages {
     public static final String LOCK_RELEASE_FAIL = "释放分布式锁失败，key: %s";
     /** 等待分布式锁超时时返回的繁忙提示 */
     public static final String LOCK_BUSY = "任务正在执行中，请稍后重试";
+    /** 分布式锁心跳续期失败或持有者不一致时的告警日志 */
+    public static final String LOCK_RENEW_FAIL = "分布式锁续期失败，key: %s";
     // ===== OAuth 登录 =====
 
     /** 标记尚未登记的第三方登录平台 */

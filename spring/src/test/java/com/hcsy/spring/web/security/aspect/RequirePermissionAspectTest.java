@@ -213,6 +213,81 @@ class RequirePermissionAspectTest {
         verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
     }
 
+    @Test
+    @DisplayName("公开可读但角色校验报错时仍放行")
+    void allowsPublishedWhenRoleCheckFails() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(true));
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" }))
+            .thenReturn(Mono.error(new IllegalStateException("role service down")));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result).expectNextMatches("ok"::equals).verifyComplete();
+        verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("角色校验先于公开结果报错时，公开结果为 true 后仍立即放行")
+    void allowsPublishedEvenIfRoleFailsFirst() throws Throwable {
+        Sinks.One<Boolean> publishedSink = Sinks.one();
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(publishedSink.asMono());
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" }))
+            .thenReturn(Mono.error(new IllegalStateException("role service down")));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result)
+            .then(() -> publishedSink.emitValue(true, Sinks.EmitFailureHandler.FAIL_FAST))
+            .expectNextMatches("ok"::equals)
+            .verifyComplete();
+        verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("公开可读立即放行不被一直挂起的角色校验拖慢")
+    void allowsPublishedWithoutWaitingForSlowRoleCheck() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(true));
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" })).thenReturn(Mono.never());
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result).expectNextMatches("ok"::equals).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("公开不可读且角色校验报错时仍拒绝访问")
+    void rejectsDraftWhenRoleCheckFails() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(false));
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" }))
+            .thenReturn(Mono.error(new IllegalStateException("role service down")));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result)
+            .expectErrorMatches(error -> "role service down".equals(error.getMessage()))
+            .verify();
+        verify(permissionChecker, never()).isOwner(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("公开不可读且角色不匹配时按原权限规则拒绝或校验归属")
+    void rejectsDraftWhenRoleNotAllowedAndNotOwner() throws Throwable {
+        when(permissionChecker.isPubliclyReadable(21L, BusinessType.ARTICLE)).thenReturn(Mono.just(false));
+        when(permissionChecker.hasAnyRole(7L, new String[] { "admin" })).thenReturn(Mono.just(false));
+        when(permissionChecker.isOwner(7L, 21L, BusinessType.ARTICLE)).thenReturn(Mono.just(false));
+
+        Mono<?> result = invoke("articleRead", new Class<?>[] { Long.class }, 21L)
+            .contextWrite(Context.of(UserContext.CONTEXT_KEY_USER_ID, 7L));
+
+        StepVerifier.create(result)
+            .expectErrorMatches(error -> hasStatus(error, HttpCode.FORBIDDEN))
+            .verify();
+    }
+
     private Mono<?> invoke(String methodName, Class<?>[] parameterTypes, Object... arguments) throws Throwable {
         Method method = EndpointFixture.class.getDeclaredMethod(methodName, parameterTypes);
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);

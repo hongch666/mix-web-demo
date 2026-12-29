@@ -27,7 +27,11 @@ import com.hcsy.spring.common.utils.UserContext;
 import com.hcsy.spring.web.security.annotation.RequirePermission;
 
 import lombok.RequiredArgsConstructor;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Signal;
+import reactor.util.function.Tuple2;
+import reactor.util.function.Tuples;
 
 /**
  * 权限校验切面
@@ -56,17 +60,7 @@ public class RequirePermissionAspect {
         return Mono.deferContextual(context -> {
             Long currentUserId = UserContext.getUserId(context);
             if (currentUserId != null && requirePermission.allowPublished()) {
-                return Mono.zip(
-                    isPublishedReadable(joinPoint, requirePermission),
-                    permissionChecker.hasAnyRole(currentUserId, requirePermission.roles()))
-                    .flatMap(checks -> {
-                        if (Boolean.TRUE.equals(checks.getT1())) {
-                            logger.info(Messages.PUBLIC_RESOURCE_PASS);
-                            return businessMono;
-                        }
-                        return authorizeWithRole(joinPoint, requirePermission, currentUserId, checks.getT2())
-                            .then(businessMono);
-                    });
+                return allowPublished(joinPoint, requirePermission, currentUserId, businessMono);
             }
             return isPublishedReadable(joinPoint, requirePermission)
                 .flatMap(publishedReadable -> {
@@ -81,6 +75,54 @@ public class RequirePermissionAspect {
                     return authorize(joinPoint, requirePermission, currentUserId).then(businessMono);
                 });
         });
+    }
+
+    /**
+     * 并行发起公开性与角色校验并将双方结果物化为值：公开可读为 true 时立即放行并取消角色订阅，公开不可读时再按角色结果鉴权
+     */
+    private <T> Mono<T> allowPublished(ProceedingJoinPoint joinPoint, RequirePermission permission,
+        Long currentUserId, Mono<T> businessMono) {
+        Mono<Tuple2<Boolean, Signal<Boolean>>> publishedCheck = isPublishedReadable(joinPoint, permission)
+            .materialize()
+            .map(signal -> Tuples.of(Boolean.TRUE, signal));
+        Mono<Tuple2<Boolean, Signal<Boolean>>> roleCheck = permissionChecker
+            .hasAnyRole(currentUserId, permission.roles())
+            .materialize()
+            .map(signal -> Tuples.of(Boolean.FALSE, signal));
+        return Flux.merge(publishedCheck, roleCheck)
+            .takeUntil(check -> Boolean.TRUE.equals(check.getT1())
+                && (check.getT2().isOnError() || Boolean.TRUE.equals(check.getT2().get())))
+            .collectList()
+            .flatMap(checks -> {
+                Signal<Boolean> publishedSignal = firstSignalOf(checks, true);
+                if (publishedSignal == null) {
+                    return Mono.error(forbidden());
+                }
+                if (publishedSignal.isOnError()) {
+                    return Mono.error(publishedSignal.getThrowable());
+                }
+                if (Boolean.TRUE.equals(publishedSignal.get())) {
+                    logger.info(Messages.PUBLIC_RESOURCE_PASS);
+                    return businessMono;
+                }
+                Signal<Boolean> roleSignal = firstSignalOf(checks, false);
+                if (roleSignal != null && roleSignal.isOnError()) {
+                    return Mono.error(roleSignal.getThrowable());
+                }
+                boolean roleAllowed = roleSignal != null && Boolean.TRUE.equals(roleSignal.get());
+                return authorizeWithRole(joinPoint, permission, currentUserId, roleAllowed).then(businessMono);
+            });
+    }
+
+    /**
+     * 按来源标记取出首个物化结果信号
+     */
+    private Signal<Boolean> firstSignalOf(List<Tuple2<Boolean, Signal<Boolean>>> checks, boolean published) {
+        return checks.stream()
+            .filter(check -> published == Boolean.TRUE.equals(check.getT1()))
+            .map(Tuple2::getT2)
+            .findFirst()
+            .orElse(null);
     }
 
     /**

@@ -19,6 +19,10 @@ public final class Scripts {
     public static final String REDIS_UNLOCK = "if redis.call('get', KEYS[1]) == ARGV[1] "
         + "then return redis.call('del', KEYS[1]) else return 0 end";
 
+    /** 分布式锁续期脚本：仅当锁值与持有者一致时重置过期秒数并返回 1，否则返回 0 */
+    public static final String REDIS_RENEW_LOCK = "if redis.call('get', KEYS[1]) == ARGV[1] "
+        + "then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end";
+
     /** 键不存在时的脚本返回标记，供 Java 侧区分取值成功与键缺失 */
     public static final String REDIS_GET_AND_DELETE_MISSING = "__MISS__";
 

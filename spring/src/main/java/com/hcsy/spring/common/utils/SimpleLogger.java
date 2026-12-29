@@ -49,6 +49,7 @@ public class SimpleLogger {
     private final BlockingQueue<LogEntryTask> queue = new ArrayBlockingQueue<>(LOG_QUEUE_CAPACITY);
     private final AtomicBoolean writerStarted = new AtomicBoolean(false);
     private final AtomicBoolean stopped = new AtomicBoolean(false);
+    private final Object enqueueLock = new Object();
     private volatile Thread writerThread;
 
     /**
@@ -69,19 +70,31 @@ public class SimpleLogger {
      */
     @PreDestroy
     public void shutdown() {
-        if (stopped.compareAndSet(false, true)) {
+        CountDownLatch drained = new CountDownLatch(1);
+        synchronized (enqueueLock) {
+            if (stopped.getAndSet(true)) {
+                return;
+            }
             startWriter();
-            CountDownLatch drained = new CountDownLatch(1);
             try {
-                queue.put(new LogEntryTask(null, null, drained));
-                drained.await(SHUTDOWN_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-                Thread thread = writerThread;
-                if (thread != null) {
-                    thread.join(SHUTDOWN_WAIT_MILLIS);
+                if (!queue.offer(new LogEntryTask(null, null, drained),
+                    SHUTDOWN_WAIT_MILLIS, TimeUnit.MILLISECONDS)) {
+                    log.error(Messages.LOG_QUEUE_FULL);
+                    return;
                 }
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
+                return;
             }
+        }
+        try {
+            drained.await(SHUTDOWN_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            Thread thread = writerThread;
+            if (thread != null) {
+                thread.join(SHUTDOWN_WAIT_MILLIS);
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -194,18 +207,20 @@ public class SimpleLogger {
      * 非阻塞提交日志任务，队列满时只通过 SLF4J 告警，不阻塞调用方
      */
     private void enqueue(LogEntryTask task) {
-        if (stopped.get()) {
-            log.error(Messages.LOG_WRITE, "日志写入器已关闭");
-            return;
-        }
-        startWriter();
-        if (!queue.offer(task)) {
-            log.error(Messages.LOG_QUEUE_FULL);
+        synchronized (enqueueLock) {
+            if (stopped.get()) {
+                log.error(Messages.LOG_WRITE, "日志写入器已关闭");
+                return;
+            }
+            startWriter();
+            if (!queue.offer(task)) {
+                log.error(Messages.LOG_QUEUE_FULL);
+            }
         }
     }
 
     /**
-     * 单写者消费循环，串行追加日志直到收到关闭信号，保证同一文件的写入顺序与完整性
+     * 单写者消费循环，串行追加日志直到收到关闭信号，单条异常只记录告警并继续消费且必定释放排空信号
      */
     private void writeLoop() {
         while (true) {
@@ -216,15 +231,22 @@ public class SimpleLogger {
                 Thread.currentThread().interrupt();
                 return;
             }
-            if (task.entry() == null) {
-                task.completion().countDown();
-                return;
-            }
-            if (!task.entry().isEmpty()) {
-                appendToFile(task.fileName(), task.entry());
-            }
-            if (task.completion() != null) {
-                task.completion().countDown();
+            try {
+                if (task.entry() == null) {
+                    return;
+                }
+                if (!task.entry().isEmpty()) {
+                    appendToFile(task.fileName(), task.entry());
+                }
+            } catch (Throwable error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                log.error(Messages.LOG_WRITE, error.getMessage(), error);
+            } finally {
+                if (task.completion() != null) {
+                    task.completion().countDown();
+                }
             }
         }
     }

@@ -21,6 +21,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import com.hcsy.spring.application.service.PermissionChecker;
 import com.hcsy.spring.application.service.TaskService;
 import com.hcsy.spring.common.constants.HeaderNames;
+import com.hcsy.spring.common.constants.HttpCode;
+import com.hcsy.spring.common.constants.Messages;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.SimpleLogger;
 import com.hcsy.spring.config.JacksonConfig;
 import com.hcsy.spring.web.security.aspect.RequirePermissionAspect;
@@ -93,5 +96,22 @@ class TaskControllerTest {
             .expectStatus().isForbidden();
 
         assertThat(sideEffects.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("手动任务接口：锁繁忙时透传 HTTP 429 与繁忙提示")
+    void manualTaskReturnsHttp429WhenLockBusy() {
+        when(permissionChecker.hasAnyRole(anyLong(), any(String[].class))).thenReturn(Mono.just(true));
+        when(taskService.triggerTokenCleanup()).thenReturn(Mono.error(BusinessException.builder()
+            .httpStatus(HttpCode.TOO_MANY_REQUESTS).errorMessage(Messages.LOCK_BUSY).build()));
+
+        client.post().uri("/task/clean")
+            .header(HeaderNames.USER_ID, "7")
+            .header("Authorization", "Bearer user-jwt")
+            .exchange()
+            .expectStatus().isEqualTo(HttpCode.TOO_MANY_REQUESTS)
+            .expectBody()
+            .jsonPath("$.code").isEqualTo(HttpCode.TOO_MANY_REQUESTS)
+            .jsonPath("$.msg").isEqualTo(Messages.LOCK_BUSY);
     }
 }

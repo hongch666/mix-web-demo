@@ -2,15 +2,18 @@ package com.hcsy.spring.application.task;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.Semaphore;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.hcsy.spring.application.service.TokenService;
 import com.hcsy.spring.common.constants.Defaults;
+import com.hcsy.spring.common.constants.HttpCode;
 import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.constants.RabbitQueues;
 import com.hcsy.spring.common.constants.RedisKeys;
+import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.common.utils.RabbitMQUtil;
 import com.hcsy.spring.common.utils.RedisDistributedLock;
 import com.hcsy.spring.common.utils.SimpleLogger;
@@ -26,7 +29,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * 过期Token定时清理任务，每分钟通过 Redis 分布式锁防止多实例重复执行，并记录任务成功失败状态与耗时指标
- * 手动触发路径由 TaskService 订阅本任务的清理流程完成后台执行，使用同一把 Redis 分布式锁等待前一个任务完成
+ * 手动触发路径与定时任务共用同一把 Redis 锁与进程内信号量，并通过心跳续期与取消安全释放锁
  */
 @Component
 @RequiredArgsConstructor
@@ -37,58 +40,107 @@ public class TokenCleanupTask {
     private final RedisDistributedLock distributedLock;
     private final MetricsRecorder metricsRecorder;
     private final RabbitMQUtil rabbitMQUtil;
+    private final Semaphore taskPermit = new Semaphore(1);
 
     /**
-     * 每分钟定时清理过期登录Token，通过Redis分布式锁防止多实例重复执行，并记录任务成功失败状态与耗时指标
+     * 每分钟定时清理过期登录Token，进程内或 Redis 锁未获取到时跳过执行
      */
     @Scheduled(cron = "0 * * * * *")
     public Mono<Void> cleanupExpiredTokens() {
         return Mono.defer(() -> {
             String lockKey = RedisKeys.lockTaskTokenCleanup();
-            // 定时任务没有请求入口，手动开启一段根 span，让本次执行的日志关联到同一个 trace_id
             Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
             Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
+            if (!taskPermit.tryAcquire()) {
+                logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey));
+                span.end();
+                return Mono.empty();
+            }
 
-            return distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE)
-                .switchIfEmpty(Mono.fromRunnable(
-                    () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey))))
+            Mono<String> resource = distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE)
                 .doOnNext(ignored -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey)))
-                .flatMap(lockValue -> executeCleanup(span, Defaults.TASK_TRIGGER_SCHEDULED)
-                    .then(distributedLock.unlock(lockKey, lockValue))
-                    .doOnNext(released -> {
-                        if (released) {
-                            logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
-                        } else {
-                            logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
-                        }
-                    })
-                    .then())
-                .doFinally(signalType -> span.end());
+                .switchIfEmpty(Mono.fromRunnable(
+                    () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey))));
+            return Mono.usingWhen(resource,
+                lockValue -> distributedLock.withHeartbeat(lockKey, lockValue,
+                    Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE,
+                    executeCleanup(span, Defaults.TASK_TRIGGER_SCHEDULED)),
+                lockValue -> releaseLock(span, lockKey, lockValue))
+                .doFinally(signalType -> {
+                    taskPermit.release();
+                    span.end();
+                });
         });
     }
 
     /**
-     * 手动触发清理过期登录Token，使用带最大等待时长的 Redis 分布式锁避免后台无限轮询
+     * 手动触发清理过期登录Token，本地已占用立即返回 429，分布式锁在有限等待内获取失败同样返回 429
      */
     public Mono<Void> cleanupExpiredTokensManually() {
+        return cleanupExpiredTokensManually(() -> {
+        });
+    }
+
+    /**
+     * 手动触发清理并在分布式锁获取成功后回调通知，供上层 HTTP 快速返回并跟踪后台执行
+     */
+    public Mono<Void> cleanupExpiredTokensManually(Runnable onLockAcquired) {
         return Mono.defer(() -> {
             String lockKey = RedisKeys.lockTaskTokenCleanup();
             Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
             Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
-            return distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE,
+            if (!taskPermit.tryAcquire()) {
+                logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey));
+                span.end();
+                return Mono.error(busyException());
+            }
+
+            Mono<String> resource = distributedLock.acquireLock(lockKey,
+                Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE,
                 Duration.ofMillis(Defaults.LOCK_ACQUIRE_MAX_WAIT_MS))
-                .flatMap(lockValue -> executeCleanup(span, Defaults.TASK_TRIGGER_MANUAL)
-                    .then(distributedLock.unlock(lockKey, lockValue))
-                    .doOnNext(released -> {
-                        if (released) {
-                            logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
-                        } else {
-                            logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
-                        }
-                    })
-                    .then())
-                .doFinally(signalType -> span.end());
+                .doOnNext(ignored -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey)));
+            return Mono.usingWhen(resource,
+                lockValue -> {
+                    onLockAcquired.run();
+                    return distributedLock.withHeartbeat(lockKey, lockValue,
+                        Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE,
+                        executeCleanup(span, Defaults.TASK_TRIGGER_MANUAL));
+                },
+                lockValue -> releaseLock(span, lockKey, lockValue))
+                .doFinally(signalType -> {
+                    taskPermit.release();
+                    span.end();
+                });
         });
+    }
+
+    /**
+     * 释放分布式锁，释放异常只记录日志不覆盖任务结果
+     */
+    private Mono<Void> releaseLock(Span span, String lockKey, String lockValue) {
+        return Mono.defer(() -> distributedLock.unlock(lockKey, lockValue))
+            .doOnNext(released -> {
+                if (Boolean.TRUE.equals(released)) {
+                    logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
+                } else {
+                    logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
+                }
+            })
+            .onErrorResume(error -> {
+                logError(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey) + ": " + error.getMessage(), error);
+                return Mono.just(false);
+            })
+            .then();
+    }
+
+    /**
+     * 构建 429 任务繁忙业务异常
+     */
+    private BusinessException busyException() {
+        return BusinessException.builder()
+            .httpStatus(HttpCode.TOO_MANY_REQUESTS)
+            .errorMessage(Messages.LOCK_BUSY)
+            .build();
     }
 
     /**
