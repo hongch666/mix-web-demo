@@ -1,13 +1,11 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Any, Optional, TypeVar
+from typing import Any, Optional
 
 from app.core.constants import Defaults, Messages
 
 from .logger import Logger
-
-T = TypeVar("T")
 
 inflight_background_tasks: set[asyncio.Task[Any]] = set()
 """在途后台任务的模块级强引用集合，停机时等待其结束再释放连接池"""
@@ -26,7 +24,7 @@ async def track_inflight_background_task() -> AsyncIterator[None]:
             inflight_background_tasks.discard(current)
 
 
-async def run_tracked_background_task(
+async def run_tracked_background_task[T](
     func: Callable[..., Awaitable[T]], *args: Any, **kwargs: Any
 ) -> T:
     """在强引用集合跟踪下执行后台任务函数"""

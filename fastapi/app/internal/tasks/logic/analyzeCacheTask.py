@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.base import (
     Logger,
     distributed_lock_heartbeat,
-    distributed_lock_waiting,
     manual_task_lock,
     task_serial_locks,
 )
@@ -149,11 +148,11 @@ async def update_analyze_caches_async(
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        async with distributed_lock_heartbeat(
-            redis_client, lock_key, lock_value, lock_expire
+        async with (
+            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
+            task_serial_locks.locked(lock_key),
         ):
-            async with task_serial_locks.locked(lock_key):
-                await _update_analyze_caches_async(analyze_service, db_factory)
+            await _update_analyze_caches_async(analyze_service, db_factory)
     finally:
         released: bool = await redis_client.unlock(lock_key, lock_value)
         if released:

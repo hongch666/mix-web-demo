@@ -1,7 +1,7 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager, suppress
-from typing import Any, Optional
+from typing import Any, Optional, cast
 from weakref import WeakKeyDictionary
 
 from app.core.constants import Defaults, Messages
@@ -99,8 +99,11 @@ async def distributed_lock_heartbeat(
         while True:
             await asyncio.sleep(interval)
             try:
-                renewed: bool = await renew_lock(
-                    lock_key, lock_value, expire_seconds
+                renewed: bool = bool(
+                    await cast(
+                        Awaitable[bool],
+                        renew_lock(lock_key, lock_value, expire_seconds),
+                    )
                 )
                 if not renewed:
                     Logger.warning(
@@ -165,12 +168,14 @@ async def manual_task_lock(
         if max_wait_seconds is not None
         else Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS
     )
-    async with task_serial_locks.locked(lock_key):
-        async with distributed_lock_waiting(
+    async with (
+        task_serial_locks.locked(lock_key),
+        distributed_lock_waiting(
             redis_client,
             lock_key,
             expire_seconds,
             retry_interval,
             max_wait_seconds=wait_timeout,
-        ):
-            yield
+        ),
+    ):
+        yield

@@ -1319,11 +1319,11 @@ async def sync_mysql_to_neo4j_async(force_full: bool = False) -> None:
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        async with distributed_lock_heartbeat(
-            redis_client, lock_key, lock_value, lock_expire
+        async with (
+            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
+            task_serial_locks.locked(lock_key),
         ):
-            async with task_serial_locks.locked(lock_key):
-                await _sync_mysql_to_neo4j(force_full=force_full)
+            await _sync_mysql_to_neo4j(force_full=force_full)
     finally:
         released = await redis_client.unlock(lock_key, lock_value)
         if released:

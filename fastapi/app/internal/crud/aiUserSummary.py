@@ -3,6 +3,7 @@ from functools import lru_cache
 from typing import Optional
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internal.models import AiUserSummary

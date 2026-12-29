@@ -1657,6 +1657,7 @@ class AiServiceRegistry:
 
     async def configs(self) -> list[AiUserConfigData]:
         """读取模型配置清单，并在同一把锁内清理已停用的模型缓存"""
+
         async def load() -> list[dict[str, Any]]:
             async with AsyncSessionLocal() as db:
                 configs = await self._mapper.list_all(db)

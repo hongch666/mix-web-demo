@@ -782,14 +782,16 @@ async def sync_warehouse_async(
         Logger.info(Messages.WAREHOUSE_LOCK_NOT_ACQUIRED)
         return
     try:
-        async with distributed_lock_heartbeat(
-            redis_client,
-            RedisKeys.LOCK_TASK_WAREHOUSE,
-            lock_value,
-            RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
+        async with (
+            distributed_lock_heartbeat(
+                redis_client,
+                RedisKeys.LOCK_TASK_WAREHOUSE,
+                lock_value,
+                RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
+            ),
+            task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE),
         ):
-            async with task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE):
-                await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
+            await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
     finally:
         await redis_client.unlock(RedisKeys.LOCK_TASK_WAREHOUSE, lock_value)
 

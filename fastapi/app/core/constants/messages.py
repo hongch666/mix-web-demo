@@ -1574,6 +1574,11 @@ class Messages:
         return f"从 Redis 读取文章 hash 失败: {error}"
 
     @staticmethod
+    def VECTOR_REDIS_HASH_SAVE_FAILED(keys: str, error: Exception) -> str:
+        """构造批量写入文章 hash 到 Redis 失败的错误消息"""
+        return f"批量写入文章 hash 到 Redis 失败: keys='{keys}', error={error}"
+
+    @staticmethod
     def VECTOR_REDIS_SAVE_HASH_UNAVAILABLE(article_id: int) -> str:
         """构造 Redis 连接失败无法保存文章 hash 的警告消息"""
         return f"Redis 连接失败，无法保存文章 {article_id} 的 hash"

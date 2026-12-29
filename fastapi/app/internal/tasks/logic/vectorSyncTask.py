@@ -1,8 +1,9 @@
 import asyncio
 import hashlib
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 from app.core.base import (
     Logger,
@@ -113,15 +114,13 @@ async def _get_redis_many(keys: list[str], redis_client: Any) -> dict[str, Any]:
     get_many: Any = getattr(redis_client, "get_many", None)
     if callable(get_many):
         try:
-            return await get_many(keys)
+            return await cast(Awaitable[dict[str, Any]], get_many(keys))
         except Exception as e:
             Logger.warning(Messages.VECTOR_REDIS_HASH_READ_FAILED(e))
             return {}
     values = await asyncio.gather(*(redis_client.get(key) for key in keys))
     return {
-        key: value
-        for key, value in zip(keys, values, strict=True)
-        if value is not None
+        key: value for key, value in zip(keys, values, strict=True) if value is not None
     }
 
 
@@ -134,7 +133,7 @@ async def _set_redis_many(
     set_many: Any = getattr(redis_client, "set_many", None)
     if callable(set_many):
         try:
-            return bool(await set_many(mapping, ex=ex))
+            return bool(await cast(Awaitable[bool], set_many(mapping, ex=ex)))
         except Exception as e:
             Logger.error(Messages.VECTOR_REDIS_HASH_SAVE_FAILED(",".join(mapping), e))
             return False
@@ -650,21 +649,21 @@ async def export_article_vectors_to_postgres_async(
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        async with distributed_lock_heartbeat(
-            redis_client, lock_key, lock_value, lock_expire
+        async with (
+            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
+            task_serial_locks.locked(lock_key),
         ):
-            async with task_serial_locks.locked(lock_key):
-                if dependencies is None:
-                    await _export_article_vectors_to_postgres(
-                        article_mapper,
-                        mysql_db_factory,
-                        enable_incremental_sync,
-                    )
-                else:
-                    await _export_article_vectors_to_postgres(
-                        resolved_dependencies,
-                        enable_incremental_sync=enable_incremental_sync,
-                    )
+            if dependencies is None:
+                await _export_article_vectors_to_postgres(
+                    article_mapper,
+                    mysql_db_factory,
+                    enable_incremental_sync,
+                )
+            else:
+                await _export_article_vectors_to_postgres(
+                    resolved_dependencies,
+                    enable_incremental_sync=enable_incremental_sync,
+                )
     finally:
         released: bool = await redis_client.unlock(lock_key, lock_value)
         if released:
@@ -719,10 +718,7 @@ async def _mark_tombstoned_article_ids(ids: list[int], redis_client: Any) -> Non
     if not ids:
         return
     await _set_redis_many(
-        {
-            RedisKeys.article_deleted(article_id): "1"
-            for article_id in ids
-        },
+        {RedisKeys.article_deleted(article_id): "1" for article_id in ids},
         redis_client,
         ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
     )
