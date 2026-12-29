@@ -384,3 +384,157 @@ func TestCalculateBackoffCapsAtMax(t *testing.T) {
 		t.Fatalf("超过上限应封顶: %v", got)
 	}
 }
+
+// instanceFromServerURL 从 httptest 服务地址构造 Nacos 实例描述
+func instanceFromServerURL(t *testing.T, rawURL string) model.Instance {
+	t.Helper()
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatalf("解析测试服务地址失败: %v", err)
+	}
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		t.Fatalf("解析测试服务端口失败: %v", err)
+	}
+	port, err := strconv.ParseUint(portText, 10, 64)
+	if err != nil {
+		t.Fatalf("转换测试服务端口失败: %v", err)
+	}
+	return model.Instance{Ip: host, Port: port}
+}
+
+func newFailoverServiceDiscovery(naming naming_client.INamingClient, maxRetries int, httpClient *http.Client, serviceName string, cached []model.Instance) *ServiceDiscovery {
+	sd := NewServiceDiscovery(naming, RemoteCallConfig{Timeout: time.Second, MaxRetries: maxRetries}, nil, nil)
+	sd.httpClient = httpClient
+	if cached != nil {
+		sd.serviceMap.Store(serviceName, &serviceCache{instances: cached, timestamp: time.Now()})
+	}
+	return sd
+}
+
+func TestCallWithRetryPrefersUntriedInstances(t *testing.T) {
+	var hits1, hits2, hits3 atomic.Int32
+	srv1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits1.Add(1)
+		http.Error(w, "down-1", http.StatusServiceUnavailable)
+	}))
+	defer srv1.Close()
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits2.Add(1)
+		http.Error(w, "down-2", http.StatusServiceUnavailable)
+	}))
+	defer srv2.Close()
+	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits3.Add(1)
+		http.Error(w, "down-3", http.StatusServiceUnavailable)
+	}))
+	defer srv3.Close()
+
+	i1, i2, i3 := instanceFromServerURL(t, srv1.URL), instanceFromServerURL(t, srv2.URL), instanceFromServerURL(t, srv3.URL)
+	naming := &fakeNamingClient{instances: []model.Instance{i1, i2, i3}}
+	const svcName = "spring-retry-distinct"
+	sd := newFailoverServiceDiscovery(naming, 3, srv1.Client(), svcName, nil)
+	defer sd.Close()
+
+	_, err := sd.callWithRetry(context.Background(), svcName, "/resource", RequestOptions{Method: http.MethodGet})
+	var statusErr *httpStatusError
+	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("全部实例 503 时应返回最后的 HTTP 状态错误: %v", err)
+	}
+	if hits1.Load() != 1 || hits2.Load() != 1 || hits3.Load() != 1 {
+		t.Fatalf("MaxRetries 内应优先覆盖 3 个不同实例而非重复命中同一实例: hits=%d,%d,%d", hits1.Load(), hits2.Load(), hits3.Load())
+	}
+	if naming.calls != 1 {
+		t.Fatalf("30 秒缓存内不应重复查询 Nacos: calls=%d", naming.calls)
+	}
+}
+
+func TestCallWithRetryRefreshesStaleCacheWhenAllCachedTried(t *testing.T) {
+	var deadHits, liveHits atomic.Int32
+	deadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		deadHits.Add(1)
+		http.Error(w, "stale instance down", http.StatusServiceUnavailable)
+	}))
+	defer deadSrv.Close()
+	liveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		liveHits.Add(1)
+		_ = json.NewEncoder(w).Encode(Result{Code: http.StatusOK, Msg: "ok"})
+	}))
+	defer liveSrv.Close()
+
+	deadInst := instanceFromServerURL(t, deadSrv.URL)
+	liveInst := instanceFromServerURL(t, liveSrv.URL)
+	// 30 秒缓存内只有已故障实例，但 Nacos 上已有新健康实例
+	naming := &fakeNamingClient{instances: []model.Instance{deadInst, liveInst}}
+	const svcName = "spring-stale-cache-refresh"
+	sd := newFailoverServiceDiscovery(naming, 2, deadSrv.Client(), svcName, []model.Instance{deadInst})
+	defer sd.Close()
+
+	result, err := sd.callWithRetry(context.Background(), svcName, "/resource", RequestOptions{Method: http.MethodGet})
+	if err != nil || result.Code != http.StatusOK {
+		t.Fatalf("刷新缓存后应命中新健康实例: result=%+v err=%v", result, err)
+	}
+	if deadHits.Load() != 1 || liveHits.Load() != 1 {
+		t.Fatalf("实例命中次数不符合预期: dead=%d live=%d", deadHits.Load(), liveHits.Load())
+	}
+	if naming.calls != 1 {
+		t.Fatalf("单次逻辑调用最多强制刷新缓存一次: calls=%d", naming.calls)
+	}
+	if _, err := sd.GetInstance(svcName); err != nil || naming.calls != 1 {
+		t.Fatalf("刷新后的缓存应可继续复用: err=%v calls=%d", err, naming.calls)
+	}
+}
+
+func TestCallWithRetryReusesInstancesWhenCandidatesFewerThanRetries(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if hits.Add(1) < 3 {
+			http.Error(w, "temporary down", http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(Result{Code: http.StatusOK, Msg: "ok"})
+	}))
+	defer srv.Close()
+
+	onlyInst := instanceFromServerURL(t, srv.URL)
+	naming := &fakeNamingClient{instances: []model.Instance{onlyInst}}
+	const svcName = "spring-retry-reuse-single"
+	sd := newFailoverServiceDiscovery(naming, 3, srv.Client(), svcName, nil)
+	defer sd.Close()
+
+	result, err := sd.callWithRetry(context.Background(), svcName, "/resource", RequestOptions{Method: http.MethodGet})
+	if err != nil || result.Code != http.StatusOK {
+		t.Fatalf("候选少于重试次数时应允许复用实例: result=%+v err=%v", result, err)
+	}
+	if hits.Load() != 3 {
+		t.Fatalf("实例应被尝试 3 次: hits=%d", hits.Load())
+	}
+	// 首次缓存加载 1 次 + 首次耗尽候选强制刷新 1 次，后续复用不再重复刷新
+	if naming.calls != 2 {
+		t.Fatalf("Nacos 查询次数 = %d, 期望首次加载 1 次加单次刷新 1 次", naming.calls)
+	}
+}
+
+func TestCallWithRetryFallsBackToCacheWhenRefreshFails(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		http.Error(w, "still down", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	onlyInst := instanceFromServerURL(t, srv.URL)
+	naming := &fakeNamingClient{err: errors.New("nacos temporarily unavailable")}
+	const svcName = "spring-retry-refresh-fail"
+	sd := newFailoverServiceDiscovery(naming, 2, srv.Client(), svcName, []model.Instance{onlyInst})
+	defer sd.Close()
+
+	_, err := sd.callWithRetry(context.Background(), svcName, "/resource", RequestOptions{Method: http.MethodGet})
+	var statusErr *httpStatusError
+	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("刷新失败时应沿用缓存实例重试并返回原 HTTP 错误: %v", err)
+	}
+	if hits.Load() != 2 || naming.calls != 1 {
+		t.Fatalf("缓存实例复用或刷新次数异常: hits=%d calls=%d", hits.Load(), naming.calls)
+	}
+}

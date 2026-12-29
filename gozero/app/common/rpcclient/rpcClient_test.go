@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -682,4 +683,211 @@ func TestGRPCClientMaxMessageSizeResolutionAndPreserve(t *testing.T) {
 	pool.Configure(Config{Enabled: true})
 	assert.Equal(t, 4096, pool.Snapshot().MaxMessageSize)
 	assert.Equal(t, 4096, resolveMaxMessageSize(pool.Snapshot().MaxMessageSize))
+}
+
+type multiTargetServer struct {
+	lis   *bufconn.Listener
+	calls atomic.Int32
+	code  codes.Code
+	srv   *grpc.Server
+}
+
+func setupMultiTargetClient(t *testing.T, cfg Config, orderedTargets []string, codesByTarget map[string]codes.Code) (*Client, map[string]*multiTargetServer) {
+	t.Helper()
+	servers := make(map[string]*multiTargetServer, len(orderedTargets))
+	instances := make([]model.Instance, 0, len(orderedTargets))
+	dialers := make(map[string]*bufconn.Listener, len(orderedTargets))
+
+	for _, target := range orderedTargets {
+		host, portText, err := net.SplitHostPort(target)
+		assert.NoError(t, err)
+		port, err := strconv.Atoi(portText)
+		assert.NoError(t, err)
+		inst := grpcInst(host, strconv.Itoa(port), true, true)
+		instances = append(instances, inst)
+
+		lis := bufconn.Listen(1024 * 1024)
+		code := codesByTarget[target]
+		mts := &multiTargetServer{lis: lis, code: code}
+		desc := &grpc.ServiceDesc{
+			ServiceName: "test.Echo",
+			HandlerType: (*any)(nil),
+			Methods: []grpc.MethodDesc{{
+				MethodName: "Ping",
+				Handler: func(_ any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+					in := new(wrapperspb.StringValue)
+					if err := dec(in); err != nil {
+						return nil, err
+					}
+					mts.calls.Add(1)
+					if mts.code != codes.OK {
+						return nil, status.Error(mts.code, "injected failure")
+					}
+					return wrapperspb.String("ok"), nil
+				},
+			}},
+			Streams: []grpc.StreamDesc{},
+		}
+		srv := grpc.NewServer()
+		srv.RegisterService(desc, struct{}{})
+		mts.srv = srv
+		go func() { _ = srv.Serve(lis) }()
+		servers[target] = mts
+		dialers[target] = lis
+	}
+
+	cfg.Discovery = &fakeDiscovery{instances: instances}
+	cfg.DialOptions = []grpc.DialOption{grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
+		key := strings.TrimPrefix(addr, "dns:///")
+		if lis, ok := dialers[key]; ok {
+			return lis.DialContext(ctx)
+		}
+		return nil, errors.New("no test server for target")
+	})}
+	c := NewClient(cfg)
+	t.Cleanup(func() {
+		c.Close()
+		for _, mts := range servers {
+			mts.srv.Stop()
+			_ = mts.lis.Close()
+		}
+	})
+	return c, servers
+}
+
+func TestCallUnaryIdempotentSwitchesTargetWithoutHTTPFallbackSwitch(t *testing.T) {
+	for _, firstCode := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted} {
+		t.Run(firstCode.String(), func(t *testing.T) {
+			t1, t2 := "127.0.0.1:18081", "127.0.0.1:18082"
+			c, servers := setupMultiTargetClient(t, Config{
+				Enabled: true, FallbackHTTP: false, Timeout: 2 * time.Second,
+				ServiceName: "gozero", TargetServiceName: "spring", Logger: testLogger(t),
+			}, []string{t1, t2}, map[string]codes.Code{t1: firstCode, t2: codes.OK})
+
+			var out wrapperspb.StringValue
+			err := c.CallUnary(context.Background(), "spring", "/test.Echo/Ping", wrapperspb.String("hi"), &out, CallOptions{Idempotent: true})
+			assert.NoError(t, err)
+			assert.Equal(t, "ok", out.GetValue())
+			assert.Equal(t, int32(1), servers[t1].calls.Load())
+			assert.Equal(t, int32(1), servers[t2].calls.Load())
+		})
+	}
+}
+
+func TestCallUnaryNonIdempotentDoesNotSwitchTarget(t *testing.T) {
+	t1, t2 := "127.0.0.1:18081", "127.0.0.1:18082"
+	c, servers := setupMultiTargetClient(t, Config{
+		Enabled: true, FallbackHTTP: true, Timeout: 2 * time.Second,
+		ServiceName: "gozero", TargetServiceName: "spring", Logger: testLogger(t),
+	}, []string{t1, t2}, map[string]codes.Code{t1: codes.Unavailable, t2: codes.OK})
+
+	httpCalls := 0
+	res, err := CallWithFallback(context.Background(), c, "/test.Echo/Ping", CallOptions{Idempotent: false, HTTPMethod: "POST", HTTPPath: "/write"},
+		func(callCtx context.Context) (string, error) {
+			var out wrapperspb.StringValue
+			if err := c.CallUnary(callCtx, "spring", "/test.Echo/Ping", wrapperspb.String("hi"), &out, CallOptions{Idempotent: false}); err != nil {
+				return "", err
+			}
+			return "grpc", nil
+		},
+		func(context.Context) (string, error) { httpCalls++; return "http", nil })
+	assert.Error(t, err)
+	assert.Equal(t, codes.Unavailable, status.Code(err))
+	assert.Empty(t, res)
+	assert.Equal(t, int32(1), servers[t1].calls.Load())
+	assert.Equal(t, int32(0), servers[t2].calls.Load())
+	assert.Equal(t, 0, httpCalls)
+}
+
+func TestCallUnaryAllTargetsFailFallsBackHTTPOnce(t *testing.T) {
+	rpcMetricsInitOnce.Do(metrics.Init)
+	targets := []string{"127.0.0.1:18081", "127.0.0.1:18082", "127.0.0.1:18083"}
+	codesMap := map[string]codes.Code{targets[0]: codes.Unavailable, targets[1]: codes.DeadlineExceeded, targets[2]: codes.ResourceExhausted}
+	rpcPath := "/test.Multi/FallbackOnce"
+
+	t.Run("回退开关开启时全目标失败后只回退一次HTTP", func(t *testing.T) {
+		c, servers := setupMultiTargetClient(t, Config{
+			Enabled: true, FallbackHTTP: true, Timeout: 2 * time.Second,
+			ServiceName: "gozero", TargetServiceName: "spring", Logger: testLogger(t),
+		}, targets, codesMap)
+		before, _ := gatherFamilyValue(t, "mix_grpc_fallback_total", map[string]string{"target_service": "spring", "rpc_method": rpcPath})
+
+		httpCalls := 0
+		res, err := CallWithFallback(context.Background(), c, rpcPath, CallOptions{Idempotent: true, HTTPMethod: "GET", HTTPPath: "/fallback"},
+			func(callCtx context.Context) (string, error) {
+				var out wrapperspb.StringValue
+				if err := c.CallUnary(callCtx, "spring", "/test.Echo/Ping", wrapperspb.String("hi"), &out, CallOptions{Idempotent: true}); err != nil {
+					return "", err
+				}
+				return "grpc", nil
+			},
+			func(context.Context) (string, error) { httpCalls++; return "http-ok", nil })
+
+		assert.NoError(t, err)
+		assert.Equal(t, "http-ok", res)
+		assert.Equal(t, 1, httpCalls)
+		for _, target := range targets {
+			assert.Equal(t, int32(1), servers[target].calls.Load(), "每个候选目标在单次逻辑调用内最多尝试一次")
+		}
+		after, _ := gatherFamilyValue(t, "mix_grpc_fallback_total", map[string]string{"target_service": "spring", "rpc_method": rpcPath})
+		assert.Equal(t, float64(1), after-before, "grpc_fallback 计数只在真正回退 HTTP 时增加一次")
+	})
+
+	t.Run("回退开关关闭时不回退HTTP并返回最后gRPC错误", func(t *testing.T) {
+		c, servers := setupMultiTargetClient(t, Config{
+			Enabled: true, FallbackHTTP: false, Timeout: 2 * time.Second,
+			ServiceName: "gozero", TargetServiceName: "spring", Logger: testLogger(t),
+		}, targets, codesMap)
+		before, _ := gatherFamilyValue(t, "mix_grpc_fallback_total", map[string]string{"target_service": "spring", "rpc_method": rpcPath})
+
+		httpCalls := 0
+		res, err := CallWithFallback(context.Background(), c, rpcPath, CallOptions{Idempotent: true, HTTPMethod: "GET", HTTPPath: "/fallback"},
+			func(callCtx context.Context) (string, error) {
+				var out wrapperspb.StringValue
+				if err := c.CallUnary(callCtx, "spring", "/test.Echo/Ping", wrapperspb.String("hi"), &out, CallOptions{Idempotent: true}); err != nil {
+					return "", err
+				}
+				return "grpc", nil
+			},
+			func(context.Context) (string, error) { httpCalls++; return "http-ok", nil })
+
+		assert.Error(t, err)
+		assert.Empty(t, res)
+		assert.Equal(t, codes.ResourceExhausted, status.Code(err), "全部目标失败后返回最后一次 gRPC 错误")
+		assert.Equal(t, 0, httpCalls)
+		for _, target := range targets {
+			assert.Equal(t, int32(1), servers[target].calls.Load())
+		}
+		after, _ := gatherFamilyValue(t, "mix_grpc_fallback_total", map[string]string{"target_service": "spring", "rpc_method": rpcPath})
+		assert.Equal(t, before, after)
+	})
+}
+
+func TestCallUnaryBusinessCodesDoNotSwitchTargetOrFallback(t *testing.T) {
+	for _, businessCode := range []codes.Code{codes.InvalidArgument, codes.Unauthenticated, codes.PermissionDenied, codes.NotFound} {
+		t.Run(businessCode.String(), func(t *testing.T) {
+			t1, t2 := "127.0.0.1:18081", "127.0.0.1:18082"
+			c, servers := setupMultiTargetClient(t, Config{
+				Enabled: true, FallbackHTTP: true, Timeout: 2 * time.Second,
+				ServiceName: "gozero", TargetServiceName: "spring", Logger: testLogger(t),
+			}, []string{t1, t2}, map[string]codes.Code{t1: businessCode, t2: codes.OK})
+
+			httpCalls := 0
+			_, err := CallWithFallback(context.Background(), c, "/test.Echo/Ping", CallOptions{Idempotent: true, HTTPMethod: "GET", HTTPPath: "/biz"},
+				func(callCtx context.Context) (string, error) {
+					var out wrapperspb.StringValue
+					if err := c.CallUnary(callCtx, "spring", "/test.Echo/Ping", wrapperspb.String("hi"), &out, CallOptions{Idempotent: true}); err != nil {
+						return "", err
+					}
+					return "grpc", nil
+				},
+				func(context.Context) (string, error) { httpCalls++; return "http", nil })
+
+			assert.Error(t, err)
+			assert.Equal(t, businessCode, status.Code(err))
+			assert.Equal(t, int32(1), servers[t1].calls.Load())
+			assert.Equal(t, int32(0), servers[t2].calls.Load())
+			assert.Equal(t, 0, httpCalls)
+		})
+	}
 }

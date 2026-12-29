@@ -67,6 +67,8 @@ const (
 	GRPCClientDiscoveryFailLog = "[gRPC] client discovery failed rpcPath=%s serviceName=%s reason=%s target=none action=%s"
 	// L7 客户端 RPC 失败日志
 	GRPCClientFailLog = "[gRPC] client path=%s target=%s code=%s duration=%dms willFallback=%v error=%s"
+	// 幂等调用在瞬时失败或通道失败时切换下一候选 gRPC 目标的日志模板
+	GRPCClientRetryTargetLog = "[gRPC] client retry next target rpcPath=%s fromTarget=%s nextTarget=%s code=%s"
 	// L14 客户端连接建立或释放异常日志
 	GRPCClientChannelWarnLog = "[gRPC] client channel warning target=%s action=%s error=%v"
 

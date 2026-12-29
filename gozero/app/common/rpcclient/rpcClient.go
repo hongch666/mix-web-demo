@@ -219,7 +219,7 @@ func (c *Client) timeoutMs(cfg Config) int64 {
 	return resolveTimeout(cfg).Milliseconds()
 }
 
-// CallUnary 在启用状态下寻址并执行一次带超时、令牌与链路追踪的 unary RPC
+// CallUnary 在启用状态下寻址并执行带超时、令牌与链路追踪的 unary RPC，幂等调用瞬时或通道失败时跨目标各尝试一次
 func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, req proto.Message, resp proto.Message, opts CallOptions) error {
 	cfg := c.Snapshot()
 	if !cfg.Enabled {
@@ -234,7 +234,7 @@ func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, 
 	}
 
 	start := time.Now()
-	target, err := c.pickGRPCTarget(serviceName)
+	targets, err := c.listGRPCTargets(serviceName)
 	if err != nil {
 		observeGRPCAttempt(metricService, fullMethod, codes.Unavailable, time.Since(start))
 		willFallback := c.willFallback(ctx, cfg, opts, err)
@@ -248,40 +248,75 @@ func (c *Client) CallUnary(ctx context.Context, serviceName, fullMethod string, 
 		return err
 	}
 
-	callCtx, cancel := context.WithTimeout(ctx, resolveTimeout(cfg))
-	defer cancel()
-
-	conn, err := c.getConn(target)
-	if err != nil {
-		if lg := contextLogger(cfg.Logger, ctx); lg != nil {
-			lg.Warningf(constants.GRPCClientChannelWarnLog, target, "create", err)
-		}
-		err = status.Error(codes.Unavailable, "create gRPC channel failed")
-	} else {
-		err = conn.Invoke(callCtx, fullMethod, req, resp)
+	// 以轮询起点轮转候选列表，单次逻辑调用内每个目标最多尝试一次
+	startIdx := int(c.rr.Add(1)-1) % len(targets)
+	ordered := make([]string, 0, len(targets))
+	for i := range targets {
+		ordered = append(ordered, targets[(startIdx+i)%len(targets)])
+	}
+	if !opts.Idempotent {
+		ordered = ordered[:1]
 	}
 
-	duration := time.Since(start)
-	observeGRPCAttempt(metricService, fullMethod, status.Code(err), duration)
-	if err == nil {
-		if cfg.AccessLog {
-			if lg := contextLogger(cfg.Logger, callCtx); lg != nil {
-				lg.Infof(constants.GRPCClientSuccessLog, fullMethod, target, duration.Milliseconds(), ResponseItemCount(resp))
+	var lastErr error
+	for i, target := range ordered {
+		attemptCtx, cancel := context.WithTimeout(ctx, resolveTimeout(cfg))
+		attemptStart := time.Now()
+		conn, connErr := c.getConn(target)
+		if connErr != nil {
+			if lg := contextLogger(cfg.Logger, ctx); lg != nil {
+				lg.Warningf(constants.GRPCClientChannelWarnLog, target, "create", connErr)
+			}
+			err = status.Error(codes.Unavailable, "create gRPC channel failed")
+		} else {
+			err = conn.Invoke(attemptCtx, fullMethod, req, resp)
+		}
+		duration := time.Since(attemptStart)
+		cancel()
+
+		observeGRPCAttempt(metricService, fullMethod, status.Code(err), duration)
+		if err == nil {
+			if cfg.AccessLog {
+				if lg := contextLogger(cfg.Logger, ctx); lg != nil {
+					lg.Infof(constants.GRPCClientSuccessLog, fullMethod, target, duration.Milliseconds(), ResponseItemCount(resp))
+				}
+			}
+			return nil
+		}
+
+		callErr := &CallError{Target: target, Err: err}
+		lastErr = callErr
+		code := status.Code(err)
+		retryNext := i+1 < len(ordered) && canRetryNextTarget(ctx, opts, err)
+		willFallback := !retryNext && c.willFallback(ctx, cfg, opts, callErr)
+		if lg := contextLogger(cfg.Logger, ctx); lg != nil {
+			if code == codes.Unavailable || code == codes.DeadlineExceeded || code == codes.ResourceExhausted {
+				lg.Warningf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration.Milliseconds(), willFallback, status.Convert(err).Message())
+			} else {
+				lg.Errorf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration.Milliseconds(), willFallback, status.Convert(err).Message())
+			}
+			if retryNext {
+				lg.Warningf(constants.GRPCClientRetryTargetLog, fullMethod, target, ordered[i+1], code.String())
 			}
 		}
-		return nil
-	}
-
-	code := status.Code(err)
-	willFallback := c.willFallback(ctx, cfg, opts, err)
-	if lg := contextLogger(cfg.Logger, callCtx); lg != nil {
-		if code == codes.Unavailable || code == codes.DeadlineExceeded || code == codes.ResourceExhausted {
-			lg.Warningf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration.Milliseconds(), willFallback, status.Convert(err).Message())
-		} else {
-			lg.Errorf(constants.GRPCClientFailLog, fullMethod, target, code.String(), duration.Milliseconds(), willFallback, status.Convert(err).Message())
+		if !retryNext {
+			break
 		}
 	}
-	return &CallError{Target: target, Err: err}
+	return lastErr
+}
+
+// canRetryNextTarget 判断失败是否允许在单次调用内切换下一候选目标：仅幂等且父上下文未取消、属于瞬时或通道失败
+func canRetryNextTarget(ctx context.Context, opts CallOptions, err error) bool {
+	if !opts.Idempotent || ctx.Err() != nil {
+		return false
+	}
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted:
+		return true
+	default:
+		return false
+	}
 }
 
 // observeGRPCAttempt 记录单次 gRPC 尝试的指标：method="gRPC" 联动告警指标各写一次，专属指标记录完整路径与小写状态码
@@ -408,6 +443,15 @@ func contextLogger(logger *utils.ZeroLogger, ctx context.Context) *utils.ZeroLog
 
 // pickGRPCTarget 优先命中 5 秒短 TTL 实例缓存，过期刷新健康实例列表、惰性淘汰旧连接并原子轮询挑选目标地址
 func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
+	targets, err := c.listGRPCTargets(serviceName)
+	if err != nil {
+		return "", err
+	}
+	return c.pickFromTargets(serviceName, targets)
+}
+
+// listGRPCTargets 返回完整候选 gRPC 目标列表，优先读 5 秒缓存并在过期时刷新缓存、淘汰已下线实例连接
+func (c *Client) listGRPCTargets(serviceName string) ([]string, error) {
 	nowFn := c.now
 	if nowFn == nil {
 		nowFn = time.Now
@@ -416,14 +460,18 @@ func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
 
 	c.mu.Lock()
 	if entry, ok := c.targets[serviceName]; ok && now.Before(entry.expiresAt) {
+		targets := entry.targets
 		c.mu.Unlock()
-		return c.pickFromTargets(serviceName, entry.targets)
+		if len(targets) == 0 {
+			return nil, &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "no healthy instance with valid grpc_port"}
+		}
+		return targets, nil
 	}
 	c.mu.Unlock()
 
 	cfg := c.Snapshot()
 	if cfg.Discovery == nil {
-		return "", &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "Nacos naming client is nil"}
+		return nil, &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "Nacos naming client is nil"}
 	}
 	instances, err := cfg.Discovery.SelectInstances(vo.SelectInstancesParam{
 		ServiceName: serviceName,
@@ -431,7 +479,7 @@ func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
 		HealthyOnly: true,
 	})
 	if err != nil {
-		return "", &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: fmt.Sprintf("select instances error: %v", err)}
+		return nil, &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: fmt.Sprintf("select instances error: %v", err)}
 	}
 
 	targets := filterGRPCTargets(instances)
@@ -444,7 +492,10 @@ func (c *Client) pickGRPCTarget(serviceName string) (string, error) {
 	c.evictRemovedConnsLocked(serviceName, oldEntry.targets, targets)
 	c.mu.Unlock()
 
-	return c.pickFromTargets(serviceName, targets)
+	if len(targets) == 0 {
+		return nil, &TargetNotFoundError{ServiceName: serviceName, Target: "none", Reason: "no healthy instance with valid grpc_port"}
+	}
+	return targets, nil
 }
 
 // pickFromTargets 对非空目标列表做原子轮询，空列表返回寻址失败
