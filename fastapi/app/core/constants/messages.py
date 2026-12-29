@@ -559,6 +559,18 @@ class Messages:
         return f"Nacos 日志目录均不可写，已尝试: {candidate_dirs}"
 
     @staticmethod
+    def GRPC_CLIENT_NO_AVAILABLE_INSTANCE(service_name: str) -> str:
+        """构造无可用 gRPC 实例的错误消息"""
+        return f"服务 {service_name} 无可用 gRPC 实例"
+
+    @staticmethod
+    def GRPC_CLIENT_RETRY_NEXT_TARGET(
+        full_method: str, current_target: str, next_target: str, code_name: str
+    ) -> str:
+        """构造 gRPC 瞬时失败后切换下一候选目标的日志消息"""
+        return f"[gRPC] client retry next target path={full_method} from={current_target} to={next_target} code={code_name}"
+
+    @staticmethod
     def CONFIG_FILE_NOT_FOUND(searched_paths: str) -> str:
         """构造 application.yaml 配置文件未找到的错误提示消息"""
         return f"未找到 application.yaml，请确认配置文件存在。已搜索路径:\n{searched_paths}"
