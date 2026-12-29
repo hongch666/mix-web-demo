@@ -3,6 +3,7 @@ from .backgroundTaskTracker import (
     drain_inflight_background_tasks,
     inflight_background_tasks,
     run_tracked_background_task,
+    spawn_tracked_background_task,
     track_inflight_background_task,
 )
 from .listResponse import ListResponse
@@ -19,12 +20,14 @@ from .logger import (
 )
 from .response import ApiResponse, error, success
 from .serialLock import (
+    DistributedLockLostError,
     DistributedLockTimeoutError,
     KeyedAsyncLock,
     acquire_distributed_lock,
     distributed_lock_heartbeat,
     distributed_lock_waiting,
     manual_task_lock,
+    task_lock_context,
     task_serial_locks,
 )
 from .sliceCollapse import collapse_top_slices
@@ -53,9 +56,12 @@ __all__: list[str] = [
     "distributed_lock_waiting",
     "distributed_lock_heartbeat",
     "DistributedLockTimeoutError",
+    "DistributedLockLostError",
     "manual_task_lock",
+    "task_lock_context",
     "inflight_background_tasks",
     "track_inflight_background_task",
+    "spawn_tracked_background_task",
     "run_tracked_background_task",
     "drain_inflight_background_tasks",
     "collapse_top_slices",

@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.core.constants import RedisKeys
+from app.core.base import DistributedLockTimeoutError
+from app.core.constants import Defaults, RedisKeys
 from app.internal.tasks.logic import vectorSyncTask as task
 
 
@@ -193,23 +194,24 @@ async def test_changed_articles_returns_all_published_without_saving_hash() -> N
     assert [item["id"] for item in changed] == [1]
 
 
-# 哈希未变化的文章被跳过且不重新保存
+# 哈希未变化的文章被跳过且不重新保存，批量读取走 get_many
 @pytest.mark.anyio
 async def test_changed_articles_skips_unchanged_hash(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """内容哈希未变化的文章经 MGet 批量比对后被跳过"""
     article = {"id": 1, "status": 1, "title": "a", "content": "x"}
-    monkeypatch.setattr(
-        task,
-        "_get_article_content_hash",
-        AsyncMock(return_value=task._compute_article_hash(article)),
-    )
+    redis_client = FakeRedisClient()
+    redis_client.get = AsyncMock(return_value=task._compute_article_hash(article))
     save = AsyncMock()
     monkeypatch.setattr(task, "_save_article_content_hash", save)
 
-    changed = await task._get_changed_articles([article], datetime(2026, 1, 1))
+    changed = await task._get_changed_articles(
+        [article], datetime(2026, 1, 1), redis_client
+    )
 
     assert changed == []
+    redis_client.get_many.assert_awaited_once()
     save.assert_not_awaited()
 
 
@@ -218,22 +220,24 @@ async def test_changed_articles_skips_unchanged_hash(
 async def test_changed_articles_includes_new_and_modified_without_saving_hash(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """首次出现与内容变更的文章都入选，hash 不在筛选阶段提前写回"""
     new_article = {"id": 1, "status": 1, "title": "a", "content": "x"}
     modified_article = {"id": 2, "status": 1, "title": "b", "content": "y"}
-    cached = {1: None, 2: "stale-hash"}
-    monkeypatch.setattr(
-        task,
-        "_get_article_content_hash",
-        AsyncMock(side_effect=lambda article_id: cached[article_id]),
-    )
+    cached: dict[str, str | None] = {
+        RedisKeys.article_content_hash(1): None,
+        RedisKeys.article_content_hash(2): "stale-hash",
+    }
+    redis_client = FakeRedisClient()
+    redis_client.get = AsyncMock(side_effect=lambda key: cached.get(key))
     save = AsyncMock()
     monkeypatch.setattr(task, "_save_article_content_hash", save)
 
     changed = await task._get_changed_articles(
-        [new_article, modified_article], datetime(2026, 1, 1)
+        [new_article, modified_article], datetime(2026, 1, 1), redis_client
     )
 
     assert [item["id"] for item in changed] == [1, 2]
+    redis_client.get_many.assert_awaited_once()
     save.assert_not_awaited()
 
 
@@ -242,12 +246,13 @@ async def test_changed_articles_includes_new_and_modified_without_saving_hash(
 async def test_changed_articles_skips_articles_without_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(task, "_get_article_content_hash", AsyncMock(return_value=None))
+    """缺少 id 的文章直接跳过且不产生单键 hash 读取"""
     save = AsyncMock()
     monkeypatch.setattr(task, "_save_article_content_hash", save)
+    redis_client = FakeRedisClient()
 
     changed = await task._get_changed_articles(
-        [{"status": 1, "title": "a"}], datetime(2026, 1, 1)
+        [{"status": 1, "title": "a"}], datetime(2026, 1, 1), redis_client
     )
 
     assert changed == []
@@ -785,9 +790,7 @@ async def test_vector_delete_tombstone_helpers() -> None:
         RedisKeys.article_deleted(9), "1", ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS
     )
 
-    redis_client.get_many = AsyncMock(
-        return_value={RedisKeys.article_deleted(9): "1"}
-    )
+    redis_client.get_many = AsyncMock(return_value={RedisKeys.article_deleted(9): "1"})
     active, tombstoned = await task._filter_tombstoned_article_ids(
         [9, 10], redis_client
     )
@@ -800,3 +803,87 @@ async def test_vector_delete_tombstone_helpers() -> None:
         {RedisKeys.article_deleted(9): "1"},
         ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
     )
+
+
+@pytest.mark.anyio
+async def test_exact_vector_upsert_failure_keeps_hash_untouched_for_requeue_retry(
+    fake_vector_cache_invalidation: AsyncMock,
+) -> None:
+    """精确同步写向量失败时不推进 Redis hash，重投后仍判为变更并成功写入"""
+    article = {"id": 21, "status": 1, "title": "标题", "content": "正文", "tags": "go"}
+    vector_mapper = Mock()
+    vector_mapper.delete_by_article_ids = AsyncMock(return_value=1)
+    vector_mapper.upsert_articles = AsyncMock(
+        side_effect=[RuntimeError("vector db down"), 2]
+    )
+    spring_client = Mock()
+    spring_client.get_articles_by_ids = AsyncMock(return_value=[article])
+    redis_client = FakeRedisClient()
+    dependencies = task.VectorSyncDependencies(
+        spring_client=spring_client,
+        vector_mapper=vector_mapper,
+        redis_client=redis_client,
+    )
+
+    with pytest.raises(RuntimeError, match="vector db down"):
+        await task.export_article_vectors_by_changes_async("update", [21], dependencies)
+
+    redis_client.set_many.assert_not_awaited()
+    redis_client.set.assert_not_awaited()
+    redis_client.unlock.assert_awaited_once()
+    fake_vector_cache_invalidation.assert_not_awaited()
+
+    await task.export_article_vectors_by_changes_async("update", [21], dependencies)
+    assert vector_mapper.upsert_articles.await_count == 2
+    redis_client.set_many.assert_awaited_once_with(
+        {RedisKeys.article_content_hash(21): task._compute_article_hash(article)},
+        ex=None,
+    )
+    fake_vector_cache_invalidation.assert_awaited_once_with()
+
+
+@pytest.mark.anyio
+async def test_exact_vector_delete_failure_keeps_hash_untouched(
+    fake_vector_cache_invalidation: AsyncMock,
+) -> None:
+    """精确同步删除旧向量失败时不写新向量也不更新 Redis hash"""
+    article = {"id": 22, "status": 1, "title": "t", "content": "c", "tags": ""}
+    vector_mapper = Mock()
+    vector_mapper.delete_by_article_ids = AsyncMock(
+        side_effect=RuntimeError("delete failed")
+    )
+    vector_mapper.upsert_articles = AsyncMock(return_value=1)
+    spring_client = Mock()
+    spring_client.get_articles_by_ids = AsyncMock(return_value=[article])
+    redis_client = FakeRedisClient()
+    dependencies = task.VectorSyncDependencies(
+        spring_client=spring_client,
+        vector_mapper=vector_mapper,
+        redis_client=redis_client,
+    )
+
+    with pytest.raises(RuntimeError, match="delete failed"):
+        await task.export_article_vectors_by_changes_async("update", [22], dependencies)
+
+    vector_mapper.upsert_articles.assert_not_awaited()
+    redis_client.set_many.assert_not_awaited()
+    redis_client.unlock.assert_awaited_once()
+    fake_vector_cache_invalidation.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_vector_mq_exact_sync_lock_wait_timeout_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MQ 精确向量同步显式传有限锁等待上限，抢不到锁抛 DistributedLockTimeoutError"""
+    monkeypatch.setattr(Defaults, "LOCK_SYNC_EVENT_WAIT_SECONDS", 0.03)
+    redis_client = FakeRedisClient(lock_value=None)
+    dependencies = _fake_dependencies(redis_client=redis_client)
+    exact = AsyncMock()
+    monkeypatch.setattr(task, "_sync_changed_articles", exact)
+
+    with pytest.raises(DistributedLockTimeoutError):
+        await task.export_article_vectors_by_changes_async("update", [3], dependencies)
+
+    exact.assert_not_awaited()
+    redis_client.unlock.assert_not_awaited()

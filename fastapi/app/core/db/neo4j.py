@@ -103,6 +103,7 @@ class Neo4jClient:
         self.password: str = ""
         self._schema_installed: bool = False
         self._connect_lock: asyncio.Lock = asyncio.Lock()
+        self._schema_lock: asyncio.Lock = asyncio.Lock()
         self._initialize_config()
 
     def _initialize_config(self) -> None:
@@ -172,34 +173,35 @@ class Neo4jClient:
         安装动作本身不带 IF NOT EXISTS，重复执行只会触发等价约束已存在
         的异常，因此全进程只安装一次
         """
-        if self._schema_installed:
-            return
+        async with self._schema_lock:
+            if self._schema_installed:
+                return
 
-        # lazy-import: app.internal.models 反向依赖 app.core.db，延迟导入同时触发节点类注册
-        from app.internal.models import (  # noqa: F401
-            Article,
-            Category,
-            SubCategory,
-            Tag,
-            User,
-        )
+            # lazy-import: app.internal.models 反向依赖 app.core.db，延迟导入同时触发节点类注册
+            from app.internal.models import (  # noqa: F401
+                Article,
+                Category,
+                SubCategory,
+                Tag,
+                User,
+            )
 
-        if not await self.connect():
-            return
+            if not await self.connect():
+                return
 
-        # neomodel 会把每个类的安装明细写入 stdout，这里转交项目日志
-        buffer = io.StringIO()
-        try:
-            await adb.install_all_labels(stdout=buffer)
-        except Exception as e:
-            self.logger.error(Messages.NEO4J_SCHEMA_INSTALL_FAILED(e))
-            return
+            # neomodel 会把每个类的安装明细写入 stdout，这里转交项目日志
+            buffer = io.StringIO()
+            try:
+                await adb.install_all_labels(stdout=buffer)
+            except Exception as e:
+                self.logger.error(Messages.NEO4J_SCHEMA_INSTALL_FAILED(e))
+                return
 
-        self._schema_installed = True
-        self.logger.info(Messages.NEO4J_SCHEMA_INSTALLED_MESSAGE)
-        detail = buffer.getvalue().strip()
-        if detail:
-            self.logger.debug(detail)
+            self._schema_installed = True
+            self.logger.info(Messages.NEO4J_SCHEMA_INSTALLED_MESSAGE)
+            detail = buffer.getvalue().strip()
+            if detail:
+                self.logger.debug(detail)
 
     async def run_query(
         self,
@@ -230,19 +232,19 @@ class Neo4jClient:
 
     async def run_write_query(
         self, cypher: str, params: Optional[dict[str, Any]] = None
-    ) -> Optional[Any]:
-        """执行写入类 Cypher 语句，返回查询摘要（含删除计数）
+    ) -> Any:
+        """执行写入类 Cypher 语句并返回查询摘要，未连接或写入失败直接抛出异常
 
         写入需要 Neo4j 的 counters 摘要，而 neomodel 的 cypher_query 不返回摘要，
-        故复用 neomodel 持有的同一个驱动执行，不额外建立连接
+        故复用 neomodel 持有的同一个驱动执行，不额外建立连接；写失败抛给调用方避免假成功
         """
         if not await self.connect():
-            return None
+            raise RuntimeError(Messages.NEO4J_SERVICE_UNAVAILABLE_MESSAGE)
 
         driver: Any = adb.driver
         if driver is None:
             self.logger.warning(Messages.NEO4J_DRIVER_NOT_INITIALIZED_MESSAGE)
-            return None
+            raise RuntimeError(Messages.NEO4J_DRIVER_NOT_INITIALIZED_MESSAGE)
 
         try:
             async with driver.session() as session:
@@ -250,15 +252,18 @@ class Neo4jClient:
                 return await result.consume()
         except Exception as e:
             self.logger.error(Messages.CYPHER_WRITE_FAILED(e, cypher, params))
-            return None
+            raise
 
     async def close(self) -> None:
-        """关闭 neomodel 持有的连接"""
-        try:
-            await adb.close_connection()
-            self.logger.info(Messages.NEO4J_DRIVER_CLOSED_MESSAGE)
-        except Exception as e:
-            self.logger.error(Messages.NEO4J_CONNECTION_CLOSE_FAILED(e))
+        """在连接锁内关闭 neomodel 持有的连接并重置 schema 已安装标记"""
+        async with self._connect_lock:
+            try:
+                await adb.close_connection()
+                self.logger.info(Messages.NEO4J_DRIVER_CLOSED_MESSAGE)
+            except Exception as e:
+                self.logger.error(Messages.NEO4J_CONNECTION_CLOSE_FAILED(e))
+            finally:
+                self._schema_installed = False
 
 
 @lru_cache

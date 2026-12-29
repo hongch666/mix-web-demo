@@ -9,7 +9,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.base import Logger
+from app.core.base import Logger, spawn_tracked_background_task
 from app.core.constants import Messages
 from app.core.telemetry.metrics import task_duration, task_last_success, task_runs
 from app.internal.clients import NestjsClient, SpringClient
@@ -39,7 +39,11 @@ async def _run_measured_task(
     with tracer.start_as_current_span(f"job:{task_name}") as span:
         span.set_attribute("job.name", task_name)
         try:
-            value = await run_recorded_task(task_name, "scheduled", task_func)
+            # 业务体放进独立受跟踪任务并屏蔽外层取消，调度器停机取消 job 包装层时不会杀掉在途业务，交由停机 drain 收尾
+            tracked_job = spawn_tracked_background_task(
+                run_recorded_task(task_name, "scheduled", task_func)
+            )
+            value = await asyncio.shield(tracked_job)
             task_last_success.labels(task_name).set_to_current_time()
             return value
         except asyncio.CancelledError:

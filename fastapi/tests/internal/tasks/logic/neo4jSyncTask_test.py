@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.core.constants import RedisKeys
+from app.core.base import DistributedLockTimeoutError
+from app.core.constants import Defaults, RedisKeys
 from app.internal.tasks.logic import neo4jSyncTask as task
 
 
@@ -1043,3 +1044,73 @@ async def test_neo4j_delete_tombstone_helpers(
     active, deleted = await task.filter_tombstoned_article_ids([12, 13])
     assert active == [13]
     assert deleted == [12]
+
+
+@pytest.mark.anyio
+async def test_neo4j_tombstone_helpers_use_batch_mget_and_set_many_when_supported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """客户端支持批量接口时墓碑写入走 set_many 与 MGet，不做循环逐键 set/exists"""
+    redis_client = FakeRedisClient()
+    redis_client.set_many = AsyncMock(return_value=True)
+    redis_client.get_many = AsyncMock(return_value={RedisKeys.article_deleted(12): "1"})
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+
+    await task.mark_tombstoned_article_ids([12, 13])
+    redis_client.set_many.assert_awaited_once_with(
+        {
+            RedisKeys.article_deleted(12): "1",
+            RedisKeys.article_deleted(13): "1",
+        },
+        ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+    )
+    redis_client.set.assert_not_awaited()
+
+    active, deleted = await task.filter_tombstoned_article_ids([12, 13, 14])
+    assert active == [13, 14]
+    assert deleted == [12]
+    redis_client.get_many.assert_awaited_once_with(
+        [
+            RedisKeys.article_deleted(12),
+            RedisKeys.article_deleted(13),
+            RedisKeys.article_deleted(14),
+        ]
+    )
+    redis_client.exists.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_neo4j_sync_changes_lock_wait_timeout_raises_and_unlocks_not_called(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MQ Neo4j 精确同步抢锁超时抛 DistributedLockTimeoutError，不执行同步也不误解锁"""
+    monkeypatch.setattr(Defaults, "LOCK_SYNC_EVENT_WAIT_SECONDS", 0.03)
+    redis_client = FakeRedisClient(None)
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+    inner_sync = AsyncMock()
+    monkeypatch.setattr(task, "_sync_neo4j_changes", inner_sync)
+
+    with pytest.raises(DistributedLockTimeoutError):
+        await task.sync_neo4j_changes_async(
+            [{"resource": "articles", "change_type": "update", "ids": [1]}]
+        )
+
+    inner_sync.assert_not_awaited()
+    redis_client.unlock.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_neo4j_write_failure_raises_without_counting_success() -> None:
+    """run_write_query 失败向上抛出，_batch_write 不返回成功计数且 MQ 精确同步向上抛错供重投"""
+    neo4j_client = Mock()
+    neo4j_client.run_write_query = AsyncMock(
+        side_effect=RuntimeError("neo4j write failed")
+    )
+    service = task.KnowledgeGraphSyncService(neo4j_client, Mock())
+
+    with pytest.raises(RuntimeError, match="neo4j write failed"):
+        await service._batch_write(
+            [{"articleId": 1}], "CYPHER", "label", batch_size=500
+        )
+
+    neo4j_client.run_write_query.assert_awaited_once()

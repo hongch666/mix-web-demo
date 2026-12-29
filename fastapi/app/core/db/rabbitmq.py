@@ -58,8 +58,9 @@ class RabbitMQClient:
                     timeout=10,
                 )
                 self.channel = await self.connection.channel()
-                self._pooled_sender_channels = True
-                self._sender_channels.clear()
+                async with self._channel_lock:
+                    self._pooled_sender_channels = True
+                    self._sender_channels.clear()
 
                 # 注册重连回调：重连后自动重新获取 channel
                 self.connection.reconnect_callbacks.add(self._on_reconnect)
@@ -78,8 +79,9 @@ class RabbitMQClient:
                     Logger.warning(Messages.RABBITMQ_NOT_CONNECTED_MESSAGE)
                     return
                 self.channel = await self.connection.channel()
-                self._pooled_sender_channels = True
-                self._sender_channels.clear()
+                async with self._channel_lock:
+                    self._pooled_sender_channels = True
+                    self._sender_channels.clear()
                 Logger.info(Messages.RABBITMQ_RECONNECT_CHANNEL_RECOVERED)
             except Exception as e:
                 Logger.warning(Messages.RABBITMQ_RECONNECT_CHANNEL_FAILED(e))
@@ -146,26 +148,28 @@ class RabbitMQClient:
             return False
 
     async def close_async(self) -> None:
-        """关闭全部通道与连接"""
-        try:
-            channels: list[AbstractChannel] = []
-            if self.channel is not None:
-                channels.append(self.channel)
-            for sender_channel in self._sender_channels.values():
-                if sender_channel not in channels:
-                    channels.append(sender_channel)
-            for channel in channels:
-                if not channel.is_closed:
-                    await channel.close()
-            if self.connection and not self.connection.is_closed:
-                await self.connection.close()
-        except Exception as e:
-            Logger.error(Messages.RABBITMQ_CONNECTION_CLOSE_FAILED(e))
-        finally:
-            self.channel = None
-            self.connection = None
-            self._sender_channels.clear()
-            self._pooled_sender_channels = False
+        """在通道锁保护下清理发送通道缓存并关闭全部通道与连接"""
+        async with self._channel_lock:
+            try:
+                channels: list[AbstractChannel] = []
+                if self.channel is not None:
+                    channels.append(self.channel)
+                for sender_channel in self._sender_channels.values():
+                    if sender_channel not in channels:
+                        channels.append(sender_channel)
+                self._sender_channels.clear()
+                for channel in channels:
+                    if not channel.is_closed:
+                        await channel.close()
+                if self.connection and not self.connection.is_closed:
+                    await self.connection.close()
+            except Exception as e:
+                Logger.error(Messages.RABBITMQ_CONNECTION_CLOSE_FAILED(e))
+            finally:
+                self.channel = None
+                self.connection = None
+                self._sender_channels.clear()
+                self._pooled_sender_channels = False
 
     def close(self) -> None:
         """同步关闭连接（由 __del__ 调用）"""

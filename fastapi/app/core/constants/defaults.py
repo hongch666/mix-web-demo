@@ -27,12 +27,27 @@ class Defaults:
     """手动触发任务等待分布式锁的最长时间（秒），超时后明确报错而不堆积后台任务"""
     LOCK_HEARTBEAT_RATIO: float = 0.3
     """长任务持锁时的续期间隔占锁 TTL 的比例，避免 TTL 到期后跨实例重叠执行"""
+    LOCK_DEFAULT_WAIT_SECONDS: float = 10.0
+    """未显式指定 max_wait_seconds 时阻塞等待分布式锁的默认上限（秒），禁止隐式无限等锁"""
+    LOCK_SYNC_EVENT_WAIT_SECONDS: float = 5.0
+    """MQ 精确同步消费等待本地与 Redis 任务锁的最大时长（秒），超时抛 DistributedLockTimeoutError 交给重投"""
+    LOCK_HEARTBEAT_MAX_FAILURES: int = 3
+    """心跳续期连续抛异常达到该次数后判定锁已丢失，退出上下文时向业务层报错"""
+    LOCK_CANCEL_SETTLE_TIMEOUT_SECONDS: float = 1.0
+    """分布式锁抢锁超时或取消后，等待内部抢锁协程完成取消收尾并补偿释放的有界时长（秒）"""
     AI_COMMENT_TASK_LOCK_PREFIX: str = "ai:comment:task:"
     """文章 AI 评论进程串行锁的键前缀，按文章 ID 隔离同一文章的并发生成"""
     AI_COMMENT_TASK_TIMEOUT_SECONDS: float = 600.0
     """单篇文章 AI 评论后台任务的总超时时间（秒）"""
+
+    # ===== 停机与消费收尾 =====
+
     LIFESPAN_BACKGROUND_DRAIN_TIMEOUT_SECONDS: float = 30.0
     """停机时等待在途后台任务结束的最大时长（秒）"""
+    LIFESPAN_BACKGROUND_DRAIN_GRACE_SECONDS: float = 5.0
+    """停机取消超时后台任务后等待其退出的宽限时长（秒），宽限期后不再无界等待"""
+    MQ_CONSUMER_STOP_TIMEOUT_SECONDS: float = 10.0
+    """MQ 消费者停止时等待在途消息处理回调完成的最大时长（秒），超时记录告警后关闭监听通道"""
 
     # ===== 远程调用边界 =====
 

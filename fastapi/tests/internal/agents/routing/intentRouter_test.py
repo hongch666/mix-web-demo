@@ -612,14 +612,10 @@ async def test_concurrent_permission_checks_isolate_user_and_session(
     session_a, session_b = Mock(name="session-a"), Mock(name="session-b")
 
     first = asyncio.create_task(
-        router.route_with_permission_check_async(
-            "查询统计", user_id=3, db=session_a
-        )
+        router.route_with_permission_check_async("查询统计", user_id=3, db=session_a)
     )
     second = asyncio.create_task(
-        router.route_with_permission_check_async(
-            "查询统计", user_id=9, db=session_b
-        )
+        router.route_with_permission_check_async("查询统计", user_id=9, db=session_b)
     )
     await asyncio.gather(entered[3].wait(), entered[9].wait())
     release[3].set()

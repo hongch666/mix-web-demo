@@ -194,31 +194,27 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
-    # 先优雅停止 gRPC 服务端并等待在途请求结束，再释放底层数据库与连接池
-    if grpc_server is not None:
-        await grpc_server.stop(grace=5)
-    await get_grpc_internal_client().close()
-
-    # 停止 asyncio task 指标采集器
+    # 先停止产生新后台任务的来源：调度器与 task 指标采集器（在途调度任务已由 spawn_tracked_background_task 独立跟踪）
+    if scheduler:
+        scheduler.shutdown(wait=True)
+        Logger.info(Messages.SCHEDULER_STOPPED)
     if asyncio_task_monitor is not None:
         asyncio_task_monitor.cancel()
         with suppress(asyncio.CancelledError):
             await asyncio_task_monitor
 
-    # 定时任务调度器关闭并等待在途任务结束
-    if scheduler:
-        scheduler.shutdown(wait=True)
-        Logger.info(Messages.SCHEDULER_STOPPED)
-
-    # 等待在途后台任务结束再释放连接池，超时则取消剩余任务
-    await drain_inflight_background_tasks()
-
-    # 停止缓存失效广播订阅
-    await stop_cache_invalidation_subscriber()
-
-    # 停止同步增量事件 MQ 消费者
+    # 停止同步增量事件 MQ 消费者与缓存广播订阅，停止接收新消息并等待在途回调退出
     if sync_event_consumer is not None:
         await sync_event_consumer.stop()
+    await stop_cache_invalidation_subscriber()
+
+    # 在释放 gRPC 客户端、数据库与 HTTP 连接池之前，先等待全部在途后台任务 drain 完成
+    await drain_inflight_background_tasks()
+
+    # drain 完成后再优雅停止入站 gRPC 服务端并关闭出站 gRPC 客户端连接池
+    if grpc_server is not None:
+        await grpc_server.stop(grace=5)
+    await get_grpc_internal_client().close()
 
     # 应用关闭时清理数据库连接池
     await get_neo4j_client().close()

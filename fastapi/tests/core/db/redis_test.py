@@ -551,3 +551,64 @@ async def test_error_branches_return_degraded_values(
     assert await client.try_lock("lk", 10) is None
     fake.eval.side_effect = RuntimeError("eval fail")
     assert await client.unlock("lk", "v") is False
+
+
+def test_ensure_client_compares_loop_object_and_closes_stale_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """按事件循环对象身份缓存客户端，切换 loop 时在新 loop 上安全关闭旧连接池"""
+    client = _new_client(monkeypatch)
+    pools: list[Any] = []
+    clients: list[Any] = []
+
+    class FakePool:
+        """带可观测 disconnect 的假连接池"""
+
+        def __init__(self, index: int) -> None:
+            """记录池序号与 disconnect mock"""
+            self.index = index
+            self.disconnect = AsyncMock()
+
+    def make_pool(**params: Any) -> FakePool:
+        """返回假连接池并记录实例列表"""
+        pool = FakePool(len(pools))
+        pools.append(pool)
+        return pool
+
+    monkeypatch.setattr(redis_module.redis, "ConnectionPool", make_pool)
+    monkeypatch.setattr(
+        redis_module,
+        "MeasuredRedis",
+        lambda connection_pool: SimpleNamespace(pool=connection_pool, tag=len(clients)),
+    )
+    monkeypatch.setattr(redis_module.Logger, "info", lambda *args, **kwargs: None)
+
+    first_client = asyncio.run(_ORIGINAL_ENSURE_CLIENT(client))
+    second_client = asyncio.run(_ORIGINAL_ENSURE_CLIENT(client))
+
+    assert first_client is not None and second_client is not None
+    assert first_client is not second_client
+    assert len(pools) == 2
+    pools[0].disconnect.assert_awaited_once_with()
+    pools[1].disconnect.assert_not_awaited()
+    assert client._client_loop is not None
+
+
+@pytest.mark.anyio
+async def test_stale_pool_disconnect_error_is_logged_and_task_cleaned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """旧连接池 disconnect 抛错时只记告警不抛出，且收尾任务集合自动清空"""
+    client = _new_client(monkeypatch)
+    warnings: list[str] = []
+    monkeypatch.setattr(redis_module.Logger, "warning", warnings.append)
+
+    bad_pool = SimpleNamespace(
+        disconnect=AsyncMock(side_effect=RuntimeError("close failed"))
+    )
+    client._schedule_stale_pool_close(bad_pool)
+    tasks = list(client._pool_close_tasks)
+    assert len(tasks) == 1
+    await asyncio.wait_for(asyncio.gather(*tasks), timeout=1.0)
+    bad_pool.disconnect.assert_awaited_once_with()
+    assert warnings

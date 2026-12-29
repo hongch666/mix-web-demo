@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.core.base import Logger
+from app.core.base import DistributedLockTimeoutError, Logger
+from app.core.constants import Defaults, RedisKeys
 
-from app.core.constants import RedisKeys
 from app.internal.tasks.logic import warehouseSyncTask as task
 
 
@@ -1111,3 +1111,24 @@ async def test_purge_unpublish_cascade_deletes_relations_by_article_key(
             {"ids": (23289,)},
         )
     ]
+
+
+# MQ 数仓事件锁等待超时抛 DistributedLockTimeoutError 且不执行同步、不解锁
+@pytest.mark.anyio
+async def test_sync_warehouse_event_lock_wait_timeout_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MQ 数仓精确同步显式传有限锁等待上限，超时抛错交给消费端首次重投策略"""
+    monkeypatch.setattr(Defaults, "LOCK_SYNC_EVENT_WAIT_SECONDS", 0.03)
+    redis_client = FakeRedisClient(None)
+    monkeypatch.setattr(task, "get_redis_client", lambda: redis_client)
+    sync = AsyncMock()
+    monkeypatch.setattr(task, "_sync_warehouse", sync)
+
+    with pytest.raises(DistributedLockTimeoutError):
+        await task.sync_warehouse_event_async(
+            AsyncMock(), None, {"resource": "articles", "ids": [1]}
+        )
+
+    sync.assert_not_awaited()
+    redis_client.unlock.assert_not_awaited()

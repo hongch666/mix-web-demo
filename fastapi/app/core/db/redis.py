@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import inspect
 import json
 import uuid
 from datetime import date, datetime
@@ -58,13 +59,17 @@ class RedisClient:
         try:
             self._redis_config = load_config("database")["redis"]
             self._client: Optional[Any] = None
-            self._client_loop_id: Optional[int] = None
+            self._client_loop: Optional[asyncio.AbstractEventLoop] = None
+            self._pool = None
+            self._pool_close_tasks: set[asyncio.Task[None]] = set()
             self._init_lock = Lock()
         except Exception as e:
             Logger.error(Messages.REDIS_CONNECTION_FAILED(e))
             self._redis_config = None
             self._client = None
-            self._client_loop_id = None
+            self._client_loop = None
+            self._pool = None
+            self._pool_close_tasks = set()
             self._init_lock = Lock()
 
     def _build_pool_params(self) -> dict[str, Any]:
@@ -85,28 +90,48 @@ class RedisClient:
             pool_params["password"] = redis_config["password"]
         return pool_params
 
+    def _schedule_stale_pool_close(self, old_pool: Any) -> None:
+        """在当前运行事件循环上调度关闭被替换的旧连接池，异常只记日志且不遗留未 await 协程"""
+
+        async def close_stale_pool() -> None:
+            """执行旧连接池 disconnect 并兜底吞掉关闭阶段异常"""
+            try:
+                disconnect_result: Any = old_pool.disconnect()
+                if inspect.isawaitable(disconnect_result):
+                    await disconnect_result
+            except Exception as error:
+                Logger.warning(Messages.REDIS_POOL_CLOSE_FAILED(error))
+
+        task: asyncio.Task[None] = asyncio.get_running_loop().create_task(
+            close_stale_pool()
+        )
+        self._pool_close_tasks.add(task)
+        task.add_done_callback(self._pool_close_tasks.discard)
+
     async def _ensure_client(self) -> Optional[Any]:
-        """确保当前事件循环对应的 Redis 客户端可用"""
+        """确保当前事件循环对应的 Redis 客户端可用，按循环对象身份缓存并在换循环时关闭旧池"""
         if self._redis_config is None:
             return None
 
         try:
-            loop = asyncio.get_running_loop()
-            loop_id: int = id(loop)
+            loop: asyncio.AbstractEventLoop = asyncio.get_running_loop()
         except RuntimeError:
             return self._client
 
-        if self._client is not None and self._client_loop_id == loop_id:
+        if self._client is not None and self._client_loop is loop:
             return self._client
 
+        stale_pool: Optional[Any] = None
         with self._init_lock:
-            if self._client is not None and self._client_loop_id == loop_id:
+            if self._client is not None and self._client_loop is loop:
                 return self._client
 
+            if self._pool is not None and self._client_loop is not loop:
+                stale_pool = self._pool
             pool_params: dict[str, Any] = self._build_pool_params()
             self._pool = redis.ConnectionPool(**pool_params)
             self._client = MeasuredRedis(connection_pool=self._pool)
-            self._client_loop_id = loop_id
+            self._client_loop = loop
 
             Logger.info(
                 Messages.REDIS_CLIENT_INITIALIZED(
@@ -115,7 +140,9 @@ class RedisClient:
                     int(pool_params["db"]),
                 )
             )
-            return self._client
+        if stale_pool is not None:
+            self._schedule_stale_pool_close(stale_pool)
+        return self._client
 
     def get_client(self) -> Optional[Any]:
         """获取 Redis 客户端"""
@@ -318,7 +345,7 @@ class RedisClient:
         SCAN 游标逐个遍历，命中键攒满 Defaults.REDIS_SCAN_DELETE_BATCH_SIZE 就 DEL 一次：
         单条命令的参数数量可控，不会像一次性 DEL 上万个键那样长时间占用 Redis 主线程，
         进程内也不会因收集全量键出现瞬时内存峰值。
-        中途失败时记录错误并返回已删除的数量，后续批次不再执行。
+        中途失败时记录错误并返回已删除的数量，后续批次不再执行
         """
         deleted: int = 0
         batch_size: int = Defaults.REDIS_SCAN_DELETE_BATCH_SIZE
