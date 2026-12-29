@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from functools import partial
@@ -115,8 +116,9 @@ class SyncEventConsumerManager:
         self._handlers: dict[str, SyncEventHandler] = (
             handlers if handlers is not None else build_default_sync_handlers()
         )
-        self._channel: Optional[AbstractChannel] = None
+        self._channels: list[AbstractChannel] = []
         self._consumers: list[tuple[AbstractQueue, str]] = []
+        self._start_lock: asyncio.Lock = asyncio.Lock()
         self._reconnect_registered: bool = False
         self._stopped: bool = False
 
@@ -126,53 +128,60 @@ class SyncEventConsumerManager:
         connection = self._client.connection
         if connection is None or connection.is_closed:
             return
-        if not self._reconnect_registered:
-            connection.reconnect_callbacks.add(self._on_reconnect)
-            self._reconnect_registered = True
-        await self._open_consumers(connection)
+        async with self._start_lock:
+            if self._stopped or self._consumers:
+                return
+            if not self._reconnect_registered:
+                connection.reconnect_callbacks.add(self._on_reconnect)
+                self._reconnect_registered = True
+            await self._open_consumers(connection)
 
     async def stop(self) -> None:
         """停止消费者并关闭监听通道，保留 RabbitMQ 客户端供其他能力复用"""
         self._stopped = True
-        await self._close_consumers()
+        async with self._start_lock:
+            await self._close_consumers()
 
     async def _open_consumers(self, connection: AbstractRobustConnection) -> None:
-        """创建监听通道、声明完整同步拓扑并按队列启动消费"""
-        channel = await connection.channel()
-        self._channel = channel
-        await channel.set_qos(prefetch_count=1)
-        queues = await declare_sync_topology(channel)
-        for _, target in _sync_queue_definitions():
-            queue = queues[target]
+        """每个目标使用独立通道与 prefetch_count=1，保证目标内部按序且跨目标不互相阻塞"""
+        for queue_name, target in _sync_queue_definitions():
+            channel = await connection.channel()
+            self._channels.append(channel)
+            await channel.set_qos(prefetch_count=1)
+            queue = await channel.declare_queue(queue_name, durable=True)
             callback = partial(self._consume_message, target=target)
             consumer_tag = await queue.consume(callback, no_ack=False)
             self._consumers.append((queue, consumer_tag))
             Logger.info(Messages.SYNC_EVENT_CONSUMER_STARTED(target))
 
     async def _close_consumers(self) -> None:
-        """取消所有消费者并关闭监听通道"""
+        """取消所有消费者并关闭全部监听通道"""
         for queue, consumer_tag in self._consumers:
             with suppress(Exception):
                 await queue.cancel(consumer_tag)
         self._consumers.clear()
-        channel = self._channel
-        self._channel = None
-        if channel is not None and not channel.is_closed:
-            with suppress(Exception):
-                await channel.close()
+        channels = self._channels
+        self._channels = []
+        for channel in channels:
+            if not channel.is_closed:
+                with suppress(Exception):
+                    await channel.close()
 
     async def _on_reconnect(self, _: Any) -> None:
         """RabbitMQ 重连后重新声明同步拓扑并恢复三个队列消费者"""
         if self._stopped:
             return
-        try:
-            await self._close_consumers()
-            connection = self._client.connection
-            if connection is None or connection.is_closed:
+        async with self._start_lock:
+            if self._stopped:
                 return
-            await self._open_consumers(connection)
-        except Exception as error:
-            Logger.error(Messages.SYNC_EVENT_RECONNECT_FAILED(error))
+            try:
+                await self._close_consumers()
+                connection = self._client.connection
+                if connection is None or connection.is_closed:
+                    return
+                await self._open_consumers(connection)
+            except Exception as error:
+                Logger.error(Messages.SYNC_EVENT_RECONNECT_FAILED(error))
 
     async def _consume_message(
         self,

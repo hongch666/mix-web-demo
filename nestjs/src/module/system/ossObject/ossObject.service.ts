@@ -210,43 +210,59 @@ export class OssObjectService {
   }
 
   /**
-   * 收集数据库与缓存中在用的 OSS key 快照
+   * 收集数据库与缓存中在用的 OSS key 快照，两个独立来源并行查询并按来源统计失败
    */
   private async collectUsedKeys(onFailure: () => void): Promise<Set<string>> {
     const keys = new Set<string>();
+    const [springResult, wordcloudResult] = await Promise.allSettled([
+      this.springClient.listOssReferenceUrls(),
+      this.fastapiClient.getWordcloudUrl(),
+    ]);
 
     // Spring 库里的头像与权威参考文本
-    try {
-      const response: Record<string, unknown> =
-        await this.springClient.listOssReferenceUrls();
-      const data: unknown = SpringClientService.extractData(response);
-      if (Array.isArray(data)) {
-        for (const item of data) {
-          // Spring 返回原始链接，key 解析与非本 bucket 域名过滤统一在 NestJS 完成
-          const key: string | null =
-            typeof item === "string" ? this.ossService.extractKey(item) : null;
-          if (key) {
-            keys.add(key);
+    if (springResult.status === "fulfilled") {
+      try {
+        const data: unknown = SpringClientService.extractData(
+          springResult.value,
+        );
+        if (Array.isArray(data)) {
+          for (const item of data) {
+            // Spring 返回原始链接，key 解析与非本 bucket 域名过滤统一在 NestJS 完成
+            const key: string | null =
+              typeof item === "string"
+                ? this.ossService.extractKey(item)
+                : null;
+            if (key) {
+              keys.add(key);
+            }
           }
         }
+      } catch (error: unknown) {
+        this.logFailure(error);
+        onFailure();
       }
-    } catch (error: unknown) {
-      this.logFailure(error);
+    } else {
+      this.logFailure(springResult.reason);
       onFailure();
     }
 
     // FastAPI 当前词云 URL：缓存过期返回空，旧词云对象按无引用清理
-    try {
-      const response: Record<string, unknown> =
-        await this.fastapiClient.getWordcloudUrl();
-      const url: unknown = SpringClientService.extractData(response);
-      const key: string | null =
-        typeof url === "string" ? this.ossService.extractKey(url) : null;
-      if (key) {
-        keys.add(key);
+    if (wordcloudResult.status === "fulfilled") {
+      try {
+        const url: unknown = SpringClientService.extractData(
+          wordcloudResult.value,
+        );
+        const key: string | null =
+          typeof url === "string" ? this.ossService.extractKey(url) : null;
+        if (key) {
+          keys.add(key);
+        }
+      } catch (error: unknown) {
+        this.logFailure(error);
+        onFailure();
       }
-    } catch (error: unknown) {
-      this.logFailure(error);
+    } else {
+      this.logFailure(wordcloudResult.reason);
       onFailure();
     }
 
@@ -279,19 +295,31 @@ export class OssObjectService {
     }
     let deleted = 0;
     let failed = 0;
-    for (const key of keys) {
-      try {
-        await this.ossService.deleteObjects([key]);
-        if (removeLedger) {
-          await this.removeByKeys([key]);
+    const concurrency: number = Defaults.OSS_CLEANUP_DELETE_CONCURRENCY;
+    for (let index = 0; index < keys.length; index += concurrency) {
+      const batch: string[] = keys.slice(index, index + concurrency);
+      const outcomes = await Promise.allSettled(
+        batch.map(async (key: string): Promise<void> => {
+          await this.ossService.deleteObjects([key]);
+          if (removeLedger) {
+            await this.removeByKeys([key]);
+          }
+        }),
+      );
+      outcomes.forEach((outcome, batchIndex): void => {
+        if (outcome.status === "fulfilled") {
+          deleted += 1;
+          return;
         }
-        deleted += 1;
-      } catch (error: unknown) {
         failed += 1;
         const message: string =
-          error instanceof Error ? error.message : String(error);
-        this.logger.error(Messages.OSS_CLEANUP_FAILED(message));
-      }
+          outcome.reason instanceof Error
+            ? outcome.reason.message
+            : String(outcome.reason);
+        this.logger.error(
+          Messages.OSS_CLEANUP_FAILED(`${batch[batchIndex]}: ${message}`),
+        );
+      });
     }
     return { deleted, failed };
   }

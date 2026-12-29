@@ -1,5 +1,6 @@
 package com.hcsy.spring.application.task;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import org.springframework.scheduling.annotation.Scheduled;
@@ -42,47 +43,52 @@ public class TokenCleanupTask {
      */
     @Scheduled(cron = "0 * * * * *")
     public Mono<Void> cleanupExpiredTokens() {
-        String lockKey = RedisKeys.lockTaskTokenCleanup();
-        // 定时任务没有请求入口，手动开启一段根 span，让本次执行的日志关联到同一个 trace_id
-        Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
-        Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
+        return Mono.defer(() -> {
+            String lockKey = RedisKeys.lockTaskTokenCleanup();
+            // 定时任务没有请求入口，手动开启一段根 span，让本次执行的日志关联到同一个 trace_id
+            Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
+            Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
 
-        return distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE)
-            .switchIfEmpty(Mono.fromRunnable(
-                () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey))))
-            .doOnNext(ignored -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey)))
-            .flatMap(lockValue -> executeCleanup(span, Defaults.TASK_TRIGGER_SCHEDULED)
-                .then(distributedLock.unlock(lockKey, lockValue))
-                .doOnNext(released -> {
-                    if (released) {
-                        logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
-                    } else {
-                        logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
-                    }
-                })
-                .then())
-            .doFinally(signalType -> span.end());
+            return distributedLock.tryLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE)
+                .switchIfEmpty(Mono.fromRunnable(
+                    () -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_FAIL, lockKey))))
+                .doOnNext(ignored -> logInfo(span, String.format(Messages.LOCK_ACQUIRE_SUCCESS, lockKey)))
+                .flatMap(lockValue -> executeCleanup(span, Defaults.TASK_TRIGGER_SCHEDULED)
+                    .then(distributedLock.unlock(lockKey, lockValue))
+                    .doOnNext(released -> {
+                        if (released) {
+                            logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
+                        } else {
+                            logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
+                        }
+                    })
+                    .then())
+                .doFinally(signalType -> span.end());
+        });
     }
 
     /**
-     * 手动触发清理过期登录Token，使用 Redis 分布式锁等待前一个清理任务完成
+     * 手动触发清理过期登录Token，使用带最大等待时长的 Redis 分布式锁避免后台无限轮询
      */
     public Mono<Void> cleanupExpiredTokensManually() {
-        String lockKey = RedisKeys.lockTaskTokenCleanup();
-        Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
-        Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
-        return distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE)
-            .flatMap(lockValue -> executeCleanup(span, Defaults.TASK_TRIGGER_MANUAL)
-                .then(distributedLock.unlock(lockKey, lockValue))
-                .doOnNext(released -> {
-                    if (released) {
-                        logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
-                    } else {
-                        logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
-                    }
-                })
-                .then())
-            .doFinally(signalType -> span.end());
+        return Mono.defer(() -> {
+            String lockKey = RedisKeys.lockTaskTokenCleanup();
+            Tracer tracer = GlobalOpenTelemetry.get().getTracer(Defaults.SPRING_SERVICE_NAME);
+            Span span = tracer.spanBuilder("job:" + Defaults.TOKEN_CLEANUP_TASK_NAME).startSpan();
+            return distributedLock.acquireLock(lockKey, Defaults.LOCK_TASK_TOKEN_CLEANUP_EXPIRE,
+                Duration.ofMillis(Defaults.LOCK_ACQUIRE_MAX_WAIT_MS))
+                .flatMap(lockValue -> executeCleanup(span, Defaults.TASK_TRIGGER_MANUAL)
+                    .then(distributedLock.unlock(lockKey, lockValue))
+                    .doOnNext(released -> {
+                        if (released) {
+                            logInfo(span, String.format(Messages.LOCK_RELEASE_SUCCESS, lockKey));
+                        } else {
+                            logWarning(span, String.format(Messages.LOCK_RELEASE_FAIL, lockKey));
+                        }
+                    })
+                    .then())
+                .doFinally(signalType -> span.end());
+        });
     }
 
     /**

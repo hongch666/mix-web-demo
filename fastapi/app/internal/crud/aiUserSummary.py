@@ -3,6 +3,7 @@ from functools import lru_cache
 from typing import Optional
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internal.models import AiUserSummary
@@ -18,6 +19,19 @@ class AiUserSummaryMapper:
         statement = select(AiUserSummary).where(AiUserSummary.user_id == user_id)
         return (await db.execute(statement)).scalar_one_or_none()
 
+    @staticmethod
+    def _apply_summary(
+        record: AiUserSummary,
+        summary: str,
+        last_summarized_history_id: int,
+        summarized_count: int,
+    ) -> None:
+        """把新摘要与压缩水位线写入已有摘要行"""
+        record.summary = summary
+        record.last_summarized_history_id = last_summarized_history_id
+        record.summarized_count = summarized_count
+        record.updated_at = datetime.now()
+
     async def upsert_async(
         self,
         db: AsyncSession,
@@ -26,7 +40,7 @@ class AiUserSummaryMapper:
         last_summarized_history_id: int,
         summarized_count: int,
     ) -> AiUserSummary:
-        """写入摘要并推进压缩水位线，同一用户只保留一行"""
+        """写入摘要并推进压缩水位线，同一用户只保留一行，唯一键冲突时转为更新"""
         existing = await self.get_by_user_id_async(db, user_id)
         if existing is None:
             record = AiUserSummary(
@@ -37,13 +51,25 @@ class AiUserSummaryMapper:
             )
             db.add(record)
         else:
-            existing.summary = summary
-            existing.last_summarized_history_id = last_summarized_history_id
-            existing.summarized_count = summarized_count
-            existing.updated_at = datetime.now()
+            self._apply_summary(
+                existing, summary, last_summarized_history_id, summarized_count
+            )
             record = existing
 
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # 跨进程并发首次插入撞唯一索引时回滚并改为更新已有行
+            await db.rollback()
+            existing = await self.get_by_user_id_async(db, user_id)
+            if existing is None:
+                raise
+            self._apply_summary(
+                existing, summary, last_summarized_history_id, summarized_count
+            )
+            record = existing
+            await db.commit()
+
         await db.refresh(record)
         return record
 

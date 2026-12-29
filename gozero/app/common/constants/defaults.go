@@ -103,6 +103,8 @@ const (
 	WebSocketWriteWait = 10 * time.Second
 	// WebSocket 已读回执数据库操作超时
 	WebSocketReadReceiptTimeout = 5 * time.Second
+	// 单连接已读回执与补发异步任务的并发上限，超出时丢弃当前帧防止堆积协程
+	WebSocketAsyncTaskLimit = 4
 )
 
 // ===== SSE 相关默认值 =====
@@ -173,6 +175,8 @@ const (
 	TASK_SPAN_PREFIX = "job:"
 	// 分布式锁被占用时等待重试的间隔
 	LOCK_WAIT_INTERVAL = 100 * time.Millisecond
+	// 手动触发任务等待分布式锁的最长时间
+	LOCK_TASK_MANUAL_WAIT_TIMEOUT = 30 * time.Second
 
 	// ===== 数据同步变更类型 =====
 

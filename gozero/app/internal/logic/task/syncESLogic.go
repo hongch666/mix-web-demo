@@ -39,6 +39,9 @@ var runSyncInBackground = func(l *SyncESLogic, task func()) {
 	utils.SafeGo(l.ZeroLogger, constants.SAFE_GO_SYNC_ES_DATA, task)
 }
 
+// publishTaskRunRecordFunc 任务执行记录投递函数，抽为变量便于单元测试捕获任务记录
+var publishTaskRunRecordFunc = mq.PublishTaskRunRecord
+
 // SyncES 处理手动触发同步 ES 任务接口请求，忽略请求体并在后台执行对账兜底同步后立即返回成功
 func (l *SyncESLogic) SyncES(_ *types.SyncESReq) (resp *types.SyncESResp, err error) {
 	l.Info(constants.TASK_SYNC_ES_STARTED_MESSAGE)
@@ -47,7 +50,14 @@ func (l *SyncESLogic) SyncES(_ *types.SyncESReq) (resp *types.SyncESResp, err er
 		startedAt := time.Now()
 		status := constants.RESULT_SUCCESS
 		errorMessage := ""
-		if syncErr := syncArticlesToESFunc(l.svcCtx.Context, l.svcCtx); syncErr != nil {
+		taskCtx := l.svcCtx.Context
+		if taskCtx == nil {
+			taskCtx = context.Background()
+		}
+		if syncErr := logic.RunWithTaskLock(taskCtx, l.svcCtx, constants.LOCK_TASK_ES_SYNC,
+			constants.LOCK_TASK_ES_SYNC_EXPIRE, logic.ManualTaskLockWaitTimeout, func() error {
+				return syncArticlesToESFunc(taskCtx, l.svcCtx)
+			}); syncErr != nil {
 			status = constants.RESULT_FAILURE
 			errorMessage = syncErr.Error()
 			l.Error(fmt.Sprintf("%s: %v", constants.TASK_SYNC_ES_FAILED_MESSAGE, syncErr))
@@ -66,7 +76,7 @@ func (l *SyncESLogic) SyncES(_ *types.SyncESReq) (resp *types.SyncESResp, err er
 			ErrorMessage: errorMessage,
 		}
 		if l.svcCtx != nil && l.svcCtx.InfrastructureContext != nil && l.svcCtx.RabbitMQPublisher != nil {
-			if publishErr := mq.PublishTaskRunRecord(l.svcCtx.RabbitMQPublisher, taskRecord); publishErr != nil {
+			if publishErr := publishTaskRunRecordFunc(l.svcCtx.RabbitMQPublisher, taskRecord); publishErr != nil {
 				l.Error(fmt.Sprintf(constants.TASK_RUN_RECORD_PUBLISH_FAILED, publishErr))
 			}
 		}

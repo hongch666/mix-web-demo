@@ -210,7 +210,7 @@ export class OAuth2Service {
   }
 
   /**
-   * 读取并删除 Redis 中的 state 记录（一次性消费），校验其有效性并解析出回跳路径
+   * 原子读取并删除 Redis 中的 state 记录（一次性消费），校验其有效性并解析出回跳路径
    */
   private async consumeState(state: string): Promise<OAuthStatePayload> {
     const redisClient = this.redisService.getClient();
@@ -221,12 +221,15 @@ export class OAuth2Service {
     }
 
     const stateKey: string = RedisKeys.OAUTH_STATE(this.provider.name, state);
-    const storedState: string | null = await redisClient.get(stateKey);
+    const storedState: string | null =
+      typeof redisClient.getdel === "function"
+        ? await redisClient.getdel(stateKey)
+        : ((await redisClient.eval(RedisKeys.GETDEL_SCRIPT, 1, stateKey)) as
+            | string
+            | null);
     if (!storedState) {
       throw BusinessException.unauthorized(Messages.GITHUB_STATE_EXPIRED);
     }
-
-    await redisClient.del(stateKey);
 
     try {
       return JSON.parse(storedState) as OAuthStatePayload;

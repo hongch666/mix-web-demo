@@ -1,11 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 jest.mock("uuid", () => ({ v4: () => "unit-test-lock" }));
-import { Defaults, RedisKeys } from "src/common/constants";
+import { Defaults, ErrorIds, Messages, RedisKeys } from "src/common/constants";
 import { TaskService } from "./task.service";
 
 /**
- * 构造 TaskService 测试实例，新增 OSS 清理与配置依赖均用桩替换
+ * 构造 CLS 服务替身，直接执行回调并记录调用次数
+ */
+function buildCls(): any {
+  return {
+    run: jest.fn(async (fn: () => Promise<unknown>): Promise<unknown> => fn()),
+  };
+}
+
+/**
+ * 构造 TaskService 测试实例，新增 CLS 依赖用桩替换
  */
 function buildService(
   api: any,
@@ -14,6 +23,7 @@ function buildService(
   config: any = { get: jest.fn().mockReturnValue(true) },
   amqp: any = { publish: jest.fn().mockResolvedValue(true) },
   repository: any = { insert: jest.fn().mockResolvedValue(undefined) },
+  cls: any = buildCls(),
 ): TaskService {
   return new TaskService(
     api,
@@ -23,6 +33,7 @@ function buildService(
     config,
     amqp,
     repository,
+    cls,
   );
 }
 
@@ -46,6 +57,20 @@ function buildRedis(acquired: boolean = true): any {
           return { acquired: true, released: true };
         },
       ),
+    acquireLock: jest
+      .fn()
+      .mockResolvedValue(acquired ? "unit-test-lock" : null),
+    withLockHeartbeat: jest
+      .fn()
+      .mockImplementation(
+        async (
+          _key: string,
+          _value: string,
+          _expire: number,
+          task: () => Promise<void>,
+        ): Promise<void> => task(),
+      ),
+    unlock: jest.fn().mockResolvedValue(true),
   };
 }
 
@@ -54,7 +79,17 @@ describe("TaskService", () => {
   it("API 日志清理锁竞争时跳过", async () => {
     const api = { cleanupOldLogs: jest.fn() };
     const redis = buildRedis(false);
-    await buildService(api, redis).cleanupOldApiLogs();
+    const cls = buildCls();
+    await buildService(
+      api,
+      redis,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      cls,
+    ).cleanupOldApiLogs();
+    expect(cls.run).toHaveBeenCalledTimes(1);
     expect(api.cleanupOldLogs).not.toHaveBeenCalled();
     expect(redis.runWithLock).toHaveBeenCalledWith(
       RedisKeys.LOCK_TASK_API_LOG_CLEANUP,
@@ -83,8 +118,24 @@ describe("TaskService", () => {
     const cleanup = { cleanup: jest.fn().mockResolvedValue(undefined) };
     const redis = buildRedis();
     const config = { get: jest.fn().mockReturnValue(true) };
-    await buildService({}, redis, cleanup, config).cleanupOssObjects();
+    const cls = buildCls();
+    await buildService(
+      {},
+      redis,
+      cleanup,
+      config,
+      undefined,
+      undefined,
+      cls,
+    ).cleanupOssObjects();
+    expect(cls.run).toHaveBeenCalledTimes(1);
     expect(cleanup.cleanup).toHaveBeenCalledWith(true);
+    expect(redis.runWithLock).toHaveBeenCalledWith(
+      RedisKeys.LOCK_TASK_OSS_CLEANUP,
+      Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
+      expect.any(Function),
+      expect.objectContaining({ wait: false, heartbeat: true }),
+    );
   });
 
   // 验证显式关闭 dry-run 后执行真实删除
@@ -106,12 +157,12 @@ describe("TaskService", () => {
       RedisKeys.LOCK_TASK_OSS_CLEANUP,
       Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
       expect.any(Function),
-      expect.objectContaining({ wait: false }),
+      expect.objectContaining({ wait: false, heartbeat: true }),
     );
   });
 
-  // 验证手动触发 API 日志清理通过 Redis 分布式锁串行并释放锁
-  it("手动触发 API 日志清理使用等待式 Redis 分布式锁", async () => {
+  // 验证手动触发 API 日志清理有限等待锁后在后台持锁执行并释放
+  it("手动触发 API 日志清理有限等待锁并后台执行", async () => {
     const api = { cleanupOldLogs: jest.fn().mockResolvedValue(1) };
     const redis = buildRedis();
     const service = buildService(api, redis);
@@ -119,20 +170,27 @@ describe("TaskService", () => {
     await service.triggerApiLogCleanup();
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(api.cleanupOldLogs).toHaveBeenCalled();
-    expect(redis.runWithLock).toHaveBeenCalledWith(
+    expect(redis.acquireLock).toHaveBeenCalledWith(
       RedisKeys.LOCK_TASK_API_LOG_CLEANUP,
       Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
-      expect.any(Function),
-      expect.objectContaining({
-        wait: true,
-        retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
-      }),
+      Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+      Defaults.LOCK_TASK_WAIT_MAX_MS,
     );
+    expect(redis.withLockHeartbeat).toHaveBeenCalledWith(
+      RedisKeys.LOCK_TASK_API_LOG_CLEANUP,
+      "unit-test-lock",
+      Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
+      expect.any(Function),
+    );
+    expect(redis.unlock).toHaveBeenCalledWith(
+      RedisKeys.LOCK_TASK_API_LOG_CLEANUP,
+      "unit-test-lock",
+    );
+    expect(api.cleanupOldLogs).toHaveBeenCalled();
   });
 
-  // 验证手动触发 OSS 清理通过 Redis 分布式锁串行并释放锁
-  it("手动触发 OSS 清理使用等待式 Redis 分布式锁", async () => {
+  // 验证手动触发 OSS 清理有限等待锁并带心跳续期后台执行
+  it("手动触发 OSS 清理有限等待锁并心跳续期", async () => {
     const cleanup = { cleanup: jest.fn().mockResolvedValue(undefined) };
     const redis = buildRedis();
     const service = buildService({}, redis, cleanup);
@@ -140,16 +198,42 @@ describe("TaskService", () => {
     await service.triggerOssCleanup();
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(cleanup.cleanup).toHaveBeenCalledWith(true);
-    expect(redis.runWithLock).toHaveBeenCalledWith(
+    expect(redis.acquireLock).toHaveBeenCalledWith(
       RedisKeys.LOCK_TASK_OSS_CLEANUP,
       Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
-      expect.any(Function),
-      expect.objectContaining({
-        wait: true,
-        retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
-      }),
+      Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+      Defaults.LOCK_TASK_WAIT_MAX_MS,
     );
+    expect(redis.withLockHeartbeat).toHaveBeenCalledWith(
+      RedisKeys.LOCK_TASK_OSS_CLEANUP,
+      "unit-test-lock",
+      Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
+      expect.any(Function),
+    );
+    expect(redis.unlock).toHaveBeenCalledWith(
+      RedisKeys.LOCK_TASK_OSS_CLEANUP,
+      "unit-test-lock",
+    );
+    expect(cleanup.cleanup).toHaveBeenCalledWith(true);
+  });
+
+  // 手动触发等待锁超时抛明确 409 忙碌异常，不留下后台轮询
+  it("手动触发等待锁超时抛出 409 忙碌异常", async () => {
+    const redis = buildRedis(false);
+    const service = buildService({}, redis);
+
+    for (const trigger of [
+      service.triggerApiLogCleanup(),
+      service.triggerOssCleanup(),
+    ]) {
+      await expect(trigger).rejects.toMatchObject({
+        status: 409,
+        message: Messages.TASK_BUSY,
+        error: ErrorIds.TASK_BUSY,
+      });
+    }
+    expect(redis.withLockHeartbeat).not.toHaveBeenCalled();
+    expect(redis.unlock).not.toHaveBeenCalled();
   });
 
   // 验证手动触发清理后投递的任务执行记录包含正确任务名、触发方式与结果
@@ -255,6 +339,7 @@ describe("TaskService", () => {
       { get: jest.fn() } as any,
       { publish: jest.fn() } as any,
       repository as any,
+      buildCls(),
     );
 
     await expect(
@@ -274,6 +359,31 @@ describe("TaskService", () => {
     ).resolves.toBeUndefined();
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining("mysql down"),
+    );
+  });
+
+  // 手动任务后台解锁失败时只记录错误日志，不产生未处理异常
+  it("手动任务后台解锁失败时只记录日志", async () => {
+    const redis = buildRedis();
+    redis.unlock.mockRejectedValueOnce(new Error("redis down"));
+    const logger = { info: jest.fn(), error: jest.fn(), warning: jest.fn() };
+    const service = buildService(
+      { cleanupOldLogs: jest.fn().mockResolvedValue(0) },
+      redis,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
+    (service as unknown as { logger: any }).logger = logger;
+
+    await service.triggerApiLogCleanup();
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("redis down"),
     );
   });
 });

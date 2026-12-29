@@ -3,6 +3,7 @@ import contextlib
 import html
 import os
 import re
+import uuid
 from collections.abc import Awaitable, Callable
 from functools import lru_cache
 from typing import Optional
@@ -242,8 +243,10 @@ class ReferenceContentExtractor:
                 )
             )
 
-            # PDF 下载复用生命周期内的共享外部抓取客户端
-            temp_pdf_path = Defaults.TEMP_PDF_PATH_TEMPLATE.format(hash(pdf_url))
+            # PDF 下载复用生命周期内的共享外部抓取客户端，路径附加 uuid4 避免同 URL 并发写删冲突
+            temp_pdf_path = Defaults.TEMP_PDF_PATH_TEMPLATE.format(
+                hash(pdf_url), uuid.uuid4().hex
+            )
             shared_client = get_shared_http_client()
             if shared_client is None:
                 Logger.warning(

@@ -4,9 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -113,7 +113,7 @@ public class SyncOutboxServiceImpl implements SyncOutboxService {
     private Mono<Void> publishGroup(String target, List<SyncEventOutbox> rows) {
         Map<Long, String> payloads = rows.stream().collect(
             Collectors.toMap(SyncEventOutbox::getId, SyncEventOutbox::getPayload));
-        Map<Long, String> confirmed = new HashMap<>();
+        Map<Long, String> confirmed = new ConcurrentHashMap<>();
         return Mono.defer(() -> rabbitMQ.sendJsonBatch(QUEUES.get(target), payloads)
             .timeout(Duration.ofSeconds(15))
             .doOnNext(result -> confirmed.put(Long.valueOf(result.getOutboundMessage().getProperties().getMessageId()),

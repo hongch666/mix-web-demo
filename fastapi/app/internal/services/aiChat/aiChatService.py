@@ -1,3 +1,4 @@
+import asyncio
 from functools import lru_cache
 from typing import Any
 
@@ -26,10 +27,11 @@ class AiChatService:
         ]
 
     async def get_model_metadata(self) -> list[AiChatModelMetadata]:
-        configs = [
-            config for config in await self._registry.configs() if config.enabled
-        ]
-        users = {user["id"]: user for user in await self._spring_client.get_ai_users()}
+        config_rows, ai_users = await asyncio.gather(
+            self._registry.configs(), self._spring_client.get_ai_users()
+        )
+        configs = [config for config in config_rows if config.enabled]
+        users = {user["id"]: user for user in ai_users}
         return [
             AiChatModelMetadata(
                 service_key=config.service_key,

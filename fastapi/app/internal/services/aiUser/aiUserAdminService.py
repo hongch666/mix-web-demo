@@ -1,3 +1,4 @@
+import asyncio
 from functools import lru_cache
 from typing import Literal
 
@@ -39,9 +40,12 @@ class AiUserAdminService:
         page: int,
         size: int,
     ) -> AiUserPage:
-        configs = {row.user_id: row for row in await self._mapper.list_all(db)}
+        config_rows, users = await asyncio.gather(
+            self._mapper.list_all(db), self._spring.get_ai_users()
+        )
+        configs = {row.user_id: row for row in config_rows}
         items = []
-        for user in await self._spring.get_ai_users():
+        for user in users:
             user_id = user["id"]
             config = configs.get(user_id)
             if configured is not None and configured != (config is not None):

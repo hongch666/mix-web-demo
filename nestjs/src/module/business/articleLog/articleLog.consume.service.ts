@@ -2,6 +2,7 @@ import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import { Injectable, OnApplicationShutdown } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { trace } from "@opentelemetry/api";
+import { ClsService } from "nestjs-cls";
 import { Defaults, Messages } from "src/common/constants";
 import { BatchBuffer } from "src/common/utils";
 import { LoggerService } from "src/module/common/logger";
@@ -27,6 +28,7 @@ export class LogConsumerService implements OnApplicationShutdown {
   constructor(
     private readonly articleLogService: ArticleLogService,
     private readonly logger: LoggerService,
+    private readonly clsService: ClsService,
   ) {
     this.batchBuffer = new BatchBuffer<CreateArticleLogDto>(
       "ArticleLog",
@@ -48,19 +50,21 @@ export class LogConsumerService implements OnApplicationShutdown {
    */
   @Interval(Defaults.LOG_BATCH_FLUSH_INTERVAL_MS)
   async flushPendingLogs(): Promise<void> {
-    // 定时 flush 没有请求入口，手动开启一段根 span，让批次日志关联到本次执行
-    await trace
-      .getTracer(Defaults.OTEL_TRACER_NAME)
-      .startActiveSpan("job:article-log-flush", async (span) => {
-        try {
-          await this.batchBuffer.flush();
-        } catch (error: unknown) {
-          span.recordException(error as Error);
-          throw error;
-        } finally {
-          span.end();
-        }
-      });
+    // 定时 flush 没有请求入口，手动开启 CLS 上下文与根 span，让批次日志关联到本次执行
+    await this.clsService.run(async () => {
+      await trace
+        .getTracer(Defaults.OTEL_TRACER_NAME)
+        .startActiveSpan("job:article-log-flush", async (span) => {
+          try {
+            await this.batchBuffer.flush();
+          } catch (error: unknown) {
+            span.recordException(error as Error);
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
+    });
   }
 
   /**
@@ -77,16 +81,18 @@ export class LogConsumerService implements OnApplicationShutdown {
     queue: Defaults.RABBITMQ_ARTICLE_LOG_QUEUE,
   })
   async handleArticleLog(msg: unknown): Promise<void> {
-    // MQ 消费没有请求上下文，手动开启一段根 span，让消费日志关联到本次处理
-    await trace
-      .getTracer(Defaults.OTEL_TRACER_NAME)
-      .startActiveSpan("mq:article-log-consume", async (span) => {
-        try {
-          await this.processArticleLog(msg);
-        } finally {
-          span.end();
-        }
-      });
+    // MQ 消费没有请求上下文，手动开启 CLS 上下文与根 span，让消费日志关联到本次处理
+    await this.clsService.run(async () => {
+      await trace
+        .getTracer(Defaults.OTEL_TRACER_NAME)
+        .startActiveSpan("mq:article-log-consume", async (span) => {
+          try {
+            await this.processArticleLog(msg);
+          } finally {
+            span.end();
+          }
+        });
+    });
   }
 
   /**

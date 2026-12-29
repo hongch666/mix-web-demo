@@ -380,4 +380,96 @@ describe("OssObjectService 清理", () => {
 
     expect(oss.deleteObjects).not.toHaveBeenCalled();
   });
+
+  // 独立引用来源并行查询，且保留来源与失败计数的对应关系
+  it("两个引用来源并行查询且失败计数按来源累加", async () => {
+    const { service, springClient, fastapiClient } = buildCleanupService();
+    const order: string[] = [];
+    let releaseSpring!: (value: { data: string[] }) => void;
+    let releaseWordcloud!: (value: { data: string | null }) => void;
+    springClient.listOssReferenceUrls.mockImplementationOnce(
+      (): Promise<{ data: string[] }> =>
+        new Promise((resolve): void => {
+          order.push("spring");
+          releaseSpring = resolve;
+        }),
+    );
+    fastapiClient.getWordcloudUrl.mockImplementationOnce(
+      (): Promise<{ data: string | null }> =>
+        new Promise((resolve): void => {
+          order.push("wordcloud");
+          releaseWordcloud = resolve;
+        }),
+    );
+    const onFailure = jest.fn();
+    const collect = (
+      service as unknown as {
+        collectUsedKeys: (onFail: () => void) => Promise<Set<string>>;
+      }
+    ).collectUsedKeys(onFailure);
+
+    expect(order).toEqual(["spring", "wordcloud"]);
+    releaseSpring({ data: [PREFIX + "pic/avatar.png"] });
+    releaseWordcloud({ data: PREFIX + "pic/wordcloud.png" });
+    const usedKeys = await collect;
+
+    expect(usedKeys).toEqual(new Set(["pic/avatar.png", "pic/wordcloud.png"]));
+    expect(onFailure).not.toHaveBeenCalled();
+
+    // 仅词云来源失败时，失败计数累加一次且仍保留 Spring 来源的 key
+    springClient.listOssReferenceUrls.mockResolvedValueOnce({
+      data: [PREFIX + "pic/avatar.png"],
+    });
+    fastapiClient.getWordcloudUrl.mockRejectedValueOnce(
+      new Error("fastapi down"),
+    );
+    const partialKeys = await (
+      service as unknown as {
+        collectUsedKeys: (onFail: () => void) => Promise<Set<string>>;
+      }
+    ).collectUsedKeys(onFailure);
+    expect(partialKeys).toEqual(new Set(["pic/avatar.png"]));
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  // 逐 key 删除按有界并发执行，准确统计成功与失败并输出含 key 的错误日志
+  it("逐 key 删除按有界并发执行并准确统计成功失败", async () => {
+    const keys = Array.from({ length: 9 }, (_, i) => `pic/stale-${i}.png`);
+    const { service, oss, repository } = buildCleanupService({
+      staleKeys: keys,
+    });
+    let active = 0;
+    let maxActive = 0;
+    oss.deleteObjects.mockImplementation(
+      async (batch: string[]): Promise<number> => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise<void>((resolve): void => {
+          setImmediate(resolve);
+        });
+        active -= 1;
+        if (batch[0] === "pic/stale-3.png") {
+          throw new Error("delete rejected");
+        }
+        return 1;
+      },
+    );
+    const logger = {
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+    };
+    (service as unknown as { logger: unknown }).logger = logger;
+
+    const result = await service.cleanup(false);
+
+    expect(maxActive).toBeLessThanOrEqual(4);
+    expect(maxActive).toBeGreaterThan(1);
+    expect(result.deleted).toBe(8);
+    expect(result.failed).toBe(1);
+    expect(repository.delete).toHaveBeenCalledTimes(8);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("pic/stale-3.png: delete rejected"),
+    );
+  });
 });

@@ -151,24 +151,30 @@ export class RedisService {
   }
 
   /**
-   * 阻塞等待获取分布式锁，锁被占用时按固定间隔重试，Redis 未配置时返回 null
+   * 阻塞等待获取分布式锁，锁被占用时按固定间隔重试，超过最大等待时间时返回 null
    * @param lockKey 锁的 Redis key
    * @param expireSeconds 锁的过期时间（秒）
    * @param retryIntervalMs 锁被占用时的重试间隔（毫秒）
-   * @returns 锁的唯一标识，Redis 未配置时返回 null
+   * @param maxWaitMs 最大等待毫秒数，缺省时不限制等待时长以兼容旧调用
+   * @returns 锁的唯一标识，未配置 Redis 或等待超时返回 null
    */
   async acquireLock(
     lockKey: string,
     expireSeconds: number,
     retryIntervalMs: number = Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+    maxWaitMs?: number,
   ): Promise<string | null> {
     if (!this.redis) {
       return null;
     }
+    const startedAt: number = Date.now();
     while (true) {
       const lockValue = await this.tryLock(lockKey, expireSeconds);
       if (lockValue !== null) {
         return lockValue;
+      }
+      if (maxWaitMs !== undefined && Date.now() - startedAt >= maxWaitMs) {
+        return null;
       }
       await new Promise<void>((resolve): void => {
         setTimeout(resolve, retryIntervalMs);
@@ -177,11 +183,70 @@ export class RedisService {
   }
 
   /**
+   * 原子续期分布式锁，仅锁持有者可延长过期时间
+   * @param lockKey 锁的 Redis key
+   * @param lockValue 锁的唯一标识
+   * @param expireSeconds 续期后的过期时间（秒）
+   * @returns 是否续期成功
+   */
+  async extendLock(
+    lockKey: string,
+    lockValue: string,
+    expireSeconds: number,
+  ): Promise<boolean> {
+    if (!this.redis) {
+      return false;
+    }
+    const result = await this.redis.eval(
+      RedisKeys.EXTEND_LOCK_SCRIPT,
+      1,
+      lockKey,
+      lockValue,
+      expireSeconds,
+    );
+    return result === 1;
+  }
+
+  /**
+   * 在持有分布式锁期间启动心跳续期，任务结束后清理定时器
+   * @param lockKey 锁的 Redis key
+   * @param lockValue 锁的唯一标识
+   * @param expireSeconds 锁的过期时间（秒）
+   * @param task 持锁执行的任务
+   * @param heartbeatIntervalMs 心跳间隔（毫秒），缺省为锁 TTL 的三分之一
+   * @returns 任务返回值
+   */
+  async withLockHeartbeat<T>(
+    lockKey: string,
+    lockValue: string,
+    expireSeconds: number,
+    task: () => Promise<T>,
+    heartbeatIntervalMs: number = Math.max(
+      1000,
+      Math.floor((expireSeconds * 1000) / 3),
+    ),
+  ): Promise<T> {
+    const timer = setInterval((): void => {
+      void this.extendLock(lockKey, lockValue, expireSeconds).catch(
+        (): void => {
+          // 续期失败不中断任务，下一次心跳或 unlock 阶段再校验持有权
+        },
+      );
+    }, heartbeatIntervalMs);
+    timer.unref?.();
+    try {
+      return await task();
+    } finally {
+      clearInterval(timer);
+    }
+  }
+
+  /**
    * 在分布式锁保护下执行任务：wait 为 true 时等待前一个持有者释放，为 false 时获取失败直接跳过
    * @param lockKey 锁的 Redis key
    * @param expireSeconds 锁的过期时间（秒）
    * @param task 拿到锁后执行的任务
-   * @param options 是否等待、重试间隔与阶段回调
+   * @param options 是否等待、重试间隔、超时上限、心跳续期与阶段回调
    * @returns 是否获取锁并执行任务以及锁释放结果
    */
   async runWithLock(
@@ -195,6 +260,7 @@ export class RedisService {
           lockKey,
           expireSeconds,
           options.retryIntervalMs ?? Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+          options.maxWaitMs,
         )
       : await this.tryLock(lockKey, expireSeconds);
     if (lockValue === null) {
@@ -205,7 +271,17 @@ export class RedisService {
     options.onLocked?.();
     let released: boolean | null = null;
     try {
-      await task();
+      if (options.heartbeat) {
+        await this.withLockHeartbeat(
+          lockKey,
+          lockValue,
+          expireSeconds,
+          task,
+          options.heartbeatIntervalMs,
+        );
+      } else {
+        await task();
+      }
     } finally {
       released = await this.unlock(lockKey, lockValue);
       options.onReleased?.(released);

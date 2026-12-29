@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"app/common/cache"
 	commonclient "app/common/client"
@@ -283,6 +284,7 @@ type searchModelStub struct {
 	byIDArticles []searchmodel.ArticleES
 	byIDErr      error
 	requestedIDs []int64
+	fillStats    func(context.Context, []searchmodel.ArticleES, []int64)
 }
 
 func (s *searchModelStub) SearchArticle(
@@ -307,12 +309,20 @@ func (s *searchModelStub) GetArticlesByIDs(
 	return s.byIDArticles, s.byIDErr
 }
 
+func (s *searchModelStub) FillArticleStats(ctx context.Context, articles []searchmodel.ArticleES, articleIDs []int64) {
+	if s.fillStats != nil {
+		s.fillStats(ctx, articles, articleIDs)
+	}
+}
+
 type fastapiClientStub struct {
-	script    searchmodel.SearchScript
-	weights   searchmodel.SearchWeights
-	paramMap  searchmodel.ScriptParamMapping
-	scriptErr error
-	graphData any
+	script        searchmodel.SearchScript
+	weights       searchmodel.SearchWeights
+	paramMap      searchmodel.ScriptParamMapping
+	scriptErr     error
+	graphData     any
+	enhanceVector func(context.Context, *fastapiClient.VectorEnhanceRequest) (commonclient.Result, error)
+	enhanceGraph  func(context.Context, *fastapiClient.GraphEnhanceRequest) (commonclient.Result, error)
 }
 
 func (s *fastapiClientStub) GetSearchScript(context.Context) (searchmodel.SearchScript, error) {
@@ -327,11 +337,17 @@ func (s *fastapiClientStub) GetSearchScriptParams(context.Context) (searchmodel.
 	return s.paramMap, nil
 }
 
-func (s *fastapiClientStub) EnhanceGraph(context.Context, *fastapiClient.GraphEnhanceRequest) (commonclient.Result, error) {
+func (s *fastapiClientStub) EnhanceGraph(ctx context.Context, req *fastapiClient.GraphEnhanceRequest) (commonclient.Result, error) {
+	if s.enhanceGraph != nil {
+		return s.enhanceGraph(ctx, req)
+	}
 	return commonclient.Result{Data: s.graphData}, nil
 }
 
-func (s *fastapiClientStub) EnhanceVector(context.Context, *fastapiClient.VectorEnhanceRequest) (commonclient.Result, error) {
+func (s *fastapiClientStub) EnhanceVector(ctx context.Context, req *fastapiClient.VectorEnhanceRequest) (commonclient.Result, error) {
+	if s.enhanceVector != nil {
+		return s.enhanceVector(ctx, req)
+	}
 	return commonclient.Result{}, nil
 }
 
@@ -357,5 +373,79 @@ func newSearchLogicForTest(
 	}
 	return logic, func() {
 		_ = logger.Close()
+	}
+}
+
+// TestSearchArticlesRunsStatsVectorAndGraphConcurrentlyWithPassedCtx 校验统计回填、向量与图谱增强三路并发且透传 search 的 ctx
+func TestSearchArticlesRunsStatsVectorAndGraphConcurrentlyWithPassedCtx(t *testing.T) {
+	type ctxKey struct{}
+	requestCtx := context.WithValue(context.Background(), keys.UserIDKey, int64(7))
+	requestCtx = context.WithValue(requestCtx, ctxKey{}, "trace-marker")
+
+	arrived := make(chan string, 3)
+	release := make(chan struct{})
+	checkCtx := func(ctx context.Context, name string) {
+		t.Helper()
+		if ctx.Value(ctxKey{}) != "trace-marker" {
+			t.Errorf("%s 未透传 search 的 ctx", name)
+		}
+		arrived <- name
+		<-release
+	}
+
+	model := &searchModelStub{
+		articles: []searchmodel.ArticleES{{ID: 1, ESScore: 3, Tags: "go"}},
+		total:    1,
+		fillStats: func(ctx context.Context, articles []searchmodel.ArticleES, articleIDs []int64) {
+			checkCtx(ctx, "stats")
+			if len(articleIDs) != 1 || articleIDs[0] != 1 {
+				t.Errorf("统计回填文章 ID 不正确: %v", articleIDs)
+			}
+			articles[0].Views = 99
+		},
+	}
+	client := &fastapiClientStub{
+		script:   searchmodel.SearchScript{EsScript: "return 1"},
+		weights:  searchmodel.SearchWeights{ESScoreWeight: 1, VectorScoreWeight: 0.3, GraphScoreWeight: 0.3, HybridMinESWeight: 0.1},
+		paramMap: searchmodel.ScriptParamMapping{"es_score_weight": "esWeight"},
+		enhanceVector: func(ctx context.Context, _ *fastapiClient.VectorEnhanceRequest) (commonclient.Result, error) {
+			checkCtx(ctx, "vector")
+			return commonclient.Result{Data: map[string]any{
+				"items": []any{map[string]any{"article_id": 1, "vector_score": 0.9}},
+			}}, nil
+		},
+		enhanceGraph: func(ctx context.Context, _ *fastapiClient.GraphEnhanceRequest) (commonclient.Result, error) {
+			checkCtx(ctx, "graph")
+			return commonclient.Result{}, nil
+		},
+	}
+	logic, cleanup := newSearchLogicForTest(t, model, client)
+	defer cleanup()
+	logic.ctx = requestCtx
+
+	type result struct {
+		resp *types.SearchArticlesResp
+		err  error
+	}
+	done := make(chan result, 1)
+	keyword := "mysql"
+	mode := "hybrid"
+	go func() {
+		resp, err := logic.SearchArticles(&types.SearchArticlesReq{Page: 1, Size: 10, Keyword: &keyword, Mode: &mode})
+		done <- result{resp: resp, err: err}
+	}()
+
+	for i := 0; i < 3; i++ {
+		select {
+		case <-arrived:
+		case <-time.After(time.Second):
+			close(release)
+			t.Fatalf("统计回填、向量与图谱增强未并发执行，已到达 %d 路", i)
+		}
+	}
+	close(release)
+	got := <-done
+	if got.err != nil || len(got.resp.List) != 1 || got.resp.List[0].Views != 99 {
+		t.Fatalf("并发增强结果不正确: %+v, %v", got.resp, got.err)
 	}
 }

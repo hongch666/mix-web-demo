@@ -111,10 +111,10 @@ func (hub *SSEHubManager) CloseAll() {
 		}
 	}
 	done := make(chan struct{})
-	go func() {
+	utils.SafeGo(hub.ZeroLogger, "sse-close-wait", func() {
+		defer close(done)
 		hub.active.Wait()
-		close(done)
-	}()
+	})
 	timer := time.NewTimer(constants.RealtimeConnectionCloseWaitTimeout)
 	defer timer.Stop()
 	select {

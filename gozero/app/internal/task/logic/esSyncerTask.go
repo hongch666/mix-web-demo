@@ -13,7 +13,6 @@ import (
 
 	"app/common/client"
 	"app/common/constants"
-	commonredis "app/common/redis"
 	"app/common/utils"
 	"app/internal/client/springClient"
 	"app/internal/svc"
@@ -68,37 +67,13 @@ func toESDatePtr(raw string) *string {
 	return &formatted
 }
 
-// runESManualSync 使用 Redis 分布式锁串行执行手动触发 ES 同步，锁被占用时等待前一个同步完成
+// runESManualSync 使用 Redis 分布式锁串行执行手动触发 ES 同步，锁等待有上限
 func runESManualSync(ctx context.Context, svcCtx *svc.ServiceContext, task func() error) error {
-	if svcCtx.RedisClient == nil {
+	if svcCtx.InfrastructureContext == nil || svcCtx.RedisClient == nil {
 		return task()
 	}
-	var logger *utils.ZeroLogger
-	if svcCtx.Logger != nil {
-		logger = svcCtx.Logger.WithContext(ctx)
-	}
-	lock := commonredis.NewDistributedLock(svcCtx.RedisClient)
-	lockKey := constants.LOCK_TASK_ES_SYNC
-	lockValue, err := lock.Lock(ctx, lockKey, constants.LOCK_TASK_ES_SYNC_EXPIRE)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		released, unlockErr := lock.Unlock(context.WithoutCancel(ctx), lockKey, lockValue)
-		if logger == nil {
-			return
-		}
-		if unlockErr != nil {
-			logger.Error(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_ERROR, unlockErr))
-			return
-		}
-		if released {
-			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_SUCCESS, lockKey))
-		} else {
-			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_FAIL, lockKey))
-		}
-	}()
-	return task()
+	return RunWithTaskLock(ctx, svcCtx, constants.LOCK_TASK_ES_SYNC, constants.LOCK_TASK_ES_SYNC_EXPIRE,
+		ManualTaskLockWaitTimeout, task)
 }
 
 // SyncArticlesToES 增量同步文章到 ElasticSearch，定时任务调用方已通过外层分布式锁保证互斥
@@ -276,9 +251,11 @@ func buildArticleESBatchFromRemote(
 	}
 
 	var userResult, subCategoryResult client.Result
-	var userErr, subCategoryErr error
+	var stats springClient.ArticleStats
+	var userErr, subCategoryErr, statsErr error
 	var getUserCalled, getSubCategoryCalled bool
 
+	// 用户信息、子分类信息与文章统计三路独立查询并发执行，一级分类依赖子分类结果必须保持串行
 	_ = mr.Finish(
 		func() error {
 			if len(missingUserIDs) > 0 {
@@ -292,6 +269,10 @@ func buildArticleESBatchFromRemote(
 				getSubCategoryCalled = true
 				subCategoryResult, subCategoryErr = springCli.GetSubCategoriesByIDs(ctx, missingSubCategoryIDs)
 			}
+			return nil
+		},
+		func() error {
+			stats, statsErr = springCli.FetchArticleStats(ctx, articleIDs, userIDs)
 			return nil
 		},
 	)
@@ -355,8 +336,7 @@ func buildArticleESBatchFromRemote(
 		}
 	}
 
-	// 一次查询评论评分、点赞数、收藏数与粉丝数，解析失败必须报错退出：静默降级会把 0 写进 ES，让搜索列表的统计与评分长期为 0
-	stats, statsErr := springCli.FetchArticleStats(ctx, articleIDs, userIDs)
+	// 评论评分、点赞数、收藏数与粉丝数查询失败必须报错退出：静默降级会把 0 写进 ES，让搜索列表的统计与评分长期为 0
 	if statsErr != nil {
 		return nil, logAndWrapError(logger, constants.ARTICLE_STATS_QUERY_ERROR, statsErr)
 	}
@@ -578,17 +558,17 @@ func syncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, chang
 	return nil
 }
 
-// markDeletedArticleIDs 在当前服务的 Redis DB 中写入文章删除墓碑
+// markDeletedArticleIDs 通过 Redis pipeline 批量写入文章删除墓碑并保留原 TTL
 func markDeletedArticleIDs(ctx context.Context, svcCtx *svc.ServiceContext, ids []int64) {
 	if svcCtx.RedisClient == nil || len(ids) == 0 {
 		return
 	}
+	pipe := svcCtx.RedisClient.Pipeline()
 	for _, id := range ids {
-		if err := svcCtx.RedisClient.Set(ctx, constants.ArticleDeletedKey(id), "1", articleDeletedTombstoneTTL).Err(); err != nil {
-			if svcCtx.Logger != nil {
-				svcCtx.Logger.Warningf("写入文章删除墓碑失败，articleId=%d: %v", id, err)
-			}
-		}
+		pipe.Set(ctx, constants.ArticleDeletedKey(id), "1", articleDeletedTombstoneTTL)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && svcCtx.Logger != nil {
+		svcCtx.Logger.Warningf(constants.ARTICLE_DELETED_TOMBSTONE_WRITE_FAIL, ids, err)
 	}
 }
 

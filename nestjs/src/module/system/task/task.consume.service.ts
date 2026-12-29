@@ -1,6 +1,7 @@
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import { Injectable } from "@nestjs/common";
 import { trace } from "@opentelemetry/api";
+import { ClsService } from "nestjs-cls";
 import { Defaults, Messages } from "src/common/constants";
 import { LoggerService } from "src/module/common/logger";
 import { TaskService } from "./task.service";
@@ -26,6 +27,7 @@ export class TaskConsumerService {
   constructor(
     private readonly taskService: TaskService,
     private readonly logger: LoggerService,
+    private readonly clsService: ClsService,
   ) {}
 
   /**
@@ -35,15 +37,17 @@ export class TaskConsumerService {
     queue: Defaults.RABBITMQ_TASK_RUN_RECORD_QUEUE,
   })
   async handleTaskMessage(msg: unknown): Promise<void> {
-    await trace
-      .getTracer(Defaults.OTEL_TRACER_NAME)
-      .startActiveSpan("mq:task-consume", async (span) => {
-        try {
-          await this.processMessage(msg);
-        } finally {
-          span.end();
-        }
-      });
+    await this.clsService.run(async () => {
+      await trace
+        .getTracer(Defaults.OTEL_TRACER_NAME)
+        .startActiveSpan("mq:task-consume", async (span) => {
+          try {
+            await this.processMessage(msg);
+          } finally {
+            span.end();
+          }
+        });
+    });
   }
 
   /**

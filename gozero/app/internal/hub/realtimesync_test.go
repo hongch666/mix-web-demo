@@ -309,3 +309,117 @@ func TestSyncServiceErrorAndDoneBranches(t *testing.T) {
 		t.Fatalf("SSE 完成帧不正确: %+v", sseDone)
 	}
 }
+
+// TestSyncServiceRunsIndependentQueriesConcurrently 用屏障验证初始四路与补发三路查询通过 mr.Finish 并发执行
+func TestSyncServiceRunsIndependentQueriesConcurrently(t *testing.T) {
+	arrived := make(chan string, 4)
+	release := make(chan struct{})
+
+	chat := &syncChatModelBarrier{
+		arrived: arrived,
+		release: release,
+	}
+	notifications := &syncNotificationModelBarrier{
+		arrived: arrived,
+		release: release,
+	}
+	service := NewSyncService(chat, notifications)
+
+	runWithBarrier := func(t *testing.T, want int, invoke func() error) {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- invoke() }()
+		for i := 0; i < want; i++ {
+			select {
+			case <-arrived:
+			case <-time.After(time.Second):
+				close(release)
+				t.Fatalf("独立查询未并发到达屏障，期望 %d 路，实际 %d 路", want, i)
+			}
+		}
+		close(release)
+		if err := <-done; err != nil {
+			t.Fatalf("并发查询失败: %v", err)
+		}
+	}
+
+	t.Run("初始状态四路并发", func(t *testing.T) {
+		runWithBarrier(t, 4, func() error {
+			state, err := service.InitialState(context.Background(), 7)
+			if err == nil && (state.ChatSeq != 10 || state.NotificationSeq != 4 || state.NotificationUnread != 3) {
+				t.Errorf("初始状态不正确: %+v", state)
+			}
+			return err
+		})
+	})
+
+	arrived = make(chan string, 3)
+	release = make(chan struct{})
+	chat.arrived, chat.release = arrived, release
+	notifications.arrived, notifications.release = arrived, release
+	t.Run("补发三路并发", func(t *testing.T) {
+		runWithBarrier(t, 3, func() error {
+			result, err := service.Sync(context.Background(), 7, 1, 2, 10)
+			if err == nil && (result.NextChatSeq != 1 || result.NextNotificationSeq != 2) {
+				t.Errorf("补发游标不正确: %+v", result)
+			}
+			return err
+		})
+	})
+}
+
+// syncChatModelBarrier 在每次查询到达时通知屏障并等待统一放行
+type syncChatModelBarrier struct {
+	SyncChatModel
+	arrived chan string
+	release chan struct{}
+}
+
+// GetChatSequence 通知到达屏障后返回预置游标
+func (m *syncChatModelBarrier) GetChatSequence(context.Context, int64) (uint64, error) {
+	m.arrived <- "chat-seq"
+	<-m.release
+	return 10, nil
+}
+
+// GetAllUnreadCounts 通知到达屏障后返回预置未读映射
+func (m *syncChatModelBarrier) GetAllUnreadCounts(context.Context, int64) (map[int64]int64, error) {
+	m.arrived <- "chat-unread"
+	<-m.release
+	return map[int64]int64{5: 2}, nil
+}
+
+// GetMessagesAfterSeq 通知到达屏障后返回空补发页
+func (m *syncChatModelBarrier) GetMessagesAfterSeq(context.Context, int64, uint64, int) ([]*chatMessages.ChatMessages, bool, error) {
+	m.arrived <- "chat-messages"
+	<-m.release
+	return nil, false, nil
+}
+
+// syncNotificationModelBarrier 在每次通知查询到达时通知屏障并等待统一放行
+type syncNotificationModelBarrier struct {
+	SyncNotificationModel
+	arrived chan string
+	release chan struct{}
+}
+
+// GetSequence 通知到达屏障后返回预置游标
+func (m *syncNotificationModelBarrier) GetSequence(context.Context, int64) (uint64, error) {
+	m.arrived <- "notice-seq"
+	<-m.release
+	return 4, nil
+}
+
+// UnreadCount 通知到达屏障后返回预置未读数
+func (m *syncNotificationModelBarrier) UnreadCount(context.Context, int64) (int64, error) {
+	m.arrived <- "notice-unread"
+	<-m.release
+	return 3, nil
+}
+
+// GetAfterSequence 通知到达屏障后返回空补发页
+func (m *syncNotificationModelBarrier) GetAfterSequence(context.Context, int64, uint64, int) ([]*userNotifications.UserNotifications, bool, error) {
+	m.arrived <- "notice-rows"
+	<-m.release
+	return nil, false, nil
+}

@@ -246,6 +246,7 @@ public class CacheUtil {
      */
     private <V> Mono<V> deserialize(String json, Class<V> valueType, String redisKey) {
         return Mono.fromCallable(() -> objectMapper.readValue(json, valueType))
+            .subscribeOn(Schedulers.boundedElastic())
             .onErrorResume(error -> clearInvalidRedisValue(redisKey, error));
     }
 
@@ -254,6 +255,7 @@ public class CacheUtil {
      */
     private <V> Mono<V> deserialize(String json, TypeReference<V> valueType, String redisKey) {
         return Mono.fromCallable(() -> objectMapper.readValue(json, valueType))
+            .subscribeOn(Schedulers.boundedElastic())
             .onErrorResume(error -> clearInvalidRedisValue(redisKey, error));
     }
 
@@ -278,6 +280,7 @@ public class CacheUtil {
      */
     private Mono<Void> writeToRedis(String redisKey, Object value, long ttlSeconds) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(value))
+            .subscribeOn(Schedulers.boundedElastic())
             .flatMap(json -> redisUtil.set(redisKey, json, ttlSeconds))
             .onErrorResume(error -> {
                 logger.error(Messages.CACHE_WRITE_FAILED, redisKey, error.getMessage(), error);

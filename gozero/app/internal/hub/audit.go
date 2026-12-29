@@ -44,7 +44,7 @@ func NewAuditWriter(conn sqlx.SqlConn, logger *utils.ZeroLogger, port int, confi
 		queue: make(chan AuditEvent, constants.RealtimeAuditQueueSize),
 		done:  make(chan struct{}),
 	}
-	go writer.run()
+	utils.SafeGo(logger, "realtime-audit-writer", writer.run)
 	return writer
 }
 
@@ -55,7 +55,7 @@ func NewAuditWriterWithStore(store realtimeConnections.RealtimeConnectionsModel,
 		queue: make(chan AuditEvent, constants.RealtimeAuditQueueSize),
 		done:  make(chan struct{}),
 	}
-	go writer.run()
+	utils.SafeGo(logger, "realtime-audit-writer", writer.run)
 	return writer
 }
 

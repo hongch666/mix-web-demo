@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, Path, Request
 
-from app.core.base import ApiResponse, success
+from app.core.base import ApiResponse, run_tracked_background_task, success
 from app.core.constants import Messages
 from app.core.decorators import log
 from app.dependencies import GenerateServiceDep, TagGenerateServiceDep
@@ -47,6 +47,7 @@ async def create_article_ai_comment(
 
     # 添加后台任务
     background_tasks.add_task(
+        run_tracked_background_task,
         generate_service.generate_ai_comments_in_background,
         articleId,
     )
@@ -75,6 +76,7 @@ async def create_article_ai_comment_with_reference(
 
     # 添加后台任务
     background_tasks.add_task(
+        run_tracked_background_task,
         generate_service.generate_ai_comments_with_reference_in_background,
         articleId,
     )

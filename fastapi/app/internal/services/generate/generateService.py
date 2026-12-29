@@ -1,7 +1,7 @@
 import asyncio
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache, partial
@@ -9,8 +9,12 @@ from typing import Any, cast
 
 import jieba.analyse
 
-from app.core.base import LoggerProtocol
-from app.core.constants import HttpCode, Messages, Prompts
+from app.core.base import (
+    LoggerProtocol,
+    task_serial_locks,
+    track_inflight_background_task,
+)
+from app.core.constants import Defaults, HttpCode, Messages, Prompts
 from app.core.errors import BusinessException
 from app.internal.agents import get_reference_content_extractor
 from app.internal.clients import SpringClient
@@ -25,6 +29,11 @@ class AiCommentModel:
     service_name: str
     user_id: int
     service: AiService
+
+
+def _extract_tags_sync(text: str, topK: int) -> list[str]:
+    """同步调用 jieba 提取关键词，返回标签列表"""
+    return cast(list[str], jieba.analyse.extract_tags(text, topK=topK))
 
 
 class GenerateService:
@@ -54,9 +63,8 @@ class GenerateService:
             text,
         )
         text = re.sub(r"\s+", " ", text).strip()
-        # jieba 未标注返回值，withWeight 默认 False 时实际是纯词表，这里按调用契约收窄
-        tags: list[str] = cast(list[str], jieba.analyse.extract_tags(text, topK=topK))
-        return tags
+        # jieba 是同步 CPU 密集计算，放入线程池避免阻塞事件循环
+        return await asyncio.to_thread(_extract_tags_sync, text, topK=topK)
 
     @staticmethod
     def _build_comment_data(
@@ -206,9 +214,32 @@ class GenerateService:
             await self._spring_client.replace_ai_comments(article_id, comments)
         self._logger.info(Messages.AI_COMMENT_GENERATED_AND_SAVED(article_id))
 
+    async def _run_article_comment_background(
+        self, article_id: int, task_func: Callable[[int], Awaitable[None]]
+    ) -> None:
+        """按文章 ID 串行执行评论生成并限制总耗时，异常只记录日志不外溢"""
+        lock_key: str = f"{Defaults.AI_COMMENT_TASK_LOCK_PREFIX}{article_id}"
+        async with (
+            task_serial_locks.locked(lock_key),
+            track_inflight_background_task(),
+        ):
+            try:
+                async with asyncio.timeout(Defaults.AI_COMMENT_TASK_TIMEOUT_SECONDS):
+                    await task_func(article_id)
+            except TimeoutError:
+                self._logger.error(
+                    Messages.AI_COMMENT_TASK_TIMEOUT(
+                        article_id, Defaults.AI_COMMENT_TASK_TIMEOUT_SECONDS
+                    )
+                )
+            except Exception as error:
+                self._logger.error(Messages.AI_COMMENT_TASK_FAILED(article_id, error))
+
     async def generate_ai_comments_in_background(self, article_id: int) -> None:
         """后台生成 AI 评论"""
-        await self.generate_ai_comments(article_id)
+        await self._run_article_comment_background(
+            article_id, self.generate_ai_comments
+        )
 
     # 定义工具函数解析大模型返回结果
     def _parse_ai_comment_response(self, response: str) -> tuple[str, float]:
@@ -508,7 +539,9 @@ class GenerateService:
         self, article_id: int
     ) -> None:
         """后台生成带参考文本的 AI 评论"""
-        await self.generate_ai_comments_with_reference(article_id)
+        await self._run_article_comment_background(
+            article_id, self.generate_ai_comments_with_reference
+        )
 
 
 @lru_cache

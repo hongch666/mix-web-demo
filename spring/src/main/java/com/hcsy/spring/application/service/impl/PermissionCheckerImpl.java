@@ -100,10 +100,16 @@ public class PermissionCheckerImpl implements PermissionChecker {
             case ARTICLE -> articleService.listByIds(resourceIds)
                 .switchIfEmpty(Mono.error(notFound(Messages.UNDEFINED_ARTICLES)))
                 .map(Article::getUserId);
-            case COMMENT -> Flux.fromIterable(resourceIds)
-                .concatMap(id -> commentsService.getById(id)
-                    .switchIfEmpty(Mono.error(notFound(Messages.COMMENT_ID + id))))
-                .map(Comments::getUserId);
+            case COMMENT -> commentsService.listByIds(resourceIds)
+                .collectMap(Comments::getId, Comments::getUserId)
+                .flatMapMany(ownersById -> Flux.fromIterable(resourceIds)
+                    .map(id -> {
+                        Long owner = ownersById.get(id);
+                        if (owner == null) {
+                            throw notFound(Messages.COMMENT_ID + id);
+                        }
+                        return owner;
+                    }));
             case USER -> Flux.fromIterable(resourceIds);
             case CATEGORY, SUB_CATEGORY, CATEGORY_REFERENCE -> Flux.empty();
         };

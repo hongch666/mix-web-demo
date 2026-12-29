@@ -298,6 +298,8 @@ public class Messages {
     public static final String LOG_INIT = "日志配置初始化完成，路径: {}";
     /** 写入日志失败的日志消息 */
     public static final String LOG_WRITE = "写入日志失败: {}";
+    /** 异步日志队列已满时丢弃当前日志的告警消息 */
+    public static final String LOG_QUEUE_FULL = "异步日志队列已满，丢弃当前日志";
 
     // ===== RabbitMQ =====
 
@@ -439,6 +441,8 @@ public class Messages {
     public static final String LOCK_RELEASE_SUCCESS = "释放分布式锁成功，key: %s";
     /** 分布式锁释放失败的日志消息 */
     public static final String LOCK_RELEASE_FAIL = "释放分布式锁失败，key: %s";
+    /** 等待分布式锁超时时返回的繁忙提示 */
+    public static final String LOCK_BUSY = "任务正在执行中，请稍后重试";
     // ===== OAuth 登录 =====
 
     /** 标记尚未登记的第三方登录平台 */

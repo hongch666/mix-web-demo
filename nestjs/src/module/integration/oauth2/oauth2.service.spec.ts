@@ -2,7 +2,12 @@ import { OAuth2Service } from "./oauth2.service";
 import type { OAuthProvider } from "./oauth2.types";
 
 function setup(userId?: number, oauth2Repository?: { insert: jest.Mock }) {
-  const redis = { set: jest.fn(), get: jest.fn(), del: jest.fn() };
+  const redis = {
+    set: jest.fn(),
+    getdel: jest.fn(),
+    del: jest.fn(),
+    eval: jest.fn(),
+  };
   const logger = { error: jest.fn() };
   const buildAuthorizeUrl = jest
     .fn()
@@ -67,7 +72,7 @@ it("使用认证上下文保存 Google 绑定用户", async () => {
 it("取消 Google 绑定时返回安全页且不签票", async () => {
   const oauth2Repository = { insert: jest.fn().mockResolvedValue(undefined) };
   const { service, redis, createTicket } = setup(undefined, oauth2Repository);
-  redis.get.mockResolvedValue(JSON.stringify({ redirect: "/", userId: 23 }));
+  redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/", userId: 23 }));
   const url = new URL(
     await service.handleCallback({ state: "state", error: "access_denied" }),
   );
@@ -75,7 +80,8 @@ it("取消 Google 绑定时返回安全页且不签票", async () => {
   expect(url.searchParams.get("bind_error")).toBe("google");
   expect(url.searchParams.get("reason")).toBe("cancelled");
   expect(createTicket).not.toHaveBeenCalled();
-  expect(redis.del).toHaveBeenCalledWith("oauth:google:state:state");
+  expect(redis.getdel).toHaveBeenCalledWith("oauth:google:state:state");
+  expect(redis.del).not.toHaveBeenCalled();
   expect(oauth2Repository.insert).toHaveBeenCalledWith({
     provider: "google",
     intent: "bind",
@@ -89,7 +95,7 @@ it("取消 Google 绑定时返回安全页且不签票", async () => {
 it("登录回调成功时写入成功记录", async () => {
   const oauth2Repository = { insert: jest.fn().mockResolvedValue(undefined) };
   const { service, redis, provider } = setup(undefined, oauth2Repository);
-  redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+  redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
   (provider.fetchIdentity as jest.Mock).mockResolvedValue({
     provider_user_id: "p1",
   });
@@ -113,7 +119,7 @@ it("登录回调成功时写入成功记录", async () => {
 it("登录回调失败时写入失败记录", async () => {
   const oauth2Repository = { insert: jest.fn().mockResolvedValue(undefined) };
   const { service, redis, provider } = setup(undefined, oauth2Repository);
-  redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+  redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
   (provider.fetchIdentity as jest.Mock).mockRejectedValue(
     new Error("bad code"),
   );
@@ -138,7 +144,7 @@ it("回调记录写入失败时不影响登录重定向", async () => {
     insert: jest.fn().mockRejectedValue(new Error("db down")),
   };
   const { service, redis, provider } = setup(undefined, oauth2Repository);
-  redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+  redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
   (provider.fetchIdentity as jest.Mock).mockResolvedValue({
     provider_user_id: "p1",
   });
@@ -157,7 +163,12 @@ it("回调记录写入失败时不影响登录重定向", async () => {
 describe("OAuth2Service 补充分支", () => {
   // 验证 Redis 不可用时授权与回调都降级
   it("Redis 客户端缺失时授权返回 503 回调返回失败页", async () => {
-    const redis = { set: jest.fn(), get: jest.fn(), del: jest.fn() };
+    const redis = {
+      set: jest.fn(),
+      getdel: jest.fn(),
+      del: jest.fn(),
+      eval: jest.fn(),
+    };
     const provider = setup().provider;
     const service = new OAuth2Service(
       { getClient: () => null } as never,
@@ -257,7 +268,7 @@ describe("OAuth2Service 补充分支", () => {
       const repo = { insert: jest.fn().mockResolvedValue(undefined) };
       const { service, redis } = setup(undefined, repo);
       if (item.stored !== undefined) {
-        redis.get.mockResolvedValue(item.stored);
+        redis.getdel.mockResolvedValue(item.stored);
       }
       const url = new URL(await service.handleCallback(item.query));
       expect(url.searchParams.get("oauth_error")).toBe("google");
@@ -277,7 +288,7 @@ describe("OAuth2Service 补充分支", () => {
         insert: jest.fn().mockResolvedValue(undefined),
       };
       const { service, redis } = setup(undefined, oauth2Repository);
-      redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+      redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
 
       const url = new URL(await service.handleCallback({ state: "s1", error }));
 
@@ -305,7 +316,7 @@ describe("OAuth2Service 补充分支", () => {
         insert: jest.fn().mockResolvedValue(undefined),
       };
       const { service, redis, provider } = setup(undefined, oauth2Repository);
-      redis.get.mockResolvedValue(
+      redis.getdel.mockResolvedValue(
         JSON.stringify({ redirect: "/", userId: 23 }),
       );
       (provider.fetchIdentity as jest.Mock).mockResolvedValue({
@@ -338,7 +349,7 @@ describe("OAuth2Service 补充分支", () => {
   it("登录回调按 Spring 响应处理冲突与失败", async () => {
     const conflictRepo = { insert: jest.fn().mockResolvedValue(undefined) };
     const conflict = setup(undefined, conflictRepo);
-    conflict.redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+    conflict.redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
     (conflict.provider.fetchIdentity as jest.Mock).mockResolvedValue({
       provider_user_id: "p1",
     });
@@ -355,7 +366,7 @@ describe("OAuth2Service 补充分支", () => {
 
     const noUserRepo = { insert: jest.fn().mockResolvedValue(undefined) };
     const noUser = setup(undefined, noUserRepo);
-    noUser.redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+    noUser.redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
     (noUser.provider.fetchIdentity as jest.Mock).mockResolvedValue({
       provider_user_id: "p1",
     });
@@ -381,7 +392,7 @@ describe("OAuth2Service 补充分支", () => {
     ]) {
       const repo = { insert: jest.fn().mockResolvedValue(undefined) };
       const { service, redis, provider } = setup(undefined, repo);
-      redis.get.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+      redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
       (provider.fetchIdentity as jest.Mock).mockResolvedValue({
         provider_user_id: "p1",
       });
@@ -408,7 +419,7 @@ describe("OAuth2Service 补充分支", () => {
   it("登录成功拼接成功参数与回退失败页默认地址", async () => {
     const { service, redis, provider } = setup();
     provider.frontend.failureUrl = "";
-    redis.get.mockResolvedValue(JSON.stringify({ redirect: "/articles" }));
+    redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/articles" }));
     (provider.fetchIdentity as jest.Mock).mockResolvedValue({
       provider_user_id: "p1",
     });
@@ -437,7 +448,9 @@ describe("OAuth2Service 补充分支", () => {
   it("绑定身份异常时记录失败并跳回安全页", async () => {
     const repo = { insert: jest.fn().mockRejectedValue("db-string-error") };
     const { service, redis, provider, logger } = setup(undefined, repo);
-    redis.get.mockResolvedValue(JSON.stringify({ redirect: "/", userId: 23 }));
+    redis.getdel.mockResolvedValue(
+      JSON.stringify({ redirect: "/", userId: 23 }),
+    );
     (provider.fetchIdentity as jest.Mock).mockRejectedValue(
       new Error("identity failed"),
     );
@@ -457,5 +470,107 @@ describe("OAuth2Service 补充分支", () => {
       reason: "oauth_failed",
     });
     expect(logger.error).toHaveBeenCalled();
+  });
+
+  // 验证 state 通过原子 GETDEL 消费，不再单独调用 DEL
+  it("回调通过原子 GETDEL 消费 state", async () => {
+    const { service, redis, provider } = setup();
+    redis.getdel.mockResolvedValue(JSON.stringify({ redirect: "/" }));
+    (provider.fetchIdentity as jest.Mock).mockResolvedValue({
+      provider_user_id: "p1",
+    });
+    (provider.findOrCreateUser as jest.Mock).mockResolvedValue({
+      code: 200,
+      data: { id: 5, name: "alice" },
+    });
+
+    await service.handleCallback({ state: "s1", code: "c1" });
+
+    expect(redis.getdel).toHaveBeenCalledTimes(1);
+    expect(redis.getdel).toHaveBeenCalledWith("oauth:google:state:s1");
+    expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  // 并发重放同一 state 时仅一次消费成功，另一次被拒绝
+  it("并发重放同一 state 时仅一次成功", async () => {
+    const store = new Map<string, string>([
+      ["oauth:google:state:replay", JSON.stringify({ redirect: "/" })],
+    ]);
+    const redis = {
+      set: jest.fn(),
+      getdel: jest.fn(async (key: string): Promise<string | null> => {
+        const value = store.get(key) ?? null;
+        store.delete(key);
+        return value;
+      }),
+      del: jest.fn(),
+    };
+    const base = setup();
+    const provider = base.provider;
+    (provider.fetchIdentity as jest.Mock).mockResolvedValue({
+      provider_user_id: "p1",
+    });
+    (provider.findOrCreateUser as jest.Mock).mockResolvedValue({
+      code: 200,
+      data: { id: 5, name: "alice" },
+    });
+    const service = new OAuth2Service(
+      { getClient: () => redis } as never,
+      base.logger as never,
+      provider,
+    );
+
+    const [first, second] = await Promise.all([
+      service.handleCallback({ state: "replay", code: "c1" }),
+      service.handleCallback({ state: "replay", code: "c1" }),
+    ]);
+    const firstUrl = new URL(first);
+    const secondUrl = new URL(second);
+
+    expect(redis.getdel).toHaveBeenCalledTimes(2);
+    expect(
+      [firstUrl, secondUrl].filter((url) => url.searchParams.has("ticket")),
+    ).toHaveLength(1);
+    expect(
+      [firstUrl, secondUrl].filter((url) =>
+        url.searchParams.has("oauth_error"),
+      ),
+    ).toHaveLength(1);
+    expect(store.size).toBe(0);
+  });
+
+  // ioredis 不支持 getdel 时降级为 Lua 原子读取并删除
+  it("无 getdel 方法时降级为 Lua 脚本原子消费 state", async () => {
+    const redis = {
+      set: jest.fn(),
+      eval: jest.fn().mockResolvedValue(JSON.stringify({ redirect: "/home" })),
+      del: jest.fn(),
+    };
+    const base = setup();
+    const provider = base.provider;
+    (provider.fetchIdentity as jest.Mock).mockResolvedValue({
+      provider_user_id: "p1",
+    });
+    (provider.findOrCreateUser as jest.Mock).mockResolvedValue({
+      code: 200,
+      data: { id: 5, name: "alice" },
+    });
+    const service = new OAuth2Service(
+      { getClient: () => redis } as never,
+      base.logger as never,
+      provider,
+    );
+
+    const url = new URL(
+      await service.handleCallback({ state: "lua", code: "c1" }),
+    );
+
+    expect(url.searchParams.get("redirect")).toBe("/home");
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining('redis.call("del"'),
+      1,
+      "oauth:google:state:lua",
+    );
+    expect(redis.del).not.toHaveBeenCalled();
   });
 });

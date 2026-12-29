@@ -51,7 +51,10 @@ func (l *RealtimeAuditCleanupLogic) RealtimeAuditCleanup(req *types.RealtimeAudi
 		startedAt := time.Now()
 		status := constants.RESULT_SUCCESS
 		errorMessage := ""
-		if cleanupErr := cleanupRealtimeAuditFunc(taskContext, l.svcCtx); cleanupErr != nil {
+		if cleanupErr := logic.RunWithTaskLock(taskContext, l.svcCtx, constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP,
+			constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP_EXPIRE, logic.ManualTaskLockWaitTimeout, func() error {
+				return cleanupRealtimeAuditFunc(taskContext, l.svcCtx)
+			}); cleanupErr != nil {
 			status = constants.RESULT_FAILURE
 			errorMessage = cleanupErr.Error()
 			l.Error(fmt.Sprintf(constants.REALTIME_AUDIT_CLEANUP_FAIL, cleanupErr))
@@ -73,7 +76,7 @@ func (l *RealtimeAuditCleanupLogic) RealtimeAuditCleanup(req *types.RealtimeAudi
 			},
 		}
 		if l.svcCtx != nil && l.svcCtx.InfrastructureContext != nil && l.svcCtx.RabbitMQPublisher != nil {
-			if publishErr := mq.PublishTaskRunRecord(l.svcCtx.RabbitMQPublisher, taskRecord); publishErr != nil {
+			if publishErr := publishTaskRunRecordFunc(l.svcCtx.RabbitMQPublisher, taskRecord); publishErr != nil {
 				l.Error(fmt.Sprintf(constants.TASK_RUN_RECORD_PUBLISH_FAILED, publishErr))
 			}
 		}

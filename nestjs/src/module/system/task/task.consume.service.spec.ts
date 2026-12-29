@@ -4,15 +4,22 @@ import { TaskConsumerService } from "./task.consume.service";
 describe("TaskConsumerService", () => {
   const taskService = { writeTaskRun: jest.fn().mockResolvedValue(undefined) };
   const logger = { error: jest.fn(), info: jest.fn(), warning: jest.fn() };
+  const clsService = {
+    run: jest.fn(async (fn: () => Promise<unknown>): Promise<unknown> => fn()),
+  };
 
   const createService = (): TaskConsumerService =>
-    new TaskConsumerService(taskService as never, logger as never);
+    new TaskConsumerService(
+      taskService as never,
+      logger as never,
+      clsService as never,
+    );
 
   afterEach(() => {
     jest.clearAllMocks();
   });
 
-  it("解析驼峰消息并写入任务执行记录", async () => {
+  it("解析驼峰消息并写入任务执行记录且建立 CLS 上下文", async () => {
     await createService().handleTaskMessage({
       service: "fastapi",
       taskName: "warehouse-sync",
@@ -26,6 +33,7 @@ describe("TaskConsumerService", () => {
       traceId: "trace-1",
     });
 
+    expect(clsService.run).toHaveBeenCalledTimes(1);
     expect(taskService.writeTaskRun).toHaveBeenCalledWith({
       service: "fastapi",
       taskName: "warehouse-sync",

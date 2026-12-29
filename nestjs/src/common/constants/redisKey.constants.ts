@@ -64,7 +64,6 @@ export class RedisKeys {
 
   // ===== Lua 脚本 =====
 
-  /** 解锁脚本: 仅锁持有者可释放 */
   /** 比对持有者后再删除锁的 Lua 脚本 */
   static readonly UNLOCK_SCRIPT = `
     if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -72,6 +71,24 @@ export class RedisKeys {
     else
       return 0
     end
+  `;
+
+  /** 比对持有者后原子续期锁的 Lua 脚本，避免长任务 TTL 过期后被重复执行 */
+  static readonly EXTEND_LOCK_SCRIPT = `
+    if redis.call("get", KEYS[1]) == ARGV[1] then
+      return redis.call("expire", KEYS[1], ARGV[2])
+    else
+      return 0
+    end
+  `;
+
+  /** 原子读取并删除 key 的 Lua 脚本，供不支持 getdel 的 Redis/ioredis 降级使用 */
+  static readonly GETDEL_SCRIPT = `
+    local value = redis.call("get", KEYS[1])
+    if value then
+      redis.call("del", KEYS[1])
+    end
+    return value
   `;
 
   // ===== 多级缓存通道 =====

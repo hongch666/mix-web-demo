@@ -55,6 +55,19 @@ public class RequirePermissionAspect {
         }
         return Mono.deferContextual(context -> {
             Long currentUserId = UserContext.getUserId(context);
+            if (currentUserId != null && requirePermission.allowPublished()) {
+                return Mono.zip(
+                    isPublishedReadable(joinPoint, requirePermission),
+                    permissionChecker.hasAnyRole(currentUserId, requirePermission.roles()))
+                    .flatMap(checks -> {
+                        if (Boolean.TRUE.equals(checks.getT1())) {
+                            logger.info(Messages.PUBLIC_RESOURCE_PASS);
+                            return businessMono;
+                        }
+                        return authorizeWithRole(joinPoint, requirePermission, currentUserId, checks.getT2())
+                            .then(businessMono);
+                    });
+            }
             return isPublishedReadable(joinPoint, requirePermission)
                 .flatMap(publishedReadable -> {
                     if (Boolean.TRUE.equals(publishedReadable)) {
@@ -75,19 +88,25 @@ public class RequirePermissionAspect {
      */
     private Mono<Void> authorize(ProceedingJoinPoint joinPoint, RequirePermission permission, Long currentUserId) {
         return permissionChecker.hasAnyRole(currentUserId, permission.roles())
-            .flatMap(roleAllowed -> {
-                if (roleAllowed) {
-                    logger.info(Messages.ADMIN_PASS);
-                    return Mono.empty();
-                }
-                if (!permission.allowSelf()) {
-                    return Mono.error(forbidden());
-                }
-                return checkOwnership(joinPoint, permission, currentUserId)
-                    .filter(Boolean.TRUE::equals)
-                    .switchIfEmpty(Mono.error(forbidden()))
-                    .then();
-            });
+            .flatMap(roleAllowed -> authorizeWithRole(joinPoint, permission, currentUserId, roleAllowed));
+    }
+
+    /**
+     * 按已解析的角色结果继续判定放行或归属，保持角色校验先于归属校验的短路语义
+     */
+    private Mono<Void> authorizeWithRole(ProceedingJoinPoint joinPoint, RequirePermission permission,
+        Long currentUserId, boolean roleAllowed) {
+        if (roleAllowed) {
+            logger.info(Messages.ADMIN_PASS);
+            return Mono.empty();
+        }
+        if (!permission.allowSelf()) {
+            return Mono.error(forbidden());
+        }
+        return checkOwnership(joinPoint, permission, currentUserId)
+            .filter(Boolean.TRUE::equals)
+            .switchIfEmpty(Mono.error(forbidden()))
+            .then();
     }
 
     /**

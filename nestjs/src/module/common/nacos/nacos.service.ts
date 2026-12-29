@@ -362,10 +362,16 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
   async call(opts: CallOptions): Promise<Record<string, unknown>> {
     const startedAt: bigint = process.hrtime.bigint();
     const breaker = this.getBreaker(opts.serviceName);
-
-    const instances: NacosInstance[] = await this.getServiceInstances(
-      opts.serviceName,
-    );
+    const userId: number = this.cls.get<number>("userId") || 0;
+    // Nacos 寻址与内部令牌构建互不依赖，并行执行以缩短调用链耗时
+    const [instances, internalToken]: [NacosInstance[], string] =
+      await Promise.all([
+        this.getServiceInstances(opts.serviceName),
+        this.internalTokenUtil.generateInternalToken(
+          userId > 0 ? userId : -1,
+          this.configService.get<string>("server.serviceName")!,
+        ),
+      ]);
     if (!instances || instances.length === 0) {
       throw BusinessException.serviceUnavailable(
         Messages.SERVICE_NO_AVAILABLE_INSTANCE(opts.serviceName),
@@ -393,7 +399,6 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
     const url: string = `http://${instance.ip}:${instance.port}${path}${queryString}`;
 
     // 默认请求头
-    const userId: number = this.cls.get<number>("userId") || 0;
     const userName: string = this.cls.get<string>("username") || "";
     const sessionId: string = this.cls.get<string>("sessionId") || "";
     const token: string = this.cls.get<string>("token") || "";
@@ -410,13 +415,7 @@ export class NacosService implements OnModuleInit, OnModuleDestroy {
         `${HeaderNames.BEARER_PREFIX}${token}`;
     }
 
-    // 生成并添加内部服务令牌 (没有用户ID时用-1代表系统调用)
-    const finalUserId: number = userId > 0 ? userId : -1;
-    const internalToken: string =
-      await this.internalTokenUtil.generateInternalToken(
-        finalUserId,
-        this.configService.get<string>("server.serviceName")!,
-      );
+    // 内部服务令牌 (没有用户ID时用-1代表系统调用)
     defaultHeaders[HeaderNames.INTERNAL_TOKEN] =
       `${HeaderNames.BEARER_PREFIX}${internalToken}`;
 

@@ -2,8 +2,11 @@ package com.hcsy.spring.application.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -242,15 +245,18 @@ class PermissionCheckerImplTest {
     }
 
     @Test
-    @DisplayName("评论批量共享归属解析覆盖成功、缺失、缺失作者与多属主")
+    @DisplayName("评论批量共享归属解析走单次批量查询并保持缺失ID报错语义")
     void resolveSharedOwnerForComments() {
         Comments comment = new Comments();
+        comment.setId(1L);
         comment.setUserId(1L);
         Comments other = new Comments();
+        other.setId(2L);
         other.setUserId(2L);
-        when(commentsService.getById(1L)).thenReturn(Mono.just(comment));
-        when(commentsService.getById(2L)).thenReturn(Mono.just(other));
-        when(commentsService.getById(3L)).thenReturn(Mono.empty());
+        when(commentsService.listByIds(List.of(1L))).thenReturn(Flux.just(comment));
+        when(commentsService.listByIds(List.of(3L))).thenReturn(Flux.empty());
+        when(commentsService.listByIds(List.of(1L, 2L))).thenReturn(Flux.just(comment, other));
+        when(commentsService.listByIds(List.of(1L, 3L))).thenReturn(Flux.just(comment));
 
         StepVerifier.create(checker.resolveSharedOwner(List.of(1L), BusinessType.COMMENT))
             .expectNext(1L)
@@ -258,9 +264,15 @@ class PermissionCheckerImplTest {
         StepVerifier.create(checker.resolveSharedOwner(List.of(3L), BusinessType.COMMENT))
             .expectErrorSatisfies(error -> assertNotFound(error, Messages.COMMENT_ID + 3L))
             .verify();
+        StepVerifier.create(checker.resolveSharedOwner(List.of(1L, 3L), BusinessType.COMMENT))
+            .expectErrorSatisfies(error -> assertNotFound(error, Messages.COMMENT_ID + 3L))
+            .verify();
         StepVerifier.create(checker.resolveSharedOwner(List.of(1L, 2L), BusinessType.COMMENT))
             .expectErrorSatisfies(error -> assertBadRequest(error, Messages.MULTIPLE_RESOURCE_OWNERS))
             .verify();
+
+        verify(commentsService, never()).getById(anyLong());
+        verify(commentsService).listByIds(List.of(1L, 3L));
     }
 
     @Test

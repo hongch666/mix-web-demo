@@ -4,8 +4,10 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Cron } from "@nestjs/schedule";
 import { trace } from "@opentelemetry/api";
+import { ClsService } from "nestjs-cls";
 import { Repository } from "typeorm";
-import { Defaults, Messages, RedisKeys } from "src/common/constants";
+import { Defaults, ErrorIds, Messages, RedisKeys } from "src/common/constants";
+import { BusinessException } from "src/common/exceptions";
 import { LoggerService } from "src/module/common/logger";
 import {
   taskDuration,
@@ -32,6 +34,7 @@ export class TaskService {
     private readonly amqpConnection: AmqpConnection,
     @InjectRepository(Task)
     private readonly taskRepository: Repository<Task>,
+    private readonly clsService: ClsService,
   ) {}
 
   /**
@@ -43,19 +46,21 @@ export class TaskService {
    */
   @Cron("0 0 2 * * *")
   async cleanupOldApiLogs(): Promise<void> {
-    // 定时任务没有请求入口，手动开启一段根 span，让本次执行的日志关联到同一个 trace_id
-    await trace
-      .getTracer(Defaults.OTEL_TRACER_NAME)
-      .startActiveSpan("job:api-log-cleanup", async (span) => {
-        try {
-          await this.runCleanupWithLock(Defaults.TASK_TRIGGER_SCHEDULED);
-        } catch (error: unknown) {
-          span.recordException(error as Error);
-          throw error;
-        } finally {
-          span.end();
-        }
-      });
+    // 定时任务没有请求入口，手动开启 CLS 上下文与根 span，让本次执行的日志关联到同一个 trace_id
+    await this.clsService.run(async () => {
+      await trace
+        .getTracer(Defaults.OTEL_TRACER_NAME)
+        .startActiveSpan("job:api-log-cleanup", async (span) => {
+          try {
+            await this.runCleanupWithLock(Defaults.TASK_TRIGGER_SCHEDULED);
+          } catch (error: unknown) {
+            span.recordException(error as Error);
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
+    });
   }
 
   /**
@@ -66,18 +71,20 @@ export class TaskService {
    */
   @Cron("0 */10 * * * *")
   async cleanupOssObjects(): Promise<void> {
-    await trace
-      .getTracer(Defaults.OTEL_TRACER_NAME)
-      .startActiveSpan("job:oss-cleanup", async (span) => {
-        try {
-          await this.runOssCleanupWithLock(Defaults.TASK_TRIGGER_SCHEDULED);
-        } catch (error: unknown) {
-          span.recordException(error as Error);
-          throw error;
-        } finally {
-          span.end();
-        }
-      });
+    await this.clsService.run(async () => {
+      await trace
+        .getTracer(Defaults.OTEL_TRACER_NAME)
+        .startActiveSpan("job:oss-cleanup", async (span) => {
+          try {
+            await this.runOssCleanupWithLock(Defaults.TASK_TRIGGER_SCHEDULED);
+          } catch (error: unknown) {
+            span.recordException(error as Error);
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
+    });
   }
 
   /**
@@ -91,6 +98,7 @@ export class TaskService {
       () => this.executeOssCleanup(triggerType),
       {
         wait: false,
+        heartbeat: true,
         onLocked: () =>
           this.logger.info(
             Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
@@ -237,76 +245,96 @@ export class TaskService {
 
   /**
    * 手动触发一次 API 日志清理任务，供控制器调用
-   * 手动场景通过 Redis 分布式锁等待前一个任务完成，后台异步执行不等待
+   * 手动场景有限等待前一个任务释放锁，超时抛 409 忙碌异常，拿到锁后后台异步执行
    */
   async triggerApiLogCleanup(): Promise<void> {
     const lockKey = RedisKeys.LOCK_TASK_API_LOG_CLEANUP;
-    void this.redisService
-      .runWithLock(
-        lockKey,
-        Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE,
-        () =>
-          this.executeApiLogCleanupWithMetrics(Defaults.TASK_TRIGGER_MANUAL),
-        {
-          wait: true,
-          retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
-          onLocked: () =>
-            this.logger.info(
-              Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
-            ),
-          onSkipped: () =>
-            this.logger.info(
-              Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey),
-            ),
-          onReleased: (released: boolean) =>
-            this.logger.info(
-              released
-                ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
-                : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-            ),
-        },
-      )
-      .catch((error: unknown) => {
-        const errorMessage: string =
-          error instanceof Error ? error.message : String(error);
-        this.logger.error(Messages.API_LOG_CLEANUP_FAILED(errorMessage));
-      });
+    const expireSeconds = Defaults.LOCK_TASK_API_LOG_CLEANUP_EXPIRE;
+    const lockValue = await this.acquireManualLock(lockKey, expireSeconds);
+    this.logger.info(
+      Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+    );
+    this.runManualTaskWithLock(
+      lockKey,
+      lockValue,
+      expireSeconds,
+      () => this.executeApiLogCleanupWithMetrics(Defaults.TASK_TRIGGER_MANUAL),
+      Messages.API_LOG_CLEANUP_FAILED,
+    );
   }
 
   /**
    * 手动触发一次 OSS 对象清理任务，供控制器调用
-   * 手动场景通过 Redis 分布式锁等待前一个任务完成，后台异步执行不等待
+   * 手动场景有限等待前一个任务释放锁，超时抛 409 忙碌异常，持锁期间心跳续期并在后台异步执行
    */
   async triggerOssCleanup(): Promise<void> {
     const lockKey = RedisKeys.LOCK_TASK_OSS_CLEANUP;
+    const expireSeconds = Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE;
+    const lockValue = await this.acquireManualLock(lockKey, expireSeconds);
+    this.logger.info(
+      Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
+    );
+    this.runManualTaskWithLock(
+      lockKey,
+      lockValue,
+      expireSeconds,
+      () => this.executeOssCleanup(Defaults.TASK_TRIGGER_MANUAL),
+      Messages.OSS_CLEANUP_FAILED,
+    );
+  }
+
+  /**
+   * 有限等待获取手动任务分布式锁，超时抛出明确的业务忙碌异常
+   */
+  private async acquireManualLock(
+    lockKey: string,
+    expireSeconds: number,
+  ): Promise<string> {
+    const lockValue: string | null = await this.redisService.acquireLock(
+      lockKey,
+      expireSeconds,
+      Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
+      Defaults.LOCK_TASK_WAIT_MAX_MS,
+    );
+    if (lockValue === null) {
+      throw BusinessException.conflict(Messages.TASK_BUSY, ErrorIds.TASK_BUSY);
+    }
+    return lockValue;
+  }
+
+  /**
+   * 在后台持锁执行手动任务并心跳续期，结束后释放锁且失败只记录日志
+   */
+  private runManualTaskWithLock(
+    lockKey: string,
+    lockValue: string,
+    expireSeconds: number,
+    task: () => Promise<void>,
+    formatError: (message: string) => string,
+  ): void {
     void this.redisService
-      .runWithLock(
-        lockKey,
-        Defaults.LOCK_TASK_OSS_CLEANUP_EXPIRE,
-        () => this.executeOssCleanup(Defaults.TASK_TRIGGER_MANUAL),
-        {
-          wait: true,
-          retryIntervalMs: Defaults.LOCK_TASK_WAIT_INTERVAL_MS,
-          onLocked: () =>
-            this.logger.info(
-              Messages.REDIS_LOCK_ACQUIRE_SUCCESS.replace("%s", lockKey),
-            ),
-          onSkipped: () =>
-            this.logger.info(
-              Messages.REDIS_LOCK_ACQUIRE_FAIL.replace("%s", lockKey),
-            ),
-          onReleased: (released: boolean) =>
+      .withLockHeartbeat(lockKey, lockValue, expireSeconds, task)
+      .catch((error: unknown) => {
+        const errorMessage: string =
+          error instanceof Error ? error.message : String(error);
+        this.logger.error(formatError(errorMessage));
+      })
+      .finally(() => {
+        void this.redisService
+          .unlock(lockKey, lockValue)
+          .then((released: boolean): void => {
             this.logger.info(
               released
                 ? Messages.REDIS_LOCK_RELEASE_SUCCESS.replace("%s", lockKey)
                 : Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey),
-            ),
-        },
-      )
-      .catch((error: unknown) => {
-        const errorMessage: string =
-          error instanceof Error ? error.message : String(error);
-        this.logger.error(Messages.OSS_CLEANUP_FAILED(errorMessage));
+            );
+          })
+          .catch((error: unknown): void => {
+            this.logger.error(
+              Messages.REDIS_LOCK_RELEASE_FAIL.replace("%s", lockKey) +
+                String(error),
+            );
+          });
       });
   }
 

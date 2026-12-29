@@ -14,6 +14,7 @@ import com.rabbitmq.client.AMQP;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.rabbitmq.OutboundMessage;
 import reactor.rabbitmq.OutboundMessageResult;
 import reactor.rabbitmq.SendOptions;
@@ -43,6 +44,7 @@ public class RabbitMQUtil {
      */
     public Mono<Void> sendMessage(String queueName, Object message) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(message))
+            .subscribeOn(Schedulers.boundedElastic())
             .flatMap(jsonMessage -> sendWithConfirm(DEFAULT_EXCHANGE, queueName, jsonMessage)
                 .doOnSuccess(ignored -> logger.info(Messages.MSG_SEND_SUCCESS, queueName, jsonMessage)))
             .onErrorMap(error -> {
@@ -58,6 +60,7 @@ public class RabbitMQUtil {
      */
     public Mono<Void> sendMessage(String exchange, String routingKey, Object message) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(message))
+            .subscribeOn(Schedulers.boundedElastic())
             .flatMap(jsonMessage -> sendWithConfirm(exchange, routingKey, jsonMessage)
                 .doOnSuccess(ignored -> logger.info(
                     Messages.EXCHANGE_SEND_SUCCESS, exchange, routingKey, jsonMessage)))
@@ -72,6 +75,7 @@ public class RabbitMQUtil {
     /** 投递持久消息并检查发布确认及不可路由退回 */
     public Mono<Void> sendRoutedMessage(String queue, Object message) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsBytes(message))
+            .subscribeOn(Schedulers.boundedElastic())
             .flatMap(body -> sender.sendWithPublishConfirms(
                 Mono.just(new OutboundMessage(DEFAULT_EXCHANGE, queue, JSON_MESSAGE_PROPERTIES, body)),
                 new SendOptions().trackReturned(true)).single())

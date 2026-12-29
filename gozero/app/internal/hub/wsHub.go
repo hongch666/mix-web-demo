@@ -20,26 +20,28 @@ import (
 
 // WebSocket客户端
 type Client struct {
-	Context       context.Context
-	UserID        int64
-	ConnectionID  string
-	hub           *WSHub
-	Conn          *websocket.Conn
-	Send          chan []byte
-	SendRequests  chan *types.ChatWsMessage
-	Done          chan struct{}
-	MarkRead      func(context.Context, int64, int64, uint64) error
-	SendMessage   SendMessageCallback
-	SyncMessages  SyncMessagesCallback
-	InitialState  WSInitialStateCallback
-	Audit         *AuditWriter
-	AuditOpen     bool
-	ConnectedAt   time.Time
-	CloseReason   string
-	cancel        context.CancelFunc
-	closeReasonMu sync.Mutex
-	syncMu        sync.Mutex
-	closeOnce     sync.Once
+	Context        context.Context
+	UserID         int64
+	ConnectionID   string
+	hub            *WSHub
+	Conn           *websocket.Conn
+	Send           chan []byte
+	SendRequests   chan *types.ChatWsMessage
+	Done           chan struct{}
+	MarkRead       func(context.Context, int64, int64, uint64) error
+	SendMessage    SendMessageCallback
+	SyncMessages   SyncMessagesCallback
+	InitialState   WSInitialStateCallback
+	Audit          *AuditWriter
+	AuditOpen      bool
+	ConnectedAt    time.Time
+	CloseReason    string
+	cancel         context.CancelFunc
+	closeReasonMu  sync.Mutex
+	syncMu         sync.Mutex
+	closeOnce      sync.Once
+	asyncSlotsOnce sync.Once
+	asyncSlots     chan struct{}
 	*utils.ZeroLogger
 }
 
@@ -115,6 +117,8 @@ func (s *WSHub) ConfigureAudit(writer *AuditWriter) {
 }
 
 // HandleWebSocketConnection 接管已升级的连接并启动读写处理，ctx 取请求上下文：连接级 logger 由它派生，加入/离开队列等日志才能带上建立连接时的 trace_id
+//
+//nolint:contextcheck // HTTP handler 返回后请求 context 会被取消，连接级后续操作使用脱离取消的连接 context，由 Shutdown 统一释放
 func (s *WSHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.Conn, userID int64, options ...WebSocketConnectionOptions) {
 	var option WebSocketConnectionOptions
 	if len(options) > 0 {
@@ -176,9 +180,9 @@ func (s *WSHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.C
 		if option.LastNotificationSeq != nil {
 			notificationSeq = *option.LastNotificationSeq
 		}
-		//nolint:contextcheck // 连接生命周期脱离 HTTP 请求取消，由连接 context 管控
-		utils.SafeGo(s.ZeroLogger, "websocket_initial_sync", func() {
-			if err := client.handleSync(client.context(), chatSeq, notificationSeq); err != nil && client.ZeroLogger != nil {
+		clientCtx := client.context()
+		client.dispatchAsyncTask("websocket_initial_sync", func() {
+			if err := client.handleSync(clientCtx, chatSeq, notificationSeq); err != nil && client.ZeroLogger != nil {
 				client.Error(fmt.Sprintf(constants.WS_SYNC_HANDLE_FAIL, err))
 			}
 		})
@@ -487,6 +491,7 @@ func (c *Client) SafeSend(message []byte) (ok bool) {
 }
 
 // ReadPump 持续读取 WebSocket 消息，处理心跳应答与已读回执，连接断开时从队列移除自身
+// ReadPump 持续读取客户端帧并分发心跳、已读回执、聊天发送与补发请求
 func (c *Client) ReadPump() {
 	defer func() {
 		wsHub := c.hub
@@ -539,7 +544,7 @@ func (c *Client) ReadPump() {
 			}
 		case constants.READ_RECEIPT_MESSAGE:
 			readMessage := wsMessage
-			utils.SafeGo(c.ZeroLogger, "websocket_read_receipt", func() {
+			c.dispatchAsyncTask("websocket_read_receipt", func() {
 				if err := c.handleReadReceipt(&readMessage); err != nil && c.ZeroLogger != nil {
 					c.Error(fmt.Sprintf(constants.WS_READ_RECEIPT_HANDLE_FAIL, err))
 				}
@@ -547,13 +552,33 @@ func (c *Client) ReadPump() {
 		case constants.ChatSendFrameType:
 			c.handleSendRequest(&wsMessage)
 		case constants.ChatSyncFrameType:
-			utils.SafeGo(c.ZeroLogger, "websocket_sync", func() {
+			c.dispatchAsyncTask("websocket_sync", func() {
 				if err := c.handleSync(c.context(), wsMessage.LastMessageSeq, wsMessage.LastNotificationSeq); err != nil && c.ZeroLogger != nil {
 					c.Error(fmt.Sprintf(constants.WS_SYNC_HANDLE_FAIL, err))
 				}
 			})
 		}
 	}
+}
+
+// dispatchAsyncTask 在每连接有界并发槽内执行异步任务，槽位已满时丢弃当前帧防止堆积协程与数据库压力
+func (c *Client) dispatchAsyncTask(name string, task func()) {
+	c.asyncSlotsOnce.Do(func() {
+		c.asyncSlots = make(chan struct{}, constants.WebSocketAsyncTaskLimit)
+	})
+	slots := c.asyncSlots
+	select {
+	case slots <- struct{}{}:
+	default:
+		if c.ZeroLogger != nil {
+			c.Warningf(constants.WS_ASYNC_TASK_BUSY_WARNING, name)
+		}
+		return
+	}
+	utils.SafeGo(c.ZeroLogger, name, func() {
+		defer func() { <-slots }()
+		task()
+	})
 }
 
 func (c *Client) handleSync(parent context.Context, lastChatSeq, lastNotificationSeq uint64) error {

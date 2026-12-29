@@ -35,6 +35,8 @@ function resolveCacheKey(key: CacheKey<unknown[]>, args: unknown[]): string {
 export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
   // 同一 key 正在进行中的回源任务，避免并发未命中时重复打库
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  // 每个 key 的失效代际号，evict 时递增，用于阻止慢回源把旧值回填进缓存
+  private readonly generations = new Map<string, number>();
 
   constructor(
     private readonly discoveryService: DiscoveryService,
@@ -71,10 +73,11 @@ export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 模块销毁时清空回源任务表，避免残留 Promise 引用
+   * 模块销毁时清空回源任务表与失效代际表，避免残留 Promise 引用
    */
   onModuleDestroy(): void {
     this.inFlight.clear();
+    this.generations.clear();
   }
 
   /**
@@ -138,11 +141,13 @@ export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
         return pending;
       }
 
+      const generation: number = this.generations.get(key) ?? 0;
       const task: Promise<unknown> = this.loadAndFill(
         key,
         original,
         args,
         options,
+        generation,
       );
       this.inFlight.set(key, task);
       try {
@@ -154,16 +159,21 @@ export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 执行原方法并在成功后回填缓存，回源失败时直接抛出且不写缓存
+   * 执行原方法并在成功后回填缓存，仅当代际未变化时才写 L1/L2，回源失败直接抛出
    */
   private async loadAndFill(
     key: string,
     original: CacheableMethod,
     args: unknown[],
     options: CacheableOptions,
+    generation: number,
   ): Promise<unknown> {
     const result: unknown = await original(...args);
-    if (result !== undefined && (result !== null || options.cacheNull)) {
+    if (
+      (this.generations.get(key) ?? 0) === generation &&
+      result !== undefined &&
+      (result !== null || options.cacheNull)
+    ) {
       await this.writeCache(key, result, {
         localTtl: options.localTtl,
         redisTtl: options.redisTtl,
@@ -188,6 +198,9 @@ export class CacheExplorer implements OnModuleInit, OnModuleDestroy {
       const cacheKeys: string[] = keys
         .map((key: CacheKey<unknown[]>): string => resolveCacheKey(key, args))
         .filter((key: string): boolean => key.length > 0);
+      for (const key of cacheKeys) {
+        this.generations.set(key, (this.generations.get(key) ?? 0) + 1);
+      }
       await this.evictCache(cacheKeys);
       return result;
     };

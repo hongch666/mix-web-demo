@@ -138,10 +138,10 @@ func (s *Server) Close() {
 		}
 
 		stopped := make(chan struct{})
-		go func() {
+		utils.SafeGo(s.logger, "grpc-server-graceful-stop", func() {
+			defer close(stopped)
 			s.grpcServer.GracefulStop()
-			close(stopped)
-		}()
+		})
 		select {
 		case <-stopped:
 		case <-time.After(gracefulStopTimeout):

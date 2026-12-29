@@ -59,7 +59,7 @@ export class TaskController {
   @ApiLog("手动执行 OSS 对象清理任务")
   @ApiResponseModel({ data: SwaggerNullData })
   async executeOssCleanupTask(): Promise<ApiResponse<null>> {
-    void this.taskService.triggerOssCleanup();
+    await this.taskService.triggerOssCleanup();
     return success(null);
   }
 }

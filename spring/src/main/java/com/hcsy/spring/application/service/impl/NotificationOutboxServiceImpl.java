@@ -20,6 +20,7 @@ import com.hcsy.spring.infra.repository.NotificationOutboxRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * 在业务事务中持久记录通知事件，并在后台确认投递到 RabbitMQ
@@ -78,6 +79,7 @@ public class NotificationOutboxServiceImpl implements NotificationOutboxService 
             event.setCreatedAt(now);
             return event;
         })
+            .subscribeOn(Schedulers.boundedElastic())
             .flatMap(event -> repository.save(event)
                 .onErrorResume(DuplicateKeyException.class, ignored -> Mono.empty()))
             .then();
@@ -89,6 +91,7 @@ public class NotificationOutboxServiceImpl implements NotificationOutboxService 
     private Mono<Void> publishOne(NotificationOutbox row) {
         return Mono.fromCallable(() -> new NotificationOutboxEvent(
             row.getEventId(), row.getEventType(), objectMapper.readTree(row.getPayload())))
+            .subscribeOn(Schedulers.boundedElastic())
             .flatMap(event -> rabbitMQUtil.sendRoutedMessage(RabbitQueues.NOTIFICATION_EVENT, event))
             .timeout(Duration.ofSeconds(15))
             .then(Mono.defer(() -> repository.markSent(row.getId(), LocalDateTime.now())))

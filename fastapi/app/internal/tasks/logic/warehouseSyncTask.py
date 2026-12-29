@@ -9,7 +9,13 @@ from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 from sqlalchemy import desc, insert, select
 
-from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.base import (
+    Logger,
+    distributed_lock_heartbeat,
+    distributed_lock_waiting,
+    manual_task_lock,
+    task_serial_locks,
+)
 from app.core.constants import Defaults, Messages, RedisKeys, WarehouseScripts
 from app.core.db import (
     clickhouse_async_engine,
@@ -776,7 +782,15 @@ async def sync_warehouse_async(
         Logger.info(Messages.WAREHOUSE_LOCK_NOT_ACQUIRED)
         return
     try:
-        async with task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE):
+        async with (
+            distributed_lock_heartbeat(
+                redis_client,
+                RedisKeys.LOCK_TASK_WAREHOUSE,
+                lock_value,
+                RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
+            ),
+            task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE),
+        ):
             await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
     finally:
         await redis_client.unlock(RedisKeys.LOCK_TASK_WAREHOUSE, lock_value)
@@ -785,17 +799,19 @@ async def sync_warehouse_async(
 async def sync_warehouse_manually_async(
     spring_client: Optional[SpringClient] = None,
     nestjs_client: Optional[NestjsClient] = None,
+    max_wait_seconds: Optional[float] = None,
 ) -> None:
-    """手动触发数仓全表兜底同步，使用 Redis 分布式锁等待上一个任务完成后执行"""
+    """手动触发数仓全表兜底同步，进程串行加有限等待分布式锁"""
     if spring_client is None:
         return
     redis_client = get_redis_client()
     lock_key: str = RedisKeys.LOCK_TASK_WAREHOUSE
-    async with distributed_lock_waiting(
+    async with manual_task_lock(
         redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=max_wait_seconds,
     ):
         await _sync_warehouse(spring_client, nestjs_client)
 

@@ -135,24 +135,13 @@ class IntentRouter:
     def __init__(
         self,
         llm: Any,
-        db: Optional[Session] = None,
-        user_id: Optional[int] = None,
         use_structured_output: bool = True,
     ) -> None:
-        """
-        初始化路由器
-
-        Args:
-            llm: LangChain LLM实例
-            db: 数据库会话（用于权限检查）
-            user_id: 当前用户ID（用于权限检查）
-        """
+        """初始化路由器，只持有模型链而不持有任何请求态身份或会话"""
 
         self.logger = Logger
 
         self.llm: Any = llm
-        self.db: Optional[Session] = db
-        self.user_id: Optional[int] = user_id
         self._use_structured_output = use_structured_output
 
         # 创建意图识别提示词
@@ -177,17 +166,6 @@ class IntentRouter:
             except Exception as e:
                 self._use_structured_output = False
                 self.logger.warning(Messages.INTENT_STRUCTURED_OUTPUT_UNAVAILABLE(e))
-
-    def set_user_context(self, user_id: int, db: Session) -> None:
-        """
-        设置用户上下文（用于权限检查）
-
-        Args:
-            user_id: 用户ID
-            db: 数据库会话
-        """
-        self.user_id = user_id
-        self.db = db
 
     async def route_async(
         self, question: str, runnable_config: Optional[dict] = None
@@ -316,12 +294,23 @@ class IntentRouter:
         # 回传规范化后的表达式，保证权限校验用的意图集合与返回内容一致
         intent = format_intent_expression(intents)
 
-        if user_id is not None and db is not None:
-            self.user_id = user_id
-            self.db = db
+        return await self._check_intent_permission_async(
+            question, intents, resolution, user_id, db
+        )
 
+    async def _check_intent_permission_async(
+        self,
+        question: str,
+        intents: list[IntentType],
+        resolution: IntentResolution,
+        user_id: Optional[int],
+        db: Optional[Session],
+    ) -> tuple[IntentExpression, bool, str, IntentResolution]:
+        """按请求传入的身份与会话校验意图权限，不在路由器实例上保存请求态"""
+
+        intent: IntentExpression = format_intent_expression(intents)
         # 意图集合来自模型判定，不再由关键词表扩写，未登录时只有模型认出的受限域才拒绝
-        if not self.user_id or not self.db:
+        if not user_id or not db:
             if any(item in IntentConstants.RESTRICTED for item in intents):
                 return (
                     intent,
@@ -334,8 +323,8 @@ class IntentRouter:
         perm_manager: UserPermissionManager = get_user_permission_manager()
 
         # 所有意图统一建立工具作用域：admin 全量数据，非 admin 限定本人行级范围
-        role = await perm_manager.get_user_role_async(self.user_id, self.db)
-        perm_manager.apply_tool_scope(self.user_id, role)
+        role = await perm_manager.get_user_role_async(user_id, db)
+        perm_manager.apply_tool_scope(user_id, role)
 
         # 组合意图逐项校验受限领域，任一领域无权限即整体拒绝：agent 共用同一套工具集，无法按意图裁剪工具，因此不做部分放行
         if "database_query" in intents:
@@ -352,7 +341,7 @@ class IntentRouter:
                 self.logger.warning(Messages.INTENT_WRITE_CHECK_FAILED(e))
 
             has_permission, msg = await perm_manager.can_access_sql_tools_async(
-                self.user_id, self.db, question, role=role
+                user_id, db, question, role=role
             )
             if not has_permission:
                 return intent, False, msg, resolution
@@ -361,7 +350,7 @@ class IntentRouter:
 
         if "log_analysis" in intents:
             has_permission, msg = await perm_manager.can_access_mongodb_logs_async(
-                self.user_id, self.db, question, role=role
+                user_id, db, question, role=role
             )
             if not has_permission:
                 return intent, False, msg, resolution

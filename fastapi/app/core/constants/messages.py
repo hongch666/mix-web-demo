@@ -1123,11 +1123,6 @@ class Messages:
         return f"update_analyze_caches 发生异常: {error}"
 
     @staticmethod
-    def DATABASE_CONNECTION_CLOSE_FAILED(error: Exception) -> str:
-        """构造关闭数据库连接失败的错误消息"""
-        return f"关闭数据库连接失败: {error}"
-
-    @staticmethod
     def NEO4J_SYNC_NO_DATA(label: str) -> str:
         """构造知识图谱无数据需要同步的日志消息"""
         return f"[知识图谱] 无 {label} 需要同步"
@@ -1200,6 +1195,16 @@ class Messages:
     def AI_COMMENT_GENERATED_AND_SAVED(article_id: int) -> str:
         """构造 AI 评论生成并保存完成的日志消息"""
         return f"AI评论生成并保存完成，文章ID：{article_id}"
+
+    @staticmethod
+    def AI_COMMENT_TASK_TIMEOUT(article_id: int, timeout_seconds: float) -> str:
+        """构造单篇文章 AI 评论后台任务超时的错误消息"""
+        return f"AI评论生成超时，文章ID：{article_id}，耗时上限：{timeout_seconds}秒"
+
+    @staticmethod
+    def AI_COMMENT_TASK_FAILED(article_id: int, error: object) -> str:
+        """构造单篇文章 AI 评论后台任务异常的错误消息"""
+        return f"AI评论生成失败，文章ID：{article_id}，原因：{error}"
 
     @staticmethod
     def ARTICLE_NOT_FOUND_WITH_ID(article_id: int) -> str:
@@ -1562,6 +1567,11 @@ class Messages:
     def VECTOR_REDIS_HASH_READ_FAILED(error: Exception) -> str:
         """构造从 Redis 读取文章 hash 失败的错误消息"""
         return f"从 Redis 读取文章 hash 失败: {error}"
+
+    @staticmethod
+    def VECTOR_REDIS_HASH_SAVE_FAILED(keys: str, error: Exception) -> str:
+        """构造批量写入文章 hash 到 Redis 失败的错误消息"""
+        return f"批量写入文章 hash 到 Redis 失败: keys='{keys}', error={error}"
 
     @staticmethod
     def VECTOR_REDIS_SAVE_HASH_UNAVAILABLE(article_id: int) -> str:
@@ -1999,6 +2009,21 @@ class Messages:
     def REDIS_LOCK_RELEASE_SUCCESS_MESSAGE(lock_key: str) -> str:
         """构造释放分布式锁成功的日志消息"""
         return f"[分布式锁] 释放锁成功，key: {lock_key}"
+
+    @staticmethod
+    def DISTRIBUTED_LOCK_WAIT_TIMEOUT(lock_key: str, wait_seconds: float) -> str:
+        """构造等待分布式锁超时的错误消息"""
+        return f"[分布式锁] 等待锁超时（{wait_seconds}秒），key: {lock_key}"
+
+    @staticmethod
+    def REDIS_LOCK_RENEW_FAILED(lock_key: str, error: object) -> str:
+        """构造分布式锁续期失败的告警消息"""
+        return f"[分布式锁] 续期失败，key: {lock_key}，原因: {error}"
+
+    @staticmethod
+    def BACKGROUND_TASKS_DRAIN_TIMEOUT(count: int) -> str:
+        """构造停机等待在途后台任务超时的告警消息"""
+        return f"[停机] 等待 {count} 个在途后台任务超时，已取消剩余任务"
 
     @staticmethod
     def SQL_TOOL_TABLE_NOT_IN_WHITELIST(table_name: str) -> str:

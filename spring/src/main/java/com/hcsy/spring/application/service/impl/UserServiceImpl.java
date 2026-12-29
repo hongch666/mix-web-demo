@@ -351,6 +351,7 @@ public class UserServiceImpl implements UserService {
             .flatMap(login -> {
                 String ticket = UUID.randomUUID().toString().replace("-", "");
                 return Mono.fromCallable(() -> objectMapper.writeValueAsString(login))
+                    .subscribeOn(Schedulers.boundedElastic())
                     .flatMap(json -> redisUtil.set(RedisKeys.oauthTokenTicket(provider, ticket), json,
                         Defaults.GITHUB_TOKEN_TICKET_TTL_SECONDS))
                     .onErrorResume(error -> tokenService.removeSessionByAccessToken(login.getAccessToken())
@@ -385,7 +386,8 @@ public class UserServiceImpl implements UserService {
         String key = RedisKeys.oauthTokenTicket(provider, ticket);
         Mono<UserLoginVO> exchange = redisUtil.getAndDelete(key)
             .switchIfEmpty(Mono.error(unauthorized(Messages.GITHUB_TOKEN_TICKET_EXPIRED)))
-            .flatMap(json -> Mono.fromCallable(() -> objectMapper.readValue(json, UserLoginVO.class)))
+            .flatMap(json -> Mono.fromCallable(() -> objectMapper.readValue(json, UserLoginVO.class))
+                .subscribeOn(Schedulers.boundedElastic()))
             .onErrorMap(error -> error instanceof BusinessException
                 ? error
                 : BusinessException.builder()

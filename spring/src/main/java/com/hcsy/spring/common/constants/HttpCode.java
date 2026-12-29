@@ -28,6 +28,9 @@ public class HttpCode {
     // 请求格式正确但语义错误/无法处理
     public static final int UNPROCESSABLE_ENTITY = 422;
 
+    /** 请求过于频繁或任务正在执行时的限流状态码 */
+    public static final int TOO_MANY_REQUESTS = 429;
+
     // 服务器内部错误
     public static final int INTERNAL_SERVER_ERROR = 500;
 

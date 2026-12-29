@@ -225,6 +225,8 @@ const (
 	WS_READ_RECEIPT_INVALID = "已读回执缺少有效的发送者或消息ID"
 	// 处理 WebSocket 已读回执失败的日志消息
 	WS_READ_RECEIPT_HANDLE_FAIL = "处理WebSocket已读回执失败: %v"
+	// 单连接异步任务已满丢弃当前帧的告警消息
+	WS_ASYNC_TASK_BUSY_WARNING = "WebSocket 连接异步任务已满，丢弃当前帧: task=%s"
 	// ===== SSE =====
 
 	// SSE 连接已建立的日志消息
@@ -289,6 +291,8 @@ const (
 
 	// 文章统计查询或解析失败的日志消息
 	ARTICLE_STATS_QUERY_ERROR = "文章统计查询错误"
+	// 写入文章删除墓碑失败的日志格式串
+	ARTICLE_DELETED_TOMBSTONE_WRITE_FAIL = "写入文章删除墓碑失败，articleIds=%v: %v"
 
 	// ===== 初始化 =====
 
@@ -560,6 +564,10 @@ const (
 	REDIS_LOCK_RELEASE_FAIL = "[分布式锁] 释放锁失败，key: %s"
 	// 释放分布式锁成功的日志消息
 	REDIS_LOCK_RELEASE_SUCCESS = "[分布式锁] 释放锁成功，key: %s"
+	// Redis 未配置无法获取手动任务分布式锁的错误消息
+	TASK_MANUAL_LOCK_UNAVAILABLE_ERROR = "Redis 未配置，无法获取分布式锁 %s，跳过本次手动任务"
+	// 手动任务获取分布式锁失败的错误消息
+	TASK_MANUAL_LOCK_ACQUIRE_FAILED = "获取分布式锁 %s 失败，跳过本次手动任务: %v"
 
 	// Redis 实时消息
 	// 订阅 Redis 实时消息失败的错误消息

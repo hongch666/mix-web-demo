@@ -1,10 +1,17 @@
 import asyncio
 import hashlib
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
-from app.core.base import Logger, distributed_lock_waiting, task_serial_locks
+from app.core.base import (
+    Logger,
+    distributed_lock_heartbeat,
+    distributed_lock_waiting,
+    manual_task_lock,
+    task_serial_locks,
+)
 from app.core.constants import Defaults, Messages, RedisKeys
 from app.internal.agents import get_langsmith_context
 from app.internal.cache import get_redis_client, get_vector_query_cache
@@ -98,6 +105,42 @@ async def _save_article_content_hash(
         Logger.debug(Messages.VECTOR_ARTICLE_HASH_SAVED(article_id, hash_value))
     except Exception as e:
         Logger.error(Messages.VECTOR_ARTICLE_HASH_SAVE_FAILED(article_id, e))
+
+
+async def _get_redis_many(keys: list[str], redis_client: Any) -> dict[str, Any]:
+    """批量读取 Redis 键，客户端不支持 get_many 时按单键并发读取兜底"""
+    if not keys or redis_client is None:
+        return {}
+    get_many: Any = getattr(redis_client, "get_many", None)
+    if callable(get_many):
+        try:
+            return await cast(Awaitable[dict[str, Any]], get_many(keys))
+        except Exception as e:
+            Logger.warning(Messages.VECTOR_REDIS_HASH_READ_FAILED(e))
+            return {}
+    values = await asyncio.gather(*(redis_client.get(key) for key in keys))
+    return {
+        key: value for key, value in zip(keys, values, strict=True) if value is not None
+    }
+
+
+async def _set_redis_many(
+    mapping: dict[str, Any], redis_client: Any, ex: Optional[int] = None
+) -> bool:
+    """批量写入 Redis 键，客户端不支持 set_many 时按单键并发写入兜底"""
+    if not mapping or redis_client is None:
+        return True
+    set_many: Any = getattr(redis_client, "set_many", None)
+    if callable(set_many):
+        try:
+            return bool(await cast(Awaitable[bool], set_many(mapping, ex=ex)))
+        except Exception as e:
+            Logger.error(Messages.VECTOR_REDIS_HASH_SAVE_FAILED(",".join(mapping), e))
+            return False
+    results = await asyncio.gather(
+        *(redis_client.set(key, value, ex=ex) for key, value in mapping.items())
+    )
+    return all(bool(result) for result in results)
 
 
 async def _get_last_sync_time(redis_client: Any = None) -> Optional[datetime]:
@@ -421,14 +464,16 @@ async def _export_article_vectors_to_postgres(
                             metadata_list=metadata_list,
                         )
 
-                        # 只有向量写入成功后才推进 hash，失败批次会在下次定时任务中重新入选
+                        # 只有向量写入成功后才批量推进 hash，失败批次会在下次定时任务中重新入选
+                        hash_mapping: dict[str, str] = {}
                         for article in batch:
                             article_id = _get_article_field(article, "id", 0)
                             content_hash = _compute_article_hash(article)
                             if article_id and content_hash:
-                                await _save_article_content_hash(
-                                    article_id, content_hash, redis_client
-                                )
+                                hash_mapping[
+                                    RedisKeys.article_content_hash(article_id)
+                                ] = content_hash
+                        await _set_redis_many(hash_mapping, redis_client)
 
                         total_synced += len(batch)
                         batch_success = True
@@ -536,37 +581,39 @@ async def _initialize_article_content_hash_cache(
 
         Logger.info(Messages.VECTOR_HASH_INIT_FOUND_ARTICLES(len(published_articles)))
 
-        # 3. 为每篇文章计算并保存 hash
+        # 3. 批量读取已有 hash，只为缺失的文章计算并批量写入
+        hash_keys: dict[int, str] = {
+            article_id: RedisKeys.article_content_hash(article_id)
+            for article in published_articles
+            if (article_id := _get_article_field(article, "id", 0))
+        }
+        existing_hashes = await _get_redis_many(list(hash_keys.values()), redis_client)
         total_initialized = 0
         total_skipped = 0
+        hash_mapping: dict[str, str] = {}
 
         for article in published_articles:
             article_id = _get_article_field(article, "id", 0)
             if not article_id:
                 continue
 
-            # 检查是否已存在 hash 缓存
-            existing_hash: Optional[str] = await _get_article_content_hash(
-                article_id, redis_client
-            )
-            if existing_hash is not None:
-                # hash 已存在，跳过
+            if hash_keys[article_id] in existing_hashes:
                 total_skipped += 1
                 continue
 
-            # 计算当前内容的 hash
             current_hash: str = _compute_article_hash(article)
             if not current_hash:
                 Logger.warning(Messages.VECTOR_ARTICLE_HASH_MISSING(article_id))
                 continue
 
-            # 保存 hash 到 Redis
-            await _save_article_content_hash(article_id, current_hash, redis_client)
+            hash_mapping[hash_keys[article_id]] = current_hash
             total_initialized += 1
 
             # 每 100 篇输出一次进度
             if total_initialized % 100 == 0:
                 Logger.info(Messages.VECTOR_HASH_INIT_PROGRESS(total_initialized))
+
+        await _set_redis_many(hash_mapping, redis_client)
 
         Logger.info(
             Messages.VECTOR_HASH_INIT_COMPLETE(total_initialized, total_skipped)
@@ -602,7 +649,10 @@ async def export_article_vectors_to_postgres_async(
     Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
 
     try:
-        async with task_serial_locks.locked(lock_key):
+        async with (
+            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
+            task_serial_locks.locked(lock_key),
+        ):
             if dependencies is None:
                 await _export_article_vectors_to_postgres(
                     article_mapper,
@@ -626,17 +676,19 @@ async def initialize_article_content_hash_cache_async(
     article_mapper: Optional[Any] = None,
     mysql_db_factory: Optional[Any] = None,
     dependencies: Optional[VectorSyncDependencies] = None,
+    max_wait_seconds: Optional[float] = None,
 ) -> None:
-    """启动时全量初始化文章内容哈希的 Redis 缓存作为增量同步基线，使用 Redis 分布式锁等待向量同步完成"""
+    """启动时全量初始化文章内容哈希的 Redis 缓存作为增量同步基线，进程串行加有限等待分布式锁"""
     resolved_dependencies: VectorSyncDependencies = (
         dependencies or build_vector_sync_dependencies()
     )
     lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
-    async with distributed_lock_waiting(
+    async with manual_task_lock(
         resolved_dependencies.redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=max_wait_seconds,
     ):
         await _initialize_article_content_hash_cache(resolved_dependencies)
 
@@ -644,11 +696,17 @@ async def initialize_article_content_hash_cache_async(
 async def _filter_tombstoned_article_ids(
     ids: list[int], redis_client: Any
 ) -> tuple[list[int], list[int]]:
-    """按 Redis 删除墓碑拆分可写文章与已删文章，避免乱序任务把已删文章写回向量库"""
-    active_ids: list[int] = []
+    """按 Redis 删除墓碑批量拆分可写文章与已删文章，避免乱序任务把已删文章写回向量库"""
+    if not ids:
+        return [], []
+    tombstone_keys = {
+        article_id: RedisKeys.article_deleted(article_id) for article_id in ids
+    }
+    existing = await _get_redis_many(list(tombstone_keys.values()), redis_client)
     deleted_ids: list[int] = []
+    active_ids: list[int] = []
     for article_id in ids:
-        if await redis_client.exists(RedisKeys.article_deleted(article_id)):
+        if existing.get(tombstone_keys[article_id]):
             deleted_ids.append(article_id)
         else:
             active_ids.append(article_id)
@@ -656,13 +714,14 @@ async def _filter_tombstoned_article_ids(
 
 
 async def _mark_tombstoned_article_ids(ids: list[int], redis_client: Any) -> None:
-    """在当前服务的 Redis DB 中写入文章删除墓碑"""
-    for article_id in ids:
-        await redis_client.set(
-            RedisKeys.article_deleted(article_id),
-            "1",
-            ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
-        )
+    """在当前服务的 Redis DB 中批量写入文章删除墓碑"""
+    if not ids:
+        return
+    await _set_redis_many(
+        {RedisKeys.article_deleted(article_id): "1" for article_id in ids},
+        redis_client,
+        ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+    )
 
 
 async def _sync_changed_articles(
@@ -707,7 +766,16 @@ async def _sync_changed_articles(
     if not published:
         return
 
+    hash_keys: dict[int, str] = {
+        _get_article_field(article, "id", 0): RedisKeys.article_content_hash(
+            _get_article_field(article, "id", 0)
+        )
+        for article in published
+        if _get_article_field(article, "id", 0)
+    }
+    cached_hashes = await _get_redis_many(list(hash_keys.values()), redis_client)
     changed: list[Any] = []
+    hash_mapping: dict[str, str] = {}
     for article in published:
         article_id = _get_article_field(article, "id", 0)
         if not article_id:
@@ -715,12 +783,13 @@ async def _sync_changed_articles(
         current_hash: str = _compute_article_hash(article)
         if not current_hash:
             continue
-        cached_hash = await _get_article_content_hash(article_id, redis_client)
-        if cached_hash == current_hash:
+        cached_hash = cached_hashes.get(hash_keys[article_id])
+        if cached_hash is not None and str(cached_hash) == current_hash:
             continue
         changed.append(article)
-        await _save_article_content_hash(article_id, current_hash, redis_client)
+        hash_mapping[hash_keys[article_id]] = current_hash
 
+    await _set_redis_many(hash_mapping, redis_client)
     if not changed:
         return
 
@@ -772,13 +841,15 @@ async def export_article_vectors_by_changes_async(
 
 async def sync_article_vectors_manually_async(
     dependencies: VectorSyncDependencies,
+    max_wait_seconds: Optional[float] = None,
 ) -> None:
-    """手动触发向量兜底对账同步，使用 Redis 分布式锁等待上一个任务完成"""
+    """手动触发向量兜底对账同步，进程串行加有限等待分布式锁"""
     lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
-    async with distributed_lock_waiting(
+    async with manual_task_lock(
         dependencies.redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=max_wait_seconds,
     ):
         await _export_article_vectors_to_postgres(dependencies=dependencies)

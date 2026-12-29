@@ -23,10 +23,12 @@ export class DatabaseService implements OnApplicationBootstrap {
     private readonly loggerService: LoggerService,
   ) {}
 
-  /** 依次补齐缺失的 MySQL 表与 MongoDB 集合 */
+  /** 并行补齐缺失的 MySQL 表与 MongoDB 集合，各自内部仍串行建表与索引 */
   async onApplicationBootstrap(): Promise<void> {
-    await this.ensureMysqlTables();
-    await this.ensureMongoCollections();
+    await Promise.all([
+      this.ensureMysqlTables(),
+      this.ensureMongoCollections(),
+    ]);
   }
 
   /** 按实体元数据补建缺失的 MySQL 表，索引与外键在全部建表完成后统一创建 */
