@@ -38,13 +38,18 @@ import { toBooleanFlag } from "./grpc.util";
 import type {
   GrpcClientRequestOptions,
   GrpcWireMessage,
+  ResolvedTarget,
 } from "./grpc.interface";
 
 /**
- * Nacos 实例中的 gRPC 目标筛选结果
+ * 判断 gRPC 状态码是否属于允许跨目标重试与幂等回退的瞬时错误码
  */
-interface ResolvedTarget {
-  target: string;
+function isTransientGrpcCode(code: grpc.status): boolean {
+  return (
+    code === grpc.status.UNAVAILABLE ||
+    code === grpc.status.DEADLINE_EXCEEDED ||
+    code === grpc.status.RESOURCE_EXHAUSTED
+  );
 }
 
 /**
@@ -141,7 +146,7 @@ export class GrpcClientService implements OnModuleDestroy {
   }
 
   /**
-   * 执行一次强类型消息的 gRPC 调用，成功还原为 {code,msg,data} 形态，按幂等与错误码规则回退 HTTP
+   * 执行一次强类型消息的 gRPC 调用，成功还原为 {code,msg,data} 形态；幂等请求遇瞬时错误按候选目标各尝试一次后按幂等与开关规则回退 HTTP
    */
   async callJson(
     options: GrpcClientRequestOptions,
@@ -193,13 +198,13 @@ export class GrpcClientService implements OnModuleDestroy {
 
     const rpcPath = methodDef.path;
     let target = "none";
+    let lastAttemptStartedAt = startedAt;
 
     try {
-      const [resolved, metadata] = await Promise.all([
-        this.resolveTarget(options.serviceName),
+      const [candidates, metadata] = await Promise.all([
+        this.resolveTargets(options.serviceName),
         this.buildMetadata(options),
       ]);
-      target = resolved.target;
       const { requestFullName, responseFullName } =
         resolveGrpcMessageNames(methodDef);
       const assembled: Record<string, unknown> = {
@@ -212,43 +217,89 @@ export class GrpcClientService implements OnModuleDestroy {
         requestFullName,
         assembled,
       );
-      const response = await this.executeUnary(
-        target,
-        methodDef,
-        payload,
-        metadata,
-        timeoutMs,
-      );
-      const decoded = fromProtoMessage(responseFullName, response);
-      const parsed: unknown = Object.prototype.hasOwnProperty.call(
-        decoded,
-        "data",
-      )
-        ? (decoded.data ?? null)
-        : null;
 
-      this.recordGrpcAttempt(
-        options.serviceName,
-        rpcPath,
-        true,
-        "ok",
-        startedAt,
-      );
-      if (this.isAccessLogEnabled()) {
-        this.logger.info(
-          GrpcConstants.CLIENT_OK(
-            rpcPath,
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i];
+        if (!candidate) {
+          continue;
+        }
+        target = candidate.target;
+        const attemptStartedAt = Date.now();
+        lastAttemptStartedAt = attemptStartedAt;
+        try {
+          const response = await this.executeUnary(
             target,
-            Date.now() - startedAt,
-            this.countItems(parsed),
-          ),
-        );
+            methodDef,
+            payload,
+            metadata,
+            timeoutMs,
+          );
+          const decoded = fromProtoMessage(responseFullName, response);
+          const parsed: unknown = Object.prototype.hasOwnProperty.call(
+            decoded,
+            "data",
+          )
+            ? (decoded.data ?? null)
+            : null;
+
+          this.recordGrpcAttempt(
+            options.serviceName,
+            rpcPath,
+            true,
+            "ok",
+            attemptStartedAt,
+          );
+          if (this.isAccessLogEnabled()) {
+            this.logger.info(
+              GrpcConstants.CLIENT_OK(
+                rpcPath,
+                target,
+                Date.now() - startedAt,
+                this.countItems(parsed),
+              ),
+            );
+          }
+          return {
+            code: HttpCode.OK,
+            msg: GrpcConstants.SUCCESS_MSG,
+            data: parsed ?? null,
+          };
+        } catch (attemptError) {
+          const attemptParsed = parseGrpcError(
+            attemptError,
+            grpc.status.INTERNAL,
+            Messages.SERVICE_CALL_FAILED_RETRY_LATER(options.serviceName),
+          );
+          const nextCandidate = candidates[i + 1];
+          const willRetryTarget =
+            options.idempotent === true &&
+            nextCandidate !== undefined &&
+            isTransientGrpcCode(attemptParsed.code);
+          if (!willRetryTarget || !nextCandidate) {
+            throw attemptError;
+          }
+          // 跨目标重试的每一次真实失败单独记一次尝试指标，最终抛出到外层处理的失败由外层统一记录
+          this.recordGrpcAttempt(
+            options.serviceName,
+            rpcPath,
+            false,
+            grpcCodeName(attemptParsed.code).toLowerCase(),
+            attemptStartedAt,
+          );
+          this.logger.warning(
+            GrpcConstants.CLIENT_RETRY_TARGET(
+              rpcPath,
+              target,
+              nextCandidate.target,
+              grpcCodeName(attemptParsed.code),
+              attemptParsed.details || attemptParsed.message,
+            ),
+          );
+        }
       }
-      return {
-        code: HttpCode.OK,
-        msg: GrpcConstants.SUCCESS_MSG,
-        data: parsed ?? null,
-      };
+      throw new GrpcNoAvailableTargetError(
+        "no healthy instance with valid grpc_port metadata",
+      );
     } catch (error) {
       const isDiscoveryFailure = error instanceof GrpcNoAvailableTargetError;
       const safeMessage = Messages.SERVICE_CALL_FAILED_RETRY_LATER(
@@ -266,16 +317,13 @@ export class GrpcClientService implements OnModuleDestroy {
         rpcPath,
         false,
         codeName.toLowerCase(),
-        startedAt,
+        lastAttemptStartedAt,
       );
       // 寻址失败说明请求确定未发出到服务端，非幂等写在开关开启时也允许回退 HTTP
       const canFallback =
         fallbackHttpEnabled &&
         (isDiscoveryFailure ||
-          (options.idempotent &&
-            (parsedError.code === grpc.status.UNAVAILABLE ||
-              parsedError.code === grpc.status.DEADLINE_EXCEEDED ||
-              parsedError.code === grpc.status.RESOURCE_EXHAUSTED)));
+          (options.idempotent && isTransientGrpcCode(parsedError.code)));
       const acceptedMatch = options.acceptedHttpStatuses?.includes(
         parsedError.httpStatus,
       );
@@ -302,11 +350,7 @@ export class GrpcClientService implements OnModuleDestroy {
             false,
           ),
         );
-      } else if (
-        parsedError.code === grpc.status.UNAVAILABLE ||
-        parsedError.code === grpc.status.DEADLINE_EXCEEDED ||
-        parsedError.code === grpc.status.RESOURCE_EXHAUSTED
-      ) {
+      } else if (isTransientGrpcCode(parsedError.code)) {
         this.logger.warning(
           GrpcConstants.CLIENT_RPC_FAILED(
             rpcPath,
@@ -425,9 +469,9 @@ export class GrpcClientService implements OnModuleDestroy {
   }
 
   /**
-   * 从 Nacos 查询健康且带合法 grpc_port 的实例并轮询选出目标 ip:port，无可用实例抛寻址错误
+   * 从 Nacos 解析按轮询起点轮转后的全部健康 gRPC 候选目标列表，供单次调用内按序跨目标重试且每个目标最多尝试一次
    */
-  async resolveTarget(serviceName: string): Promise<ResolvedTarget> {
+  async resolveTargets(serviceName: string): Promise<ResolvedTarget[]> {
     let instances: NacosInstance[] = [];
     try {
       instances =
@@ -475,12 +519,29 @@ export class GrpcClientService implements OnModuleDestroy {
 
     const currentIndex = this.roundRobinCounters.get(serviceName) || 0;
     this.roundRobinCounters.set(serviceName, currentIndex + 1);
-    const selected =
-      uniqueTargets[currentIndex % uniqueTargets.length] ??
-      uniqueTargets[0] ??
-      "";
-    this.clientServiceName.set(selected, serviceName);
-    return { target: selected };
+    const startIndex = currentIndex % uniqueTargets.length;
+    const rotatedTargets = [
+      ...uniqueTargets.slice(startIndex),
+      ...uniqueTargets.slice(0, startIndex),
+    ];
+    for (const item of rotatedTargets) {
+      this.clientServiceName.set(item, serviceName);
+    }
+    return rotatedTargets.map((target) => ({ target }));
+  }
+
+  /**
+   * 从 Nacos 查询健康且带合法 grpc_port 的实例并轮询选出首个目标 ip:port，无可用实例抛寻址错误
+   */
+  async resolveTarget(serviceName: string): Promise<ResolvedTarget> {
+    const candidates = await this.resolveTargets(serviceName);
+    const first = candidates[0];
+    if (!first) {
+      throw new GrpcNoAvailableTargetError(
+        "no healthy instance with valid grpc_port metadata",
+      );
+    }
+    return first;
   }
 
   /**

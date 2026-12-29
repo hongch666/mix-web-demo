@@ -22,6 +22,13 @@ export interface GrpcHandlerRegistration {
 }
 
 /**
+ * Nacos 实例解析出的单个 gRPC 目标地址
+ */
+export interface ResolvedTarget {
+  target: string;
+}
+
+/**
  * 客户端发起一次强类型 gRPC 调用的参数与回退策略
  */
 export interface GrpcClientRequestOptions {

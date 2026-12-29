@@ -220,6 +220,16 @@ export class Messages {
     serviceName: string,
   ): string => `调用 ${serviceName} 失败，请稍后重试`;
 
+  /** 构造当前实例调用失败并切换下一实例重试的日志消息 */
+  static readonly SERVICE_INSTANCE_FAILOVER = (
+    serviceName: string,
+    url: string,
+    reason: string,
+    attempt: number,
+    maxAttempts: number,
+  ): string =>
+    `服务 ${serviceName} 实例 ${url} 调用失败（${reason}），切换下一实例重试（第 ${attempt}/${maxAttempts} 个候选）`;
+
   // ===== 邮件验证码 =====
 
   /** 构造发送邮箱验证码预处理失败的消息 */

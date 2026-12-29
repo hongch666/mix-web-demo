@@ -185,6 +185,232 @@ describe("NacosService", () => {
       }),
     );
   });
+
+  it("getServiceInstances 剔除显式停用与不健康的实例", async () => {
+    const { service } = createService();
+    const getAllInstances = jest.fn().mockResolvedValue([
+      { ip: "10.0.0.1", port: 8081, enabled: false, healthy: true },
+      { ip: "10.0.0.2", port: 8081, enabled: true, healthy: false },
+      { ip: "10.0.0.3", port: 8081, enabled: true, healthy: true },
+      { ip: "10.0.0.4", port: 8081 },
+    ]);
+    const state = service as unknown as {
+      client: { getAllInstances: typeof getAllInstances };
+    };
+    state.client = { getAllInstances };
+
+    const result = await service.getServiceInstances("spring");
+
+    expect(result.map((item) => item.ip)).toEqual(["10.0.0.3", "10.0.0.4"]);
+    expect(getAllInstances).toHaveBeenCalledWith("spring");
+  });
+
+  it("实例全部停用或不健康时 call 抛 503 且不发起请求", async () => {
+    const { service } = createService();
+    const state = service as unknown as {
+      client: { getAllInstances: jest.Mock };
+    };
+    state.client = {
+      getAllInstances: jest
+        .fn()
+        .mockResolvedValue([{ ip: "10.0.0.1", port: 8081, enabled: false }]),
+    };
+    const request = jest.spyOn(axios, "request");
+
+    await expectBusinessStatus(
+      service.call({
+        serviceName: "spring",
+        method: "GET",
+        path: "/users/1",
+      }),
+      HttpCode.SERVICE_UNAVAILABLE,
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("GET 网络错误时自动切换下一实例并返回成功结果", async () => {
+    const { service } = createService();
+    jest
+      .spyOn(service, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+      ]);
+    const request = jest
+      .spyOn(axios, "request")
+      .mockRejectedValueOnce(
+        Object.assign(new Error("connect timeout"), { code: "ETIMEDOUT" }),
+      )
+      .mockResolvedValueOnce({
+        data: { code: HttpCode.OK, data: { ok: true } },
+      });
+
+    const result = await service.call({
+      serviceName: "spring",
+      method: "GET",
+      path: "/users/internal/is-admin/1",
+    });
+
+    expect(result).toEqual({ code: HttpCode.OK, data: { ok: true } });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0]![0]).toMatchObject({
+      url: "http://10.0.0.1:8081/users/internal/is-admin/1",
+    });
+    expect(request.mock.calls[1]![0]).toMatchObject({
+      url: "http://10.0.0.2:8081/users/internal/is-admin/1",
+    });
+  });
+
+  it("GET 收到 5xx 时切换下一实例，4xx 时不切换", async () => {
+    const { service: retryService } = createService();
+    jest
+      .spyOn(retryService, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+      ]);
+    jest
+      .spyOn(axios, "request")
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Service Unavailable"), {
+          response: { status: 503 },
+        }),
+      )
+      .mockResolvedValueOnce({ data: { code: HttpCode.OK, data: 1 } });
+
+    const retried = await retryService.call({
+      serviceName: "spring",
+      method: "GET",
+      path: "/users/internal/is-admin/1",
+    });
+    expect(retried).toEqual({ code: HttpCode.OK, data: 1 });
+
+    jest.restoreAllMocks();
+
+    const { service: noRetryService } = createService();
+    jest
+      .spyOn(noRetryService, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+      ]);
+    const clientError = jest.spyOn(axios, "request").mockRejectedValue(
+      Object.assign(new Error("Forbidden"), {
+        response: { status: 403 },
+      }),
+    );
+
+    await expectBusinessStatus(
+      noRetryService.call({
+        serviceName: "spring",
+        method: "GET",
+        path: "/users/internal/is-admin/1",
+      }),
+      HttpCode.BAD_GATEWAY,
+    );
+    expect(clientError).toHaveBeenCalledTimes(1);
+  });
+
+  it("下游业务码非成功时不切换实例", async () => {
+    const { service } = createService();
+    jest
+      .spyOn(service, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+      ]);
+    const request = jest.spyOn(axios, "request").mockResolvedValue({
+      data: { code: HttpCode.FORBIDDEN, msg: "denied" },
+    });
+
+    await expectBusinessStatus(
+      service.call({
+        serviceName: "spring",
+        method: "GET",
+        path: "/users/internal/is-admin/1",
+      }),
+      HttpCode.BAD_GATEWAY,
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("POST 超时非幂等不切换实例，连接拒绝未发出请求时切换实例", async () => {
+    const { service: timeoutService } = createService();
+    jest
+      .spyOn(timeoutService, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+      ]);
+    const timeoutRequest = jest.spyOn(axios, "request").mockRejectedValueOnce(
+      Object.assign(new Error("timeout of 1000ms exceeded"), {
+        code: "ECONNABORTED",
+      }),
+    );
+
+    await expectBusinessStatus(
+      timeoutService.call({
+        serviceName: "spring",
+        method: "POST",
+        path: "/send",
+        body: { id: 1 },
+      }),
+      HttpCode.BAD_GATEWAY,
+    );
+    expect(timeoutRequest).toHaveBeenCalledTimes(1);
+
+    jest.restoreAllMocks();
+
+    const { service: refusedService } = createService();
+    jest
+      .spyOn(refusedService, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+      ]);
+    const refusedRequest = jest
+      .spyOn(axios, "request")
+      .mockRejectedValueOnce(
+        Object.assign(new Error("connect ECONNREFUSED"), {
+          code: "ECONNREFUSED",
+        }),
+      )
+      .mockResolvedValueOnce({ data: { code: HttpCode.OK, data: "ok" } });
+
+    await expect(
+      refusedService.call({
+        serviceName: "spring",
+        method: "POST",
+        path: "/send",
+        body: { id: 1 },
+      }),
+    ).resolves.toEqual({ code: HttpCode.OK, data: "ok" });
+    expect(refusedRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("所有候选实例均失败时只尝试一遍并抛 502", async () => {
+    const { service } = createService();
+    jest
+      .spyOn(service, "getServiceInstances")
+      .mockResolvedValue([
+        instance("10.0.0.1", 8081),
+        instance("10.0.0.2", 8081),
+        instance("10.0.0.3", 8081),
+      ]);
+    const request = jest
+      .spyOn(axios, "request")
+      .mockRejectedValue(new Error("network down"));
+
+    await expectBusinessStatus(
+      service.call({
+        serviceName: "spring",
+        method: "GET",
+        path: "/users/1",
+      }),
+      HttpCode.BAD_GATEWAY,
+    );
+    expect(request).toHaveBeenCalledTimes(3);
+  });
 });
 
 type ContextValues = {
