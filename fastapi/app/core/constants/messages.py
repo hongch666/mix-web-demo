@@ -1123,11 +1123,6 @@ class Messages:
         return f"update_analyze_caches 发生异常: {error}"
 
     @staticmethod
-    def DATABASE_CONNECTION_CLOSE_FAILED(error: Exception) -> str:
-        """构造关闭数据库连接失败的错误消息"""
-        return f"关闭数据库连接失败: {error}"
-
-    @staticmethod
     def NEO4J_SYNC_NO_DATA(label: str) -> str:
         """构造知识图谱无数据需要同步的日志消息"""
         return f"[知识图谱] 无 {label} 需要同步"
