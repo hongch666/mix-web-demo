@@ -826,6 +826,8 @@ export class Messages {
 
   /** 定时任务开始清理超期 API 日志的日志消息 */
   static readonly TASK_CLEAN = "开始清理超过3个月的 API 日志";
+  /** 手动触发任务等待锁超时时返回给调用方的忙碌提示 */
+  static readonly TASK_BUSY = "任务正在执行中，请稍后重试";
 
   // ===== 通用错误消息 =====
 

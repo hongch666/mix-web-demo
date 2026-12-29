@@ -8,6 +8,8 @@ export class Defaults {
   static readonly OSS_HTTP_PUT_METHOD = "PUT";
   /** OSS 上传文件的默认 Content-Type */
   static readonly OSS_DEFAULT_CONTENT_TYPE = "application/octet-stream";
+  /** OSS 批量删除时允许同时进行的最大请求数 */
+  static readonly OSS_DELETE_CONCURRENCY = 4;
 
   // ===== Redis 分布式锁过期时间 =====
 
@@ -20,8 +22,14 @@ export class Defaults {
   /** 手动触发任务等待分布式锁释放的重试间隔（毫秒） */
   static readonly LOCK_TASK_WAIT_INTERVAL_MS = 100;
 
+  /** 手动触发任务等待分布式锁的最大时长（毫秒），超时返回任务忙碌异常 */
+  static readonly LOCK_TASK_WAIT_MAX_MS = 3000;
+
   /** OSS 对象清理宽限期（毫秒）：创建未满 1h 的对象不清理，给业务建立引用的时间 */
   static readonly OSS_CLEANUP_GRACE_MS = 60 * 60 * 1000;
+
+  /** OSS 对象清理阶段逐 key 删除的有界并发度 */
+  static readonly OSS_CLEANUP_DELETE_CONCURRENCY = 4;
 
   /** OSS 对象清理单次列取每批数量 */
   static readonly OSS_LIST_PAGE_SIZE = 1000;

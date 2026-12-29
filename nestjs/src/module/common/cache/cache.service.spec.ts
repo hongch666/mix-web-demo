@@ -123,6 +123,26 @@ describe("CacheService", () => {
     await expect(service.get("table:settings:1:all")).resolves.toBe(undefined);
   });
 
+  it("批量失效先删除 L2 Redis 再广播跨实例失效通知", async () => {
+    const order: string[] = [];
+    redis.del.mockImplementationOnce(
+      async (...keys: string[]): Promise<number> => {
+        order.push("del");
+        keys.forEach((key: string): boolean => store.delete(key));
+        return keys.length;
+      },
+    );
+    redis.publish.mockImplementationOnce(async (): Promise<number> => {
+      order.push("publish");
+      return 1;
+    });
+    const service = createService();
+
+    await service.deleteMany(["table:settings:1:articles"]);
+
+    expect(order).toEqual(["del", "publish"]);
+  });
+
   it("收到其它实例的失效通知后清理本地缓存", async () => {
     const service = createService();
     service.onModuleInit();

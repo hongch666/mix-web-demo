@@ -37,6 +37,11 @@ export class ErrorIds {
   /** 错误标识：未传入文件路径 */
   static readonly EMPTY_FILE_PATH = "EMPTY_FILE_PATH";
 
+  // ===== 409 Conflict =====
+
+  /** 错误标识：手动触发的任务正在执行中 */
+  static readonly TASK_BUSY = "TASK_BUSY";
+
   // ===== 500 Internal Server Error =====
 
   /** 错误标识：NestJS 服务内部错误 */

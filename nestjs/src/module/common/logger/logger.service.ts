@@ -1,4 +1,9 @@
-import { Injectable, Logger as NestLogger, OnModuleInit } from "@nestjs/common";
+import {
+  Injectable,
+  Logger as NestLogger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { context, isSpanContextValid, trace } from "@opentelemetry/api";
 import * as fs from "fs";
@@ -12,13 +17,17 @@ import { Messages, TelemetryConstants } from "src/common/constants";
  * 替代原先模块级单例的工具类实现
  */
 @Injectable()
-export class LoggerService implements OnModuleInit {
+export class LoggerService implements OnModuleInit, OnModuleDestroy {
   private readonly nestLogger = new NestLogger(LoggerService.name);
   private logPath!: string;
   /**
    * 是否在日志行写入时间戳，容器部署关闭后由 Loki 采集时间承担，避免行内出现两个日期
    */
   private includeTimestamp: boolean = true;
+  /** 串行写队列，保证同一进程内异步落盘顺序与日志调用顺序一致 */
+  private writeQueue: Promise<void> = Promise.resolve();
+  /** 日志目录是否已初始化，避免每条日志重复检查与创建目录 */
+  private directoryReady: boolean = false;
 
   constructor(private readonly configService: ConfigService) {}
 
@@ -27,6 +36,13 @@ export class LoggerService implements OnModuleInit {
    */
   onModuleInit(): void {
     this.ensureConfigLoaded();
+  }
+
+  /**
+   * 模块销毁时等待在途日志写入完成，避免进程退出丢失尾部日志
+   */
+  async onModuleDestroy(): Promise<void> {
+    await this.writeQueue;
   }
 
   /**
@@ -71,18 +87,13 @@ export class LoggerService implements OnModuleInit {
   }
 
   /**
-   * 直接写入日志到文件
+   * 异步顺序写入日志到文件，不阻塞事件循环且并发调用按入队顺序落盘
    * @param message 日志消息
    * @param level 日志级别
    */
   private writeFileLog(message: string, level: string): void {
     // 惰性加载配置，保证构造阶段调用（如 BatchBuffer 初始化）也能正常写日志
     this.ensureConfigLoaded();
-
-    // 确保日志目录存在
-    if (!fs.existsSync(this.logPath)) {
-      fs.mkdirSync(this.logPath, { recursive: true });
-    }
 
     // 日志文件名 (按日期)
     const now: Date = new Date();
@@ -106,14 +117,28 @@ export class LoggerService implements OnModuleInit {
       ? `${timestamp} - ${level} - ${TelemetryConstants.TRACE_ID_FIELD}=${traceId} - ${message}\n`
       : `${level} - ${TelemetryConstants.TRACE_ID_FIELD}=${traceId} - ${message}\n`;
 
-    try {
-      fs.appendFileSync(logFile, logEntry, "utf8");
-    } catch (error: unknown) {
-      // 文件写入失败不应中断应用运行，仅通过控制台输出错误
-      const errorMessage: string =
-        error instanceof Error ? error.message : String(error);
-      this.nestLogger.error(Messages.LOG_WRITE_FAILED(errorMessage));
+    this.writeQueue = this.writeQueue
+      .then(async (): Promise<void> => {
+        await this.ensureLogDirectory();
+        await fs.promises.appendFile(logFile, logEntry, "utf8");
+      })
+      .catch((error: unknown): void => {
+        // 文件写入失败不应中断应用运行，仅通过控制台输出错误
+        const errorMessage: string =
+          error instanceof Error ? error.message : String(error);
+        this.nestLogger.error(Messages.LOG_WRITE_FAILED(errorMessage));
+      });
+  }
+
+  /**
+   * 仅初始化一次日志目录，后续写入直接复用已就绪状态
+   */
+  private async ensureLogDirectory(): Promise<void> {
+    if (this.directoryReady) {
+      return;
     }
+    await fs.promises.mkdir(this.logPath, { recursive: true });
+    this.directoryReady = true;
   }
 
   /**

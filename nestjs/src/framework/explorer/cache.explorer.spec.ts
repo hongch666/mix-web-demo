@@ -233,6 +233,50 @@ describe("CacheExplorer", () => {
     expect(cache.deleteMany).not.toHaveBeenCalled();
   });
 
+  it("慢回源期间发生失效时不回填旧值，后续回源按新代际回填", async () => {
+    let resolveSlowLoad!: (value: { id: number }) => void;
+    const loader = jest
+      .fn()
+      .mockImplementationOnce(
+        (): Promise<{ id: number }> =>
+          new Promise((resolve): void => {
+            resolveSlowLoad = resolve;
+          }),
+      )
+      .mockResolvedValue({ id: 8 });
+    class DemoService {
+      @Cacheable({ key: "user:7" })
+      async load(): Promise<{ id: number }> {
+        return loader() as Promise<{ id: number }>;
+      }
+
+      @CacheEvict({ keys: "user:7" })
+      async save(): Promise<void> {
+        return;
+      }
+    }
+
+    const service = wrap(new DemoService());
+    cache.get.mockResolvedValue(undefined);
+    const pending = service.load();
+    await new Promise((resolve): void => {
+      setImmediate(resolve);
+    });
+    await service.save();
+    resolveSlowLoad({ id: 7 });
+
+    await expect(pending).resolves.toEqual({ id: 7 });
+    expect(cache.deleteMany).toHaveBeenCalledWith(["user:7"]);
+    expect(cache.set).not.toHaveBeenCalled();
+
+    await expect(service.load()).resolves.toEqual({ id: 8 });
+    expect(cache.set).toHaveBeenCalledWith(
+      "user:7",
+      { id: 8 },
+      { localTtl: undefined, redisTtl: undefined },
+    );
+  });
+
   it("失效缓存异常时不把故障抛给业务调用方", async () => {
     class DemoService {
       @CacheEvict({ keys: "user:7" })

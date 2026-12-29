@@ -178,4 +178,119 @@ describe("RedisService", () => {
     expect(onSkipped).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ acquired: false, released: null });
   });
+
+  // 等待式获取锁在超过最大等待时间后返回 null，不留下无限轮询
+  it("acquireLock 超过 maxWaitMs 后返回 null 并停止重试", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValue(null),
+    } as any;
+    const service = new RedisService(redis);
+
+    const result = await service.acquireLock("key", 10, 2, 12);
+
+    expect(result).toBeNull();
+    expect(redis.set.mock.calls.length).toBeGreaterThan(0);
+    expect(redis.set.mock.calls.length).toBeLessThan(10);
+  });
+
+  // 带 maxWaitMs 的 runWithLock 超时后触发 onSkipped、不执行任务
+  it("runWithLock 带 maxWaitMs 超时后跳过任务", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValue(null),
+      eval: jest.fn(),
+    } as any;
+    const service = new RedisService(redis);
+    const task = jest.fn();
+    const onSkipped = jest.fn();
+
+    const result = await service.runWithLock("key", 10, task, {
+      wait: true,
+      retryIntervalMs: 2,
+      maxWaitMs: 12,
+      onSkipped,
+    });
+
+    expect(result).toEqual({ acquired: false, released: null });
+    expect(task).not.toHaveBeenCalled();
+    expect(onSkipped).toHaveBeenCalledTimes(1);
+  });
+
+  // 续期脚本仅对锁持有者生效
+  it("extendLock 使用 Lua 脚本按持有者原子续期", async () => {
+    const redis = {
+      eval: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+    } as any;
+    const service = new RedisService(redis);
+
+    await expect(service.extendLock("key", "owner", 60)).resolves.toBe(true);
+    await expect(service.extendLock("key", "other", 60)).resolves.toBe(false);
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining("expire"),
+      1,
+      "key",
+      "owner",
+      60,
+    );
+  });
+
+  // 心跳续期在任务期间按周期调用 extendLock，任务结束后定时器被清理
+  it("withLockHeartbeat 在任务期间续期并于结束后停止", async () => {
+    const redis = {
+      eval: jest.fn().mockResolvedValue(1),
+    } as any;
+    const service = new RedisService(redis);
+
+    const value = await service.withLockHeartbeat(
+      "key",
+      "owner",
+      60,
+      async (): Promise<string> => {
+        await new Promise<void>((resolve): void => {
+          setTimeout(resolve, 25);
+        });
+        return "done";
+      },
+      5,
+    );
+
+    expect(value).toBe("done");
+    expect(redis.eval.mock.calls.length).toBeGreaterThan(0);
+    const callsAtStop = redis.eval.mock.calls.length;
+    await new Promise<void>((resolve): void => {
+      setTimeout(resolve, 25);
+    });
+    expect(redis.eval.mock.calls.length).toBe(callsAtStop);
+  });
+
+  // runWithLock 开启 heartbeat 时续期并在 unlock 前停止心跳
+  it("runWithLock 开启 heartbeat 后自动续期并释放锁", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValue("OK"),
+      eval: jest.fn().mockResolvedValue(1),
+    } as any;
+    const service = new RedisService(redis);
+
+    const result = await service.runWithLock(
+      "key",
+      60,
+      async (): Promise<void> => {
+        await new Promise<void>((resolve): void => {
+          setTimeout(resolve, 20);
+        });
+      },
+      { wait: false, heartbeat: true, heartbeatIntervalMs: 5 },
+    );
+
+    expect(result).toEqual({ acquired: true, released: true });
+    expect(
+      redis.eval.mock.calls.some((call: unknown[]) =>
+        String(call[0]).includes("expire"),
+      ),
+    ).toBe(true);
+    expect(
+      redis.eval.mock.calls.some((call: unknown[]) =>
+        String(call[0]).includes('redis.call("get"'),
+      ),
+    ).toBe(true);
+  });
 });

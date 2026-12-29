@@ -185,7 +185,8 @@ export class OssService implements OnModuleInit {
     if (keys.length === 0) {
       return 0;
     }
-    if (!this.client) {
+    const client = this.client;
+    if (!client) {
       throw BusinessException.serviceUnavailable(
         Messages.OSS_CLIENT_NOT_INITIALIZED,
       );
@@ -194,12 +195,31 @@ export class OssService implements OnModuleInit {
     if (this.isBunRuntime()) {
       await this.deleteObjectsWithBun(keys);
     } else {
-      // ali-oss 6.x 只提供 deleteMulti，单次最多 1000 个 key，超出需分批
+      // ali-oss 6.x 只提供 deleteMulti，单次最多 1000 个 key，分批后有界并发提交
+      const batches: string[][] = [];
       for (let i = 0; i < keys.length; i += Defaults.OSS_LIST_PAGE_SIZE) {
-        await this.client.deleteMulti(
-          keys.slice(i, i + Defaults.OSS_LIST_PAGE_SIZE),
-          { quiet: true },
+        batches.push(keys.slice(i, i + Defaults.OSS_LIST_PAGE_SIZE));
+      }
+      const concurrency: number = Defaults.OSS_DELETE_CONCURRENCY;
+      for (let i = 0; i < batches.length; i += concurrency) {
+        const outcomes = await Promise.allSettled(
+          batches
+            .slice(i, i + concurrency)
+            .map(
+              async (batch): Promise<unknown> =>
+                client.deleteMulti(batch, { quiet: true }),
+            ),
         );
+        const failed = outcomes.find(
+          (
+            outcome,
+          ): outcome is PromiseSettledResult<unknown> & {
+            status: "rejected";
+          } => outcome.status === "rejected",
+        );
+        if (failed) {
+          throw failed.reason;
+        }
       }
     }
     this.logger.info(Messages.OSS_DELETE_COMPLETED(keys.length));
@@ -430,31 +450,54 @@ export class OssService implements OnModuleInit {
   }
 
   /**
-   * 在 Bun 环境下用手工签名的 DELETE 请求逐个删除对象（404 视为已删除）
+   * 在 Bun 环境下用手工签名的 DELETE 请求有界并发删除对象（404 视为已删除）
    */
   private async deleteObjectsWithBun(keys: string[]): Promise<void> {
-    for (const key of keys) {
-      const normalized: string = key.replace(/^\/+/, "");
-      const canonicalResource = `/${this.bucketName}/${normalized}`;
-      const requestUrl = `https://${this.bucketName}.${this.endpoint}/${this.encodeOssPath(normalized)}`;
-      const requestDate: string = new Date().toUTCString();
-      const signature: string = this.signBunRequest(
-        "DELETE",
-        canonicalResource,
-        requestDate,
+    const concurrency: number = Defaults.OSS_DELETE_CONCURRENCY;
+    for (let i = 0; i < keys.length; i += concurrency) {
+      const batch: string[] = keys.slice(i, i + concurrency);
+      const outcomes = await Promise.allSettled(
+        batch.map(
+          async (key: string): Promise<void> => this.deleteOneWithBun(key),
+        ),
       );
-      const response: Response = await fetch(requestUrl, {
-        method: "DELETE",
-        headers: {
-          Authorization: `OSS ${this.accessKeyId}:${signature}`,
-          Date: requestDate,
-        },
-      });
-      if (!response.ok && response.status !== 404) {
-        throw new Error(
-          `${Messages.OSS_RESPONSE_NON_SUCCESS_PREFIX}: ${response.status} ${response.statusText}`,
-        );
+      const failed = outcomes.find(
+        (
+          outcome,
+        ): outcome is PromiseSettledResult<void> & {
+          status: "rejected";
+        } => outcome.status === "rejected",
+      );
+      if (failed) {
+        throw failed.reason;
       }
+    }
+  }
+
+  /**
+   * 单个 key 的 Bun DELETE 请求，404 视为已删除
+   */
+  private async deleteOneWithBun(key: string): Promise<void> {
+    const normalized: string = key.replace(/^\/+/, "");
+    const canonicalResource = `/${this.bucketName}/${normalized}`;
+    const requestUrl = `https://${this.bucketName}.${this.endpoint}/${this.encodeOssPath(normalized)}`;
+    const requestDate: string = new Date().toUTCString();
+    const signature: string = this.signBunRequest(
+      "DELETE",
+      canonicalResource,
+      requestDate,
+    );
+    const response: Response = await fetch(requestUrl, {
+      method: "DELETE",
+      headers: {
+        Authorization: `OSS ${this.accessKeyId}:${signature}`,
+        Date: requestDate,
+      },
+    });
+    if (!response.ok && response.status !== 404) {
+      throw new Error(
+        `${Messages.OSS_RESPONSE_NON_SUCCESS_PREFIX}: ${response.status} ${response.statusText}`,
+      );
     }
   }
 

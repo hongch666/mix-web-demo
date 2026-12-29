@@ -61,6 +61,8 @@ export class GrpcClientService implements OnModuleDestroy {
   >();
   private readonly roundRobinCounters = new Map<string, number>();
   private readonly loggedAssembledTargets = new Set<string>();
+  private readonly clientInFlight = new Map<string, number>();
+  private readonly pendingCloseTargets = new Set<string>();
 
   /**
    * 构造 gRPC 客户端服务
@@ -88,6 +90,8 @@ export class GrpcClientService implements OnModuleDestroy {
     this.clients.clear();
     this.clientLastUsedAt.clear();
     this.clientServiceName.clear();
+    this.clientInFlight.clear();
+    this.pendingCloseTargets.clear();
     if (count > 0) {
       this.logger.debug(GrpcConstants.CHANNEL_CLOSED(count));
     }
@@ -168,8 +172,11 @@ export class GrpcClientService implements OnModuleDestroy {
     let target = "none";
 
     try {
-      target = (await this.resolveTarget(options.serviceName)).target;
-      const metadata = await this.buildMetadata(options);
+      const [resolved, metadata] = await Promise.all([
+        this.resolveTarget(options.serviceName),
+        this.buildMetadata(options),
+      ]);
+      target = resolved.target;
       const { requestFullName, responseFullName } =
         resolveGrpcMessageNames(methodDef);
       const assembled: Record<string, unknown> = {
@@ -368,22 +375,29 @@ export class GrpcClientService implements OnModuleDestroy {
     timeoutMs: number,
   ): Promise<GrpcWireMessage> {
     const client = this.getOrCreateClient(target);
+    this.clientInFlight.set(target, (this.clientInFlight.get(target) ?? 0) + 1);
     return new Promise<GrpcWireMessage>((resolve, reject) => {
-      client.makeUnaryRequest<GrpcWireMessage, GrpcWireMessage>(
-        methodDef.path,
-        methodDef.requestSerialize,
-        methodDef.responseDeserialize,
-        payload,
-        metadata,
-        { deadline: Date.now() + timeoutMs },
-        (error: grpc.ServiceError | null, value?: GrpcWireMessage) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve(value ?? {});
-        },
-      );
+      try {
+        client.makeUnaryRequest<GrpcWireMessage, GrpcWireMessage>(
+          methodDef.path,
+          methodDef.requestSerialize,
+          methodDef.responseDeserialize,
+          payload,
+          metadata,
+          { deadline: Date.now() + timeoutMs },
+          (error: grpc.ServiceError | null, value?: GrpcWireMessage) => {
+            this.releaseInFlight(target);
+            if (error) {
+              reject(error);
+              return;
+            }
+            resolve(value ?? {});
+          },
+        );
+      } catch (error) {
+        this.releaseInFlight(target);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
@@ -479,7 +493,12 @@ export class GrpcClientService implements OnModuleDestroy {
         this.clientServiceName.get(target) === serviceName &&
         !activeTargets.includes(target);
       if (idleExpired || removedFromDiscovery) {
-        this.closeCachedClient(target);
+        // 有在途请求时标记延迟关闭，待请求结束后再释放 channel
+        if ((this.clientInFlight.get(target) ?? 0) > 0) {
+          this.pendingCloseTargets.add(target);
+        } else {
+          this.closeCachedClient(target);
+        }
       }
     }
   }
@@ -613,6 +632,21 @@ export class GrpcClientService implements OnModuleDestroy {
   }
 
   /**
+   * 递减目标在途请求计数，归零后执行延迟关闭标记
+   */
+  private releaseInFlight(target: string): void {
+    const remaining: number = (this.clientInFlight.get(target) ?? 0) - 1;
+    if (remaining > 0) {
+      this.clientInFlight.set(target, remaining);
+      return;
+    }
+    this.clientInFlight.delete(target);
+    if (this.pendingCloseTargets.has(target)) {
+      this.closeCachedClient(target);
+    }
+  }
+
+  /**
    * 关闭并移除单个缓存 target 的客户端连接
    */
   private closeCachedClient(target: string): void {
@@ -620,6 +654,8 @@ export class GrpcClientService implements OnModuleDestroy {
     this.clients.delete(target);
     this.clientLastUsedAt.delete(target);
     this.clientServiceName.delete(target);
+    this.clientInFlight.delete(target);
+    this.pendingCloseTargets.delete(target);
     if (!client) {
       return;
     }

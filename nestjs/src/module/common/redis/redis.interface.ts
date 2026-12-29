@@ -13,6 +13,12 @@ export interface DistributedLockOptions {
   wait: boolean;
   /** 等待重试间隔（毫秒），wait 为 true 时生效 */
   retryIntervalMs?: number;
+  /** 等待获取锁的最大时长（毫秒），超时返回未获取，缺省不限制 */
+  maxWaitMs?: number;
+  /** 执行任务期间是否按锁 TTL 的三分之一周期自动续期 */
+  heartbeat?: boolean;
+  /** 心跳续期间隔（毫秒），缺省按锁 TTL 的三分之一计算 */
+  heartbeatIntervalMs?: number;
   /** 成功获取锁后的回调 */
   onLocked?: () => void;
   /** 未获取到锁时的回调 */

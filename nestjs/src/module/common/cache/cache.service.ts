@@ -139,7 +139,7 @@ export class CacheService
   }
 
   /**
-   * 批量失效多个 key 的两级缓存：本地立即删除，Redis 删除与跨实例广播并行执行
+   * 批量失效多个 key 的两级缓存：本地立即删除，先删 L2 Redis 再广播通知其它实例清 L1
    */
   async deleteMany(keys: string[]): Promise<void> {
     if (keys.length === 0) {
@@ -155,10 +155,8 @@ export class CacheService
       return;
     }
 
-    await Promise.all([
-      this.publishInvalidation(keys),
-      this.deleteRedisKeys(keys),
-    ]);
+    await this.deleteRedisKeys(keys);
+    await this.publishInvalidation(keys);
   }
 
   /**
