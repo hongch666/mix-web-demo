@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -204,4 +205,94 @@ func TestPubSubCloseAndHelperBranches(t *testing.T) {
 	}
 
 	NewPubSub(client, nil, "channel").Start(canceledCtx, func([]byte) {})
+}
+
+// TestPubSubHandlerPanicContinuesLoopAndClosesOnExit 校验单条消息 panic 只记录错误，后续消息继续分发且循环退出时关闭订阅
+func TestPubSubHandlerPanicContinuesLoopAndClosesOnExit(t *testing.T) {
+	server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+		if strings.ToLower(args[0]) == "subscribe" {
+			response := respSubscribeFrame("channel")
+			response = append(response, respMessageFrame("channel", "bad")...)
+			return append(response, respMessageFrame("channel", "good")...)
+		}
+		return commontestkit.RESPError("ERR unsupported")
+	})
+	client := commontestkit.NewRESPClient(t, server.Addr)
+	ctx, cancel := context.WithCancel(context.Background())
+	pubSub := NewPubSub(client, commontestkit.NewTestLogger(t), "channel")
+
+	received := make(chan string, 4)
+	pubSub.Start(ctx, func(payload []byte) {
+		if string(payload) == "bad" {
+			panic("single message boom")
+		}
+		received <- string(payload)
+	})
+
+	select {
+	case got := <-received:
+		if got != "good" {
+			t.Fatalf("应在 panic 后继续收到 good 消息，实际 %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("单条消息 panic 导致订阅循环退出，未收到后续消息")
+	}
+
+	cancel()
+	pubSub.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		pubSub.mu.Lock()
+		running, current := pubSub.running, pubSub.pubsub
+		pubSub.mu.Unlock()
+		if !running && current == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("关闭后订阅循环未退出或未清理当前订阅: running=%v pubsub=%v", running, current)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestPubSubStartIgnoresDuplicateStartAndClosed 校验重复 Start 不覆盖已有订阅循环，Close 后 Start 不再启动
+func TestPubSubStartIgnoresDuplicateStartAndClosed(t *testing.T) {
+	var subscribeCalls int32
+	server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+		if strings.ToLower(args[0]) == "subscribe" {
+			atomic.AddInt32(&subscribeCalls, 1)
+			response := respSubscribeFrame("channel")
+			return append(response, respMessageFrame("channel", "msg")...)
+		}
+		return commontestkit.RESPError("ERR unsupported")
+	})
+	client := commontestkit.NewRESPClient(t, server.Addr)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pubSub := NewPubSub(client, nil, "channel")
+
+	received := make(chan struct{}, 2)
+	handler := func([]byte) { received <- struct{}{} }
+	pubSub.Start(ctx, handler)
+	pubSub.Start(ctx, func([]byte) { t.Error("重复 Start 不应启用第二个 handler") })
+
+	select {
+	case <-received:
+	case <-time.After(2 * time.Second):
+		t.Fatal("首个订阅循环未收到消息")
+	}
+	if got := atomic.LoadInt32(&subscribeCalls); got != 1 {
+		t.Fatalf("同一实例只允许一个订阅循环，subscribe 次数 = %d", got)
+	}
+
+	pubSub.Close()
+	closedPubSub := NewPubSub(client, nil, "channel")
+	closedPubSub.Close()
+	closedPubSub.Start(ctx, handler)
+	closedPubSub.mu.Lock()
+	running := closedPubSub.running
+	closedPubSub.mu.Unlock()
+	if running {
+		t.Fatal("Close 后 Start 不应再启动订阅循环")
+	}
 }

@@ -83,6 +83,16 @@ func newClientContext(
 	}
 }
 
+// newRuntimeContext 创建运行时上下文并装配有界并发的手动任务执行器
+func newRuntimeContext(ctx context.Context, cancel context.CancelFunc, cfg config.Config, logger *utils.ZeroLogger) *RuntimeContext {
+	return &RuntimeContext{
+		Context:            ctx,
+		Cancel:             cancel,
+		Config:             cfg,
+		ManualTaskExecutor: utils.NewManualTaskExecutor(logger, constants.MANUAL_TASK_MAX_CONCURRENT),
+	}
+}
+
 // 创建 MiddlewareContext 实例，初始化服务级中间件依赖
 func newMiddlewareContext(
 	zLogger *utils.ZeroLogger,

@@ -103,8 +103,10 @@ const (
 	WebSocketWriteWait = 10 * time.Second
 	// WebSocket 已读回执数据库操作超时
 	WebSocketReadReceiptTimeout = 5 * time.Second
-	// 单连接已读回执与补发异步任务的并发上限，超出时丢弃当前帧防止堆积协程
+	// 单连接已读回执异步任务的并发上限，超出时丢弃当前帧防止堆积协程
 	WebSocketAsyncTaskLimit = 4
+	// 单连接补发同步异步任务的独立并发槽位上限，与已读回执槽位隔离避免补发占满回执
+	WebSocketSyncTaskLimit = 2
 )
 
 // ===== SSE 相关默认值 =====
@@ -175,8 +177,20 @@ const (
 	TASK_SPAN_PREFIX = "job:"
 	// 分布式锁被占用时等待重试的间隔
 	LOCK_WAIT_INTERVAL = 100 * time.Millisecond
-	// 手动触发任务等待分布式锁的最长时间
+	// 手动触发任务等待分布式锁（含进程内锁）的最长时间
 	LOCK_TASK_MANUAL_WAIT_TIMEOUT = 30 * time.Second
+	// MQ 精确同步事件获取 ES 分布式锁的最长等待时间，超时快速失败交由 MQ 重投
+	LOCK_EVENT_SYNC_WAIT_TIMEOUT = time.Second
+	// 手动任务持锁后单次业务执行的最长超时时间
+	LOCK_TASK_MANUAL_EXEC_TIMEOUT = 30 * time.Minute
+	// 分布式锁心跳续期间隔上限（实际间隔取 lockExpire/3 与该值的较小者）
+	LOCK_TASK_HEARTBEAT_INTERVAL = 10 * time.Second
+	// 释放分布式锁时的独立操作超时时间，避免上下文已取消导致锁无法释放
+	LOCK_TASK_UNLOCK_TIMEOUT = 5 * time.Second
+	// 手动任务后台执行器的默认最大并发槽位数
+	MANUAL_TASK_MAX_CONCURRENT = 4
+	// 服务停机时等待在途手动任务完成的最长时间
+	MANUAL_TASK_DRAIN_TIMEOUT = 15 * time.Second
 
 	// ===== 数据同步变更类型 =====
 

@@ -42,6 +42,8 @@ type Client struct {
 	closeOnce      sync.Once
 	asyncSlotsOnce sync.Once
 	asyncSlots     chan struct{}
+	syncSlotsOnce  sync.Once
+	syncSlots      chan struct{}
 	*utils.ZeroLogger
 }
 
@@ -181,7 +183,7 @@ func (s *WSHub) HandleWebSocketConnection(ctx context.Context, conn *websocket.C
 			notificationSeq = *option.LastNotificationSeq
 		}
 		clientCtx := client.context()
-		client.dispatchAsyncTask("websocket_initial_sync", func() {
+		client.dispatchSyncTask("websocket_initial_sync", func() {
 			if err := client.handleSync(clientCtx, chatSeq, notificationSeq); err != nil && client.ZeroLogger != nil {
 				client.Error(fmt.Sprintf(constants.WS_SYNC_HANDLE_FAIL, err))
 			}
@@ -238,17 +240,20 @@ func (s *WSHub) LeaveQueue(userID int64) {
 	// 优先沿用连接级 logger（带建立连接时的链路），没有时回落到根 logger
 	var logger *utils.ZeroLogger
 	queue.mu.Lock()
-	if clients, ok := queue.clients[userID]; ok {
+	clients, ok := queue.clients[userID]
+	if ok {
 		delete(queue.clients, userID)
-		for _, client := range clients {
-			client.setCloseReason(constants.CloseReasonServerLeave)
-			if logger == nil {
-				logger = client.ZeroLogger
-			}
-			client.Shutdown(client.context())
-		}
 	}
 	queue.mu.Unlock()
+
+	// 释放队列锁后再执行 Shutdown 与审计入队，避免审计队列满时阻塞全 Hub 连接管理
+	for _, client := range clients {
+		client.setCloseReason(constants.CloseReasonServerLeave)
+		if logger == nil {
+			logger = client.ZeroLogger
+		}
+		client.Shutdown(client.context())
+	}
 	if logger == nil {
 		logger = s.ZeroLogger
 	}
@@ -270,15 +275,17 @@ func (s *WSHub) LeaveQueueIfMatch(ctx context.Context, userID int64, connectionI
 	queue.mu.Lock()
 	currentClients, ok := queue.clients[userID]
 	currentClient, exists := currentClients[connectionID]
-	if ok && exists && currentClient == client {
-		client.Shutdown(ctx)
+	matched := ok && exists && currentClient == client
+	if matched {
 		delete(currentClients, connectionID)
 		if len(currentClients) == 0 {
 			delete(queue.clients, userID)
 		}
 	}
 	queue.mu.Unlock()
-	if ok && exists && currentClient == client {
+	if matched {
+		// 队列锁释放后再关闭连接与写入关闭审计，避免审计入队阻塞其他连接的增删查
+		client.Shutdown(ctx)
 		logger := client.ZeroLogger
 		if logger == nil {
 			logger = s.ZeroLogger
@@ -490,8 +497,7 @@ func (c *Client) SafeSend(message []byte) (ok bool) {
 	}
 }
 
-// ReadPump 持续读取 WebSocket 消息，处理心跳应答与已读回执，连接断开时从队列移除自身
-// ReadPump 持续读取客户端帧并分发心跳、已读回执、聊天发送与补发请求
+// ReadPump 持续读取 WebSocket 消息并分发心跳应答、已读回执、聊天发送与补发请求
 func (c *Client) ReadPump() {
 	defer func() {
 		wsHub := c.hub
@@ -552,8 +558,10 @@ func (c *Client) ReadPump() {
 		case constants.ChatSendFrameType:
 			c.handleSendRequest(&wsMessage)
 		case constants.ChatSyncFrameType:
-			c.dispatchAsyncTask("websocket_sync", func() {
-				if err := c.handleSync(c.context(), wsMessage.LastMessageSeq, wsMessage.LastNotificationSeq); err != nil && c.ZeroLogger != nil {
+			syncCtx := c.context()
+			lastMessageSeq, lastNotificationSeq := wsMessage.LastMessageSeq, wsMessage.LastNotificationSeq
+			c.dispatchSyncTask("websocket_sync", func() {
+				if err := c.handleSync(syncCtx, lastMessageSeq, lastNotificationSeq); err != nil && c.ZeroLogger != nil {
 					c.Error(fmt.Sprintf(constants.WS_SYNC_HANDLE_FAIL, err))
 				}
 			})
@@ -561,12 +569,24 @@ func (c *Client) ReadPump() {
 	}
 }
 
-// dispatchAsyncTask 在每连接有界并发槽内执行异步任务，槽位已满时丢弃当前帧防止堆积协程与数据库压力
+// dispatchAsyncTask 在每连接已读回执等异步任务有界并发槽内执行任务，槽位已满时丢弃当前帧防止堆积协程与数据库压力
 func (c *Client) dispatchAsyncTask(name string, task func()) {
 	c.asyncSlotsOnce.Do(func() {
 		c.asyncSlots = make(chan struct{}, constants.WebSocketAsyncTaskLimit)
 	})
-	slots := c.asyncSlots
+	c.runInSlots(c.asyncSlots, name, task)
+}
+
+// dispatchSyncTask 在每连接独立的补发同步槽内执行任务，避免补发长时间占用已读回执的并发槽位
+func (c *Client) dispatchSyncTask(name string, task func()) {
+	c.syncSlotsOnce.Do(func() {
+		c.syncSlots = make(chan struct{}, constants.WebSocketSyncTaskLimit)
+	})
+	c.runInSlots(c.syncSlots, name, task)
+}
+
+// runInSlots 占用一个槽位并通过 SafeGo 执行任务，panic 时同样保证槽位释放
+func (c *Client) runInSlots(slots chan struct{}, name string, task func()) {
 	select {
 	case slots <- struct{}{}:
 	default:

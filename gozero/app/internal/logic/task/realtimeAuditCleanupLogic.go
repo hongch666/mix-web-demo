@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"app/common/constants"
+	"app/common/exceptions"
 	"app/common/mq"
 	"app/common/utils"
 	"app/internal/svc"
@@ -22,7 +23,7 @@ type RealtimeAuditCleanupLogic struct {
 	*utils.ZeroLogger
 }
 
-// 手动触发连接审计超时清理任务
+// NewRealtimeAuditCleanupLogic 创建手动触发连接审计超时清理任务逻辑对象
 func NewRealtimeAuditCleanupLogic(ctx context.Context, svcCtx *svc.ServiceContext) *RealtimeAuditCleanupLogic {
 	return &RealtimeAuditCleanupLogic{
 		ctx:        ctx,
@@ -34,26 +35,30 @@ func NewRealtimeAuditCleanupLogic(ctx context.Context, svcCtx *svc.ServiceContex
 // cleanupRealtimeAuditFunc 后台清理实现，抽为变量便于单元测试注入替身
 var cleanupRealtimeAuditFunc = logic.CleanupExpiredConnections
 
-// runRealtimeAuditCleanupInBackground 后台执行方式，抽为变量便于单元测试控制执行时机
-var runRealtimeAuditCleanupInBackground = func(l *RealtimeAuditCleanupLogic, task func()) {
-	utils.SafeGo(l.ZeroLogger, constants.SAFE_GO_REALTIME_AUDIT_CLEANUP, task)
+// runRealtimeAuditCleanupInBackground 通过有界手动任务执行器提交后台清理，满槽或关闭时返回繁忙错误，抽为变量便于测试替换
+var runRealtimeAuditCleanupInBackground = func(l *RealtimeAuditCleanupLogic, task func()) error {
+	if l.svcCtx == nil || l.svcCtx.RuntimeContext == nil || l.svcCtx.ManualTaskExecutor == nil {
+		return fmt.Errorf(constants.TASK_MANUAL_EXECUTOR_BUSY_ERROR, constants.SAFE_GO_REALTIME_AUDIT_CLEANUP)
+	}
+	return l.svcCtx.ManualTaskExecutor.Submit(constants.SAFE_GO_REALTIME_AUDIT_CLEANUP, task)
 }
 
-// RealtimeAuditCleanup 处理手动触发连接审计超时清理任务，拷贝请求后在后台异步执行并立即返回
+// RealtimeAuditCleanup 处理手动触发连接审计超时清理任务，捕获请求链路上下文后在有界执行器中异步执行并立即返回
 func (l *RealtimeAuditCleanupLogic) RealtimeAuditCleanup(req *types.RealtimeAuditCleanupReq) (resp *types.RealtimeAuditCleanupResp, err error) {
 	l.Info(constants.TASK_REALTIME_AUDIT_CLEANUP_STARTED_MESSAGE)
 
-	taskContext := l.svcCtx.Context
-	if taskContext == nil {
-		taskContext = context.Background()
+	// 请求 ctx 在 handler 返回后会被取消，启动后台任务前捕获携带链路值的脱离取消上下文
+	taskContext := context.Background()
+	if l.ctx != nil {
+		taskContext = context.WithoutCancel(l.ctx)
 	}
-	runRealtimeAuditCleanupInBackground(l, func() {
+	submitErr := runRealtimeAuditCleanupInBackground(l, func() {
 		startedAt := time.Now()
 		status := constants.RESULT_SUCCESS
 		errorMessage := ""
 		if cleanupErr := logic.RunWithTaskLock(taskContext, l.svcCtx, constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP,
-			constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP_EXPIRE, logic.ManualTaskLockWaitTimeout, func() error {
-				return cleanupRealtimeAuditFunc(taskContext, l.svcCtx)
+			constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP_EXPIRE, logic.ManualTaskLockWaitTimeout, func(execCtx context.Context) error {
+				return cleanupRealtimeAuditFunc(execCtx, l.svcCtx)
 			}); cleanupErr != nil {
 			status = constants.RESULT_FAILURE
 			errorMessage = cleanupErr.Error()
@@ -81,6 +86,10 @@ func (l *RealtimeAuditCleanupLogic) RealtimeAuditCleanup(req *types.RealtimeAudi
 			}
 		}
 	})
+	if submitErr != nil {
+		l.Error(fmt.Sprintf(constants.REALTIME_AUDIT_CLEANUP_FAIL, submitErr))
+		return nil, exceptions.NewBusinessErrorSame(constants.HttpTooManyRequests, submitErr.Error())
+	}
 
 	return &types.RealtimeAuditCleanupResp{}, nil
 }

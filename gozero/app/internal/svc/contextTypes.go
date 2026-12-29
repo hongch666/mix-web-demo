@@ -37,6 +37,8 @@ type RuntimeContext struct {
 	TaskScheduler *cron.Cron
 	// GRPCServer gRPC 服务端实例，随 ServiceContext.Close 统一优雅停止
 	GRPCServer resourceCloser
+	// ManualTaskExecutor 手动触发任务的有界并发执行器，Close 时在释放基础设施连接前 drain
+	ManualTaskExecutor *utils.ManualTaskExecutor
 }
 
 // InfrastructureContext 保存数据库、消息队列和服务发现等基础设施依赖

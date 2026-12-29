@@ -21,9 +21,10 @@ type PubSub struct {
 	logger  *utils.ZeroLogger
 	channel string
 
-	mu     sync.Mutex
-	pubsub *goredis.PubSub
-	closed bool
+	mu      sync.Mutex
+	pubsub  *goredis.PubSub
+	closed  bool
+	running bool
 }
 
 // NewPubSub 创建绑定到指定频道的 Redis 消息总线
@@ -39,12 +40,25 @@ func (p *PubSub) Publish(ctx context.Context, payload []byte) error {
 	return p.client.Publish(ctx, p.channel, payload).Err()
 }
 
-// Start 启动本实例绑定频道的订阅协程
+// Start 启动本实例绑定频道的订阅协程，同一实例已有活跃订阅循环时忽略重复调用，避免覆盖订阅引用造成泄漏
 func (p *PubSub) Start(ctx context.Context, handler MessageHandler) {
 	if p == nil || p.client == nil || p.channel == "" || handler == nil {
 		return
 	}
+	p.mu.Lock()
+	if p.closed || p.running {
+		p.mu.Unlock()
+		return
+	}
+	p.running = true
+	p.mu.Unlock()
+
 	utils.SafeGo(p.logger, "redis-pubsub-run", func() {
+		defer func() {
+			p.mu.Lock()
+			p.running = false
+			p.mu.Unlock()
+		}()
 		p.run(ctx, handler)
 	})
 }
@@ -55,38 +69,50 @@ func (p *PubSub) run(ctx context.Context, handler MessageHandler) {
 		if ctx.Err() != nil || p.isClosed() {
 			return
 		}
-
-		pubsub := p.client.Subscribe(ctx, p.channel)
-		p.setPubSub(pubsub)
-		if _, err := pubsub.Receive(ctx); err != nil {
-			p.closeCurrentPubSub(pubsub)
-			if ctx.Err() != nil || p.isClosed() {
-				return
-			}
-			p.logError(fmt.Errorf(constants.REDIS_REALTIME_SUBSCRIBE_ERROR, err))
-			if !waitForRetry(ctx) {
-				return
-			}
-			continue
+		if !p.consumeOnce(ctx, handler) {
+			return
 		}
-
-		for {
-			message, err := pubsub.ReceiveMessage(ctx)
-			if err != nil {
-				p.closeCurrentPubSub(pubsub)
-				if ctx.Err() != nil || p.isClosed() {
-					return
-				}
-				p.logError(fmt.Errorf(constants.REDIS_REALTIME_SUBSCRIBE_ERROR, err))
-				break
-			}
-			handler([]byte(message.Payload))
-		}
-
 		if !waitForRetry(ctx) {
 			return
 		}
 	}
+}
+
+// consumeOnce 完成一次订阅建立与消息消费循环，退出前关闭本次订阅；返回 false 表示应终止外层循环
+func (p *PubSub) consumeOnce(ctx context.Context, handler MessageHandler) bool {
+	pubsub := p.client.Subscribe(ctx, p.channel)
+	p.setPubSub(pubsub)
+	defer p.closeCurrentPubSub(pubsub)
+
+	if _, err := pubsub.Receive(ctx); err != nil {
+		if ctx.Err() != nil || p.isClosed() {
+			return false
+		}
+		p.logError(fmt.Errorf(constants.REDIS_REALTIME_SUBSCRIBE_ERROR, err))
+		return true
+	}
+
+	for {
+		message, err := pubsub.ReceiveMessage(ctx)
+		if err != nil {
+			if ctx.Err() != nil || p.isClosed() {
+				return false
+			}
+			p.logError(fmt.Errorf(constants.REDIS_REALTIME_SUBSCRIBE_ERROR, err))
+			return true
+		}
+		p.dispatchSafely(handler, []byte(message.Payload))
+	}
+}
+
+// dispatchSafely 单条消息分发保护，handler panic 时只记录错误不中断订阅循环
+func (p *PubSub) dispatchSafely(handler MessageHandler, payload []byte) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			p.logError(fmt.Errorf(constants.REDIS_REALTIME_MESSAGE_ERROR, fmt.Sprint(recovered)))
+		}
+	}()
+	handler(payload)
 }
 
 // Close 停止订阅并关闭当前 Redis Pub/Sub 连接
@@ -113,15 +139,20 @@ func (p *PubSub) isClosed() bool {
 	return p.closed
 }
 
-// setPubSub 保存当前订阅对象，若总线已关闭则直接关闭新订阅
+// setPubSub 保存当前订阅对象，若总线已关闭则直接关闭新订阅，若替换旧订阅则释放旧订阅连接
 func (p *PubSub) setPubSub(pubsub *goredis.PubSub) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	old := p.pubsub
 	if p.closed {
+		p.mu.Unlock()
 		_ = pubsub.Close()
 		return
 	}
 	p.pubsub = pubsub
+	p.mu.Unlock()
+	if old != nil && old != pubsub {
+		_ = old.Close()
+	}
 }
 
 // closeCurrentPubSub 关闭指定订阅，仅当其仍是当前订阅时才清空引用

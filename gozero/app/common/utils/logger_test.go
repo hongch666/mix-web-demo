@@ -109,3 +109,37 @@ func TestZeroLoggerLifecycleAndFallbackBranches(t *testing.T) {
 	rotating.Info("second")
 	rotating.Close()
 }
+
+// TestZeroLoggerClosePreventsReopenAndNilSafe 校验 Close 后迟到的日志不重新打开文件句柄且 nil 接收者 Error 安全
+func TestZeroLoggerClosePreventsReopenAndNilSafe(t *testing.T) {
+	dir := t.TempDir()
+	logger, err := NewZeroLogger(dir)
+	if err != nil {
+		t.Fatalf("创建日志器失败: %v", err)
+	}
+	logger.Info("before close")
+	err = logger.Close()
+	if err != nil {
+		t.Fatalf("关闭日志器失败: %v", err)
+	}
+	logger.Info("after close")
+	logger.Error("after close error")
+	logger.Warning("after close warning")
+	logger.Debug("after close debug")
+	logger.Infof("after close %s", "infof")
+	logger.Errorf("after close %s", "errorf")
+	err = logger.Close()
+	if err != nil {
+		t.Fatalf("重复关闭失败: %v", err)
+	}
+
+	logger.holder.mu.Lock()
+	openFile := logger.holder.file
+	logger.holder.mu.Unlock()
+	if openFile != nil {
+		t.Fatal("Close 后不应重新打开日志文件句柄")
+	}
+	// t.TempDir 自动清理在 Windows 上依赖目录内文件句柄均已释放，句柄泄漏会由 RemoveAll 直接报错
+	var nilLogger *ZeroLogger
+	nilLogger.Error("ignored")
+}

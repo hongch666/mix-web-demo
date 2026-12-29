@@ -91,6 +91,15 @@ else
 end
 `
 
+	// 分布式锁续期 Lua 脚本：只有锁值匹配才原子刷新过期时间，避免误续他人锁
+	RENEW_LOCK_LUA_SCRIPT = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+	return redis.call("expire", KEYS[1], ARGV[2])
+else
+	return 0
+end
+`
+
 	// ES 索引 Mapping 定义
 	// settings 必须与 mapping 同时下发：索引建成后分片数与副本数无法修改
 	// id 用 long 对应 Go 侧 int64，username 用 lowercase normalizer 让前缀匹配与大小写解耦

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"app/common/constants"
+	"app/common/exceptions"
 	"app/common/mq"
 	commontestkit "app/common/testkit"
 	"app/common/utils"
@@ -22,6 +23,7 @@ import (
 type syncESFuncFake struct {
 	capturedContext context.Context
 	capturedSvcCtx  *svc.ServiceContext
+	ctxErrAtCall    error
 	returnErr       error
 	called          chan struct{}
 }
@@ -33,6 +35,7 @@ func newSyncESFuncFake(returnErr error) *syncESFuncFake {
 func (f *syncESFuncFake) sync(ctx context.Context, ctxSvc *svc.ServiceContext) error {
 	f.capturedContext = ctx
 	f.capturedSvcCtx = ctxSvc
+	f.ctxErrAtCall = ctx.Err()
 	f.called <- struct{}{}
 	return f.returnErr
 }
@@ -46,8 +49,11 @@ func newSyncESTestContext(t *testing.T) *svc.ServiceContext {
 	}
 	t.Cleanup(func() { _ = logger.Close() })
 	return &svc.ServiceContext{
-		RuntimeContext: &svc.RuntimeContext{Context: context.Background()},
-		LoggerContext:  &svc.LoggerContext{Logger: logger},
+		RuntimeContext: &svc.RuntimeContext{
+			Context:            context.Background(),
+			ManualTaskExecutor: utils.NewManualTaskExecutor(logger, constants.MANUAL_TASK_MAX_CONCURRENT),
+		},
+		LoggerContext: &svc.LoggerContext{Logger: logger},
 	}
 }
 
@@ -87,7 +93,10 @@ func stubSyncFunc(t *testing.T, fake *syncESFuncFake) {
 func stubSyncDispatchInline(t *testing.T) {
 	t.Helper()
 	original := runSyncInBackground
-	runSyncInBackground = func(_ *SyncESLogic, task func()) { task() }
+	runSyncInBackground = func(_ *SyncESLogic, task func()) error {
+		task()
+		return nil
+	}
 	t.Cleanup(func() { runSyncInBackground = original })
 }
 
@@ -107,8 +116,8 @@ func TestSyncESRunsBackgroundReconcile(t *testing.T) {
 	}
 
 	<-fake.called
-	if fake.capturedContext != svcCtx.Context {
-		t.Fatalf("后台同步应使用服务上下文的 Context: %v", fake.capturedContext)
+	if _, hasDeadline := fake.capturedContext.Deadline(); !hasDeadline || fake.ctxErrAtCall != nil {
+		t.Fatalf("后台同步应使用带执行超时且执行时未取消的上下文: %v err=%v", fake.capturedContext, fake.ctxErrAtCall)
 	}
 	if fake.capturedSvcCtx != svcCtx {
 		t.Fatalf("后台同步应使用当前服务上下文")
@@ -149,8 +158,8 @@ func TestSyncESReturnsBeforeBackgroundSyncCompletes(t *testing.T) {
 		<-release
 		return gatedSync(ctx, ctxSvc)
 	}
-	runSyncInBackground = func(l *SyncESLogic, task func()) {
-		utils.SafeGo(l.ZeroLogger, constants.SAFE_GO_SYNC_ES_DATA, func() {
+	runSyncInBackground = func(l *SyncESLogic, task func()) error {
+		return l.svcCtx.ManualTaskExecutor.Submit(constants.SAFE_GO_SYNC_ES_DATA, func() {
 			task()
 			close(backgroundDone)
 		})
@@ -296,5 +305,39 @@ func TestSyncESWithoutRedisRecordsLockFailure(t *testing.T) {
 	}
 	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_FAILURE {
 		t.Fatalf("缺少 Redis 应记录失败: %+v", *records)
+	}
+}
+
+// TestSyncESRejectsWhenExecutorFull 校验真实执行器槽位占满或未装配时手动触发返回 429 业务错误
+func TestSyncESRejectsWhenExecutorFull(t *testing.T) {
+	svcCtx := newSyncESTestContext(t)
+	executor := utils.NewManualTaskExecutor(svcCtx.Logger, 1)
+	svcCtx.ManualTaskExecutor = executor
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	if err := executor.Submit("occupy", func() {
+		close(started)
+		<-release
+	}); err != nil {
+		t.Fatalf("占用执行器槽位失败: %v", err)
+	}
+	<-started
+
+	l := NewSyncESLogic(context.Background(), svcCtx)
+	resp, err := l.SyncES(&types.SyncESReq{})
+	close(release)
+	executor.Drain(time.Second)
+	if resp != nil || err == nil {
+		t.Fatalf("槽位占满时应返回空响应与繁忙错误: resp=%v err=%v", resp, err)
+	}
+	if be, ok := exceptions.IsBusinessError(err); !ok || be.BusinessCode() != constants.HttpTooManyRequests {
+		t.Fatalf("繁忙错误应映射为 429 业务异常: %v", err)
+	}
+
+	svcCtx.ManualTaskExecutor = nil
+	l2 := NewSyncESLogic(context.Background(), svcCtx)
+	if _, err := l2.SyncES(&types.SyncESReq{}); err == nil {
+		t.Fatal("执行器未装配时应返回错误")
 	}
 }

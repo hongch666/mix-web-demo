@@ -763,7 +763,8 @@ func TestMergeNacosGRPCMetadataRetriesAfterInitialFailure(t *testing.T) {
 	t.Cleanup(func() { sleepBeforeNacosRetry = origSleep })
 
 	origRunner := nacosBackgroundRunner
-	nacosBackgroundRunner = func(_ *utils.ZeroLogger, _ string, task func()) { go task() }
+	// 同步执行补写任务，避免 okCh 在 logger.Infof 之前触发导致后台日志与测试临时目录清理竞争
+	nacosBackgroundRunner = func(_ *utils.ZeroLogger, _ string, task func()) { task() }
 	t.Cleanup(func() { nacosBackgroundRunner = origRunner })
 
 	fakeClient := &metadataRetryNamingClient{failTimes: 2, okCh: make(chan struct{}, 1)}

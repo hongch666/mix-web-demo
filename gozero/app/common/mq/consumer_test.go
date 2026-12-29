@@ -53,21 +53,23 @@ func TestDecideConsumerAction(t *testing.T) {
 		}
 	})
 
-	t.Run("要求丢弃或已重投的消息拒绝丢弃", func(t *testing.T) {
+	t.Run("永久错误要求丢弃与重投临时错误分离", func(t *testing.T) {
 		cases := []struct {
 			name        string
 			discard     bool
 			redelivered bool
+			want        rabbitmq.Action
 		}{
-			{name: "回调要求丢弃", discard: true},
-			{name: "消息已重投", redelivered: true},
+			{name: "回调要求丢弃", discard: true, want: rabbitmq.NackDiscard},
+			{name: "重投消息明确要求丢弃仍丢弃", discard: true, redelivered: true, want: rabbitmq.NackDiscard},
+			{name: "重投消息临时错误继续重投", discard: false, redelivered: true, want: rabbitmq.NackRequeue},
 		}
 		for _, test := range cases {
 			action := decideConsumerAction(context.Background(), baseDelivery(test.redelivered), func(context.Context, []byte) (bool, error) {
 				return test.discard, errors.New("处理失败")
 			})
-			if action != rabbitmq.NackDiscard {
-				t.Fatalf("%s 应拒绝丢弃: %v", test.name, action)
+			if action != test.want {
+				t.Fatalf("%s 动作不符: got=%v want=%v", test.name, action, test.want)
 			}
 		}
 	})

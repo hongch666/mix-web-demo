@@ -43,7 +43,7 @@ func NewConsumer(url, queue string) (*Consumer, error) {
 	return &Consumer{conn: conn, consumer: consumer}, nil
 }
 
-// Run 持续消费队列，业务成功后确认，失败后按回调结果拒绝或重投
+// Run 持续消费队列，业务成功后确认，失败后按回调 discard 标记丢弃或重投
 func (c *Consumer) Run(ctx context.Context, handler func(context.Context, []byte) (bool, error)) error {
 	if c == nil || c.consumer == nil || handler == nil {
 		return errors.New(constants.MQ_CONSUMER_NOT_INITIALIZED_ERROR)
@@ -53,7 +53,7 @@ func (c *Consumer) Run(ctx context.Context, handler func(context.Context, []byte
 	})
 }
 
-// decideConsumerAction 根据上下文状态、回调结果与重投标记决定消息确认、拒绝丢弃或拒绝重投
+// decideConsumerAction 根据上下文状态与回调结果决定消息确认、拒绝丢弃或拒绝重投，重投消息不因 Redelivered 标记直接丢弃
 func decideConsumerAction(
 	ctx context.Context,
 	delivery rabbitmq.Delivery,
@@ -69,7 +69,7 @@ func decideConsumerAction(
 	if err == nil {
 		return rabbitmq.Ack
 	}
-	if discard || delivery.Redelivered {
+	if discard {
 		return rabbitmq.NackDiscard
 	}
 	return rabbitmq.NackRequeue

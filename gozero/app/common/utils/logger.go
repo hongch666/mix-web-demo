@@ -22,6 +22,7 @@ type logFileHolder struct {
 	mu          sync.Mutex // 保护文件句柄的并发访问
 	file        *os.File   // 当前打开的日志文件句柄
 	currentDate string     // 当前日志文件对应的日期，用于按天切换
+	closed      bool       // 标记句柄已永久关闭，防止在途后台日志在 Close 后重新打开文件泄漏句柄
 }
 
 // ZeroLogger 基于 go-zero logx 的日志工具，支持文件记录
@@ -105,6 +106,9 @@ func (z *ZeroLogger) writeToFile(message string, level string) {
 
 	z.holder.mu.Lock()
 	defer z.holder.mu.Unlock()
+	if z.holder.closed {
+		return
+	}
 
 	// 日期变化或文件未打开时，切换到新文件
 	if z.holder.file == nil || z.holder.currentDate != today {
@@ -141,8 +145,11 @@ func (z *ZeroLogger) Infof(format string, args ...interface{}) {
 	z.writeToFile(msg, "INFO")
 }
 
-// Error 记录错误级别日志
+// Error 记录错误级别日志，nil 接收者安全忽略以兼容 SafeGo 接口非空但指针为 nil 的场景
 func (z *ZeroLogger) Error(msg string) {
+	if z == nil {
+		return
+	}
 	logx.WithContext(z.ctx).Error(msg)
 	z.writeToFile(msg, "ERROR")
 }
@@ -188,6 +195,7 @@ func (z *ZeroLogger) Close() error {
 
 	z.holder.mu.Lock()
 	defer z.holder.mu.Unlock()
+	z.holder.closed = true
 
 	if z.holder.file != nil {
 		err := z.holder.file.Close()

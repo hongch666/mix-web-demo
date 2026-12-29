@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"app/common/constants"
+	"app/common/exceptions"
 	commontestkit "app/common/testkit"
+	"app/common/utils"
 	"app/internal/svc"
 	"app/internal/types"
 )
@@ -17,6 +19,7 @@ import (
 type cleanupRealtimeAuditFuncFake struct {
 	capturedContext context.Context
 	capturedSvcCtx  *svc.ServiceContext
+	ctxErrAtCall    error
 	called          chan struct{}
 	returnErr       error
 }
@@ -24,6 +27,7 @@ type cleanupRealtimeAuditFuncFake struct {
 func (f *cleanupRealtimeAuditFuncFake) cleanup(ctx context.Context, svcCtx *svc.ServiceContext) error {
 	f.capturedContext = ctx
 	f.capturedSvcCtx = svcCtx
+	f.ctxErrAtCall = ctx.Err()
 	f.called <- struct{}{}
 	return f.returnErr
 }
@@ -40,7 +44,10 @@ func stubCleanupRealtimeAuditFunc(t *testing.T, fake *cleanupRealtimeAuditFuncFa
 func stubCleanupRealtimeAuditDispatchInline(t *testing.T) {
 	t.Helper()
 	original := runRealtimeAuditCleanupInBackground
-	runRealtimeAuditCleanupInBackground = func(_ *RealtimeAuditCleanupLogic, task func()) { task() }
+	runRealtimeAuditCleanupInBackground = func(_ *RealtimeAuditCleanupLogic, task func()) error {
+		task()
+		return nil
+	}
 	t.Cleanup(func() { runRealtimeAuditCleanupInBackground = original })
 }
 
@@ -70,7 +77,8 @@ func TestRealtimeAuditCleanupRunsBackgroundTaskWithServiceContext(t *testing.T) 
 	}
 
 	<-fake.called
-	if fake.capturedContext != svcCtx.Context || fake.capturedSvcCtx != svcCtx {
+	if _, hasDeadline := fake.capturedContext.Deadline(); !hasDeadline || fake.ctxErrAtCall != nil ||
+		fake.capturedSvcCtx != svcCtx {
 		t.Fatalf("后台清理上下文不正确: ctx=%v svc=%v", fake.capturedContext, fake.capturedSvcCtx)
 	}
 }
@@ -175,5 +183,39 @@ func TestRealtimeAuditCleanupSkipsOnLockConflict(t *testing.T) {
 	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_FAILURE ||
 		!strings.Contains((*records)[0].ErrorMessage, constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP) {
 		t.Fatalf("锁冲突应记录失败原因: %+v", *records)
+	}
+}
+
+// TestRealtimeAuditCleanupRejectsWhenExecutorFull 校验清理执行器槽位占满时返回 429 业务错误
+func TestRealtimeAuditCleanupRejectsWhenExecutorFull(t *testing.T) {
+	svcCtx := newSyncESTestContext(t)
+	executor := utils.NewManualTaskExecutor(svcCtx.Logger, 1)
+	svcCtx.ManualTaskExecutor = executor
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	if err := executor.Submit("occupy", func() {
+		close(started)
+		<-release
+	}); err != nil {
+		t.Fatalf("占用执行器槽位失败: %v", err)
+	}
+	<-started
+
+	l := NewRealtimeAuditCleanupLogic(context.Background(), svcCtx)
+	resp, err := l.RealtimeAuditCleanup(&types.RealtimeAuditCleanupReq{})
+	close(release)
+	executor.Drain(time.Second)
+	if resp != nil || err == nil {
+		t.Fatalf("槽位占满时应返回空响应与繁忙错误: resp=%v err=%v", resp, err)
+	}
+	if be, ok := exceptions.IsBusinessError(err); !ok || be.BusinessCode() != constants.HttpTooManyRequests {
+		t.Fatalf("繁忙错误应映射为 429 业务异常: %v", err)
+	}
+
+	svcCtx.ManualTaskExecutor = nil
+	l2 := NewRealtimeAuditCleanupLogic(context.Background(), svcCtx)
+	if _, err := l2.RealtimeAuditCleanup(&types.RealtimeAuditCleanupReq{}); err == nil {
+		t.Fatal("执行器未装配时应返回错误")
 	}
 }
