@@ -100,6 +100,7 @@ NestJS 的测试文件必须同时能被 Jest 和 `bun test` 执行：
 - 测试结束后清理定时器、连接、协程、goroutine、线程池和熔断器
 - 并发逻辑覆盖部分失败、取消、超时和资源释放
 - Go 共享状态包在 Linux CI 定期执行 `go test -race`；本机未启用 CGO 不应阻塞普通单元测试
+- **并发修复必须配并发测试，不能只测单次调用**：缓存 single-flight 用屏障/可控 Promise 验证并发未命中只回源一次且代际变化时不回填；分布式锁覆盖等待上限超时、心跳续期与持有者校验解锁；后台任务覆盖停机 drain 与超时取消；一次性凭证（OAuth state）覆盖并发重放只有一次成功；连接单例覆盖并发 `connect` 只建一次；gRPC channel 覆盖有在途请求时淘汰延迟关闭。先写并发场景再改实现，参考 `realtimesync_test.go` 的 channel 屏障并发测试、`intentRouter_test.py` 的 `asyncio.Event` 串扰测试、`cache.explorer.spec.ts` 的并发未命中测试
 
 ## 必测矩阵
 

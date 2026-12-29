@@ -78,3 +78,17 @@ app/internal/agents     LangChain Agent 与工具
   - `app/internal/clients/{springClient,nestjsClient,gozeroClient}.py` 的业务方法只负责「gRPC 优先 + 原 HTTP `call_remote_service` 兜底」的分支封装，Logic/Service 层照旧注入原 Client 单例，不直接持有 channel 或裸写 `grpc.aio.insecure_channel`
 - **OTel 与 `grpc.aio` 的关键约束（已踩坑根因）**：Python OTel 的 `GrpcInstrumentorServer` / `GrpcInstrumentorClient` **只拦截同步 `grpc`，对 `grpc.aio` 完全无效**！必须使用 `opentelemetry-instrumentation-grpc`（锁定 `~=0.65b0`，核心包保持 `1.44.0`）中的 **`GrpcAioInstrumentorServer` / `GrpcAioInstrumentorClient`**（封装在 `app/core/telemetry/instrumentation.py`；`GrpcAioInstrumentorServer` 会把服务端拦截器插到最外层以覆盖后续拦截器的 `context.abort`）。改遥测代码或升级 OTel 版本后必须跑 `instrumentation_test.py` 验证真实 `trace_id` 非空且非全 0
 - **配置**：`application.yaml` 的 `grpc` 段（`enabled`/`port`/`access_log` 与嵌套 `client.*`），环境变量统一为 `GRPC_SERVER_ENABLED` / `GRPC_SERVER_PORT`（默认 `18084`）/ `GRPC_SERVER_ACCESS_LOG` 与 `GRPC_CLIENT_ENABLED` / `GRPC_CLIENT_FALLBACK_HTTP` / `GRPC_CLIENT_ACCESS_LOG`；超时 `client.timeout`（`grpc.client.timeout`）在 yaml 固定写 `30000`ms 不走 `.env`，消息上限在 `grpc.server.max_message_size` 与 `grpc.client.max_message_size` 固定写 `33554432`；改环境变量键时同步更新 `fastapi/.env.example` 与 `fastapi/tests/conftest.py` 的测试默认值
+
+## FastAPI 并发安全
+
+- **单例不存请求态**：`IntentRouter` 等 `@lru_cache` 服务禁止在实例字段保存 `user_id` / `db` 等请求态，`route_with_permission_check_async` 把 `user_id`/`db` 按参数传入 `_check_intent_permission_async`；请求态走 contextvars（`ToolScope`）
+- **后台任务跟踪与停机排空**：路由/后台投递用 `run_tracked_background_task` 或 `track_inflight_background_task`（登记 `inflight_background_tasks` 强引用集合），`lifespan` 关闭时先 `await drain_inflight_background_tasks()`（超时取消剩余任务）再释放连接池；`taskRecord.run_recorded_task` 已包在 `track_inflight_background_task` 里。禁止裸 `asyncio.create_task` 无追踪
+- **分布式锁三件套**：`serialLock.py` 提供 `acquire_distributed_lock(..., max_wait_seconds)`（超时抛 `DistributedLockTimeoutError`）、`distributed_lock_heartbeat`（按 `LOCK_HEARTBEAT_RATIO` 续期，`renew_lock` 失败只告警）、`distributed_lock_waiting`（等待+心跳+finally 释放）、`manual_task_lock`（`task_serial_locks.locked` 进程内串行 + 有限等待分布式锁，等待上限 `Defaults.LOCK_TASK_MANUAL_WAIT_SECONDS`）；同步任务（`analyzeCacheTask`、`neo4jSyncTask`、`vectorSyncTask`、`warehouseSyncTask`）在 `try_lock` 成功后必须用 `async with (distributed_lock_heartbeat(...), task_serial_locks.locked(...)):` 合并上下文，`finally` 里 `unlock`
+- **同步阻塞库隔离**：`jieba`、`clickhouse_driver`、同步连接池接口用 `asyncio.to_thread(...)`；第三方方法签名不明确时（如 jieba 的绑定方法）包一层带类型注解的同步函数再 `to_thread`，便于类型检查
+- **连接单例加锁防重复建连**：`Neo4jClient.connect` 用 `self._connect_lock`，`RabbitMQClient.connect` / `_on_reconnect` 用 `self._connect_lock`、`_get_sender_channel` 用 `self._channel_lock`；发送通道按队列独立缓存（`_sender_channels`），不同队列并发发布不共用单 channel
+- **MQ 消费按目标独立通道**：`SyncEventConsumerManager` 每个 `sync queue` 一个 channel + `prefetch_count=1`，启动/重连/停止用 `_start_lock` 串行化；禁止三个队列共用单 channel + `prefetch_count=1`（会全局串行）
+- **临时文件隔离**：并发可能处理同一资源时路径加 `uuid4().hex`（如 extractor 临时 PDF：`Defaults.TEMP_PDF_PATH_TEMPLATE.format(hash(pdf_url), uuid.uuid4().hex)`），禁止共享固定路径
+- **唯一键并发写入**：`AiUserSummaryMapper.upsert_async` 的首次插入撞唯一索引时 `except IntegrityError` 回滚并改为更新已有行；新增 upsert 同理
+- **独立 I/O 并行化**：数据库初始化（`bootstrap.py`）、SQL 工具表结构与行数查询、分析缓存 5 路刷新等用 `asyncio.gather`；独立 IO 循环内并行封装内部 async 函数后 gather；Redis 批量读写用 `MGet` / Pipeline
+- **数据库初始化与调度器顺序**：`lifespan` 先创建共享 `AsyncClient` 再 `start_scheduler`，保证启动即执行的任务能拿到 HTTP 客户端
+- 并发测试用 `asyncio.Event` 屏障 / 可控 Promise，禁止 `sleep`；参考 `serialLock_test.py`、`intentRouter_test.py`、`analyzeCacheTask_test.py`

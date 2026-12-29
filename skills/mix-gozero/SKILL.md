@@ -188,3 +188,15 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 - **配置与 trace 日志（易踩坑）**：
   - 配置结构体 `config.Grpc`（yaml 顶层 `grpc` 段，内含 `server` 子段 `config.GrpcServerConfig` 与 `client` 子段 `config.GrpcClientConfig`，Go 访问路径为 `c.Grpc.Server` / `c.Grpc.Client`；客户端 `timeout` 直接在 yaml 固定写 `30000`ms，`maxMessageSize` 与 `timeout` 均用 yaml 固定数值不进 `.env`）；环境变量使用 `etc/application.yaml` 中统一的无前缀键 `GRPC_CLIENT_ENABLED` / `GRPC_CLIENT_FALLBACK_HTTP` / `GRPC_CLIENT_ACCESS_LOG` 与 `GRPC_SERVER_ENABLED` / `GRPC_SERVER_PORT` / `GRPC_SERVER_ACCESS_LOG`（默认 gRPC 端口 `18082`），客户端与服务端默认消息上限均为 32 MiB；连接池带 5s 目标缓存与下线目标 `ClientConn` 淘汰；metadata 常量统一单处定义在 `common/constants/grpc.go`。改键时同步更新 `gozero/app/.env.example` 与 `internal/boot/config_test.go`
   - **gRPC 链路日志必须用 `logger.WithContext(ctx)` 打印**：go-zero `trace.TraceIDFromContext` 底层取的是 `ctx` 里的 OTel SpanContext，若用不带 ctx 的日志方法会导致 `trace_id` 为空；拦截器已注入的 OTel Span 依赖上游 `grpc` StatsHandler / `otelgrpc` 透传，不要删掉 OTel 拦截器或改用 `context.Background()` 替代请求 `ctx`
+
+## GoZero 并发安全
+
+- **长生命周期 goroutine 一律用 `utils.SafeGo(logger, name, fn)`**：`PubSub.Start` 的订阅循环、`AuditWriter` 写入协程、`SSEHub`/`WSHub` 各连接读写泵与异步任务都必须带 panic recover；禁止裸 `go func()`（协程 panic 会让进程崩溃且无日志定位），也禁止在循环里无上限地起 goroutine
+- **WS 连接级异步任务有界并发**：`Client.dispatchAsyncTask(name, task)` 用惰性初始化的槽位 channel（容量 `constants.WebSocketAsyncTaskLimit = 4`）并发上限，槽满直接丢弃当前帧并打 `WS_ASYNC_TASK_BUSY_WARNING`，防止恶意/高频帧堆积协程打爆数据库；读泵里的已读回执与补发请求走 `dispatchAsyncTask`，不要再直接 `SafeGo`
+- **手动 `/task/*` 必须走共享分布式锁**：`internal/task/logic/taskLock.go` 的 `RunWithTaskLock` 按「`TryLock` 循环 + `WaitForTaskLock` 上限（`logic.ManualTaskLockWaitTimeout`，测试可替换）」，Redis 缺失返回 `TASK_MANUAL_LOCK_UNAVAILABLE_ERROR`，等待超时返回 `TASK_MANUAL_LOCK_ACQUIRE_FAILED`，绝不允许无限循环等待；手动 `/task/syncer`、`/task/realtime-audit-cleanup` 与定时任务共用同一锁 key（`lock:task:es:sync`、`lock:task:realtime:audit:cleanup`），防止手动触发绕过定时任务互斥
+- **`ctx` 捕获后再起 goroutine**：连接级/请求级 goroutine 必须在启动前把 `client.context()` 或 `l.ctx` 传入闭包，不要在 goroutine 内部再读请求 `ctx`（handler 返回后会被取消）；新增阻塞函数首参统一 `context.Context` 并透传同一 ctx
+- **多路独立查询并发**：通知列表、实时同步状态、文章搜索的统计回填/向量/图谱增强、ES 同步的统计查询都用 `mr.Finish`，结果写闭包局部变量，任务内吞错返回 `nil` 再在外部统一处理；参考 `searchArticlesLogic.go` 与 `realtimesync.go` 的并发屏障测试
+- **Redis 批量写用 Pipeline**：ES 同步墓碑（`markDeletedArticleIDs`）、批量读写 hash（`_get_redis_many` / `_set_redis_many`）走单次 `Pipeline` / `MGet`，禁止循环逐条 `Set`；单条失败时按 `scripts` 告警日志记录、继续后续流程
+- **`l.ctx` 与 `ctx` 不混用**：logic 内统一用 `l.ctx`；需要把上下文带进后台或回调时显式传参，禁止用 `context.Background()` 替换请求 ctx（会丢 trace_id 与取消信号）
+- **Hub / 队列由组合根创建**：`newHubContext` 创建 `SSEHub`、`WSHub`、`ChatQueue`，禁止包级运行态单例
+- 并发测试用 channel 屏障验证并发到达（参考 `realtimesync_test.go` 的 `TestSyncServiceRunsIndependentQueriesConcurrently`），共享状态包在 Linux CI 跑 `go test -race`

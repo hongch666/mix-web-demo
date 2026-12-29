@@ -199,3 +199,16 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 - **服务发现与 Nacos 元数据**：内部 gRPC 寻址走 Nacos 服务名（或配置的寻址地址），服务实例 `port` 元数据保持 HTTP 端口，额外写 `grpc_port`；`grpc_port` 仅在本地 gRPC 端口同步 bind 成功后写入，gRPC 启动失败降级纯 HTTP 不影响 HTTP 启动。服务端默认监听 `0.0.0.0`（不能写死 `127.0.0.1`）
 - **鉴权、日志与链路追踪**：gRPC 服务端从 Metadata 读取内部令牌（主键 `internal-token`、兼容 `x-internal-token`，值兼容 `Bearer ` 前缀与裸令牌），鉴权失败返回 `UNAUTHENTICATED`；内部令牌 gRPC 调用不投递 `api-log-queue`。gRPC 成功访问日志统一带 `[gRPC]` 标识受 `access_log`/`accessLog` 开关控制，异常/鉴权失败/回退日志常开。**日志输出必须携带请求 `ctx`** 以保留 `trace_id`（详见各服务技能的具体 OTel 接入约束）。内部 gRPC 流量不经过 APISIX 网关，新增或调整内部 gRPC 接口**不要改 `gateway/` 的 `block-internal` 名单**（避免污染 HTTP OpenAPI 的 403 描述导致 `swag-check` 失败）
 - **Prometheus 指标与告警联动（四服务统一）**：gRPC 客户端每次真实尝试都会写入现有 `mix_client_requests_total`/`mix_client_request_duration_seconds`（`target_service` 为下游服务名、`method` 固定为 `"gRPC"`、`outcome` 为 `success`/`failure`），确保原有 `MixDownstreamFailures` 下游失败告警对 gRPC 不失明；同时统一导出 5 个专属指标：`mix_grpc_client_requests_total{target_service,rpc_method,grpc_code}`、`mix_grpc_client_request_duration_seconds{target_service,rpc_method}`、`mix_grpc_fallback_total{target_service,rpc_method}`、`mix_grpc_server_requests_total{rpc_method,grpc_code}`、`mix_grpc_server_request_duration_seconds{rpc_method}`（`rpc_method` 为完整 RPC 路径 `/pkg.Service/Method`，`grpc_code` 为小写状态码如 `ok`/`unavailable`）。Prometheus 已配 `MixGrpcDownstreamFailures`、`MixGrpcFallbackHigh`、`MixGrpcServerInternalErrors` 三条告警；改指标或告警规则必须同步更新 `observability/prometheus/rules.test.yml` 并用 `promtool test rules` 验证
+
+27. **并发安全红线（四服务统一，新增代码与重构必须逐条对照）**：以下规则是 2026-12 并发加固后固化的底线，各服务专项写法见对应技能「并发安全」小节
+
+- **单例不存请求态**：`@lru_cache` 服务、NestJS `@Injectable()` 单例、Spring `@Component`、GoZero Hub/Client 等长生命周期实例禁止保存 `user_id` / `db` / `session` 等请求级字段；身份与会话按参数传递，或用 contextvars / CLS / Reactor Context 传递；请求态写进单例会在并发请求间串扰
+- **分布式锁三件套**：等待必须有上限（超时返回明确繁忙错误或跳过，禁止 `while(true)` 无限重试）；持有期间必须有心跳续期（续期失败只告警，由持有者校验兜底）；释放必须用 Lua 比较持有者 value 后删除。定时任务用非阻塞 `tryLock` 失败跳过；管理员手动 `/task/*` 用「进程内串行锁 + 有限等待分布式锁」，且与定时任务共用同一锁 key，防止手动触发绕过定时任务锁
+- **缓存一致性**：同一 key 并发未命中必须 single-flight 只回源一次；evict 递增失效代际号（generation），慢回源发现代际变化不得回填旧值；失效顺序必须先删 L2 Redis 再广播清 L1，避免「先广播后删」导致其他实例回填旧值
+- **后台任务**：必须登记在途引用并在停机时 drain（超过上限取消），禁止裸 `create_task` / `go func()` 无追踪；长生命周期协程/goroutine 必须有界并发（槽位满丢弃或降级）并带异常恢复（Go 用 `utils.SafeGo`），防止协程堆积；停机顺序为先 drain 后台任务再释放连接池
+- **连接与通道单例**：Neo4j / RabbitMQ / Nacos 实例缓存 / gRPC client 等按需建连入口必须加锁防并发重复建连；gRPC channel 淘汰必须等待在途请求结束（延迟关闭）；MQ 不同队列使用独立发送通道，禁止所有队列共用单 channel 串行发布
+- **日志写入**：文件日志必须异步有界队列 + 单写线程/串行队列，禁止在请求路径同步写文件（`appendFileSync` / 同步 `FileWriter`）阻塞事件循环；进程关闭前必须排空队列
+- **一次性凭证原子消费**：OAuth state、登录 ticket、验证码等一次性令牌必须原子消费（Redis `GETDEL` 或 Lua 脚本），禁止 `GET` 后 `DEL` 两步操作，否则并发回调可重复消费
+- **临时文件隔离**：并发请求可能处理同一资源时，临时文件路径必须附带 UUID/请求唯一标识，禁止共享固定路径（写删会互相覆盖）
+- **共享容器**：多线程/多协程写入同一集合时使用并发安全容器（`ConcurrentHashMap`、`sync.Map`、不可变副本），禁止 `HashMap` 跨线程 put
+- **独立 IO 并行化**：见通用规则 7；并行调用中出现部分失败可容忍时用各服务的部分失败语义（NestJS `Promise.allSettled`、GoZero `mr.Finish` 任务内吞错、Spring `Mono.zip` 需显式降级、FastAPI `asyncio.gather(return_exceptions=True)`），必选依赖失败仍要抛出
