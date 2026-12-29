@@ -84,12 +84,14 @@ common/constants|utils  常量与工具（RedisUtil、JwtUtil、UserContext）
 
 ## Spring 并发安全
 
-- **`@Scheduled` 任务体必须包在 `Mono.defer(...)` 里**：定时方法每次被调度调用都会重新构建顶层链，若直接写在方法体外层，链在定义时就执行或复用已完成的 `Mono`，导致锁逻辑与执行次数错乱；手动触发同理。参考 `TokenCleanupTask`
-- **手动任务与定时任务共用同一 Redis 锁 key**：`TokenCleanupTask` 的 `@Scheduled` 用非阻塞 `tryLock` 抢不到就跳过；手动 `cleanupExpiredTokensManually` 用 `RedisDistributedLock.acquireLock(lockKey, expireSeconds)`（内部走 `acquireLock(lockKey, expireSeconds, Duration.ofMillis(Defaults.LOCK_ACQUIRE_MAX_WAIT_MS))`），等待超过上限返回 `HttpCode.TOO_MANY_REQUESTS` + `Messages.LOCK_BUSY` 的 `BusinessException`，禁止无限 `Mono.delay` 递归重试。锁释放统一 `unlock`（Lua 比较持有者 value），释放失败只记日志、不影响任务结果
-- **日志文件写入必须异步**：`SimpleLogger` 用 `ArrayBlockingQueue`（容量 `LOG_QUEUE_CAPACITY=16384`）+ 单守护线程 `simple-log-writer` 串行写文件，`@PreDestroy shutdown()` 投递毒丸并用 `CountDownLatch` 等待排空后再 `join` 线程；禁止在请求路径直接同步写文件
-- **Reactor 链上的阻塞调用全部隔离到 `Schedulers.boundedElastic()`**：`ObjectMapper` 序列化/反序列化、`CacheUtil` 读写、`RabbitMQUtil` 出站、`NotificationOutboxServiceImpl`、`UserServiceImpl` 的 ticket JSON 处理都用 `Mono.fromCallable(...).subscribeOn(Schedulers.boundedElastic())` 包裹，禁止在事件循环线程上同步执行 CPU/IO 操作
-- **多线程共享 Map 使用并发容器**：并发回调写入（如 `SyncOutboxServiceImpl` 发布确认 `confirmed`）用 `ConcurrentHashMap`，禁止 `HashMap`
-- **独立校验并行**：`RequirePermissionAspect` 在 `allowPublished` 场景用 `Mono.zip(isPublishedReadable(...), permissionChecker.hasAnyRole(...))` 并行发起，`authorizeWithRole` 复用于短路判定；批量归属校验（`PermissionCheckerImpl` 的评论判定）用 `listByIds` 一次性取回并 `collectMap`，不要 `concatMap` 逐条查库
-- **Nacos 目标缓存单飞**：`GrpcJsonClient.resolveTargets` 按服务加 `targetLoadLocks` 的 `synchronized` 双检锁，TTL 到期并发请求只打一次 Nacos；不要在锁外直接 `loadTargets`
-- **连接/通道关闭**：`GrpcServerLifecycle` 已限时优雅停止；新增长生命周期资源挂同一关闭链。`GrpcChannelFactory` 的停机淘汰 `GrpcChannelBuilder` 语义保持不变
-- 并发行为测试用 `CountDownLatch` / `StepVerifier` / 屏障同步，禁止 `Thread.sleep` 等待；参考 `RedisDistributedLockTest`、`TokenCleanupTaskTest`、`SimpleLoggerTest`
+- **`@Scheduled` 任务体必须包在 `Mono.defer(...)` 里**：定时方法每次被调度调用重新构建顶层链，避免冷流复用已完成 Mono，参考 `TokenCleanupTask`；手动触发同理
+- **分布式锁三件套与释放兜底**：`RedisDistributedLock` 提供 `renewLock`（Lua `REDIS_RENEW_LOCK` 持有者校验续期）、`withHeartbeat`（`Flux.interval` 周期为 `max(1, expireSeconds*0.33)`，任务结束自动停 ticker，续期失败只告警）与 `usingLock(lockKey, expireSeconds, maxWaitMs, taskSupplier)`（有限等待 + `Mono.usingWhen` 完成/异常/取消四态释放，释放经 `releaseQuietly` 只记日志不覆盖原异常）。手动任务与定时任务共用同一 Redis 锁 key：定时任务用本地 `Semaphore(1)` 非阻塞许可 + Redis `tryLock` 抢不到跳过；手动任务本地许可占用立即返回 429 `LOCK_BUSY` 不排队，Redis 等待上限 `Defaults.LOCK_ACQUIRE_MAX_WAIT_MS`
+- **手动 `/task/*` 后台在途登记与停机 drain**：`TaskServiceImpl` 用并发集合登记 `Disposable` + 完成 `CountDownLatch`，后台在 `boundedElastic` 订阅并在抢锁成功回调后即刻返回 HTTP；**锁繁忙 429 必须向上透传给 `TaskController`（不得 `onErrorResume` 吞掉恒返成功）**，锁后后台异常只记日志；`@PreDestroy shutdown()` 设置停机标记拒绝新任务（返回 429）、`dispose()` 触发 `usingWhen` 取消释放锁并在 `Defaults.TASK_SHUTDOWN_DRAIN_TIMEOUT_MS` 内有界等待
+- **缓存一致性（`CacheUtil`）**：`evict`/`evictAll` 先递增按缓存名的代际号（`generations`）再删 L2 Redis，**L2 删除成功后才清本机 L1 并广播失效**；L2 删除抛异常时向上抛错、不清 L1、不广播（禁止吞错后仍广播让其他实例回填残留 L2 旧值）；慢 loader 回源前后与写 L1/L2 前校验代际，代际已变不缓存但把结果返回当前调用方；收到失效广播 `evictLocalByChannel` 也先增代际再清 L1
+- **日志文件写入异步与停机排空**：`SimpleLogger` 用 `ArrayBlockingQueue`（容量 `LOG_QUEUE_CAPACITY=16384`）+ 单守护写线程；`enqueue` 的 `stopped` 检查与入队、`shutdown` 的 `stopped=true` 与毒丸入队在同一 `enqueueLock` 下原子完成（毒丸用带超时 `offer`，锁外 `CountDownLatch` 等待 + 有超时 `join`），杜绝毒丸后仍入队滞留；写循环按条 `catch (Throwable)` 记录并继续消费、latch 在 `finally` 释放
+- **Reactor 链上的阻塞调用全部隔离到 `Schedulers.boundedElastic()`**：`ObjectMapper` 序列化/反序列化、`CacheUtil` 读写、`RabbitMQUtil` 出站、`NotificationOutboxServiceImpl`、`UserServiceImpl` 的 ticket JSON 处理等，禁止在事件循环线程上同步执行
+- **多线程共享容器**：并发回调写入共享集合用 `ConcurrentHashMap`/`ConcurrentHashMap.newKeySet()`，禁止 `HashMap` 跨线程 put
+- **独立校验并行且公开短路可靠**：`RequirePermissionAspect` 在 `allowPublished` 场景把公开可读与角色校验都经 `Mono.materialize` 转值后用 `Flux.merge` 并行，`takeUntil` 在公开可读为 true 时立即完成并取消角色订阅（公开为 true 时角色报错/挂起不得拖累放行），公开 false 时再按角色结果走 `authorizeWithRole`（角色异常 fail-closed）；批量归属校验用 `listByIds` + `collectMap` 一次查库
+- **Nacos 目标缓存单飞**：`GrpcJsonClient.resolveTargets` 按服务 `targetLoadLocks` `synchronized` 双检锁，TTL 到期并发请求只打一次 Nacos
+- **连接/通道关闭**：长生命周期资源挂 `GrpcServerLifecycle` 等同一关闭链，`GrpcChannelFactory` 停机优雅关闭
+- 并发测试用 `CountDownLatch` / `StepVerifier` / `VirtualTimeScheduler` / 屏障，禁止 `Thread.sleep` 与 `.block()`；参考 `RedisDistributedLockTest`、`TokenCleanupTaskTest`、`CacheUtilTest`

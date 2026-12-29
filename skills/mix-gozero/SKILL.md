@@ -124,10 +124,10 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 
 - `common/mq/declarations.go` 是 GoZero 队列声明的唯一入口：统一使用 `topologySpec` + `declareTopology`，发送方与消费方共享幂等声明与错误常量，不在业务代码重复拼 AMQP 声明语句；当前只声明持久主队列，不声明交换机、绑定与死信队列；具体拓扑函数为 `publisherTopology`、`durableQueueTopology`
 - `publisherTopology()` 声明 GoZero 生产队列 `api-log-queue`、`article-log-queue`、`task-record-queue`（durable）；`NewPublisher` 启动即声明，避免接收方未启动时消息无法路由
-- `NewConsumer(url, queue)` 通过 `durableQueueTopology` 声明监听主队列，并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；当前不启用死信队列，非法消息或重投失败按 `NackDiscard` 丢弃
+- `NewConsumer(url, queue)` 通过 `durableQueueTopology` 声明监听主队列，并通过 `WithConsumerOptionsQueueNoDeclare` 关闭消费库重复声明；当前不启用死信队列，非法/契约不符消息（`discard=true`）按 `NackDiscard` 丢弃，锁竞争与 ES 等临时错误（`discard=false`）一律 `NackRequeue` 重投，不因 `Redelivered` 自动丢弃
 - ES 同步消费者放 `internal/mq/esSyncConsumer.go`，启动时声明监听侧主队列并消费 `es-sync-queue`，校验 `SyncEventMessage`（版本 `1`、target `es`、resource `articles`、change_type insert/update/delete、非空 ID、发生时间）后调用 `logic.SyncArticleESChanges`；非法消息直接丢弃，临时失败按现有 Consumer 策略重试；`/task/syncer` 去掉 `resource/change_type/ids` 参数，只触发 `SyncArticlesToES` 全量/对账兜底
 - 队列名必须在 `common/constants/queues.go` 维护，并与 Spring `RabbitQueues` / NestJS `Defaults` / FastAPI `RabbitQueues` 对齐；当前不维护死信交换机、死信队列与路由键常量
-- `common/mq/message.go` 只维护消息结构与发布函数；`common/mq/consumer.go` 负责消费确认语义（服务关闭/ctx 取消时 `NackRequeue`，仅在 `discard || delivery.Redelivered` 时 `NackDiscard`）；`internal/mq/` 负责监听器生命周期与消息解析，禁止把监听逻辑放进通用 `common/mq` 或业务 `logic`
+- `common/mq/message.go` 只维护消息结构与发布函数；`common/mq/consumer.go` 负责消费确认语义（服务关闭/ctx 取消或临时错误 `NackRequeue`，仅当回调明确返回 `discard==true` 时 `NackDiscard`）；`internal/mq/` 负责监听器生命周期与消息解析，禁止把监听逻辑放进通用 `common/mq` 或业务 `logic`
 
 ### 搜索链路
 
@@ -191,12 +191,14 @@ app/model/<table>        数据模型（goctl 生成 _gen.go + custom 扩展文�
 
 ## GoZero 并发安全
 
-- **长生命周期 goroutine 一律用 `utils.SafeGo(logger, name, fn)`**：`PubSub.Start` 的订阅循环、`AuditWriter` 写入协程、`SSEHub`/`WSHub` 各连接读写泵与异步任务都必须带 panic recover；禁止裸 `go func()`（协程 panic 会让进程崩溃且无日志定位），也禁止在循环里无上限地起 goroutine
-- **WS 连接级异步任务有界并发**：`Client.dispatchAsyncTask(name, task)` 用惰性初始化的槽位 channel（容量 `constants.WebSocketAsyncTaskLimit = 4`）并发上限，槽满直接丢弃当前帧并打 `WS_ASYNC_TASK_BUSY_WARNING`，防止恶意/高频帧堆积协程打爆数据库；读泵里的已读回执与补发请求走 `dispatchAsyncTask`，不要再直接 `SafeGo`
-- **手动 `/task/*` 必须走共享分布式锁**：`internal/task/logic/taskLock.go` 的 `RunWithTaskLock` 按「`TryLock` 循环 + `WaitForTaskLock` 上限（`logic.ManualTaskLockWaitTimeout`，测试可替换）」，Redis 缺失返回 `TASK_MANUAL_LOCK_UNAVAILABLE_ERROR`，等待超时返回 `TASK_MANUAL_LOCK_ACQUIRE_FAILED`，绝不允许无限循环等待；手动 `/task/syncer`、`/task/realtime-audit-cleanup` 与定时任务共用同一锁 key（`lock:task:es:sync`、`lock:task:realtime:audit:cleanup`），防止手动触发绕过定时任务互斥
-- **`ctx` 捕获后再起 goroutine**：连接级/请求级 goroutine 必须在启动前把 `client.context()` 或 `l.ctx` 传入闭包，不要在 goroutine 内部再读请求 `ctx`（handler 返回后会被取消）；新增阻塞函数首参统一 `context.Context` 并透传同一 ctx
-- **多路独立查询并发**：通知列表、实时同步状态、文章搜索的统计回填/向量/图谱增强、ES 同步的统计查询都用 `mr.Finish`，结果写闭包局部变量，任务内吞错返回 `nil` 再在外部统一处理；参考 `searchArticlesLogic.go` 与 `realtimesync.go` 的并发屏障测试
-- **Redis 批量写用 Pipeline**：ES 同步墓碑（`markDeletedArticleIDs`）、批量读写 hash（`_get_redis_many` / `_set_redis_many`）走单次 `Pipeline` / `MGet`，禁止循环逐条 `Set`；单条失败时按 `scripts` 告警日志记录、继续后续流程
-- **`l.ctx` 与 `ctx` 不混用**：logic 内统一用 `l.ctx`；需要把上下文带进后台或回调时显式传参，禁止用 `context.Background()` 替换请求 ctx（会丢 trace_id 与取消信号）
+- **长生命周期 goroutine 一律用 `utils.SafeGo(logger, name, fn)`**：`PubSub` 订阅循环、`AuditWriter` 写入协程、`SSEHub`/`WSHub` 读写泵、心跳协程与异步任务都必须带 recover；禁止裸 `go func()` 与循环无上限起协程；`SafeGo` 传入的 logger 不能为 nil（`ZeroLogger.Error` 已有 nil 保护，业务恢复器不得二次 panic）
+- **Pub/Sub 单条异常隔离与订阅生命周期**：`PubSub` 单条 `handler` 调用必须在 `dispatchSafely` 内局部 recover 并继续接收下一条，禁止让坏消息 panic 杀死整个订阅循环；订阅退出必须 `defer` 关闭本次 pubsub，`Start` 用 `running` 标记防重复启动覆盖旧订阅
+- **WS 连接异步槽位隔离**：`Client` 已读回执走 `asyncSlots`（`WebSocketAsyncTaskLimit` 容量 4），补发走独立 `syncSlots`（`WebSocketSyncTaskLimit` 容量 2），避免补发长持 `syncMu` 挤占已读回执；槽位满丢弃并告警，panic 也必须释放槽位；`LeaveQueue`/`LeaveQueueIfMatch` 在 `queue.mu` 锁内只摘除连接，锁外执行 `Shutdown` 与审计入队避免阻塞全 Hub
+- **任务锁三件套与统一顺序（手动、定时与 MQ 精确同步共用锁 key）**：`RunWithTaskLock`（`taskLock.go`）按「进程内 `lockKey` 信号量 → Redis 分布式锁」有限总等待获取（回调签名 `func(context.Context) error`，传入带 `LOCK_TASK_MANUAL_EXEC_TIMEOUT` 超时的 `execCtx`），配合 `WithTaskLockHeartbeat` 心跳续期（`RenewLock` Lua 持有者校验）；结束/异常/panic 必须先停心跳并等心跳协程退出，再用 `context.WithoutCancel` + `LOCK_TASK_UNLOCK_TIMEOUT` 执行 `Unlock`；定时 `task.go` 与 MQ 精确同步（`runESEventSync` 短超时 `LOCK_EVENT_SYNC_WAIT_TIMEOUT`）复用同一套锁与续期，禁止在 Redis 缺失时绕过锁直接执行同步
+- **MQ 精确同步与手动任务的锁等待区分**：手动 `/task/syncer` 有限等待 `ManualTaskLockWaitTimeout`；MQ 精确同步用 `runESEventSync` 短超时（`LOCK_EVENT_SYNC_WAIT_TIMEOUT`），锁竞争/超时返回临时错误 `discard=false` 交 MQ 重投，不得走手动 30s 等待超时后再重投
+- **手动任务有界并发与停机 drain**：`/task/*` 手动逻辑（`syncESLogic`、`realtimeAuditCleanupLogic` 等）在提交前捕获 `taskCtx = context.WithoutCancel(l.ctx)`，通过组合根 `RuntimeContext.ManualTaskExecutor`（默认并发槽位 `MANUAL_TASK_MAX_CONCURRENT`）提交，槽满或未装配立即返回 429；`ServiceContext.Close()` 先 `sc.Cancel()` 后调用 `ManualTaskExecutor.Drain(MANUAL_TASK_DRAIN_TIMEOUT)`，必须在释放 DB/Redis/MQ/ES 连接之前
+- **`ctx` 捕获后再起 goroutine**：连接级/请求级 goroutine 必须在启动前把 `client.context()` 或 `l.ctx` 存入变量再传闭包；logic 内统一用 `l.ctx`，禁止裸 `context.Background()` 丢 trace_id 与取消信号
+- **多路独立查询并发**：通知列表、实时同步状态、文章搜索统计回填/向量/图谱增强、ES 统计查询用 `mr.Finish`，闭包写局部变量、内部吞错返回 `nil`，外部统一处理错误
+- **Redis 批量写用 Pipeline**：ES 墓碑、批量 hash 读写走 `Pipeline` / `MGet`，单条失败按 `scripts` 告警记录并继续
 - **Hub / 队列由组合根创建**：`newHubContext` 创建 `SSEHub`、`WSHub`、`ChatQueue`，禁止包级运行态单例
-- 并发测试用 channel 屏障验证并发到达（参考 `realtimesync_test.go` 的 `TestSyncServiceRunsIndependentQueriesConcurrently`），共享状态包在 Linux CI 跑 `go test -race`
+- 并发测试用 channel 屏障验证并发到达，禁止 `time.Sleep` 等待结果；核心并发包在 Linux CI 执行 `go test -race`（参考 `.github/workflows/ci.yml` 的 `-race` 步骤）

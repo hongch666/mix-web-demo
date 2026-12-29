@@ -203,9 +203,9 @@ description: mix-web-demo 多语言微服务仓库的编码规范总入口，含
 27. **并发安全红线（四服务统一，新增代码与重构必须逐条对照）**：以下规则是 2026-12 并发加固后固化的底线，各服务专项写法见对应技能「并发安全」小节
 
 - **单例不存请求态**：`@lru_cache` 服务、NestJS `@Injectable()` 单例、Spring `@Component`、GoZero Hub/Client 等长生命周期实例禁止保存 `user_id` / `db` / `session` 等请求级字段；身份与会话按参数传递，或用 contextvars / CLS / Reactor Context 传递；请求态写进单例会在并发请求间串扰
-- **分布式锁三件套**：等待必须有上限（超时返回明确繁忙错误或跳过，禁止 `while(true)` 无限重试）；持有期间必须有心跳续期（续期失败只告警，由持有者校验兜底）；释放必须用 Lua 比较持有者 value 后删除。定时任务用非阻塞 `tryLock` 失败跳过；管理员手动 `/task/*` 用「进程内串行锁 + 有限等待分布式锁」，且与定时任务共用同一锁 key，防止手动触发绕过定时任务锁
-- **缓存一致性**：同一 key 并发未命中必须 single-flight 只回源一次；evict 递增失效代际号（generation），慢回源发现代际变化不得回填旧值；失效顺序必须先删 L2 Redis 再广播清 L1，避免「先广播后删」导致其他实例回填旧值
-- **后台任务**：必须登记在途引用并在停机时 drain（超过上限取消），禁止裸 `create_task` / `go func()` 无追踪；长生命周期协程/goroutine 必须有界并发（槽位满丢弃或降级）并带异常恢复（Go 用 `utils.SafeGo`），防止协程堆积；停机顺序为先 drain 后台任务再释放连接池
+- **分布式锁三件套与锁顺序**：等待必须有上限（超时返回明确繁忙错误或跳过，禁止 `while(true)` 无限重试，包括默认参数省略的场景）；持有期间必须有心跳续期（锁丢失必须可感知/兜底，不能仅静默继续）；释放必须用 Lua 比较持有者 value 后删除，且在任务完成、异常、取消时都释放。锁顺序统一「若有进程内串行锁，必须先本地后 Redis」，手动、定时任务共用同一锁 key；禁止各处散写反向嵌套造成 AB-BA 死锁
+- **缓存一致性**：带本地/inFlight 缓存的服务，evict 必须递增失效代际号（generation），慢回源发现代际变化不得回填 L1/L2，inFlight 复用也必须校验代际一致（防新请求复用 evict 前的旧 Promise），且清理 inFlight 不得误删新任务；失效顺序必须先删 L2 Redis 成功后再清本机 L1 并广播，L2 删除失败不得清 L1/广播（防其他实例回源读到残留 L2 旧值）
+- **后台任务**：必须登记在途引用并在停机时 drain（超时取消后有界收尾），禁止裸 `create_task` / `go func()` 无追踪（FastAPI 用 `spawn_tracked_background_task` 投递独立受跟踪 Task；GoZero 手动 `/task/*` 用 `ManualTaskExecutor` 满槽拒新返回繁忙；Spring `TaskServiceImpl` 与 NestJS `TaskService` 登记在途句柄/Promise）；停机顺序为先停消息消费者/调度器停止接收新任务，再 drain 后台任务，最后释放连接池与出站客户端
 - **连接与通道单例**：Neo4j / RabbitMQ / Nacos 实例缓存 / gRPC client 等按需建连入口必须加锁防并发重复建连；gRPC channel 淘汰必须等待在途请求结束（延迟关闭）；MQ 不同队列使用独立发送通道，禁止所有队列共用单 channel 串行发布
 - **日志写入**：文件日志必须异步有界队列 + 单写线程/串行队列，禁止在请求路径同步写文件（`appendFileSync` / 同步 `FileWriter`）阻塞事件循环；进程关闭前必须排空队列
 - **一次性凭证原子消费**：OAuth state、登录 ticket、验证码等一次性令牌必须原子消费（Redis `GETDEL` 或 Lua 脚本），禁止 `GET` 后 `DEL` 两步操作，否则并发回调可重复消费
