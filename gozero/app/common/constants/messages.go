@@ -564,10 +564,20 @@ const (
 	REDIS_LOCK_RELEASE_FAIL = "[分布式锁] 释放锁失败，key: %s"
 	// 释放分布式锁成功的日志消息
 	REDIS_LOCK_RELEASE_SUCCESS = "[分布式锁] 释放锁成功，key: %s"
+	// 续期分布式锁异常的错误消息
+	REDIS_LOCK_RENEW_ERROR = "续期分布式锁错误: %v"
+	// 分布式锁心跳续期返回未持有的告警消息
+	REDIS_LOCK_RENEW_LOST_WARNING = "[分布式锁] 心跳续期失败（锁已过期或易主），key: %s"
 	// Redis 未配置无法获取手动任务分布式锁的错误消息
-	TASK_MANUAL_LOCK_UNAVAILABLE_ERROR = "Redis 未配置，无法获取分布式锁 %s，跳过本次手动任务"
+	TASK_MANUAL_LOCK_UNAVAILABLE_ERROR = "Redis 未配置，无法获取分布式锁 %s，跳过本次任务"
 	// 手动任务获取分布式锁失败的错误消息
-	TASK_MANUAL_LOCK_ACQUIRE_FAILED = "获取分布式锁 %s 失败，跳过本次手动任务: %v"
+	TASK_MANUAL_LOCK_ACQUIRE_FAILED = "获取分布式锁 %s 失败，跳过本次任务: %v"
+	// 分布式锁保护任务执行 panic 的错误消息
+	TASK_LOCK_EXEC_PANIC_ERROR = "分布式锁任务 %s 执行 panic: %v"
+	// 手动任务执行器槽位已满或正在关闭时拒绝新任务的错误消息
+	TASK_MANUAL_EXECUTOR_BUSY_ERROR = "手动任务执行器繁忙或正在关闭，无法提交任务 %s"
+	// 停机等待在途手动任务超时的告警消息
+	TASK_MANUAL_DRAIN_TIMEOUT_WARNING = "等待在途手动任务完成超时（%v），继续关闭服务资源"
 
 	// Redis 实时消息
 	// 订阅 Redis 实时消息失败的错误消息
@@ -603,6 +613,8 @@ const (
 	SAFE_GO_SYNC_ES_DATA = "同步ES数据"
 	// 清理实时连接审计异步任务的名称
 	SAFE_GO_REALTIME_AUDIT_CLEANUP = "清理实时连接审计"
+	// 分布式锁心跳续期后台协程名称
+	SAFE_GO_TASK_LOCK_RENEW = "分布式锁心跳续期"
 
 	// ===== 多级缓存 =====
 

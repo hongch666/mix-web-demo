@@ -40,7 +40,7 @@ class AiUserSummaryMapper:
         last_summarized_history_id: int,
         summarized_count: int,
     ) -> AiUserSummary:
-        """写入摘要并推进压缩水位线，同一用户只保留一行，唯一键冲突时转为更新"""
+        """写入摘要并推进压缩水位线，唯一键冲突通过 savepoint 局部回滚后转为更新"""
         existing = await self.get_by_user_id_async(db, user_id)
         if existing is None:
             record = AiUserSummary(
@@ -50,26 +50,28 @@ class AiUserSummaryMapper:
                 summarized_count=summarized_count,
             )
             db.add(record)
+            try:
+                # 在嵌套 savepoint 中 flush 插入，冲突时仅回滚该 savepoint 而不回滚调用方外层事务
+                async with db.begin_nested():
+                    await db.flush()
+            except IntegrityError:
+                existing = await self.get_by_user_id_async(db, user_id)
+                if existing is None:
+                    raise
+                self._apply_summary(
+                    existing,
+                    summary,
+                    last_summarized_history_id,
+                    summarized_count,
+                )
+                record = existing
         else:
             self._apply_summary(
                 existing, summary, last_summarized_history_id, summarized_count
             )
             record = existing
 
-        try:
-            await db.commit()
-        except IntegrityError:
-            # 跨进程并发首次插入撞唯一索引时回滚并改为更新已有行
-            await db.rollback()
-            existing = await self.get_by_user_id_async(db, user_id)
-            if existing is None:
-                raise
-            self._apply_summary(
-                existing, summary, last_summarized_history_id, summarized_count
-            )
-            record = existing
-            await db.commit()
-
+        await db.commit()
         await db.refresh(record)
         return record
 

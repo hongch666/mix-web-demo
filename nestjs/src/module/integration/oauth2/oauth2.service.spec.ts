@@ -573,4 +573,99 @@ describe("OAuth2Service 补充分支", () => {
     );
     expect(redis.del).not.toHaveBeenCalled();
   });
+
+  // 服务端 Redis < 6.2 不支持 getdel 抛 unknown command 时降级 Lua，且并发回调只消费一次
+  it("getdel 抛错时降级 eval 原子消费且并发重放只有一次成功", async () => {
+    const store = new Map<string, string>([
+      ["oauth:google:state:fallback", JSON.stringify({ redirect: "/" })],
+    ]);
+    const redis = {
+      set: jest.fn(),
+      getdel: jest
+        .fn()
+        .mockRejectedValue(new Error("ERR unknown command 'getdel'")),
+      eval: jest.fn(
+        async (
+          _script: string,
+          _numKeys: number,
+          key: string,
+        ): Promise<string | null> => {
+          const value = store.get(key) ?? null;
+          store.delete(key);
+          return value;
+        },
+      ),
+      del: jest.fn(),
+    };
+    const base = setup();
+    const provider = base.provider;
+    (provider.fetchIdentity as jest.Mock).mockResolvedValue({
+      provider_user_id: "p1",
+    });
+    (provider.findOrCreateUser as jest.Mock).mockResolvedValue({
+      code: 200,
+      data: { id: 5, name: "alice" },
+    });
+    const logger = { error: jest.fn(), warning: jest.fn() };
+    const service = new OAuth2Service(
+      { getClient: () => redis } as never,
+      logger as never,
+      provider,
+    );
+
+    const [first, second] = await Promise.all([
+      service.handleCallback({ state: "fallback", code: "c1" }),
+      service.handleCallback({ state: "fallback", code: "c1" }),
+    ]);
+    const firstUrl = new URL(first);
+    const secondUrl = new URL(second);
+
+    expect(redis.getdel).toHaveBeenCalledTimes(2);
+    expect(redis.eval).toHaveBeenCalledTimes(2);
+    expect(
+      [firstUrl, secondUrl].filter((url) => url.searchParams.has("ticket")),
+    ).toHaveLength(1);
+    expect(
+      [firstUrl, secondUrl].filter((url) =>
+        url.searchParams.has("oauth_error"),
+      ),
+    ).toHaveLength(1);
+    expect(store.size).toBe(0);
+    expect(logger.warning).toHaveBeenCalled();
+  });
+
+  // getdel 正常返回 null 表示 state 不存在时不重复执行 Lua，直接 fail-closed
+  it("getdel 返回 null 时不触发 Lua 降级", async () => {
+    const { service, redis } = setup();
+    redis.getdel.mockResolvedValue(null);
+
+    const url = new URL(await service.handleCallback({ state: "missing" }));
+
+    expect(url.searchParams.get("oauth_error")).toBe("google");
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  // getdel 与降级 eval 均失败时按原失败契约返回失败跳转，不静默通过
+  it("getdel 与降级 eval 均失败时返回失败跳转", async () => {
+    const redis = {
+      set: jest.fn(),
+      getdel: jest.fn().mockRejectedValue(new Error("unknown command")),
+      eval: jest.fn().mockRejectedValue(new Error("lua failed")),
+      del: jest.fn(),
+    };
+    const base = setup();
+    const logger = { error: jest.fn(), warning: jest.fn() };
+    const service = new OAuth2Service(
+      { getClient: () => redis } as never,
+      logger as never,
+      base.provider,
+    );
+
+    const url = new URL(await service.handleCallback({ state: "s-down" }));
+
+    expect(url.searchParams.get("oauth_error")).toBe("google");
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+    expect(logger.warning).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalled();
+  });
 });

@@ -721,6 +721,11 @@ class Messages:
         return f"同步事件消费者重连恢复失败: {error}"
 
     @staticmethod
+    def SYNC_EVENT_CONSUMER_INFLIGHT_STUCK(count: int) -> str:
+        """构造 MQ 消费者停止时超过有界等待仍有在途回调未完成的告警消息"""
+        return f"同步事件消费者停止等待超时，仍有 {count} 个在途回调未退出"
+
+    @staticmethod
     def REFERENCE_EXTRACTOR_ERROR(action: str, error: Exception) -> str:
         """构造参考内容提取步骤失败的错误消息"""
         return f"{action}: {error}"
@@ -1991,11 +1996,6 @@ class Messages:
         return f"[分布式锁] 获取锁失败，跳过本次执行，key: {lock_key}"
 
     @staticmethod
-    def REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key: str) -> str:
-        """构造获取分布式锁成功的日志消息"""
-        return f"[分布式锁] 获取锁成功，key: {lock_key}"
-
-    @staticmethod
     def REDIS_LOCK_RELEASE_FAILED(lock_key: str, error: Exception) -> str:
         """构造释放分布式锁发生异常的错误消息"""
         return f"[Redis] 释放分布式锁失败 key={lock_key}: {error}"
@@ -2024,6 +2024,21 @@ class Messages:
     def BACKGROUND_TASKS_DRAIN_TIMEOUT(count: int) -> str:
         """构造停机等待在途后台任务超时的告警消息"""
         return f"[停机] 等待 {count} 个在途后台任务超时，已取消剩余任务"
+
+    @staticmethod
+    def BACKGROUND_TASKS_DRAIN_STUCK(count: int) -> str:
+        """构造取消宽限期后仍有后台任务未退出的告警消息"""
+        return f"[停机] 取消宽限期结束后仍有 {count} 个后台任务未退出，不再继续阻塞停机"
+
+    @staticmethod
+    def DISTRIBUTED_LOCK_LOST(lock_key: str) -> str:
+        """构造分布式锁在持有期间丢失的错误消息"""
+        return f"[分布式锁] 持有期间锁已丢失，key: {lock_key}"
+
+    @staticmethod
+    def REDIS_POOL_CLOSE_FAILED(error: Exception) -> str:
+        """构造关闭旧事件循环 Redis 连接池失败的告警消息"""
+        return f"[Redis] 关闭旧事件循环连接池失败: {error}"
 
     @staticmethod
     def SQL_TOOL_TABLE_NOT_IN_WHITELIST(table_name: str) -> str:

@@ -105,7 +105,7 @@ func isValidESChangeType(changeType string) bool {
 		changeType == constants.SYNC_CHANGE_TYPE_DELETE
 }
 
-// handleESSyncMessage 解析并校验事件后调用 ES 精确同步，非法消息返回丢弃标记
+// handleESSyncMessage 解析并校验事件后调用 ES 精确同步，仅格式或契约非法返回 discard=true，锁竞争与 ES 临时错误返回 discard=false 交由 MQ 重投
 func handleESSyncMessage(ctx context.Context, sc *svc.ServiceContext, body []byte) (bool, error) {
 	event, err := parseESSyncEvent(body)
 	if err != nil {

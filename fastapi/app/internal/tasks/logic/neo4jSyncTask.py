@@ -1,16 +1,11 @@
 import asyncio
 import hashlib
+from collections.abc import Awaitable
 from datetime import datetime
 from functools import lru_cache
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
-from app.core.base import (
-    Logger,
-    distributed_lock_heartbeat,
-    distributed_lock_waiting,
-    manual_task_lock,
-    task_serial_locks,
-)
+from app.core.base import Logger, manual_task_lock, task_lock_context
 from app.core.constants import Defaults, Messages, RedisKeys, Scripts
 from app.core.db import Neo4jClient, get_neo4j_client, get_redis_client
 from app.internal.cache import get_graph_candidate_cache, get_graph_signal_cache
@@ -52,26 +47,66 @@ async def invalidate_graph_signal_cache_for_users(user_ids: list[int]) -> None:
 
 
 async def mark_tombstoned_article_ids(ids: list[int]) -> None:
-    """在当前服务的 Redis DB 中写入文章删除墓碑"""
+    """在当前服务的 Redis DB 中通过 set_many/Pipeline 批量写入文章删除墓碑"""
+    if not ids:
+        return
     redis_client = get_redis_client()
-    for article_id in ids:
-        await redis_client.set(
-            RedisKeys.article_deleted(article_id),
-            "1",
-            ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+    mapping: dict[str, str] = {
+        RedisKeys.article_deleted(article_id): "1" for article_id in ids
+    }
+    set_many: Any = getattr(redis_client, "set_many", None)
+    if callable(set_many):
+        await cast(
+            Awaitable[bool],
+            set_many(mapping, ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS),
         )
+        return
+    await asyncio.gather(
+        *(
+            redis_client.set(
+                key,
+                value,
+                ex=RedisKeys.ARTICLE_DELETED_TTL_SECONDS,
+            )
+            for key, value in mapping.items()
+        )
+    )
 
 
 async def filter_tombstoned_article_ids(ids: list[int]) -> tuple[list[int], list[int]]:
-    """按 Redis 删除墓碑拆分可写文章与已删文章，避免乱序任务把已删文章写回图谱"""
+    """按 Redis 删除墓碑批量拆分可写文章与已删文章，优先 MGet 一次读回墓碑"""
+    if not ids:
+        return [], []
     redis_client = get_redis_client()
-    active_ids: list[int] = []
-    deleted_ids: list[int] = []
-    for article_id in ids:
-        if await redis_client.exists(RedisKeys.article_deleted(article_id)):
-            deleted_ids.append(article_id)
-        else:
-            active_ids.append(article_id)
+    get_many: Any = getattr(redis_client, "get_many", None)
+    if callable(get_many):
+        keys_by_key: dict[str, int] = {
+            RedisKeys.article_deleted(article_id): article_id for article_id in ids
+        }
+        existing: dict[str, Any] = await cast(
+            Awaitable[dict[str, Any]], get_many(list(keys_by_key))
+        )
+        tombstoned_set: set[int] = {
+            keys_by_key[key]
+            for key, value in existing.items()
+            if value and key in keys_by_key
+        }
+    else:
+        flags: list[Any] = await asyncio.gather(
+            *(
+                redis_client.exists(RedisKeys.article_deleted(article_id))
+                for article_id in ids
+            )
+        )
+        tombstoned_set = {
+            article_id for article_id, flag in zip(ids, flags, strict=True) if flag
+        }
+    active_ids: list[int] = [
+        article_id for article_id in ids if article_id not in tombstoned_set
+    ]
+    deleted_ids: list[int] = [
+        article_id for article_id in ids if article_id in tombstoned_set
+    ]
     return active_ids, deleted_ids
 
 
@@ -1229,11 +1264,12 @@ async def sync_neo4j_changes_async(events: list[dict[str, Any]]) -> None:
         return
     redis_client = get_redis_client()
     lock_key: str = RedisKeys.LOCK_TASK_NEO4J_SYNC
-    async with distributed_lock_waiting(
+    async with task_lock_context(
         redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=Defaults.LOCK_SYNC_EVENT_WAIT_SECONDS,
     ):
         await _sync_neo4j_changes(events)
 
@@ -1312,21 +1348,13 @@ async def sync_mysql_to_neo4j_async(force_full: bool = False) -> None:
     lock_expire: int = RedisKeys.LOCK_TASK_NEO4J_SYNC_EXPIRE
 
     redis_client = get_redis_client()
-    lock_value: Optional[str] = await redis_client.try_lock(lock_key, lock_expire)
-    if lock_value is None:
-        Logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL_MESSAGE(lock_key))
-        return
-    Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
-
-    try:
-        async with (
-            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
-            task_serial_locks.locked(lock_key),
-        ):
-            await _sync_mysql_to_neo4j(force_full=force_full)
-    finally:
-        released = await redis_client.unlock(lock_key, lock_value)
-        if released:
-            Logger.info(Messages.REDIS_LOCK_RELEASE_SUCCESS_MESSAGE(lock_key))
-        else:
-            Logger.info(Messages.REDIS_LOCK_RELEASE_FAIL_MESSAGE(lock_key))
+    async with task_lock_context(
+        redis_client,
+        lock_key,
+        lock_expire,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        scheduled=True,
+    ) as acquired:
+        if not acquired:
+            return
+        await _sync_mysql_to_neo4j(force_full=force_full)

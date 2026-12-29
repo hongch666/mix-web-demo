@@ -139,7 +139,7 @@ export class CacheService
   }
 
   /**
-   * 批量失效多个 key 的两级缓存：本地立即删除，先删 L2 Redis 再广播通知其它实例清 L1
+   * 批量失效多个 key 的两级缓存：本地立即删除，先删 L2 Redis 再广播通知其它实例清 L1，L2 删除失败向上抛错且不广播
    */
   async deleteMany(keys: string[]): Promise<void> {
     if (keys.length === 0) {
@@ -217,7 +217,7 @@ export class CacheService
   }
 
   /**
-   * 删除 Redis 中对应的缓存 key，失败只记录日志
+   * 删除 Redis 中对应的缓存 key，失败记录日志并向上抛出，避免 L2 残留旧值时广播其它实例清 L1 后回源旧值
    */
   private async deleteRedisKeys(keys: string[]): Promise<void> {
     try {
@@ -229,6 +229,7 @@ export class CacheService
       this.logger.error(
         Messages.CACHE_L2_DELETE_FAILED(keys.join(","), String(error)),
       );
+      throw error;
     }
   }
 

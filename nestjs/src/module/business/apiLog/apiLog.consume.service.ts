@@ -1,5 +1,9 @@
-import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
-import { Injectable, OnApplicationShutdown } from "@nestjs/common";
+import { Nack, RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
+import {
+  Injectable,
+  OnApplicationShutdown,
+  OnModuleDestroy,
+} from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { trace } from "@opentelemetry/api";
 import { ClsService } from "nestjs-cls";
@@ -24,7 +28,9 @@ type RawApiLogMessage = Partial<ApiLogMessage> & {
  * 消费 RabbitMQ 的 API 日志消息并攒批写入 MongoDB
  */
 @Injectable()
-export class ApiLogConsumerService implements OnApplicationShutdown {
+export class ApiLogConsumerService
+  implements OnModuleDestroy, OnApplicationShutdown
+{
   private readonly batchBuffer: BatchBuffer<CreateApiLogDto>;
 
   constructor(
@@ -70,37 +76,46 @@ export class ApiLogConsumerService implements OnApplicationShutdown {
   }
 
   /**
-   * 应用关闭时停止攒批缓冲并将剩余日志落库
+   * 模块销毁时先停止攒批缓冲并落库剩余日志，与 MQ 连接关闭等待在途消费者配合避免丢消息
+   */
+  async onModuleDestroy(): Promise<void> {
+    await this.batchBuffer.shutdown();
+  }
+
+  /**
+   * 应用关闭时再次确认攒批缓冲已关闭，重复调用幂等
    */
   async onApplicationShutdown(): Promise<void> {
     await this.batchBuffer.shutdown();
   }
 
   /**
-   * 订阅 api-log-queue 消息，兼容对象与 JSON 字符串两种格式，归一化字段校验后入攒批队列
+   * 订阅 api-log-queue 消息，归一化校验后等待批次真正落库成功才返回成功确认，落库失败返回 Nack 重投不丢已 ack 消息
    */
   @RabbitSubscribe({
     queue: Defaults.RABBITMQ_API_LOG_QUEUE,
   })
-  async handleApiLog(msg: unknown): Promise<void> {
+  async handleApiLog(msg: unknown): Promise<Nack | undefined> {
     // MQ 消费没有请求上下文，手动开启 CLS 上下文与根 span，让消费日志关联到本次处理
-    await this.clsService.run(async () => {
-      await trace
+    const persisted: boolean = await this.clsService.run(async () => {
+      return trace
         .getTracer(Defaults.OTEL_TRACER_NAME)
         .startActiveSpan("mq:api-log-consume", async (span) => {
           try {
-            await this.processApiLog(msg);
+            return await this.processApiLog(msg);
           } finally {
             span.end();
           }
         });
     });
+    return persisted ? undefined : new Nack(true);
   }
 
   /**
-   * 处理单条 API 日志消息：格式归一化、字段校验后入攒批队列
+   * 处理单条 API 日志消息：格式非法消息确认后忽略避免毒丸死循环，合法消息等待批次落库完成才返回 true
    */
-  private async processApiLog(msg: unknown): Promise<void> {
+  private async processApiLog(msg: unknown): Promise<boolean> {
+    let dto: CreateApiLogDto;
     try {
       // 处理两种消息格式：
       // 1. 对象
@@ -128,7 +143,7 @@ export class ApiLogConsumerService implements OnApplicationShutdown {
 
       // 验证消息是否为 API 日志格式（必须包含 apiPath 和 apiMethod）
       if (!normalizedData.apiPath || !normalizedData.apiMethod) {
-        return;
+        return true;
       }
 
       // 转换为 DTO 格式
@@ -137,7 +152,7 @@ export class ApiLogConsumerService implements OnApplicationShutdown {
         responseTime = 0;
       }
 
-      const dto: CreateApiLogDto = {
+      dto = {
         userId: normalizedData.userId,
         username: normalizedData.username,
         apiDescription: normalizedData.apiDescription,
@@ -151,13 +166,21 @@ export class ApiLogConsumerService implements OnApplicationShutdown {
             : normalizedData.requestBody || undefined,
         responseTime: responseTime,
       };
-
-      // 入队攒批
-      this.batchBuffer.enqueue(dto);
     } catch (error: unknown) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
       this.logger.error(Messages.API_LOG_PROCESS_FAILED(errorMessage));
+      return true;
+    }
+
+    try {
+      await this.batchBuffer.enqueueConfirmed(dto);
+      return true;
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      this.logger.error(Messages.API_LOG_PROCESS_FAILED(errorMessage));
+      return false;
     }
   }
 }

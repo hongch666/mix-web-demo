@@ -59,7 +59,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	models := newModelContext(c, infrastructure, clientCtx, zLogger, searchResultCacheTTL)
 
 	serviceCtx := &ServiceContext{
-		RuntimeContext:        &RuntimeContext{Context: serviceContext, Cancel: cancel, Config: c},
+		RuntimeContext:        newRuntimeContext(serviceContext, cancel, c, zLogger),
 		InfrastructureContext: infrastructure,
 		ModelContext:          models,
 		HubContext:            newHubContext(zLogger),
@@ -111,6 +111,10 @@ func (sc *ServiceContext) Close() {
 	}
 	if sc.RuntimeContext != nil && sc.Cancel != nil {
 		sc.Cancel()
+	}
+	// 先等待手动后台任务 drain 完成再释放 DB、Redis、MQ 等基础设施连接，避免在途任务写入已关闭连接
+	if sc.RuntimeContext != nil && sc.RuntimeContext.ManualTaskExecutor != nil {
+		sc.RuntimeContext.ManualTaskExecutor.Drain(constants.MANUAL_TASK_DRAIN_TIMEOUT)
 	}
 	if sc.HubContext != nil && sc.HubContext.RealtimeBus != nil {
 		sc.HubContext.RealtimeBus.Close()

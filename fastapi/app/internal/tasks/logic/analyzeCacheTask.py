@@ -6,12 +6,7 @@ from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.base import (
-    Logger,
-    distributed_lock_heartbeat,
-    manual_task_lock,
-    task_serial_locks,
-)
+from app.core.base import Logger, manual_task_lock, task_lock_context
 from app.core.constants import Defaults, Messages, RedisKeys
 from app.core.db import get_redis_client
 
@@ -139,23 +134,15 @@ async def update_analyze_caches_async(
     lock_key: str = RedisKeys.LOCK_TASK_ANALYZE_CACHE
     lock_expire: int = RedisKeys.LOCK_TASK_ANALYZE_CACHE_EXPIRE
 
-    # 尝试获取分布式锁
+    # 统一按先本地后 Redis 顺序非阻塞抢锁，抢不到立即跳过
     redis_client = get_redis_client()
-    lock_value: Optional[str] = await redis_client.try_lock(lock_key, lock_expire)
-    if lock_value is None:
-        Logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL_MESSAGE(lock_key))
-        return
-    Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
-
-    try:
-        async with (
-            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
-            task_serial_locks.locked(lock_key),
-        ):
-            await _update_analyze_caches_async(analyze_service, db_factory)
-    finally:
-        released: bool = await redis_client.unlock(lock_key, lock_value)
-        if released:
-            Logger.info(Messages.REDIS_LOCK_RELEASE_SUCCESS_MESSAGE(lock_key))
-        else:
-            Logger.info(Messages.REDIS_LOCK_RELEASE_FAIL_MESSAGE(lock_key))
+    async with task_lock_context(
+        redis_client,
+        lock_key,
+        lock_expire,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        scheduled=True,
+    ) as acquired:
+        if not acquired:
+            return
+        await _update_analyze_caches_async(analyze_service, db_factory)

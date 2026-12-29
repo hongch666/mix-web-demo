@@ -164,6 +164,44 @@ func TestDistributedLockUnlockKeepsLockForOtherOwner(t *testing.T) {
 	}
 }
 
+// TestDistributedLockRenewLock 覆盖续期成功、他人持有返回 false 与命令异常包装分支
+func TestDistributedLockRenewLock(t *testing.T) {
+	t.Run("持有者匹配续期成功", func(t *testing.T) {
+		fake := &fakeLockCommander{evalResult: goredis.NewCmdResult(int64(1), nil)}
+		lock := &DistributedLock{client: fake}
+		ok, err := lock.RenewLock(context.Background(), "lock:task", "owner-1", 60)
+		if err != nil || !ok {
+			t.Fatalf("续期成功分支不符: ok=%v err=%v", ok, err)
+		}
+		if len(fake.evalCalls) != 1 {
+			t.Fatalf("Eval 调用次数 = %d", len(fake.evalCalls))
+		}
+		call := fake.evalCalls[0]
+		if call.script != constants.RENEW_LOCK_LUA_SCRIPT || len(call.keys) != 1 || call.keys[0] != "lock:task" ||
+			len(call.args) != 2 || call.args[0] != "owner-1" || call.args[1] != int64(60) {
+			t.Fatalf("续期脚本参数异常: %+v", call)
+		}
+	})
+
+	t.Run("锁易主返回 false", func(t *testing.T) {
+		fake := &fakeLockCommander{evalResult: goredis.NewCmdResult(int64(0), nil)}
+		lock := &DistributedLock{client: fake}
+		ok, err := lock.RenewLock(context.Background(), "lock:task", "old-owner", 60)
+		if err != nil || ok {
+			t.Fatalf("锁易主不应续期成功: ok=%v err=%v", ok, err)
+		}
+	})
+
+	t.Run("命令异常包装为续期错误", func(t *testing.T) {
+		fake := &fakeLockCommander{evalResult: goredis.NewCmdResult(nil, errors.New("redis timeout"))}
+		lock := &DistributedLock{client: fake}
+		ok, err := lock.RenewLock(context.Background(), "lock:task", "owner-1", 60)
+		if err == nil || ok || !strings.Contains(err.Error(), "续期分布式锁错误") {
+			t.Fatalf("续期错误文案异常: ok=%v err=%v", ok, err)
+		}
+	})
+}
+
 // TestDistributedLockUnlockWrapsError 解锁命令异常必须包装为项目错误文案
 func TestDistributedLockUnlockWrapsError(t *testing.T) {
 	cause := errors.New("redis 不可用")

@@ -1026,3 +1026,101 @@ func TestClientDispatchAsyncTaskLimitsConcurrency(t *testing.T) {
 		t.Fatalf("并发峰值 %d 超过单连接上限 %d", maxActive.Load(), constants.WebSocketAsyncTaskLimit)
 	}
 }
+
+// TestClientSyncSlotsIsolatedFromReadReceipts 校验补发占满独立同步槽位时不影响已读回执，且 panic 后槽位正常释放
+func TestClientSyncSlotsIsolatedFromReadReceipts(t *testing.T) {
+	client := &Client{ZeroLogger: commontestkit.NewTestLogger(t)}
+	releaseSync := make(chan struct{})
+	startedSync := make(chan struct{}, constants.WebSocketSyncTaskLimit)
+	for i := 0; i < constants.WebSocketSyncTaskLimit; i++ {
+		client.dispatchSyncTask("websocket_sync", func() {
+			startedSync <- struct{}{}
+			<-releaseSync
+		})
+	}
+	for i := 0; i < constants.WebSocketSyncTaskLimit; i++ {
+		select {
+		case <-startedSync:
+		case <-time.After(time.Second):
+			t.Fatal("同步槽位任务未启动")
+		}
+	}
+
+	overflowDropped := make(chan struct{})
+	client.dispatchSyncTask("websocket_sync_overflow", func() { close(overflowDropped) })
+
+	readReceiptDone := make(chan struct{})
+	client.dispatchAsyncTask("websocket_read_receipt", func() { close(readReceiptDone) })
+	select {
+	case <-readReceiptDone:
+	case <-time.After(time.Second):
+		close(releaseSync)
+		t.Fatal("补发占满同步槽位时已读回执也被阻塞")
+	}
+	select {
+	case <-overflowDropped:
+		close(releaseSync)
+		t.Fatal("超出独立同步槽位的补发任务应被丢弃")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(releaseSync)
+
+	// 验证补发槽位在任务 panic 后释放
+	client.dispatchSyncTask("websocket_sync_panic", func() { panic("sync boom") })
+	deadline := time.Now().Add(2 * time.Second)
+	for len(client.syncSlots) > 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if len(client.syncSlots) != 0 {
+		t.Fatal("补发任务 panic 后槽位未释放")
+	}
+	recoveredRun := make(chan struct{})
+	client.dispatchSyncTask("websocket_sync_after_panic", func() { close(recoveredRun) })
+	select {
+	case <-recoveredRun:
+	case <-time.After(time.Second):
+		t.Fatal("panic 后释放槽位的补发任务未执行")
+	}
+}
+
+// TestWSHubLeaveAndShutdownOutsideQueueLock 校验审计队列满导致 Shutdown 阻塞时队列锁仍可获取
+func TestWSHubLeaveAndShutdownOutsideQueueLock(t *testing.T) {
+	writer := &AuditWriter{store: &auditStoreFake{}, queue: make(chan AuditEvent, 1), logger: commontestkit.NewTestLogger(t)}
+	writer.queue <- AuditEvent{ConnectionID: "prefill"}
+	hub := NewWSHub(commontestkit.NewTestLogger(t))
+	client := &Client{
+		UserID: 7, ConnectionID: "conn-1", ConnectedAt: time.Now(),
+		Audit: writer, AuditOpen: true, Send: make(chan []byte, 1), Done: make(chan struct{}),
+	}
+	if !hub.JoinQueue(7, client) {
+		t.Fatal("加入队列失败")
+	}
+
+	leaveDone := make(chan struct{})
+	go func() {
+		hub.LeaveQueue(7)
+		close(leaveDone)
+	}()
+
+	// LeaveQueue 在 Shutdown 审计入队处阻塞约 100ms，期间应能随时获取 queue.mu
+	lockAcquired := false
+	deadline := time.Now().Add(50 * time.Millisecond)
+	for !lockAcquired && time.Now().Before(deadline) {
+		if hub.queue.mu.TryLock() {
+			hub.queue.mu.Unlock()
+			lockAcquired = true
+		}
+	}
+	if !lockAcquired {
+		<-leaveDone
+		t.Fatal("LeaveQueue 在 Shutdown 期间一直持有 queue.mu，阻塞连接管理")
+	}
+	select {
+	case <-leaveDone:
+	case <-time.After(time.Second):
+		t.Fatal("LeaveQueue 未正常完成")
+	}
+	if hub.IsUserInQueue(7) {
+		t.Fatal("LeaveQueue 后用户不应仍在队列")
+	}
+}

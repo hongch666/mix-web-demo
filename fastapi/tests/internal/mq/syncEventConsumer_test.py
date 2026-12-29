@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.core.constants import RabbitQueues, SyncConstants
+from app.core.base import DistributedLockTimeoutError, Logger
+from app.core.constants import Defaults, RabbitQueues, SyncConstants
 from app.core.db import RabbitMQClient
 from app.internal.mq import (
     SyncEventConsumerManager,
@@ -374,9 +375,7 @@ async def test_reconnect_reopens_consumers_and_stopped_manager_does_not() -> Non
     await reconnect_callback(None)
     assert len(connection.channels) == 6
     assert all(channel.close_calls == 1 for channel in connection.channels[:3])
-    assert (
-        len(connection.channels[3].queues[RabbitQueues.VECTOR_SYNC].consumed) == 1
-    )
+    assert len(connection.channels[3].queues[RabbitQueues.VECTOR_SYNC].consumed) == 1
 
     await manager.stop()
     await reconnect_callback(None)
@@ -417,3 +416,235 @@ async def test_default_handlers_dispatch_to_existing_task_logic(
     warehouse_sync.assert_awaited_once_with(
         spring_client, nestjs_client, warehouse_event.model_dump()
     )
+
+
+@pytest.mark.anyio
+async def test_partial_open_failure_rolls_back_channels_and_allows_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """第 2 个通道创建失败时回滚已打开的通道与消费者并清空 _consumers，后续 start 可重试成功"""
+    handlers = {
+        SyncConstants.TARGET_VECTOR: AsyncMock(),
+        SyncConstants.TARGET_NEO4J: AsyncMock(),
+        SyncConstants.TARGET_WAREHOUSE: AsyncMock(),
+    }
+    manager, _, connection = _manager_with_handlers(handlers)
+    original_channel = connection.channel
+    calls = 0
+
+    async def flaky_channel() -> _FakeChannel:
+        """第一次正常返回，第二次抛错制造半开失败"""
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("channel open failed")
+        return await original_channel()
+
+    monkeypatch.setattr(connection, "channel", flaky_channel)
+    with pytest.raises(RuntimeError, match="channel open failed"):
+        await manager.start()
+
+    assert manager._consumers == []
+    assert manager._channels == []
+    assert len(connection.channels) == 1
+    assert connection.channels[0].is_closed is True
+    first_queue = connection.channels[0].queues[RabbitQueues.VECTOR_SYNC]
+    assert first_queue.cancelled == [f"{RabbitQueues.VECTOR_SYNC}-tag-1"]
+
+    monkeypatch.setattr(connection, "channel", original_channel)
+    await manager.start()
+    assert len(manager._consumers) == 3
+    assert len(manager._channels) == 3
+    assert manager._started is True
+    await manager.stop()
+
+
+@pytest.mark.anyio
+async def test_reconnect_partial_failure_leaves_not_started_and_start_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """重连打开消费者部分失败时保留未启动标志，后续 start 能重新打开全部消费者"""
+    manager, _, connection = _manager_with_handlers(
+        {SyncConstants.TARGET_VECTOR: AsyncMock()}
+    )
+    await manager.start()
+    reconnect_callback = connection.reconnect_callbacks.callbacks[0]
+    original_channel = connection.channel
+    fail_next = True
+
+    async def flaky_channel() -> _FakeChannel:
+        """下一轮重连的第一个通道直接抛错"""
+        nonlocal fail_next
+        if fail_next:
+            fail_next = False
+            raise RuntimeError("reconnect channel failed")
+        return await original_channel()
+
+    monkeypatch.setattr(connection, "channel", flaky_channel)
+    await reconnect_callback(None)
+    assert manager._started is False
+    assert manager._consumers == []
+    assert manager._channels == []
+
+    monkeypatch.setattr(connection, "channel", original_channel)
+    await manager.start()
+    assert manager._started is True
+    assert len(manager._consumers) == 3
+    await manager.stop()
+
+
+@pytest.mark.anyio
+async def test_stop_waits_inflight_callback_before_closing_channels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """stop 先取消 consumer 再有界等待在途回调完成，之后才关闭 channel，回调不被硬取消"""
+    order: list[str] = []
+    handler_started = asyncio.Event()
+    release_handler = asyncio.Event()
+    cancels_done = asyncio.Event()
+
+    async def slow_handler(_event: SyncEventMessage) -> None:
+        """进入时通知屏障并等待放行后完成写库"""
+        order.append("handler_start")
+        handler_started.set()
+        await release_handler.wait()
+        order.append("handler_end")
+
+    manager, _, connection = _manager_with_handlers(
+        {SyncConstants.TARGET_VECTOR: slow_handler}
+    )
+    await manager.start()
+
+    for channel in connection.channels:
+        original_close = channel.close
+
+        async def tracked_close(
+            ch: _FakeChannel = channel, orig: Any = original_close
+        ) -> None:
+            """记录关闭通道顺序再执行真实假关闭"""
+            order.append("channel_close")
+            await orig()
+
+        monkeypatch.setattr(channel, "close", tracked_close)
+
+    cancel_counter = 0
+    queues = [
+        channel.queues[name]
+        for channel, name in zip(
+            connection.channels,
+            (
+                RabbitQueues.VECTOR_SYNC,
+                RabbitQueues.NEO4J_SYNC,
+                RabbitQueues.WAREHOUSE_SYNC,
+            ),
+            strict=True,
+        )
+    ]
+    for queue_obj in queues:
+        original_cancel = queue_obj.cancel
+
+        async def tracked_cancel(tag: str, orig: Any = original_cancel) -> None:
+            """记录全部 consumer tag 取消完成后通知屏障"""
+            nonlocal cancel_counter
+            await orig(tag)
+            cancel_counter += 1
+            if cancel_counter == 3:
+                cancels_done.set()
+
+        monkeypatch.setattr(queue_obj, "cancel", tracked_cancel)
+
+    queue = connection.channels[0].queues[RabbitQueues.VECTOR_SYNC]
+    callback = queue.consumed[0][0]
+    message = _valid_message()
+    callback_task = asyncio.create_task(callback(message))
+    await asyncio.wait_for(handler_started.wait(), timeout=1.0)
+
+    stop_task = asyncio.create_task(manager.stop())
+    try:
+        await asyncio.wait_for(cancels_done.wait(), timeout=1.0)
+        assert not stop_task.done()
+        assert not message.ack_called
+        assert all(channel.close_calls == 0 for channel in connection.channels)
+
+        release_handler.set()
+        await asyncio.wait_for(stop_task, timeout=2.0)
+        await asyncio.wait_for(callback_task, timeout=1.0)
+    finally:
+        release_handler.set()
+        for pending in (stop_task, callback_task):
+            if not pending.done():
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
+
+    assert message.ack_called is True
+    assert message.reject_calls == []
+    assert order.index("handler_end") < order.index("channel_close")
+
+
+@pytest.mark.anyio
+async def test_stop_timeout_still_closes_without_cancelling_inflight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """在途回调超过 stop 有界等待时只告警不取消回调，stop 自身不会永久挂住"""
+    monkeypatch.setattr(Defaults, "MQ_CONSUMER_STOP_TIMEOUT_SECONDS", 0.02)
+    warnings: list[str] = []
+    monkeypatch.setattr(Logger, "warning", warnings.append)
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocking_handler(_event: SyncEventMessage) -> None:
+        """等待放行，模拟超过停机宽限的后台处理"""
+        started.set()
+        await release.wait()
+
+    manager, _, connection = _manager_with_handlers(
+        {SyncConstants.TARGET_VECTOR: blocking_handler}
+    )
+    await manager.start()
+    queue = connection.channels[0].queues[RabbitQueues.VECTOR_SYNC]
+    callback = queue.consumed[0][0]
+    callback_task = asyncio.create_task(callback(_valid_message()))
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+
+    try:
+        await asyncio.wait_for(manager.stop(), timeout=1.0)
+        assert not callback_task.done()
+        assert warnings
+    finally:
+        release.set()
+        await asyncio.wait_for(callback_task, timeout=1.0)
+
+
+@pytest.mark.anyio
+async def test_lock_timeout_always_requeues_even_on_redelivery_without_ack() -> None:
+    """锁等待超时说明 handler 尚未执行：首次与重投都继续 requeue，绝不丢弃或误 ack"""
+    handler = AsyncMock(
+        side_effect=[
+            DistributedLockTimeoutError("lock wait timeout"),
+            DistributedLockTimeoutError("lock wait timeout"),
+            None,
+        ]
+    )
+    manager, _, connection = _manager_with_handlers(
+        {SyncConstants.TARGET_VECTOR: handler}
+    )
+    await manager.start()
+    queue = connection.channels[0].queues[RabbitQueues.VECTOR_SYNC]
+    callback = queue.consumed[0][0]
+
+    first = _valid_message(redelivered=False)
+    await callback(first)
+    assert first.reject_calls == [True]
+    assert first.ack_called is False
+
+    redelivery = _valid_message(redelivered=True)
+    await callback(redelivery)
+    assert redelivery.reject_calls == [True]
+    assert redelivery.ack_called is False
+
+    recovered = _valid_message(redelivered=False)
+    await callback(recovered)
+    assert recovered.ack_called is True
+    assert recovered.reject_calls == []
+    await manager.stop()

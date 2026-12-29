@@ -5,13 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional, cast
 
-from app.core.base import (
-    Logger,
-    distributed_lock_heartbeat,
-    distributed_lock_waiting,
-    manual_task_lock,
-    task_serial_locks,
-)
+from app.core.base import Logger, manual_task_lock, task_lock_context
 from app.core.constants import Defaults, Messages, RedisKeys
 from app.internal.agents import get_langsmith_context
 from app.internal.cache import get_redis_client, get_vector_query_cache
@@ -194,7 +188,6 @@ async def _get_changed_articles(
     Returns:
         内容有变化的已发布文章列表
     """
-    legacy_mode = redis_client is None
     if redis_client is None:
         redis_client = _get_redis_client()
 
@@ -208,6 +201,13 @@ async def _get_changed_articles(
         Logger.info(Messages.FIRST_TIME_SYNC_MESSAGE)
         return published_articles
 
+    hash_keys: list[str] = [
+        RedisKeys.article_content_hash(article_id)
+        for article in published_articles
+        if (article_id := _get_article_field(article, "id", 0))
+    ]
+    cached_hashes: dict[str, Any] = await _get_redis_many(hash_keys, redis_client)
+
     changed_articles: list[Any] = []
     for article in published_articles:
         article_id = _get_article_field(article, "id", 0)
@@ -220,11 +220,8 @@ async def _get_changed_articles(
             Logger.warning(Messages.VECTOR_ARTICLE_HASH_MISSING(article_id))
             continue
 
-        # 从 Redis 获取上次保存的 hash
-        if legacy_mode:
-            cached_hash = await _get_article_content_hash(article_id)
-        else:
-            cached_hash = await _get_article_content_hash(article_id, redis_client)
+        # 从批量读取结果中取上次保存的 hash
+        cached_hash: Any = cached_hashes.get(RedisKeys.article_content_hash(article_id))
         Logger.info(
             Messages.VECTOR_ARTICLE_HASH_COMPARE(article_id, cached_hash, current_hash)
         )
@@ -637,39 +634,31 @@ async def export_article_vectors_to_postgres_async(
     lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
     lock_expire: int = RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE
 
-    # 尝试获取分布式锁
+    # 统一按先本地后 Redis 顺序非阻塞抢锁，抢不到立即跳过
     resolved_dependencies: VectorSyncDependencies = (
         dependencies or build_vector_sync_dependencies()
     )
     redis_client: Any = resolved_dependencies.redis_client
-    lock_value: Optional[str] = await redis_client.try_lock(lock_key, lock_expire)
-    if lock_value is None:
-        Logger.info(Messages.REDIS_LOCK_ACQUIRE_FAIL_MESSAGE(lock_key))
-        return
-    Logger.info(Messages.REDIS_LOCK_ACQUIRE_SUCCESS_MESSAGE(lock_key))
-
-    try:
-        async with (
-            distributed_lock_heartbeat(redis_client, lock_key, lock_value, lock_expire),
-            task_serial_locks.locked(lock_key),
-        ):
-            if dependencies is None:
-                await _export_article_vectors_to_postgres(
-                    article_mapper,
-                    mysql_db_factory,
-                    enable_incremental_sync,
-                )
-            else:
-                await _export_article_vectors_to_postgres(
-                    resolved_dependencies,
-                    enable_incremental_sync=enable_incremental_sync,
-                )
-    finally:
-        released: bool = await redis_client.unlock(lock_key, lock_value)
-        if released:
-            Logger.info(Messages.REDIS_LOCK_RELEASE_SUCCESS_MESSAGE(lock_key))
+    async with task_lock_context(
+        redis_client,
+        lock_key,
+        lock_expire,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        scheduled=True,
+    ) as acquired:
+        if not acquired:
+            return
+        if dependencies is None:
+            await _export_article_vectors_to_postgres(
+                article_mapper,
+                mysql_db_factory,
+                enable_incremental_sync,
+            )
         else:
-            Logger.info(Messages.REDIS_LOCK_RELEASE_FAIL_MESSAGE(lock_key))
+            await _export_article_vectors_to_postgres(
+                resolved_dependencies,
+                enable_incremental_sync=enable_incremental_sync,
+            )
 
 
 async def initialize_article_content_hash_cache_async(
@@ -789,7 +778,6 @@ async def _sync_changed_articles(
         changed.append(article)
         hash_mapping[hash_keys[article_id]] = current_hash
 
-    await _set_redis_many(hash_mapping, redis_client)
     if not changed:
         return
 
@@ -815,6 +803,8 @@ async def _sync_changed_articles(
         contents=contents,
         metadata_list=metadata_list,
     )
+    # 只有向量库删除与写入全部成功后才推进 Redis hash 基线，失败重投才能再次判定为变更
+    await _set_redis_many(hash_mapping, redis_client)
     Logger.info(f"{Messages.SYNC_VECTOR_EXACT_COMPLETED}: {written}")
     await invalidate_vector_query_cache()
 
@@ -829,11 +819,12 @@ async def export_article_vectors_by_changes_async(
         dependencies or build_vector_sync_dependencies()
     )
     lock_key: str = RedisKeys.LOCK_TASK_VECTOR_SYNC
-    async with distributed_lock_waiting(
+    async with task_lock_context(
         resolved_dependencies.redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_VECTOR_SYNC_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=Defaults.LOCK_SYNC_EVENT_WAIT_SECONDS,
     ):
         Logger.info(f"{Messages.SYNC_VECTOR_EXACT_STARTED}: {change_type} {ids}")
         await _sync_changed_articles(resolved_dependencies, change_type, ids)

@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Any
 
@@ -325,3 +326,61 @@ async def test_send_to_queue_async_forwards_to_client(
 
     assert await send_to_queue_async("api-log-queue", {"a": 1}, False) is True
     assert stub.calls == [("api-log-queue", {"a": 1}, False)]
+
+
+class _LockSpyDict(dict):
+    """在 clear 时记录 _channel_lock 是否持有，验证缓存清理始终在通道锁内"""
+
+    def __init__(self, lock: Any) -> None:
+        """绑定被观测的通道锁与记录列表"""
+        super().__init__()
+        self.lock = lock
+        self.clear_lock_states: list[bool] = []
+
+    def clear(self) -> None:
+        """记录清理时刻锁持有状态后执行真实清空"""
+        self.clear_lock_states.append(self.lock.locked())
+        super().clear()
+
+
+@pytest.mark.anyio
+async def test_sender_channel_cache_clear_is_guarded_by_channel_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """connect、重连与 close 清理 _sender_channels 时均持有 _channel_lock"""
+    connection = _FakeConnection()
+    _patch_connect(monkeypatch, connection)
+    _patch_config(monkeypatch, dict(_RABBITMQ_CONFIG))
+    client = rabbitmq_module.RabbitMQClient()
+    spy_dict = _LockSpyDict(client._channel_lock)
+    client._sender_channels = spy_dict  # type: ignore[assignment]
+
+    assert await client.connect() is True
+    await client._on_reconnect(None)
+    await client.close_async()
+
+    assert len(spy_dict.clear_lock_states) >= 3
+    assert all(spy_dict.clear_lock_states)
+
+
+@pytest.mark.anyio
+async def test_get_sender_channel_concurrent_creation_uses_lock_and_close_clears_cache() -> (
+    None
+):
+    """并发获取同一队列发送通道在通道锁下只建一次，close 清空缓存后旧通道已关闭"""
+    client = rabbitmq_module.RabbitMQClient()
+    connection = _FakeConnection(is_closed=False)
+    client.connection = connection
+    client._pooled_sender_channels = True
+
+    ch1, ch2 = await asyncio.gather(
+        client._get_sender_channel("queue-a"),
+        client._get_sender_channel("queue-a"),
+    )
+    assert ch1 is ch2
+    assert len(connection.channels) == 1
+    assert ch1.declared == [("queue-a", True)]
+
+    await client.close_async()
+    assert client._sender_channels == {}
+    assert ch1.is_closed is True

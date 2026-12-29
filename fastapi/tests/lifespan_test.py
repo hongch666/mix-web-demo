@@ -143,3 +143,63 @@ async def test_lifespan_startup_and_shutdown_ordering(
 
     assert order.index("init_db") < order.index("grpc_start") < order.index("nacos")
     assert order.index("grpc_stop") < order.index("dispose_db")
+
+
+@pytest.mark.anyio
+async def test_lifespan_shutdown_drains_before_grpc_client_and_pools_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """停机先停调度器与 MQ、再 drain 后台任务，之后才停 gRPC 服务端、关 gRPC 客户端与数据库连接池"""
+    order: list[str] = []
+    fake_server = SimpleNamespace(
+        stop=AsyncMock(side_effect=lambda grace: order.append("grpc_stop"))
+    )
+    mocks = _patch_lifespan_dependencies(monkeypatch, fake_server)
+
+    fake_scheduler = SimpleNamespace(
+        shutdown=Mock(side_effect=lambda wait: order.append("scheduler_stop"))
+    )
+    monkeypatch.setattr(lifespan_mod, "resolve_task_enabled", Mock(return_value=True))
+    monkeypatch.setattr(
+        lifespan_mod, "start_scheduler", Mock(return_value=fake_scheduler)
+    )
+
+    rabbit_client = SimpleNamespace(connect=AsyncMock(), close_async=AsyncMock())
+    monkeypatch.setattr(
+        lifespan_mod, "get_rabbitmq_client", Mock(return_value=rabbit_client)
+    )
+    fake_consumer = SimpleNamespace(
+        start=AsyncMock(),
+        stop=AsyncMock(side_effect=lambda: order.append("mq_stop")),
+    )
+    monkeypatch.setattr(
+        lifespan_mod,
+        "SyncEventConsumerManager",
+        Mock(return_value=fake_consumer),
+    )
+    monkeypatch.setattr(
+        lifespan_mod,
+        "drain_inflight_background_tasks",
+        AsyncMock(side_effect=lambda: order.append("drain")),
+    )
+    monkeypatch.setattr(
+        mocks["grpc_client"],
+        "close",
+        AsyncMock(side_effect=lambda: order.append("grpc_client_close")),
+    )
+    mocks["neo4j"].close.side_effect = lambda: order.append("neo4j_close")
+    mocks["dispose_engine"].side_effect = lambda: order.append("dispose_db")
+
+    async with lifespan_mod.lifespan(FastAPI()):
+        pass
+
+    expected_order = [
+        "scheduler_stop",
+        "mq_stop",
+        "drain",
+        "grpc_stop",
+        "grpc_client_close",
+        "neo4j_close",
+        "dispose_db",
+    ]
+    assert [name for name in order if name in expected_order] == expected_order

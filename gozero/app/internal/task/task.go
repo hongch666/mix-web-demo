@@ -132,23 +132,12 @@ func runWithLock(svcCtx *svc.ServiceContext, lockFactory RedisLockFactory, cfg T
 		}
 	}()
 
-	// 确保任务执行完毕后释放锁
-	defer func() {
-		released, unlockErr := lock.Unlock(ctx, cfg.LockKey, lockValue)
-		if unlockErr != nil {
-			logger.Error(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_ERROR, unlockErr))
-			return
-		}
-		if released {
-			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_SUCCESS, cfg.LockKey))
-		} else {
-			logger.Info(fmt.Sprintf(constants.REDIS_LOCK_RELEASE_FAIL, cfg.LockKey))
-		}
-	}()
-
-	if err := cfg.Run(ctx, logger, svcCtx); err != nil {
+	// 持锁期间心跳续期，任务结束或超时后用脱离取消的上下文释放锁，与手动路径共用续期与解锁语义
+	runErr = logic.WithTaskLockHeartbeat(ctx, lock, cfg.LockKey, lockValue, cfg.LockExpire, logger, func(runCtx context.Context) error {
+		return cfg.Run(runCtx, logger, svcCtx)
+	})
+	if runErr != nil {
 		taskResult = constants.RESULT_FAILURE
-		runErr = err
 	} else {
 		metrics.TaskLastSuccess.WithLabelValues(cfg.Name).SetToCurrentTime()
 	}

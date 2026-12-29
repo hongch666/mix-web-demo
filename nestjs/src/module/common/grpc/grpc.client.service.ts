@@ -63,6 +63,8 @@ export class GrpcClientService implements OnModuleDestroy {
   private readonly loggedAssembledTargets = new Set<string>();
   private readonly clientInFlight = new Map<string, number>();
   private readonly pendingCloseTargets = new Set<string>();
+  private readonly shutdownCloseWaiters = new Set<() => void>();
+  private isShuttingDown = false;
 
   /**
    * 构造 gRPC 客户端服务
@@ -76,22 +78,43 @@ export class GrpcClientService implements OnModuleDestroy {
   ) {}
 
   /**
-   * 模块销毁时关闭所有缓存的 gRPC Client 并清空缓存池
+   * 模块销毁时关闭无在途请求的缓存 Client，有在途请求的标记延迟关闭并在有界超时内等待归零关闭后清空缓存池
    */
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
+    this.isShuttingDown = true;
     const count = this.clients.size;
-    this.clients.forEach((client) => {
-      try {
-        client.close();
-      } catch {
-        // 关闭连接异常不阻断停机流程
+    for (const target of Array.from(this.clients.keys())) {
+      if ((this.clientInFlight.get(target) ?? 0) > 0) {
+        this.pendingCloseTargets.add(target);
+      } else {
+        this.closeCachedClient(target);
       }
-    });
+    }
+
+    if (this.clients.size > 0) {
+      let timer: NodeJS.Timeout | undefined;
+      const timeout: Promise<void> = new Promise<void>((resolve): void => {
+        timer = setTimeout(resolve, GrpcConstants.SHUTDOWN_TIMEOUT_MS);
+        timer.unref?.();
+      });
+      try {
+        await Promise.race([this.waitForPendingClose(), timeout]);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+      }
+    }
+
+    for (const target of Array.from(this.clients.keys())) {
+      this.closeCachedClient(target);
+    }
     this.clients.clear();
     this.clientLastUsedAt.clear();
     this.clientServiceName.clear();
     this.clientInFlight.clear();
     this.pendingCloseTargets.clear();
+    this.shutdownCloseWaiters.clear();
     if (count > 0) {
       this.logger.debug(GrpcConstants.CHANNEL_CLOSED(count));
     }
@@ -442,6 +465,9 @@ export class GrpcClientService implements OnModuleDestroy {
     }
 
     for (const item of uniqueTargets) {
+      if (!this.isShuttingDown) {
+        this.pendingCloseTargets.delete(item);
+      }
       if (this.clients.has(item)) {
         this.clientServiceName.set(item, serviceName);
       }
@@ -464,6 +490,9 @@ export class GrpcClientService implements OnModuleDestroy {
     this.clientLastUsedAt.set(target, Date.now());
     const existing = this.clients.get(target);
     if (existing) {
+      if (!this.isShuttingDown) {
+        this.pendingCloseTargets.delete(target);
+      }
       return existing;
     }
     const client = new grpc.Client(
@@ -647,6 +676,18 @@ export class GrpcClientService implements OnModuleDestroy {
   }
 
   /**
+   * 等待停机延迟关闭的在途客户端全部归零关闭
+   */
+  private waitForPendingClose(): Promise<void> {
+    if (this.clients.size === 0 || this.pendingCloseTargets.size === 0) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve): void => {
+      this.shutdownCloseWaiters.add(resolve);
+    });
+  }
+
+  /**
    * 关闭并移除单个缓存 target 的客户端连接
    */
   private closeCachedClient(target: string): void {
@@ -656,13 +697,19 @@ export class GrpcClientService implements OnModuleDestroy {
     this.clientServiceName.delete(target);
     this.clientInFlight.delete(target);
     this.pendingCloseTargets.delete(target);
-    if (!client) {
-      return;
+    if (client) {
+      try {
+        client.close();
+      } catch {
+        // 单个连接关闭异常不影响其余缓存清理
+      }
     }
-    try {
-      client.close();
-    } catch {
-      // 单个连接关闭异常不影响其余缓存清理
+    if (
+      this.shutdownCloseWaiters.size > 0 &&
+      (this.clients.size === 0 || this.pendingCloseTargets.size === 0)
+    ) {
+      this.shutdownCloseWaiters.forEach((resolve): void => resolve());
+      this.shutdownCloseWaiters.clear();
     }
   }
 

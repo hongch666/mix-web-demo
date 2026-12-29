@@ -221,12 +221,25 @@ export class OAuth2Service {
     }
 
     const stateKey: string = RedisKeys.OAUTH_STATE(this.provider.name, state);
-    const storedState: string | null =
-      typeof redisClient.getdel === "function"
-        ? await redisClient.getdel(stateKey)
-        : ((await redisClient.eval(RedisKeys.GETDEL_SCRIPT, 1, stateKey)) as
-            | string
-            | null);
+    let storedState: string | null = null;
+    let fallbackToLua: boolean = typeof redisClient.getdel !== "function";
+    if (!fallbackToLua) {
+      try {
+        storedState = await redisClient.getdel(stateKey);
+      } catch (error: unknown) {
+        const detail: string =
+          error instanceof Error ? error.message : String(error);
+        this.logger.warning(Messages.OAUTH_STATE_GETDEL_FALLBACK(detail));
+        fallbackToLua = true;
+      }
+    }
+    if (fallbackToLua) {
+      storedState = (await redisClient.eval(
+        RedisKeys.GETDEL_SCRIPT,
+        1,
+        stateKey,
+      )) as string | null;
+    }
     if (!storedState) {
       throw BusinessException.unauthorized(Messages.GITHUB_STATE_EXPIRED);
     }

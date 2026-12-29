@@ -1,9 +1,23 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 jest.mock("uuid", () => ({ v4: () => "unit-test-lock" }));
+import { Defaults, Messages } from "src/common/constants";
 import { RedisService } from "./redis.service";
 
+/**
+ * 连续让出固定轮数的微任务以等待内部 Promise 链结算，不使用任何真实时间等待
+ */
+async function flushChain(): Promise<void> {
+  for (let index = 0; index < 10; index += 1) {
+    await Promise.resolve();
+  }
+}
+
 describe("RedisService", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   // 验证该测试场景的预期行为
   it("验证该测试场景的预期行为", async () => {
     const service = new RedisService(null);
@@ -185,12 +199,48 @@ describe("RedisService", () => {
       set: jest.fn().mockResolvedValue(null),
     } as any;
     const service = new RedisService(redis);
+    let now = 0;
+    jest.spyOn(Date, "now").mockImplementation(() => {
+      const current = now;
+      now += 5;
+      return current;
+    });
+    const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(((
+      cb: () => void,
+    ): NodeJS.Timeout => {
+      cb();
+      return {} as NodeJS.Timeout;
+    }) as typeof setTimeout);
 
     const result = await service.acquireLock("key", 10, 2, 12);
 
     expect(result).toBeNull();
     expect(redis.set.mock.calls.length).toBeGreaterThan(0);
     expect(redis.set.mock.calls.length).toBeLessThan(10);
+    expect(timeoutSpy).toHaveBeenCalled();
+  });
+
+  // maxWaitMs 省略时使用默认上限而不是 while(true) 无限循环
+  it("acquireLock 省略 maxWaitMs 时使用默认上限超时返回 null", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValue(null),
+    } as any;
+    const service = new RedisService(redis);
+    jest
+      .spyOn(Date, "now")
+      .mockReturnValueOnce(0)
+      .mockReturnValue(Defaults.LOCK_DEFAULT_MAX_WAIT_MS + 1);
+    const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(((
+      cb: () => void,
+    ): NodeJS.Timeout => {
+      cb();
+      return {} as NodeJS.Timeout;
+    }) as typeof setTimeout);
+
+    await expect(service.acquireLock("key", 10, 5)).resolves.toBeNull();
+
+    expect(redis.set).toHaveBeenCalledTimes(1);
+    expect(timeoutSpy).not.toHaveBeenCalled();
   });
 
   // 带 maxWaitMs 的 runWithLock 超时后触发 onSkipped、不执行任务
@@ -233,50 +283,165 @@ describe("RedisService", () => {
     );
   });
 
-  // 心跳续期在任务期间按周期调用 extendLock，任务结束后定时器被清理
-  it("withLockHeartbeat 在任务期间续期并于结束后停止", async () => {
+  // 心跳续期通过手动触发定时器回调验证续期与清理，慢续期未完成时不重叠发起新续期
+  it("withLockHeartbeat 手动触发定时器续期且不重叠慢续期", async () => {
+    let resolveSlowRenew!: (value: number) => void;
+    const slowRenew = new Promise<number>((resolve): void => {
+      resolveSlowRenew = resolve;
+    });
     const redis = {
-      eval: jest.fn().mockResolvedValue(1),
+      eval: jest.fn().mockReturnValueOnce(slowRenew).mockResolvedValue(1),
     } as any;
-    const service = new RedisService(redis);
+    const logger = { warning: jest.fn(), error: jest.fn() };
+    const service = new RedisService(redis, logger as any);
+    const intervals: Array<() => void> = [];
+    const setIntervalSpy = jest
+      .spyOn(global, "setInterval")
+      .mockImplementation(((cb: () => void): NodeJS.Timeout => {
+        intervals.push(cb);
+        return { unref: jest.fn() } as unknown as NodeJS.Timeout;
+      }) as typeof setInterval);
+    const clearIntervalSpy = jest
+      .spyOn(global, "clearInterval")
+      .mockImplementation(() => {});
 
-    const value = await service.withLockHeartbeat(
+    let resolveTask!: (value: string) => void;
+    const taskGate = new Promise<string>((resolve): void => {
+      resolveTask = resolve;
+    });
+    const running = service.withLockHeartbeat(
       "key",
       "owner",
       60,
-      async (): Promise<string> => {
-        await new Promise<void>((resolve): void => {
-          setTimeout(resolve, 25);
-        });
-        return "done";
-      },
-      5,
+      () => taskGate,
+      100,
     );
 
-    expect(value).toBe("done");
-    expect(redis.eval.mock.calls.length).toBeGreaterThan(0);
-    const callsAtStop = redis.eval.mock.calls.length;
-    await new Promise<void>((resolve): void => {
-      setTimeout(resolve, 25);
-    });
-    expect(redis.eval.mock.calls.length).toBe(callsAtStop);
+    intervals[0]?.();
+    intervals[0]?.();
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+
+    resolveSlowRenew(1);
+    await flushChain();
+
+    // 第一次慢续期完成后再次触发心跳应发起第二次续期
+    intervals[0]?.();
+    expect(redis.eval).toHaveBeenCalledTimes(2);
+
+    resolveTask("done");
+    await expect(running).resolves.toBe("done");
+    expect(clearIntervalSpy).toHaveBeenCalled();
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+    expect(logger.warning).not.toHaveBeenCalled();
+
+    intervals[0]?.();
+    expect(redis.eval).toHaveBeenCalledTimes(2);
   });
 
-  // runWithLock 开启 heartbeat 时续期并在 unlock 前停止心跳
+  // 续期返回 false（锁过期或易主）时记录告警、停止后续续期并在任务完成后抛锁丢失错误
+  it("withLockHeartbeat 续期返回 false 时任务完成后抛锁丢失错误", async () => {
+    const redis = {
+      eval: jest.fn().mockResolvedValue(0),
+    } as any;
+    const logger = { warning: jest.fn(), error: jest.fn() };
+    const service = new RedisService(redis, logger as any);
+    const intervals: Array<() => void> = [];
+    jest.spyOn(global, "setInterval").mockImplementation(((cb: () => void) => {
+      intervals.push(cb);
+      return { unref: jest.fn() } as unknown as NodeJS.Timeout;
+    }) as unknown as typeof setInterval);
+    const clearIntervalSpy = jest
+      .spyOn(global, "clearInterval")
+      .mockImplementation(() => {});
+
+    let resolveTask!: (value: string) => void;
+    const taskGate = new Promise<string>((resolve): void => {
+      resolveTask = resolve;
+    });
+    const running = service.withLockHeartbeat(
+      "lock:lost",
+      "owner",
+      60,
+      () => taskGate,
+      100,
+    );
+    const failurePromise = running.then(
+      (): string | null => null,
+      (error: unknown): string =>
+        error instanceof Error ? error.message : String(error),
+    );
+
+    intervals[0]?.();
+    await flushChain();
+    // 锁丢失后再次触发心跳不再发起续期
+    intervals[0]?.();
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+
+    resolveTask("task-finished");
+    await expect(failurePromise).resolves.toBe(
+      Messages.REDIS_LOCK_LOST("lock:lost"),
+    );
+    expect(logger.warning).toHaveBeenCalled();
+    expect(clearIntervalSpy).toHaveBeenCalled();
+  });
+
+  // 续期抛错时标记锁丢失，若任务自身也失败则优先抛出任务原始异常
+  it("withLockHeartbeat 续期抛错时不掩盖任务原始异常", async () => {
+    const redis = {
+      eval: jest.fn().mockRejectedValue(new Error("redis timeout")),
+    } as any;
+    const logger = { warning: jest.fn(), error: jest.fn() };
+    const service = new RedisService(redis, logger as any);
+    const intervals: Array<() => void> = [];
+    jest.spyOn(global, "setInterval").mockImplementation(((cb: () => void) => {
+      intervals.push(cb);
+      return { unref: jest.fn() } as unknown as NodeJS.Timeout;
+    }) as unknown as typeof setInterval);
+
+    let rejectTask!: (error: Error) => void;
+    const taskGate = new Promise<string>((_resolve, reject): void => {
+      rejectTask = reject;
+    });
+    const running = service.withLockHeartbeat(
+      "lock:err",
+      "owner",
+      60,
+      () => taskGate,
+      100,
+    );
+    const failurePromise = running.then(
+      (): string | null => null,
+      (error: unknown): string =>
+        error instanceof Error ? error.message : String(error),
+    );
+
+    intervals[0]?.();
+    await flushChain();
+    rejectTask(new Error("critical write failed"));
+    await expect(failurePromise).resolves.toBe("critical write failed");
+    expect(logger.warning).toHaveBeenCalled();
+  });
+
+  // runWithLock 开启 heartbeat 时手动触发续期并在 unlock 前停止心跳
   it("runWithLock 开启 heartbeat 后自动续期并释放锁", async () => {
     const redis = {
       set: jest.fn().mockResolvedValue("OK"),
       eval: jest.fn().mockResolvedValue(1),
     } as any;
     const service = new RedisService(redis);
+    const intervals: Array<() => void> = [];
+    jest.spyOn(global, "setInterval").mockImplementation(((cb: () => void) => {
+      intervals.push(cb);
+      return { unref: jest.fn() } as unknown as NodeJS.Timeout;
+    }) as unknown as typeof setInterval);
+    jest.spyOn(global, "clearInterval").mockImplementation(() => {});
 
     const result = await service.runWithLock(
       "key",
       60,
       async (): Promise<void> => {
-        await new Promise<void>((resolve): void => {
-          setTimeout(resolve, 20);
-        });
+        intervals[0]?.();
+        await flushChain();
       },
       { wait: false, heartbeat: true, heartbeatIntervalMs: 5 },
     );
@@ -292,5 +457,36 @@ describe("RedisService", () => {
         String(call[0]).includes('redis.call("get"'),
       ),
     ).toBe(true);
+  });
+
+  // runWithLock 释放锁异常时捕获记录日志，不掩盖任务自身抛出的原始错误
+  it("runWithLock unlock 异常被捕获且不掩盖任务原始异常", async () => {
+    const redis = {
+      set: jest.fn().mockResolvedValue("OK"),
+      eval: jest.fn().mockRejectedValue(new Error("unlock down")),
+    } as any;
+    const logger = { warning: jest.fn(), error: jest.fn() };
+    const service = new RedisService(redis, logger as any);
+
+    await expect(
+      service.runWithLock(
+        "key",
+        60,
+        async (): Promise<void> => {
+          throw new Error("biz failed");
+        },
+        { wait: false },
+      ),
+    ).rejects.toThrow("biz failed");
+
+    const onReleased = jest.fn();
+    await expect(
+      service.runWithLock("key", 60, async (): Promise<void> => {}, {
+        wait: false,
+        onReleased,
+      }),
+    ).resolves.toEqual({ acquired: true, released: null });
+    expect(onReleased).toHaveBeenCalledWith(false);
+    expect(logger.error).toHaveBeenCalled();
   });
 });

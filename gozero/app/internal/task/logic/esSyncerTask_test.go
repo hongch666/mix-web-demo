@@ -129,10 +129,7 @@ func TestNonIdempotentESBulkFailuresIgnoresMissingDelete(t *testing.T) {
 // 验证该测试场景的预期行为
 
 func TestSyncArticleESChangesRejectsMissingClient(t *testing.T) {
-	err := SyncArticleESChanges(context.Background(), &svc.ServiceContext{
-		InfrastructureContext: &svc.InfrastructureContext{},
-		LoggerContext:         &svc.LoggerContext{},
-	}, "delete", []int64{1, 2})
+	err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, nil, nil, nil), "delete", []int64{1, 2})
 	if err == nil {
 		t.Fatal("missing Elasticsearch client should return an error")
 	}
@@ -142,10 +139,7 @@ func TestSyncArticleESChangesRejectsMissingClient(t *testing.T) {
 
 func TestSyncArticleESChangesFallsBackWhenNoIDs(t *testing.T) {
 	// 主键为空时退化为全量同步，缺 ES 客户端同样应报错，证明走了全量分支
-	err := SyncArticleESChanges(context.Background(), &svc.ServiceContext{
-		InfrastructureContext: &svc.InfrastructureContext{},
-		LoggerContext:         &svc.LoggerContext{},
-	}, "update", nil)
+	err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, nil, nil, nil), "update", nil)
 	if err == nil {
 		t.Fatal("empty ids should fall back to full sync and fail without a client")
 	}
@@ -223,9 +217,20 @@ func esSyncPagesResult(total int64, articles ...springClient.ArticleVO) client.R
 }
 
 // newESSyncTestContext 组装 ES 同步测试所需的最小服务上下文
-func newESSyncTestContext(spring springClient.Client, esClient *elastic.Client, logger *utils.ZeroLogger) *svc.ServiceContext {
+func newESSyncTestContext(t *testing.T, spring springClient.Client, esClient *elastic.Client, logger *utils.ZeroLogger) *svc.ServiceContext {
+	server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	client := commontestkit.NewRESPClient(t, server.Addr)
 	return &svc.ServiceContext{
-		InfrastructureContext: &svc.InfrastructureContext{ESClient: esClient},
+		InfrastructureContext: &svc.InfrastructureContext{ESClient: esClient, RedisClient: client},
 		ClientContext:         &svc.ClientContext{SpringClient: spring},
 		LoggerContext:         &svc.LoggerContext{Logger: logger},
 	}
@@ -292,7 +297,7 @@ func TestSyncArticlesToESAddsUpdatesAndDeletesStaleDocuments(t *testing.T) {
 		},
 	}
 
-	if err := SyncArticlesToES(context.Background(), newESSyncTestContext(spring, esClient, logger)); err != nil {
+	if err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, spring, esClient, logger)); err != nil {
 		t.Fatalf("全量同步失败: %v", err)
 	}
 	if scrollCalls == 0 {
@@ -326,7 +331,7 @@ func TestSyncArticlesToESReturnsEarlyErrors(t *testing.T) {
 		esClient := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			writeESResponse(w, http.StatusInternalServerError, `{"error":"index failed"}`)
 		})
-		err := SyncArticlesToES(context.Background(), newESSyncTestContext(&esSyncerSpringFake{}, esClient, nil))
+		err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, &esSyncerSpringFake{}, esClient, nil))
 		if err == nil || !strings.Contains(err.Error(), constants.INDEX_CHECK_ERROR_MESSAGE) {
 			t.Fatalf("应按索引检查错误包装返回: %v", err)
 		}
@@ -338,7 +343,7 @@ func TestSyncArticlesToESReturnsEarlyErrors(t *testing.T) {
 		spring := &esSyncerSpringFake{published: func(context.Context, int, int) (client.Result, error) {
 			return client.Result{}, io.ErrUnexpectedEOF
 		}}
-		err := SyncArticlesToES(context.Background(), newESSyncTestContext(spring, esClient, logger))
+		err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, spring, esClient, logger))
 		if err == nil || !strings.Contains(err.Error(), constants.ES_BULK_SYNC_ERROR_MESSAGE) {
 			t.Fatalf("应按远程调用错误包装返回: %v", err)
 		}
@@ -349,7 +354,7 @@ func TestSyncArticlesToESReturnsEarlyErrors(t *testing.T) {
 		spring := &esSyncerSpringFake{published: func(context.Context, int, int) (client.Result, error) {
 			return client.Result{}, nil
 		}}
-		err := SyncArticlesToES(context.Background(), newESSyncTestContext(spring, esClient, nil))
+		err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, spring, esClient, nil))
 		if err == nil || !strings.Contains(err.Error(), constants.ES_BULK_SYNC_ERROR_MESSAGE) {
 			t.Fatalf("应按分页解析错误包装返回: %v", err)
 		}
@@ -366,7 +371,7 @@ func TestSyncArticlesToESReturnsEarlyErrors(t *testing.T) {
 				return springClient.ArticleStats{}, io.ErrUnexpectedEOF
 			},
 		}
-		err := SyncArticlesToES(context.Background(), newESSyncTestContext(spring, esClient, logger))
+		err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, spring, esClient, logger))
 		if err == nil || !strings.Contains(err.Error(), constants.ARTICLE_STATS_QUERY_ERROR) {
 			t.Fatalf("应按统计查询错误包装返回: %v", err)
 		}
@@ -388,7 +393,7 @@ func TestSyncArticlesToESReturnsEarlyErrors(t *testing.T) {
 		spring := &esSyncerSpringFake{published: func(context.Context, int, int) (client.Result, error) {
 			return esSyncPagesResult(1, springClient.ArticleVO{ID: 1, Title: "t", UserID: 5}), nil
 		}}
-		err := SyncArticlesToES(context.Background(), newESSyncTestContext(spring, esClient, nil))
+		err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, spring, esClient, nil))
 		if err == nil || !strings.Contains(err.Error(), constants.ES_BULK_SYNC_ERROR_MESSAGE) {
 			t.Fatalf("应按批量写入错误包装返回: %v", err)
 		}
@@ -397,7 +402,7 @@ func TestSyncArticlesToESReturnsEarlyErrors(t *testing.T) {
 	t.Run("无数据可同步", func(t *testing.T) {
 		logger := commontestkit.NewTestLogger(t)
 		esClient := commontestkit.NewFakeESClient(t, emptyScrollHandler)
-		err := SyncArticlesToES(context.Background(), newESSyncTestContext(&esSyncerSpringFake{}, esClient, logger))
+		err := SyncArticlesToES(context.Background(), newESSyncTestContext(t, &esSyncerSpringFake{}, esClient, logger))
 		if err != nil {
 			t.Fatalf("空数据同步不应报错: %v", err)
 		}
@@ -414,7 +419,7 @@ func TestEnsureArticlesIndexBranches(t *testing.T) {
 			}
 			t.Fatalf("索引已存在时不应创建: %s %s", r.Method, r.URL.Path)
 		})
-		if err := ensureArticlesIndex(context.Background(), newESSyncTestContext(nil, esClient, nil)); err != nil {
+		if err := ensureArticlesIndex(context.Background(), newESSyncTestContext(t, nil, esClient, nil)); err != nil {
 			t.Fatalf("索引存在时不应报错: %v", err)
 		}
 	})
@@ -433,7 +438,7 @@ func TestEnsureArticlesIndexBranches(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusNotFound)
 		})
-		if err := ensureArticlesIndex(context.Background(), newESSyncTestContext(nil, esClient, nil)); err != nil {
+		if err := ensureArticlesIndex(context.Background(), newESSyncTestContext(t, nil, esClient, nil)); err != nil {
 			t.Fatalf("创建索引失败: %v", err)
 		}
 		if !created {
@@ -449,7 +454,7 @@ func TestEnsureArticlesIndexBranches(t *testing.T) {
 			}
 			writeESResponse(w, http.StatusInternalServerError, `{"error":"create failed"}`)
 		})
-		err := ensureArticlesIndex(context.Background(), newESSyncTestContext(nil, esClient, nil))
+		err := ensureArticlesIndex(context.Background(), newESSyncTestContext(t, nil, esClient, nil))
 		if err == nil || !strings.Contains(err.Error(), constants.INDEX_CREATION_ERROR_MESSAGE) {
 			t.Fatalf("应按索引创建错误包装返回: %v", err)
 		}
@@ -466,7 +471,7 @@ func TestLoadExistingESArticlesBranches(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusNotFound)
 		})
-		docs, err := loadExistingESArticles(context.Background(), newESSyncTestContext(nil, esClient, nil))
+		docs, err := loadExistingESArticles(context.Background(), newESSyncTestContext(t, nil, esClient, nil))
 		if err != nil || len(docs) != 0 {
 			t.Fatalf("索引不存在应返回空映射: docs=%v err=%v", docs, err)
 		}
@@ -480,7 +485,7 @@ func TestLoadExistingESArticlesBranches(t *testing.T) {
 			}
 			writeESResponse(w, http.StatusInternalServerError, `{"error":"scroll failed"}`)
 		})
-		_, err := loadExistingESArticles(context.Background(), newESSyncTestContext(nil, esClient, nil))
+		_, err := loadExistingESArticles(context.Background(), newESSyncTestContext(t, nil, esClient, nil))
 		if err == nil || !strings.Contains(err.Error(), constants.ES_BULK_SYNC_ERROR_MESSAGE) {
 			t.Fatalf("应按滚动查询错误包装返回: %v", err)
 		}
@@ -494,7 +499,7 @@ func TestLoadExistingESArticlesBranches(t *testing.T) {
 			}
 			writeESResponse(w, http.StatusOK, `{"_scroll_id":"s","took":1,"timed_out":false,"hits":{"total":{"value":1,"relation":"eq"},"hits":[{"_index":"articles","_id":"1","_source":"not-an-object"}]}}`)
 		})
-		_, err := loadExistingESArticles(context.Background(), newESSyncTestContext(nil, esClient, nil))
+		_, err := loadExistingESArticles(context.Background(), newESSyncTestContext(t, nil, esClient, nil))
 		if err == nil || !strings.Contains(err.Error(), constants.ES_BULK_SYNC_ERROR_MESSAGE) {
 			t.Fatalf("非法文档应返回解析错误: %v", err)
 		}
@@ -507,7 +512,7 @@ func TestExecuteESBulkBranches(t *testing.T) {
 		esClient := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			t.Fatal("无批量动作时不应发起请求")
 		})
-		if err := executeESBulk(context.Background(), newESSyncTestContext(nil, esClient, nil), esClient.Bulk()); err != nil {
+		if err := executeESBulk(context.Background(), newESSyncTestContext(t, nil, esClient, nil), esClient.Bulk()); err != nil {
 			t.Fatalf("无批量动作应返回 nil: %v", err)
 		}
 	})
@@ -529,7 +534,7 @@ func TestExecuteESBulkBranches(t *testing.T) {
 				writeESResponse(w, test.status, test.body)
 			})
 			bulk := esClient.Bulk().Add(elastic.NewBulkIndexRequest().Index(esArticlesIndexName).Id("1").Doc(map[string]any{"id": 1}))
-			err := executeESBulk(context.Background(), newESSyncTestContext(nil, esClient, nil), bulk)
+			err := executeESBulk(context.Background(), newESSyncTestContext(t, nil, esClient, nil), bulk)
 			if test.wantError && err == nil {
 				t.Fatal("应返回错误")
 			}
@@ -542,13 +547,13 @@ func TestExecuteESBulkBranches(t *testing.T) {
 
 // TestDeleteStaleESArticlesBranches 覆盖空映射与批量删除失败分支
 func TestDeleteStaleESArticlesBranches(t *testing.T) {
-	if count, err := deleteStaleESArticles(context.Background(), newESSyncTestContext(nil, nil, nil), nil); err != nil || count != 0 {
+	if count, err := deleteStaleESArticles(context.Background(), newESSyncTestContext(t, nil, nil, nil), nil); err != nil || count != 0 {
 		t.Fatalf("空映射应直接返回 0: count=%d err=%v", count, err)
 	}
 	esClient := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeESResponse(w, http.StatusInternalServerError, `{"error":"delete failed"}`)
 	})
-	count, err := deleteStaleESArticles(context.Background(), newESSyncTestContext(nil, esClient, nil), map[int64]string{1: "h"})
+	count, err := deleteStaleESArticles(context.Background(), newESSyncTestContext(t, nil, esClient, nil), map[int64]string{1: "h"})
 	if err == nil || count != 0 {
 		t.Fatalf("批量删除失败应返回错误: count=%d err=%v", count, err)
 	}
@@ -581,7 +586,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 				}, nil
 			},
 		}
-		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, nil), articles,
 			map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
 		if err != nil || len(docs) != 1 {
 			t.Fatalf("构建文档失败: docs=%v err=%v", docs, err)
@@ -606,7 +611,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 				return client.Result{}, nil
 			},
 		}
-		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, nil), articles,
 			map[int64]string{5: "Alice"}, map[int64]string{3: "一级"}, map[int64]string{9: "一级"}, map[int64]string{3: "子类"})
 		if err != nil || len(docs) != 1 || docs[0].Username != "Alice" || docs[0].CategoryName != "一级" || docs[0].SubCategoryName != "子类" {
 			t.Fatalf("缓存命中结果不正确: docs=%v err=%v", docs, err)
@@ -623,7 +628,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 				return client.Result{}, io.ErrUnexpectedEOF
 			},
 		}
-		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, logger), articles,
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, logger), articles,
 			map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
 		if err != nil || len(docs) != 1 || docs[0].Username != "" {
 			t.Fatalf("关联查询失败应降级继续: docs=%v err=%v", docs, err)
@@ -639,7 +644,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 				return client.Result{}, nil
 			},
 		}
-		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, nil), articles,
 			map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
 		if err != nil || len(docs) != 1 {
 			t.Fatalf("解析失败应静默降级: docs=%v err=%v", docs, err)
@@ -666,7 +671,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 					},
 					categories: categoryResult.fn,
 				}
-				docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, logger), articles,
+				docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, logger), articles,
 					map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
 				if err != nil || len(docs) != 1 || docs[0].CategoryName != "" || docs[0].SubCategoryName != "子类" {
 					t.Fatalf("一级分类失败应降级: docs=%v err=%v", docs, err)
@@ -687,7 +692,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 				return client.Result{Data: []springClient.CategoryVO{}}, nil
 			},
 		}
-		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, nil), articles,
 			map[int64]string{}, map[int64]string{}, map[int64]string{9: "已有分类"}, map[int64]string{})
 		if err != nil || len(docs) != 1 || docs[0].CategoryName != "已有分类" {
 			t.Fatalf("已知一级分类应复用: docs=%v err=%v", docs, err)
@@ -698,7 +703,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 		spring := &esSyncerSpringFake{stats: func(context.Context, []int64, []int64) (springClient.ArticleStats, error) {
 			return springClient.ArticleStats{}, io.ErrUnexpectedEOF
 		}}
-		_, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+		_, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, nil), articles,
 			map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
 		if err == nil || !strings.Contains(err.Error(), constants.ARTICLE_STATS_QUERY_ERROR) {
 			t.Fatalf("统计查询失败应返回错误: %v", err)
@@ -708,7 +713,7 @@ func TestBuildArticleESBatchFromRemoteBranches(t *testing.T) {
 
 // TestLoadESArticlesByIDsBranches 覆盖空主键、搜索结果解析与查询失败降级分支
 func TestLoadESArticlesByIDsBranches(t *testing.T) {
-	if hashes, err := loadESArticlesByIDs(context.Background(), newESSyncTestContext(nil, nil, nil), nil); err != nil || len(hashes) != 0 {
+	if hashes, err := loadESArticlesByIDs(context.Background(), newESSyncTestContext(t, nil, nil, nil), nil); err != nil || len(hashes) != 0 {
 		t.Fatalf("空主键应返回空映射: hashes=%v err=%v", hashes, err)
 	}
 
@@ -719,7 +724,7 @@ func TestLoadESArticlesByIDsBranches(t *testing.T) {
 			}
 			writeESResponse(w, http.StatusOK, `{"took":1,"timed_out":false,"hits":{"total":{"value":2,"relation":"eq"},"hits":[{"_index":"articles","_id":"5","_source":{"id":5,"title":"t"}},{"_index":"articles","_id":"6","_source":"bad"}]}}`)
 		})
-		hashes, err := loadESArticlesByIDs(context.Background(), newESSyncTestContext(nil, esClient, nil), []int64{5, 6})
+		hashes, err := loadESArticlesByIDs(context.Background(), newESSyncTestContext(t, nil, esClient, nil), []int64{5, 6})
 		if err != nil || len(hashes) != 1 || hashes[5] == "" {
 			t.Fatalf("应只保留合法文档哈希: hashes=%v err=%v", hashes, err)
 		}
@@ -729,7 +734,7 @@ func TestLoadESArticlesByIDsBranches(t *testing.T) {
 		esClient := commontestkit.NewFakeESClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			writeESResponse(w, http.StatusInternalServerError, `{"error":"search failed"}`)
 		})
-		hashes, err := loadESArticlesByIDs(context.Background(), newESSyncTestContext(nil, esClient, nil), []int64{5})
+		hashes, err := loadESArticlesByIDs(context.Background(), newESSyncTestContext(t, nil, esClient, nil), []int64{5})
 		if err != nil || len(hashes) != 0 {
 			t.Fatalf("搜索失败应降级为空映射: hashes=%v err=%v", hashes, err)
 		}
@@ -753,7 +758,7 @@ func TestSyncArticleESChangesExactFlows(t *testing.T) {
 				w.WriteHeader(http.StatusNotFound)
 			}
 		})
-		err := SyncArticleESChanges(context.Background(), newESSyncTestContext(&esSyncerSpringFake{}, esClient, logger), esChangeTypeDelete, []int64{3})
+		err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, &esSyncerSpringFake{}, esClient, logger), esChangeTypeDelete, []int64{3})
 		if err != nil {
 			t.Fatalf("精确删除失败: %v", err)
 		}
@@ -777,7 +782,7 @@ func TestSyncArticleESChangesExactFlows(t *testing.T) {
 				w.WriteHeader(http.StatusNotFound)
 			}
 		})
-		err := SyncArticleESChanges(context.Background(), newESSyncTestContext(&esSyncerSpringFake{}, esClient, nil), "update", nil)
+		err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, &esSyncerSpringFake{}, esClient, nil), "update", nil)
 		if err != nil || !created {
 			t.Fatalf("空主键应退化为全量同步并创建索引: created=%v err=%v", created, err)
 		}
@@ -812,7 +817,7 @@ func TestSyncArticleESChangesExactFlows(t *testing.T) {
 				}, nil
 			},
 		}
-		err := SyncArticleESChanges(context.Background(), newESSyncTestContext(spring, esClient, nil), "insert", []int64{5})
+		err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, spring, esClient, nil), "insert", []int64{5})
 		if err != nil {
 			t.Fatalf("精确更新失败: %v", err)
 		}
@@ -857,7 +862,7 @@ func TestSyncArticleESChangesExactFlows(t *testing.T) {
 				}, nil
 			},
 		}
-		if err := SyncArticleESChanges(context.Background(), newESSyncTestContext(spring, esClient, nil), "update", []int64{5}); err != nil {
+		if err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, spring, esClient, nil), "update", []int64{5}); err != nil {
 			t.Fatalf("内容未变化时不应报错: %v", err)
 		}
 	})
@@ -878,7 +883,7 @@ func TestSyncArticleESChangesExactFlows(t *testing.T) {
 				return client.Result{}, nil
 			}},
 		} {
-			err := SyncArticleESChanges(context.Background(), newESSyncTestContext(spring, esClient, nil), "update", []int64{5})
+			err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, spring, esClient, nil), "update", []int64{5})
 			if err == nil || !strings.Contains(err.Error(), constants.ES_BULK_SYNC_ERROR_MESSAGE) {
 				t.Fatalf("应按批量同步错误包装返回: %v", err)
 			}
@@ -896,7 +901,7 @@ func TestSyncArticleESChangesExactFlows(t *testing.T) {
 		spring := &esSyncerSpringFake{articlesByIDs: func(context.Context, []int64) (client.Result, error) {
 			return client.Result{Data: []springClient.ArticleVO{}}, nil
 		}}
-		if err := SyncArticleESChanges(context.Background(), newESSyncTestContext(spring, esClient, nil), "update", []int64{5}); err != nil {
+		if err := SyncArticleESChanges(context.Background(), newESSyncTestContext(t, spring, esClient, nil), "update", []int64{5}); err != nil {
 			t.Fatalf("无文章快照时不应报错: %v", err)
 		}
 	})
@@ -945,7 +950,7 @@ func TestBuildArticleESBatchFetchesStatsConcurrentlyWithUsersAndSubCategories(t 
 	}
 	done := make(chan result, 1)
 	go func() {
-		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(t, spring, nil, nil), articles,
 			map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
 		done <- result{docs: docs, err: err}
 	}()
@@ -989,7 +994,7 @@ func TestMarkDeletedArticleIDsUsesPipelineWithTTL(t *testing.T) {
 			}
 		})
 		client := commontestkit.NewRESPClient(t, server.Addr)
-		svcCtx := newESSyncTestContext(&esSyncerSpringFake{}, nil, commontestkit.NewTestLogger(t))
+		svcCtx := newESSyncTestContext(t, &esSyncerSpringFake{}, nil, commontestkit.NewTestLogger(t))
 		svcCtx.InfrastructureContext.RedisClient = client
 
 		markDeletedArticleIDs(context.Background(), svcCtx, []int64{11, 22})
@@ -1024,7 +1029,7 @@ func TestMarkDeletedArticleIDsUsesPipelineWithTTL(t *testing.T) {
 			return commontestkit.RESPError("ERR unknown command")
 		})
 		client := commontestkit.NewRESPClient(t, server.Addr)
-		svcCtx := newESSyncTestContext(&esSyncerSpringFake{}, nil, logger)
+		svcCtx := newESSyncTestContext(t, &esSyncerSpringFake{}, nil, logger)
 		svcCtx.InfrastructureContext.RedisClient = client
 
 		markDeletedArticleIDs(context.Background(), svcCtx, []int64{11, 22})
@@ -1033,6 +1038,42 @@ func TestMarkDeletedArticleIDsUsesPipelineWithTTL(t *testing.T) {
 		content, err := os.ReadFile(logFile)
 		if err != nil || !strings.Contains(string(content), "写入文章删除墓碑失败") {
 			t.Fatalf("Pipeline 失败应记录告警日志: err=%v content=%s", err, string(content))
+		}
+	})
+}
+
+// TestSyncArticleESChangesLockContentionReturnsRetryableError 校验精确同步在锁被占用或 Redis 缺失时快速返回临时错误而不执行主体
+func TestSyncArticleESChangesLockContentionReturnsRetryableError(t *testing.T) {
+	originalWait := eventSyncLockWaitTimeout
+	eventSyncLockWaitTimeout = 120 * time.Millisecond
+	t.Cleanup(func() { eventSyncLockWaitTimeout = originalWait })
+
+	t.Run("分布式锁被占用时快速失败且使用同一锁 key", func(t *testing.T) {
+		server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+			if strings.EqualFold(args[0], "set") {
+				return commontestkit.RESPInt(0)
+			}
+			return commontestkit.RESPInt(1)
+		})
+		svcCtx := newESSyncTestContext(t, &esSyncerSpringFake{}, nil, nil)
+		svcCtx.InfrastructureContext.RedisClient = commontestkit.NewRESPClient(t, server.Addr)
+
+		started := time.Now()
+		err := SyncArticleESChanges(context.Background(), svcCtx, esChangeTypeDelete, []int64{7})
+		if err == nil || !strings.Contains(err.Error(), constants.LOCK_TASK_ES_SYNC) {
+			t.Fatalf("锁竞争应返回含锁 key 的临时错误: %v", err)
+		}
+		if time.Since(started) > 2*time.Second {
+			t.Fatal("精确同步锁等待未受短超时约束")
+		}
+	})
+
+	t.Run("Redis 缺失时不绕过锁直接执行", func(t *testing.T) {
+		svcCtx := newESSyncTestContext(t, &esSyncerSpringFake{}, nil, nil)
+		svcCtx.InfrastructureContext.RedisClient = nil
+		err := SyncArticleESChanges(context.Background(), svcCtx, esChangeTypeDelete, []int64{7})
+		if err == nil || !strings.Contains(err.Error(), constants.LOCK_TASK_ES_SYNC) {
+			t.Fatalf("Redis 缺失应返回锁不可用错误而非直接同步: %v", err)
 		}
 	})
 }

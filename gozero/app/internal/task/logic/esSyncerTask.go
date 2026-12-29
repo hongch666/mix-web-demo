@@ -67,13 +67,13 @@ func toESDatePtr(raw string) *string {
 	return &formatted
 }
 
-// runESManualSync 使用 Redis 分布式锁串行执行手动触发 ES 同步，锁等待有上限
-func runESManualSync(ctx context.Context, svcCtx *svc.ServiceContext, task func() error) error {
-	if svcCtx.InfrastructureContext == nil || svcCtx.RedisClient == nil {
-		return task()
-	}
+// eventSyncLockWaitTimeout MQ 精确同步事件等待 ES 同步锁的短超时，测试可替换
+var eventSyncLockWaitTimeout = constants.LOCK_EVENT_SYNC_WAIT_TIMEOUT
+
+// runESEventSync 使用 Redis 分布式锁与心跳续期执行 MQ 精确 ES 同步，锁竞争或等待超时快速失败交由上游重投
+func runESEventSync(ctx context.Context, svcCtx *svc.ServiceContext, task func(context.Context) error) error {
 	return RunWithTaskLock(ctx, svcCtx, constants.LOCK_TASK_ES_SYNC, constants.LOCK_TASK_ES_SYNC_EXPIRE,
-		ManualTaskLockWaitTimeout, task)
+		eventSyncLockWaitTimeout, task)
 }
 
 // SyncArticlesToES 增量同步文章到 ElasticSearch，定时任务调用方已通过外层分布式锁保证互斥
@@ -513,10 +513,10 @@ func nonIdempotentESBulkFailures(response *elastic.BulkResponse) []*elastic.Bulk
 	return remaining
 }
 
-// SyncArticleESChanges 按主键精确同步文章到 ElasticSearch，delete 直接删除文档，insert、update 拉取快照后按内容 hash 决定是否写入
+// SyncArticleESChanges 按主键精确同步文章到 ElasticSearch，delete 直接删除文档，insert、update 拉取快照后按内容 hash 决定是否写入，锁竞争返回临时错误供 MQ 重投
 func SyncArticleESChanges(ctx context.Context, svcCtx *svc.ServiceContext, changeType string, ids []int64) error {
-	return runESManualSync(ctx, svcCtx, func() error {
-		return syncArticleESChanges(ctx, svcCtx, changeType, ids)
+	return runESEventSync(ctx, svcCtx, func(execCtx context.Context) error {
+		return syncArticleESChanges(execCtx, svcCtx, changeType, ids)
 	})
 }
 

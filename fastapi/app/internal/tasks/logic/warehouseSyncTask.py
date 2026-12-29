@@ -9,13 +9,7 @@ from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 from sqlalchemy import desc, insert, select
 
-from app.core.base import (
-    Logger,
-    distributed_lock_heartbeat,
-    distributed_lock_waiting,
-    manual_task_lock,
-    task_serial_locks,
-)
+from app.core.base import Logger, manual_task_lock, task_lock_context
 from app.core.constants import Defaults, Messages, RedisKeys, WarehouseScripts
 from app.core.db import (
     clickhouse_async_engine,
@@ -775,25 +769,17 @@ async def sync_warehouse_async(
         return
     resource_set: Optional[set[str]] = set(resources) if resources else None
     redis_client = get_redis_client()
-    lock_value = await redis_client.try_lock(
-        RedisKeys.LOCK_TASK_WAREHOUSE, RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE
-    )
-    if lock_value is None:
-        Logger.info(Messages.WAREHOUSE_LOCK_NOT_ACQUIRED)
-        return
-    try:
-        async with (
-            distributed_lock_heartbeat(
-                redis_client,
-                RedisKeys.LOCK_TASK_WAREHOUSE,
-                lock_value,
-                RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
-            ),
-            task_serial_locks.locked(RedisKeys.LOCK_TASK_WAREHOUSE),
-        ):
-            await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
-    finally:
-        await redis_client.unlock(RedisKeys.LOCK_TASK_WAREHOUSE, lock_value)
+    async with task_lock_context(
+        redis_client,
+        RedisKeys.LOCK_TASK_WAREHOUSE,
+        RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
+        Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        scheduled=True,
+    ) as acquired:
+        if not acquired:
+            Logger.info(Messages.WAREHOUSE_LOCK_NOT_ACQUIRED)
+            return
+        await _sync_warehouse(spring_client, nestjs_client, resource_set, events)
 
 
 async def sync_warehouse_manually_async(
@@ -828,11 +814,12 @@ async def sync_warehouse_event_async(
     resources = {resource} if resource else None
     redis_client = get_redis_client()
     lock_key: str = RedisKeys.LOCK_TASK_WAREHOUSE
-    async with distributed_lock_waiting(
+    async with task_lock_context(
         redis_client,
         lock_key,
         RedisKeys.LOCK_TASK_WAREHOUSE_EXPIRE,
         Defaults.LOCK_TASK_WAIT_INTERVAL_SECONDS,
+        max_wait_seconds=Defaults.LOCK_SYNC_EVENT_WAIT_SECONDS,
     ):
         await _sync_warehouse(
             spring_client, nestjs_client, resources, [event], raise_errors=True

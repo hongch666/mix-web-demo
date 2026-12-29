@@ -1,10 +1,13 @@
+import asyncio
 from datetime import datetime
 from functools import partial
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+import app.internal.tasks.taskRecord as task_record_module
+from app.core.base import drain_inflight_background_tasks, inflight_background_tasks
 from app.internal.tasks import scheduler as scheduler_module
 
 
@@ -170,3 +173,42 @@ def test_resolve_task_enabled_respects_false() -> None:
 def test_resolve_task_enabled_accepts_string_true() -> None:
     assert scheduler_module.resolve_task_enabled({"enabled": "true"}) is True
     assert scheduler_module.resolve_task_enabled({"enabled": "1"}) is True
+
+
+@pytest.mark.anyio
+async def test_measured_task_inner_tracked_job_survives_wrapper_cancel_for_drain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """调度器停机取消 job 包装 task 时 shield 保护内部受跟踪任务继续执行，随后由 drain 完整收尾"""
+    monkeypatch.setattr(task_record_module, "publish_task_run_record", AsyncMock())
+    started = asyncio.Event()
+    release = asyncio.Event()
+    finished = asyncio.Event()
+
+    async def job_func() -> None:
+        """模拟耗时定时业务体，等待放行后标记完成"""
+        started.set()
+        await release.wait()
+        finished.set()
+
+    outer = asyncio.create_task(
+        scheduler_module._run_measured_task("vector-sync", job_func)
+    )
+    try:
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        outer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await outer
+        assert finished.is_set() is False
+        assert any(not t.done() for t in inflight_background_tasks)
+
+        release.set()
+        await asyncio.wait_for(
+            drain_inflight_background_tasks(timeout=2.0), timeout=3.0
+        )
+        assert finished.is_set() is True
+    finally:
+        release.set()
+        if not outer.done():
+            outer.cancel()
+            await asyncio.gather(outer, return_exceptions=True)

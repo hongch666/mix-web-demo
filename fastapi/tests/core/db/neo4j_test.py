@@ -1,5 +1,9 @@
+import asyncio
 import logging
 from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from neomodel.async_.query import _log_slow_query
@@ -10,6 +14,7 @@ from app.core.db import (
     CypherDebugLogHandler,
     NEO4J_QUERY_LOGGER_NAMES,
     apply_cypher_debug_config,
+    neo4j as neo4j_module,
     resolve_cypher_debug_config,
 )
 
@@ -145,3 +150,120 @@ def test_neomodel_slow_query_log_reaches_project_logger(
     assert len(forwarded) == 1
     assert "MATCH (n) RETURN n" in forwarded[0]
     assert "unit-test-secret" not in forwarded[0]
+
+
+def _new_neo4j_client(monkeypatch: pytest.MonkeyPatch) -> neo4j_module.Neo4jClient:
+    """用离线假配置构造 Neo4jClient，不读取本地 application.yaml"""
+    monkeypatch.setattr(
+        neo4j_module,
+        "load_config",
+        lambda section: {
+            "neo4j": {
+                "uri": "bolt://127.0.0.1:7687",
+                "user": "neo4j",
+                "password": "unit-test-secret",
+            }
+        },
+    )
+    return neo4j_module.Neo4jClient()
+
+
+@pytest.mark.anyio
+async def test_install_schema_serializes_concurrent_calls_and_resets_on_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """并发 install_schema 在锁保护下只安装一次约束，close 重置标记后再次安装"""
+    client = _new_neo4j_client(monkeypatch)
+    started = asyncio.Event()
+    release = asyncio.Event()
+    install_calls = 0
+
+    async def fake_install_all_labels(stdout: Any = None) -> None:
+        """记录安装次数并模拟安装耗时等待屏障"""
+        nonlocal install_calls
+        install_calls += 1
+        started.set()
+        await release.wait()
+
+    fake_adb = SimpleNamespace(
+        driver=object(),
+        install_all_labels=fake_install_all_labels,
+        close_connection=AsyncMock(),
+    )
+    monkeypatch.setattr(neo4j_module, "adb", fake_adb)
+
+    first = asyncio.create_task(client.install_schema())
+    second = asyncio.create_task(client.install_schema())
+    try:
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(first, second), timeout=2.0)
+    finally:
+        release.set()
+        for task in (first, second):
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    assert install_calls == 1
+    assert client._schema_installed is True
+
+    await client.close()
+    assert client._schema_installed is False
+    assert fake_adb.close_connection.await_count == 1
+
+    await client.install_schema()
+    assert install_calls == 2
+    assert client._schema_installed is True
+
+
+class _FakeWriteSession:
+    """模拟 neo4j driver.session() 的异步上下文，返回可控 run/consume 行为"""
+
+    def __init__(self, run_side_effect: Any = None, summary: Any = None) -> None:
+        """记录会话参数与异常行为"""
+        self.run = AsyncMock(side_effect=run_side_effect)
+        self.summary = summary
+        if run_side_effect is None:
+            self.run = AsyncMock(
+                return_value=SimpleNamespace(consume=AsyncMock(return_value=summary))
+            )
+
+    async def __aenter__(self) -> "_FakeWriteSession":
+        """进入会话上下文"""
+        return self
+
+    async def __aexit__(self, *args: Any) -> None:
+        """退出会话上下文不吞异常"""
+        return None
+
+
+@pytest.mark.anyio
+async def test_run_write_query_raises_on_failure_and_returns_summary_on_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """写库异常、未连接与驱动缺失均抛异常，成功时返回 consume 摘要"""
+    client = _new_neo4j_client(monkeypatch)
+    monkeypatch.setattr(client, "connect", AsyncMock(return_value=True))
+    summary = SimpleNamespace(counters=SimpleNamespace(nodes_deleted=3))
+
+    driver = SimpleNamespace(session=lambda: _FakeWriteSession(summary=summary))
+    monkeypatch.setattr(neo4j_module, "adb", SimpleNamespace(driver=driver))
+    assert await client.run_write_query("CREATE (n:X)", {"a": 1}) is summary
+
+    failing_driver = SimpleNamespace(
+        session=lambda: _FakeWriteSession(
+            run_side_effect=RuntimeError("cypher write failed")
+        )
+    )
+    monkeypatch.setattr(neo4j_module, "adb", SimpleNamespace(driver=failing_driver))
+    with pytest.raises(RuntimeError, match="cypher write failed"):
+        await client.run_write_query("CREATE (n:X)", {})
+
+    monkeypatch.setattr(neo4j_module, "adb", SimpleNamespace(driver=None))
+    with pytest.raises(RuntimeError):
+        await client.run_write_query("CREATE (n:X)", {})
+
+    monkeypatch.setattr(client, "connect", AsyncMock(return_value=False))
+    with pytest.raises(RuntimeError):
+        await client.run_write_query("CREATE (n:X)", {})

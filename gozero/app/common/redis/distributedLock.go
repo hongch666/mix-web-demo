@@ -65,6 +65,15 @@ func (l *DistributedLock) Lock(ctx context.Context, lockKey string, expireSecond
 	}
 }
 
+// RenewLock 续期分布式锁（Lua 原子比较持有者 value 后刷新过期时间），返回 false 表示锁已不属于当前持有者
+func (l *DistributedLock) RenewLock(ctx context.Context, lockKey, lockValue string, expireSeconds int64) (bool, error) {
+	result, err := l.client.Eval(ctx, constants.RENEW_LOCK_LUA_SCRIPT, []string{lockKey}, lockValue, expireSeconds).Int64()
+	if err != nil {
+		return false, fmt.Errorf(constants.REDIS_LOCK_RENEW_ERROR, err)
+	}
+	return result == 1, nil
+}
+
 // Unlock 释放分布式锁（原子操作，只有锁持有者才能解锁），lockKey: 锁的 Redis key，lockValue: 锁的唯一标识（加锁时返回的值）
 func (l *DistributedLock) Unlock(ctx context.Context, lockKey, lockValue string) (bool, error) {
 	result, err := l.client.Eval(ctx, constants.UNLOCK_LUA_SCRIPT, []string{lockKey}, lockValue).Int64()

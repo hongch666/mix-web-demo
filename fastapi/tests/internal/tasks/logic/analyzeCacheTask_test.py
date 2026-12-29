@@ -215,7 +215,12 @@ async def test_update_continues_after_single_cache_failure(
     )
     db = Mock()
     db.close = AsyncMock()
-    sessions = [db, Mock(close=AsyncMock()), Mock(close=AsyncMock()), Mock(close=AsyncMock())]
+    sessions = [
+        db,
+        Mock(close=AsyncMock()),
+        Mock(close=AsyncMock()),
+        Mock(close=AsyncMock()),
+    ]
     db_factory = Mock(side_effect=sessions)
 
     await task._update_analyze_caches_async(service, db_factory)
@@ -236,7 +241,12 @@ async def test_update_swallows_session_close_failure(
     service = _build_analyze_service()
     db = Mock()
     db.close = AsyncMock(side_effect=RuntimeError("close failed"))
-    sessions = [db, Mock(close=AsyncMock()), Mock(close=AsyncMock()), Mock(close=AsyncMock())]
+    sessions = [
+        db,
+        Mock(close=AsyncMock()),
+        Mock(close=AsyncMock()),
+        Mock(close=AsyncMock()),
+    ]
 
     await task._update_analyze_caches_async(service, Mock(side_effect=sessions))
 

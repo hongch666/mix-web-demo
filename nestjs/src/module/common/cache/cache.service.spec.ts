@@ -143,6 +143,22 @@ describe("CacheService", () => {
     expect(order).toEqual(["del", "publish"]);
   });
 
+  it("L2 Redis 删除失败时向上抛错且不广播跨实例失效通知", async () => {
+    const service = createService();
+    await service.set("table:settings:1:articles", { id: 1 });
+    redis.publish.mockClear();
+    redis.del.mockRejectedValueOnce(new Error("redis del down"));
+
+    await expect(
+      service.deleteMany(["table:settings:1:articles"]),
+    ).rejects.toThrow("redis del down");
+
+    expect(redis.publish).not.toHaveBeenCalled();
+    expect(loggerStub.error).toHaveBeenCalled();
+    // L2 旧值仍在，本地已清理后回源仍可读且不会误广播
+    expect(store.get("cache:table:settings:1:articles")).toBeDefined();
+  });
+
   it("收到其它实例的失效通知后清理本地缓存", async () => {
     const service = createService();
     service.onModuleInit();

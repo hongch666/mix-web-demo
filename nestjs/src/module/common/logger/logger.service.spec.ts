@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { Defaults } from "src/common/constants";
 import { LoggerService } from "./logger.service";
 
 /**
@@ -131,6 +132,116 @@ describe("LoggerService", () => {
       expect(content).toMatch(/^DEBUG - trace_id=[0-9a-f-]+ - debug-line\n$/);
     } finally {
       await fs.promises.rm(logDir, { recursive: true, force: true });
+    }
+  });
+
+  // onApplicationShutdown 能排空在 onModuleDestroy 之后消费者收尾产生的日志
+  it("onApplicationShutdown 排空收尾阶段新产生的日志", async () => {
+    const { service, logDir, cleanup } = await createService();
+    try {
+      const append = jest.spyOn(fs.promises, "appendFile");
+      service.info("module-destroy-line");
+      await service.onModuleDestroy();
+
+      service.info("shutdown-flush-line");
+      await service.onApplicationShutdown();
+
+      const content = await fs.promises.readFile(
+        path.join(logDir, logFileName()),
+        "utf8",
+      );
+      expect(content).toContain("module-destroy-line");
+      expect(content).toContain("shutdown-flush-line");
+      expect(append).toHaveBeenCalledTimes(2);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  // drainWriteQueue 在队列引用等待期间变化时继续等待直至稳定
+  it("排空期间队列继续追加时持续等待到稳定", async () => {
+    const { service, cleanup } = await createService();
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve): void => {
+      releaseFirst = resolve;
+    });
+    let wroteTail = false;
+    const appendSpy = jest
+      .spyOn(fs.promises, "appendFile")
+      .mockImplementation(async (): Promise<void> => {
+        await firstGate;
+      });
+    try {
+      service.info("first");
+      // 第一次 appendFile 尚未完成时由微任务追加第二条日志，使 writeQueue 引用在 await 后发生变化
+      void firstGate.then(() => {
+        if (!wroteTail) {
+          wroteTail = true;
+          service.info("tail");
+        }
+      });
+      const draining = service.onApplicationShutdown();
+      await Promise.resolve();
+      releaseFirst();
+      await draining;
+      expect(appendSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      releaseFirst();
+      await cleanup();
+    }
+  });
+
+  // 排队任务数超过上限后跳过文件队列写入并告警降级，内存保持有界
+  it("超过排队上限后跳过文件写入并在排空后恢复", async () => {
+    const { service, cleanup } = await createService();
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve): void => {
+      releaseGate = resolve;
+    });
+    let appendCount = 0;
+    const appendSpy = jest
+      .spyOn(fs.promises, "appendFile")
+      .mockImplementation(async (): Promise<void> => {
+        appendCount += 1;
+        if (appendCount === 1) {
+          await gate;
+        }
+      });
+    const nestLogger = (
+      service as unknown as {
+        nestLogger: {
+          warn: (msg: string) => void;
+          log: (msg: string) => void;
+        };
+      }
+    ).nestLogger;
+    jest.spyOn(nestLogger, "log").mockImplementation(() => {});
+    const warnSpy = jest.spyOn(nestLogger, "warn").mockImplementation(() => {});
+    try {
+      // 第一条立即开始执行并占住 gate，再入队到上限后多写一条触发降级
+      for (let index = 0; index < Defaults.LOG_PENDING_LIMIT; index += 1) {
+        service.info(`queued-${index}`);
+      }
+      // 先让第一条任务进入 pending 执行态，再补一条达到上限后写溢出日志
+      await Promise.resolve();
+      service.info("overflow-line");
+      expect(warnSpy).toHaveBeenCalled();
+
+      releaseGate();
+      await service.onModuleDestroy();
+      await service.onApplicationShutdown();
+      expect(appendSpy.mock.calls.length).toBeLessThanOrEqual(
+        Defaults.LOG_PENDING_LIMIT,
+      );
+
+      // 排空后队列计数归零，后续日志可继续落盘
+      appendSpy.mockClear();
+      service.info("after-drain");
+      await service.onModuleDestroy();
+      expect(appendSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseGate();
+      await cleanup();
     }
   });
 });

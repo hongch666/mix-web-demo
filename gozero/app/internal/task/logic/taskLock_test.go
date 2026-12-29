@@ -3,6 +3,8 @@ package logic
 import (
 	"context"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,7 +31,7 @@ func TestRunWithTaskLockRejectsMissingRedis(t *testing.T) {
 	err := RunWithTaskLock(context.Background(), &svc.ServiceContext{
 		RuntimeContext:        &svc.RuntimeContext{Context: context.Background()},
 		InfrastructureContext: &svc.InfrastructureContext{},
-	}, constants.LOCK_TASK_ES_SYNC, constants.LOCK_TASK_ES_SYNC_EXPIRE, time.Second, func() error {
+	}, constants.LOCK_TASK_ES_SYNC, constants.LOCK_TASK_ES_SYNC_EXPIRE, time.Second, func(context.Context) error {
 		called = true
 		return nil
 	})
@@ -55,7 +57,7 @@ func TestRunWithTaskLockBoundsWaitWhenLockHeld(t *testing.T) {
 	called := false
 	started := time.Now()
 	err := RunWithTaskLock(context.Background(), svcCtx, constants.LOCK_TASK_ES_SYNC,
-		constants.LOCK_TASK_ES_SYNC_EXPIRE, 250*time.Millisecond, func() error {
+		constants.LOCK_TASK_ES_SYNC_EXPIRE, 250*time.Millisecond, func(context.Context) error {
 			called = true
 			return nil
 		})
@@ -91,7 +93,10 @@ func TestRunWithTaskLockAcquiresAndReleases(t *testing.T) {
 
 	called := 0
 	err := RunWithTaskLock(context.Background(), svcCtx, constants.LOCK_TASK_ES_SYNC,
-		constants.LOCK_TASK_ES_SYNC_EXPIRE, time.Second, func() error {
+		constants.LOCK_TASK_ES_SYNC_EXPIRE, time.Second, func(execCtx context.Context) error {
+			if _, hasDeadline := execCtx.Deadline(); !hasDeadline {
+				t.Fatal("任务执行上下文必须带执行超时 deadline")
+			}
 			called++
 			return nil
 		})
@@ -144,7 +149,7 @@ func TestRunWithTaskLockHandlesRedisErrors(t *testing.T) {
 			svcCtx := newTaskLockTestContext(t, client)
 			called := false
 			err := RunWithTaskLock(context.Background(), svcCtx, constants.LOCK_TASK_ES_SYNC,
-				constants.LOCK_TASK_ES_SYNC_EXPIRE, 150*time.Millisecond, func() error {
+				constants.LOCK_TASK_ES_SYNC_EXPIRE, 150*time.Millisecond, func(context.Context) error {
 					called = true
 					return nil
 				})
@@ -152,5 +157,183 @@ func TestRunWithTaskLockHandlesRedisErrors(t *testing.T) {
 				t.Fatalf("结果不符: called=%v err=%v", called, err)
 			}
 		})
+	}
+}
+
+// TestRunWithTaskLockHeartbeatAndSafeUnlock 校验持锁期间执行续期、续期异常不中断任务且解锁严格排在最后一次续期之后
+func TestRunWithTaskLockHeartbeatAndSafeUnlock(t *testing.T) {
+	originalInterval := taskLockHeartbeatInterval
+	taskLockHeartbeatInterval = 20 * time.Millisecond
+	t.Cleanup(func() { taskLockHeartbeatInterval = originalInterval })
+
+	var renewCount atomic.Int32
+	renewed := make(chan struct{}, 16)
+	server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			if strings.Contains(args[1], "expire") {
+				switch renewCount.Add(1) {
+				case 1:
+					renewed <- struct{}{}
+					return commontestkit.RESPError("ERR transient renew failure")
+				case 2:
+					renewed <- struct{}{}
+					return commontestkit.RESPInt(0)
+				default:
+					renewed <- struct{}{}
+					return commontestkit.RESPInt(1)
+				}
+			}
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	client := commontestkit.NewRESPClient(t, server.Addr)
+	svcCtx := newTaskLockTestContext(t, client)
+
+	releaseTask := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- RunWithTaskLock(context.Background(), svcCtx, constants.LOCK_TASK_ES_SYNC,
+			constants.LOCK_TASK_ES_SYNC_EXPIRE, time.Second, func(context.Context) error {
+				<-releaseTask
+				return nil
+			})
+	}()
+
+	for i := 0; i < 3; i++ {
+		select {
+		case <-renewed:
+		case <-time.After(2 * time.Second):
+			t.Fatal("未在等待时间内触发多次心跳续期")
+		}
+	}
+	close(releaseTask)
+	if err := <-done; err != nil {
+		t.Fatalf("续期异常不应导致任务失败: %v", err)
+	}
+	if renewCount.Load() < 3 {
+		t.Fatalf("预期至少 3 次续期，实际 %d", renewCount.Load())
+	}
+
+	commands := server.Commands()
+	lastRenewIdx, unlockIdx := -1, -1
+	for i, cmd := range commands {
+		if !strings.EqualFold(cmd[0], "eval") {
+			continue
+		}
+		if strings.Contains(cmd[1], "expire") {
+			lastRenewIdx = i
+		} else {
+			unlockIdx = i
+		}
+	}
+	if lastRenewIdx < 0 || unlockIdx < lastRenewIdx {
+		t.Fatalf("解锁必须发生在全部心跳续期停止之后: lastRenew=%d unlock=%d total=%d", lastRenewIdx, unlockIdx, len(commands))
+	}
+}
+
+// TestRunWithTaskLockRecoversPanicAndUnlocks 校验任务 panic 转换为错误并正常释放锁
+func TestRunWithTaskLockRecoversPanicAndUnlocks(t *testing.T) {
+	var evalCalls atomic.Int32
+	server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			evalCalls.Add(1)
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	svcCtx := newTaskLockTestContext(t, commontestkit.NewRESPClient(t, server.Addr))
+	err := RunWithTaskLock(context.Background(), svcCtx, constants.LOCK_TASK_ES_SYNC,
+		constants.LOCK_TASK_ES_SYNC_EXPIRE, time.Second, func(context.Context) error {
+			panic("boom")
+		})
+	if err == nil || !strings.Contains(err.Error(), "执行 panic") {
+		t.Fatalf("panic 应转换为明确错误: %v", err)
+	}
+	if evalCalls.Load() != 1 {
+		t.Fatalf("panic 后应执行一次解锁脚本，实际 eval 次数 %d", evalCalls.Load())
+	}
+}
+
+// TestRunWithTaskLockLocalSerializationAndBoundedLocalWait 校验同进程相同 lockKey 串行执行且本地锁等待超时有上限
+func TestRunWithTaskLockLocalSerializationAndBoundedLocalWait(t *testing.T) {
+	var mu sync.Mutex
+	locked := false
+	server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			mu.Lock()
+			defer mu.Unlock()
+			if locked {
+				return commontestkit.RESPInt(0)
+			}
+			locked = true
+			return commontestkit.RESPOK()
+		case "eval":
+			mu.Lock()
+			defer mu.Unlock()
+			locked = false
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	svcCtx := newTaskLockTestContext(t, commontestkit.NewRESPClient(t, server.Addr))
+	lockKey := constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP
+
+	releaseFirst := make(chan struct{})
+	firstEntered := make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- RunWithTaskLock(context.Background(), svcCtx, lockKey, 120, time.Second, func(context.Context) error {
+			close(firstEntered)
+			<-releaseFirst
+			return nil
+		})
+	}()
+	<-firstEntered
+
+	secondEntered := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() {
+		secondDone <- RunWithTaskLock(context.Background(), svcCtx, lockKey, 120, 2*time.Second, func(context.Context) error {
+			close(secondEntered)
+			return nil
+		})
+	}()
+
+	select {
+	case <-secondEntered:
+		t.Fatal("进程内同 key 锁未互斥，第二个任务提前进入")
+	case <-time.After(60 * time.Millisecond):
+	}
+
+	errLocalTimeout := RunWithTaskLock(context.Background(), svcCtx, lockKey, 120, 60*time.Millisecond, func(context.Context) error {
+		t.Fatal("本地锁超时分支不应执行任务")
+		return nil
+	})
+	if errLocalTimeout == nil {
+		t.Fatal("本地锁等待超时应返回错误")
+	}
+
+	close(releaseFirst)
+	if err := <-firstDone; err != nil {
+		t.Fatalf("首个任务执行失败: %v", err)
+	}
+	select {
+	case <-secondEntered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("首个任务释放后第二个任务未进入")
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatalf("第二个任务执行失败: %v", err)
 	}
 }

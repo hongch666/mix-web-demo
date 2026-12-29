@@ -235,6 +235,16 @@ jobs:
           bash scripts/quality/lint.sh "$SVC"
           bash scripts/quality/compile.sh "$SVC"
 
+      # 共享状态并发包在 Linux CI 跑 race 检测（与 skills/mix-workflow/references/unit-testing.md 对齐）
+      - name: Go 并发包 -race 检测
+        if: steps.gate.outputs.run == 'true' && matrix.service == 'gozero'
+        working-directory: gozero/app
+        run: |
+          set -euo pipefail
+          GOTOOLCHAIN=local CGO_ENABLED=1 go test -race -count=1 -timeout=180s \
+            ./common/utils ./common/mq ./common/redis/... ./internal/task/logic/... ./internal/task \
+            ./internal/logic/task ./internal/mq ./internal/hub
+
       # 全量单元测试与覆盖率门禁合一：coverage.sh 内部已完整跑单测并在失败时非零退出，不再重复执行 test.sh
       # 默认行/语句覆盖率不低于 80%、分支覆盖率不低于 70%（GoZero 分支由 go-bcov 统计 if/switch）
       - name: coverage
