@@ -138,7 +138,6 @@ func (m *searchModel) SearchArticle(ctx context.Context, searchDTO ArticleSearch
 	}
 
 	articles := make([]ArticleES, 0, len(searchResult.Hits.Hits))
-	articleIDs := make([]int64, 0, len(searchResult.Hits.Hits))
 
 	for _, hit := range searchResult.Hits.Hits {
 		var article ArticleES
@@ -164,11 +163,6 @@ func (m *searchModel) SearchArticle(ctx context.Context, searchDTO ArticleSearch
 		}
 
 		articles = append(articles, article)
-		articleIDs = append(articleIDs, article.ID)
-	}
-
-	if len(articles) > 0 {
-		m.fillArticleStats(ctx, articles, articleIDs)
 	}
 
 	total := int(searchResult.Hits.TotalHits.Value)
@@ -225,6 +219,11 @@ func (m *searchModel) GetArticlesByIDs(ctx context.Context, articleIDs []int64) 
 	}
 
 	return articles, nil
+}
+
+// FillArticleStats 用 Spring 实时统计覆盖 ES 文档快照，供检索链路与向量、图谱增强并发调用
+func (m *searchModel) FillArticleStats(ctx context.Context, articles []ArticleES, articleIDs []int64) {
+	m.fillArticleStats(ctx, articles, articleIDs)
 }
 
 // fillArticleStats 用 Spring 实时统计覆盖 ES 文档快照里的阅读量、点赞、收藏、粉丝与评分，失败时保留 ES 原值

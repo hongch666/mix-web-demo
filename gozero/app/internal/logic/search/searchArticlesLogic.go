@@ -167,6 +167,8 @@ func (l *SearchArticlesLogic) search(
 
 	// 转换为ArticleEsItem，此时 items 是召回候选集，切出目标页在融合重排之后进行
 	items := toArticleEsItems(articles)
+	articleIDs := extractArticleIDsFromItems(items)
+	tagList := extractTagsFromItems(items)
 
 	l.Info(constants.ARTICLE_SEARCH_SUCCESS)
 
@@ -175,6 +177,40 @@ func (l *SearchArticlesLogic) search(
 		List:  items,
 	}
 
+	// 统计回填与向量、图谱增强输入同源且互不依赖，合并到同一个 mr.Finish 并发执行
+	searchMode := normalizeSearchMode(req)
+	vectorEnabled := !degraded && isVectorEnhanceEnabled(req, keyword)
+	// 未登录时融合引擎会把图谱权重置零，图谱增强只剩一次远程调用开销，直接跳过
+	graphEnabled := !degraded && currentUserID > 0 && isGraphEnhanceEnabled(req)
+	vectorItems := make([]fastapiClient.VectorEnhanceItem, 0)
+	graphItems := make([]fastapiClient.GraphEnhanceItem, 0)
+
+	var enhanceTasks []func() error
+	if len(articles) > 0 {
+		enhanceTasks = append(enhanceTasks, func() error {
+			l.svcCtx.SearchModel.FillArticleStats(ctx, articles, articleIDs)
+			return nil
+		})
+	}
+	if vectorEnabled {
+		enhanceTasks = append(enhanceTasks, func() error {
+			vectorItems = l.fetchVectorEnhance(ctx, articleIDs, tagList, keyword, categoryName, subCategoryName, currentUserID, searchMode)
+			return nil
+		})
+	}
+	if graphEnabled {
+		enhanceTasks = append(enhanceTasks, func() error {
+			graphItems = l.fetchGraphEnhance(ctx, articleIDs, tagList, keyword, categoryName, subCategoryName, currentUserID, searchMode)
+			return nil
+		})
+	}
+	if len(enhanceTasks) > 0 {
+		_ = mr.Finish(enhanceTasks...)
+	}
+	// 统计回填会更新 articles 快照，重建候选集供后续融合与切页使用
+	items = toArticleEsItems(articles)
+	resp.List = items
+
 	// 降级路径不启用向量与图谱增强，仅归一化 ES 分用于展示
 	if degraded {
 		FillDefaultScores(resp.List)
@@ -182,37 +218,9 @@ func (l *SearchArticlesLogic) search(
 	}
 
 	if len(items) > 0 {
-		searchMode := normalizeSearchMode(req)
-		vectorEnabled := isVectorEnhanceEnabled(req, keyword)
-		// 未登录时融合引擎会把图谱权重置零，图谱增强只剩一次远程调用开销，直接跳过
-		graphEnabled := currentUserID > 0 && isGraphEnhanceEnabled(req)
-
-		articleIDs := extractArticleIDsFromItems(items)
-		tagList := extractTagsFromItems(items)
-		vectorItems := make([]fastapiClient.VectorEnhanceItem, 0)
-		graphItems := make([]fastapiClient.GraphEnhanceItem, 0)
-
-		// 向量增强与图谱增强是两次相互独立的远程调用，用 mr.Finish 并发执行
-		var enhanceTasks []func() error
-		if vectorEnabled {
-			enhanceTasks = append(enhanceTasks, func() error {
-				vectorItems = l.fetchVectorEnhance(articleIDs, tagList, keyword, categoryName, subCategoryName, currentUserID, searchMode)
-				return nil
-			})
-		}
-		if graphEnabled {
-			enhanceTasks = append(enhanceTasks, func() error {
-				graphItems = l.fetchGraphEnhance(articleIDs, tagList, keyword, categoryName, subCategoryName, currentUserID, searchMode)
-				return nil
-			})
-		}
-		if len(enhanceTasks) > 0 {
-			_ = mr.Finish(enhanceTasks...)
-		}
-
 		// 图谱扩召回会把候选集之外的关联文章带回，按 id 从 ES 补齐后才能参与融合与切页
 		if graphEnabled && amplified {
-			items = l.appendGraphRecallItems(items, graphItems)
+			items = l.appendGraphRecallItems(ctx, items, graphItems)
 			resp.List = items
 		}
 
@@ -324,7 +332,7 @@ func (l *SearchArticlesLogic) publishSearchLog(req *types.SearchArticlesReq, pag
 
 // appendGraphRecallItems 把图谱扩召回返回、但不在 ES 候选集内的文章按 id 补齐到候选集
 // 补入条数以 SEARCH_GRAPH_RECALL_MAX 为上限，total 始终由 ES 决定
-func (l *SearchArticlesLogic) appendGraphRecallItems(items []types.ArticleEsItem, graphItems []fastapiClient.GraphEnhanceItem) []types.ArticleEsItem {
+func (l *SearchArticlesLogic) appendGraphRecallItems(ctx context.Context, items []types.ArticleEsItem, graphItems []fastapiClient.GraphEnhanceItem) []types.ArticleEsItem {
 	if len(graphItems) == 0 {
 		return items
 	}
@@ -354,7 +362,7 @@ func (l *SearchArticlesLogic) appendGraphRecallItems(items []types.ArticleEsItem
 		return items
 	}
 
-	extraArticles, err := l.svcCtx.SearchModel.GetArticlesByIDs(l.ctx, extraIDs)
+	extraArticles, err := l.svcCtx.SearchModel.GetArticlesByIDs(ctx, extraIDs)
 	if err != nil {
 		l.Warningf(constants.SEARCH_GRAPH_RECALL_DEGRADE_LOG, len(extraIDs), err)
 		return items
@@ -403,6 +411,7 @@ func derefString(s *string) string {
 
 // fetchVectorEnhance 调用向量增强
 func (l *SearchArticlesLogic) fetchVectorEnhance(
+	ctx context.Context,
 	articleIDs []int64,
 	tagList []string,
 	keyword string,
@@ -428,7 +437,7 @@ func (l *SearchArticlesLogic) fetchVectorEnhance(
 		Mode:            mode,
 	}
 
-	result, err := l.svcCtx.FastapiClient.EnhanceVector(l.ctx, vectorReq)
+	result, err := l.svcCtx.FastapiClient.EnhanceVector(ctx, vectorReq)
 	if err != nil {
 		l.Warningf(constants.VECTOR_ENHANCE_DEGRADE_LOG,
 			keyword, userID, len(limitedIDs), err)
@@ -446,6 +455,7 @@ func (l *SearchArticlesLogic) fetchVectorEnhance(
 
 // fetchGraphEnhance 调用图谱增强
 func (l *SearchArticlesLogic) fetchGraphEnhance(
+	ctx context.Context,
 	articleIDs []int64,
 	tagList []string,
 	keyword string,
@@ -470,7 +480,7 @@ func (l *SearchArticlesLogic) fetchGraphEnhance(
 		Mode:            mode,
 	}
 
-	graphResult, err := l.svcCtx.FastapiClient.EnhanceGraph(l.ctx, graphReq)
+	graphResult, err := l.svcCtx.FastapiClient.EnhanceGraph(ctx, graphReq)
 	if err != nil {
 		l.Warningf(constants.GRAPH_ENHANCE_DEGRADE_LOG,
 			keyword, userID, len(limitedIDs), err)

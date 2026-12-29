@@ -4,7 +4,6 @@ package notification
 
 import (
 	"context"
-	"sync"
 
 	"app/common/constants"
 	"app/common/exceptions"
@@ -13,8 +12,11 @@ import (
 	"app/internal/svc"
 	"app/internal/types"
 	"app/model/userNotifications"
+
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
+// NotificationListLogic 处理获取通知列表请求的逻辑对象
 type NotificationListLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
@@ -30,6 +32,7 @@ func NewNotificationListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
+// NotificationList 并发读取通知列表与未读数并按统一响应结构返回
 func (l *NotificationListLogic) NotificationList(req *types.NotificationListReq) (resp *types.NotificationListResp, err error) {
 	if l.svcCtx.UserNotificationsModel == nil {
 		return nil, exceptions.NewInternalServerErrorSame(constants.NOTIFICATION_SERVICE_UNAVAILABLE_ERROR)
@@ -42,17 +45,16 @@ func (l *NotificationListLogic) NotificationList(req *types.NotificationListReq)
 	var hasMore bool
 	var unreadCount int64
 	var listErr, unreadErr error
-	var wait sync.WaitGroup
-	wait.Add(2)
-	go func() {
-		defer wait.Done()
-		rows, hasMore, listErr = l.svcCtx.UserNotificationsModel.List(l.ctx, req.UserId, req.BeforeSeq, limit)
-	}()
-	go func() {
-		defer wait.Done()
-		unreadCount, unreadErr = l.svcCtx.UserNotificationsModel.UnreadCount(l.ctx, req.UserId)
-	}()
-	wait.Wait()
+	_ = mr.Finish(
+		func() error {
+			rows, hasMore, listErr = l.svcCtx.UserNotificationsModel.List(l.ctx, req.UserId, req.BeforeSeq, limit)
+			return nil
+		},
+		func() error {
+			unreadCount, unreadErr = l.svcCtx.UserNotificationsModel.UnreadCount(l.ctx, req.UserId)
+			return nil
+		},
+	)
 	if listErr != nil {
 		return nil, exceptions.NewInternalServerError(constants.NOTIFICATION_LIST_FAILED_ERROR, listErr.Error())
 	}

@@ -3,13 +3,14 @@ package hub
 import (
 	"context"
 	"fmt"
-	"sync"
 	"time"
 
 	"app/common/constants"
 	"app/internal/types"
 	"app/model/chatMessages"
 	"app/model/userNotifications"
+
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 type (
@@ -97,25 +98,24 @@ func (s *SyncService) InitialState(ctx context.Context, userID int64) (InitialSt
 	}
 	var state InitialState
 	var chatUnreadErr, notificationUnreadErr, chatSeqErr, notificationSeqErr error
-	var wait sync.WaitGroup
-	wait.Add(4)
-	go func() {
-		defer wait.Done()
-		state.ChatUnread, chatUnreadErr = s.chat.GetAllUnreadCounts(ctx, userID)
-	}()
-	go func() {
-		defer wait.Done()
-		state.NotificationUnread, notificationUnreadErr = s.notifications.UnreadCount(ctx, userID)
-	}()
-	go func() {
-		defer wait.Done()
-		state.ChatSeq, chatSeqErr = s.chat.GetChatSequence(ctx, userID)
-	}()
-	go func() {
-		defer wait.Done()
-		state.NotificationSeq, notificationSeqErr = s.notifications.GetSequence(ctx, userID)
-	}()
-	wait.Wait()
+	_ = mr.Finish(
+		func() error {
+			state.ChatUnread, chatUnreadErr = s.chat.GetAllUnreadCounts(ctx, userID)
+			return nil
+		},
+		func() error {
+			state.NotificationUnread, notificationUnreadErr = s.notifications.UnreadCount(ctx, userID)
+			return nil
+		},
+		func() error {
+			state.ChatSeq, chatSeqErr = s.chat.GetChatSequence(ctx, userID)
+			return nil
+		},
+		func() error {
+			state.NotificationSeq, notificationSeqErr = s.notifications.GetSequence(ctx, userID)
+			return nil
+		},
+	)
 	if chatUnreadErr != nil {
 		return InitialState{}, chatUnreadErr
 	}
@@ -144,21 +144,20 @@ func (s *SyncService) Sync(ctx context.Context, userID int64, chatSeq, notificat
 	var chatHasMore, notificationHasMore bool
 	var notificationUnread int64
 	var chatErr, notificationErr, unreadErr error
-	var wait sync.WaitGroup
-	wait.Add(3)
-	go func() {
-		defer wait.Done()
-		messages, chatHasMore, chatErr = s.chat.GetMessagesAfterSeq(ctx, userID, chatSeq, limit)
-	}()
-	go func() {
-		defer wait.Done()
-		notifications, notificationHasMore, notificationErr = s.notifications.GetAfterSequence(ctx, userID, notificationSeq, limit)
-	}()
-	go func() {
-		defer wait.Done()
-		notificationUnread, unreadErr = s.notifications.UnreadCount(ctx, userID)
-	}()
-	wait.Wait()
+	_ = mr.Finish(
+		func() error {
+			messages, chatHasMore, chatErr = s.chat.GetMessagesAfterSeq(ctx, userID, chatSeq, limit)
+			return nil
+		},
+		func() error {
+			notifications, notificationHasMore, notificationErr = s.notifications.GetAfterSequence(ctx, userID, notificationSeq, limit)
+			return nil
+		},
+		func() error {
+			notificationUnread, unreadErr = s.notifications.UnreadCount(ctx, userID)
+			return nil
+		},
+	)
 	if chatErr != nil {
 		return SyncResult{}, chatErr
 	}

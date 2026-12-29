@@ -3,11 +3,15 @@ package logic
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"app/common/client"
 	"app/common/constants"
@@ -905,4 +909,130 @@ func TestLogAndWrapErrorHandlesNilLogger(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "包装失败") || !strings.Contains(err.Error(), cause.Error()) {
 		t.Fatalf("包装错误不正确: %v", err)
 	}
+}
+
+// TestBuildArticleESBatchFetchesStatsConcurrentlyWithUsersAndSubCategories 验证统计与用户、子分类三路并发且一级分类仍串行依赖子分类结果
+func TestBuildArticleESBatchFetchesStatsConcurrentlyWithUsersAndSubCategories(t *testing.T) {
+	articles := []springClient.ArticleVO{{ID: 1, Title: "标题", UserID: 5, SubCategoryID: 3, Status: 1}}
+	arrived := make(chan string, 3)
+	release := make(chan struct{})
+	barrier := func(name string) {
+		arrived <- name
+		<-release
+	}
+	spring := &esSyncerSpringFake{
+		users: func(context.Context, []int64) (client.Result, error) {
+			barrier("users")
+			return client.Result{Data: []springClient.UserVO{{ID: 5, Name: "Alice"}}}, nil
+		},
+		subCategories: func(context.Context, []int64) (client.Result, error) {
+			barrier("subCategories")
+			return client.Result{Data: []springClient.SubCategoryVO{{ID: 3, Name: "子类", CategoryID: 9}}}, nil
+		},
+		categories: func(context.Context, []int64) (client.Result, error) {
+			barrier("categories")
+			return client.Result{Data: []springClient.CategoryVO{{ID: 9, Name: "一级"}}}, nil
+		},
+		stats: func(context.Context, []int64, []int64) (springClient.ArticleStats, error) {
+			barrier("stats")
+			return springClient.ArticleStats{Likes: map[int64]int64{1: 7}}, nil
+		},
+	}
+
+	type result struct {
+		docs []search.ArticleES
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		docs, err := buildArticleESBatchFromRemote(context.Background(), newESSyncTestContext(spring, nil, nil), articles,
+			map[int64]string{}, map[int64]string{}, map[int64]string{}, map[int64]string{})
+		done <- result{docs: docs, err: err}
+	}()
+
+	for i := 0; i < 3; i++ {
+		select {
+		case <-arrived:
+		case <-time.After(time.Second):
+			close(release)
+			t.Fatalf("统计与用户、子分类未并发执行，已到达 %d 路", i)
+		}
+	}
+	select {
+	case name := <-arrived:
+		close(release)
+		t.Fatalf("一级分类依赖子分类结果，不应提前执行: %s", name)
+	default:
+	}
+	close(release)
+
+	got := <-done
+	if got.err != nil || len(got.docs) != 1 {
+		t.Fatalf("构建文档失败: docs=%v err=%v", got.docs, got.err)
+	}
+	if got.docs[0].Username != "Alice" || got.docs[0].CategoryName != "一级" || got.docs[0].SubCategoryName != "子类" || got.docs[0].LikeCount != 7 {
+		t.Fatalf("并发补齐后的文档字段不正确: %+v", got.docs[0])
+	}
+}
+
+// TestMarkDeletedArticleIDsUsesPipelineWithTTL 验证删除墓碑通过 Redis pipeline 批量写入并保留 TTL 与错误语义
+func TestMarkDeletedArticleIDsUsesPipelineWithTTL(t *testing.T) {
+	t.Run("批量写入保留 TTL", func(t *testing.T) {
+		server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+			switch strings.ToLower(args[0]) {
+			case "multi", "set":
+				return commontestkit.RESPOK()
+			case "exec":
+				return []byte("*2\r\n+OK\r\n+OK\r\n")
+			default:
+				return commontestkit.RESPError("ERR unknown command")
+			}
+		})
+		client := commontestkit.NewRESPClient(t, server.Addr)
+		svcCtx := newESSyncTestContext(&esSyncerSpringFake{}, nil, commontestkit.NewTestLogger(t))
+		svcCtx.InfrastructureContext.RedisClient = client
+
+		markDeletedArticleIDs(context.Background(), svcCtx, []int64{11, 22})
+
+		var setCommands [][]string
+		for _, cmd := range server.Commands() {
+			if strings.EqualFold(cmd[0], "set") {
+				setCommands = append(setCommands, cmd)
+			}
+		}
+		if len(setCommands) != 2 {
+			t.Fatalf("应通过单次 pipeline 批量写入两条墓碑: sets=%d", len(setCommands))
+		}
+		for i, id := range []int64{11, 22} {
+			cmd := setCommands[i]
+			if len(cmd) < 5 || cmd[1] != constants.ArticleDeletedKey(id) || cmd[2] != "1" || cmd[3] != "ex" || cmd[4] != "3600" {
+				t.Fatalf("墓碑写入参数不正确: %v", cmd)
+			}
+		}
+	})
+
+	t.Run("Pipeline 执行失败记录告警", func(t *testing.T) {
+		logDir := t.TempDir()
+		logger, err := utils.NewZeroLogger(logDir)
+		if err != nil {
+			t.Fatalf("创建测试日志失败: %v", err)
+		}
+		server := commontestkit.NewRESPServer(t, func(args []string) []byte {
+			if strings.EqualFold(args[0], "set") {
+				return commontestkit.RESPError("ERR set failed")
+			}
+			return commontestkit.RESPError("ERR unknown command")
+		})
+		client := commontestkit.NewRESPClient(t, server.Addr)
+		svcCtx := newESSyncTestContext(&esSyncerSpringFake{}, nil, logger)
+		svcCtx.InfrastructureContext.RedisClient = client
+
+		markDeletedArticleIDs(context.Background(), svcCtx, []int64{11, 22})
+		_ = logger.Close()
+		logFile := filepath.Join(logDir, fmt.Sprintf("app_%s.log", time.Now().Format("2006-01-02")))
+		content, err := os.ReadFile(logFile)
+		if err != nil || !strings.Contains(string(content), "写入文章删除墓碑失败") {
+			t.Fatalf("Pipeline 失败应记录告警日志: err=%v content=%s", err, string(content))
+		}
+	})
 }

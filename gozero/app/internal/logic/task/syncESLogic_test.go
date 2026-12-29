@@ -3,12 +3,19 @@ package task
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"app/common/constants"
+	"app/common/mq"
+	commontestkit "app/common/testkit"
 	"app/common/utils"
 	"app/internal/svc"
+	"app/internal/task/logic"
 	"app/internal/types"
+
+	goredis "github.com/redis/go-redis/v9"
 )
 
 // syncESFuncFake 后台 ES 对账同步函数的替身，记录调用并通知测试完成
@@ -44,6 +51,30 @@ func newSyncESTestContext(t *testing.T) *svc.ServiceContext {
 	}
 }
 
+// attachAllowTaskRedis 给测试服务上下文注入允许加锁与解锁的 Redis 替身
+func attachAllowTaskRedis(t *testing.T, svcCtx *svc.ServiceContext) {
+	t.Helper()
+	client, _ := newManualTaskRedisClient(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
+}
+
+// attachTaskRunRecordPublisher 注入非 nil 发布器占位，使测试替身能够捕获任务执行记录
+func attachTaskRunRecordPublisher(svcCtx *svc.ServiceContext) {
+	if svcCtx.InfrastructureContext == nil {
+		svcCtx.InfrastructureContext = &svc.InfrastructureContext{}
+	}
+	svcCtx.RabbitMQPublisher = &mq.Publisher{}
+}
+
 // stubSyncFunc 用替身替换后台对账同步函数并在测试结束后还原
 func stubSyncFunc(t *testing.T, fake *syncESFuncFake) {
 	t.Helper()
@@ -66,6 +97,7 @@ func TestSyncESRunsBackgroundReconcile(t *testing.T) {
 	stubSyncFunc(t, fake)
 	stubSyncDispatchInline(t)
 	svcCtx := newSyncESTestContext(t)
+	attachAllowTaskRedis(t, svcCtx)
 	logic := NewSyncESLogic(context.Background(), svcCtx)
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
@@ -89,6 +121,7 @@ func TestSyncESToleratesBackgroundSyncFailure(t *testing.T) {
 	stubSyncFunc(t, fake)
 	stubSyncDispatchInline(t)
 	svcCtx := newSyncESTestContext(t)
+	attachAllowTaskRedis(t, svcCtx)
 	logic := NewSyncESLogic(context.Background(), svcCtx)
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
@@ -104,6 +137,7 @@ func TestSyncESReturnsBeforeBackgroundSyncCompletes(t *testing.T) {
 	fake := newSyncESFuncFake(nil)
 	stubSyncFunc(t, fake)
 	svcCtx := newSyncESTestContext(t)
+	attachAllowTaskRedis(t, svcCtx)
 	logic := NewSyncESLogic(context.Background(), svcCtx)
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
@@ -133,4 +167,134 @@ func TestSyncESReturnsBeforeBackgroundSyncCompletes(t *testing.T) {
 
 	close(release)
 	<-backgroundDone
+}
+
+// stubManualTaskLockWait 缩短手动任务等待分布式锁的上限并在测试结束后还原
+func stubManualTaskLockWait(t *testing.T, wait time.Duration) {
+	t.Helper()
+	original := logic.ManualTaskLockWaitTimeout
+	logic.ManualTaskLockWaitTimeout = wait
+	t.Cleanup(func() { logic.ManualTaskLockWaitTimeout = original })
+}
+
+// stubTaskRunRecordCapture 捕获手动任务的执行记录并在测试结束后还原投递函数
+func stubTaskRunRecordCapture(t *testing.T) *[]mq.TaskRunRecordMessage {
+	t.Helper()
+	records := make([]mq.TaskRunRecordMessage, 0, 1)
+	original := publishTaskRunRecordFunc
+	publishTaskRunRecordFunc = func(_ *mq.Publisher, record mq.TaskRunRecordMessage) error {
+		records = append(records, record)
+		return nil
+	}
+	t.Cleanup(func() { publishTaskRunRecordFunc = original })
+	return &records
+}
+
+// newManualTaskRedisClient 创建连接到本地 RESP 服务的 Redis 客户端
+func newManualTaskRedisClient(t *testing.T, handler func([]string) []byte) (*goredis.Client, *commontestkit.RESPServer) {
+	t.Helper()
+	server := commontestkit.NewRESPServer(t, handler)
+	return commontestkit.NewRESPClient(t, server.Addr), server
+}
+
+// TestSyncESAcquiresDistributedLockBeforeRun 校验手动同步先获取 ES 同步锁再执行并记录成功
+func TestSyncESAcquiresDistributedLockBeforeRun(t *testing.T) {
+	fake := newSyncESFuncFake(nil)
+	stubSyncFunc(t, fake)
+	stubSyncDispatchInline(t)
+	records := stubTaskRunRecordCapture(t)
+
+	client, server := newManualTaskRedisClient(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	svcCtx := newSyncESTestContext(t)
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
+	attachTaskRunRecordPublisher(svcCtx)
+	logicUnderTest := NewSyncESLogic(context.Background(), svcCtx)
+	t.Cleanup(func() { _ = logicUnderTest.ZeroLogger.Close() })
+
+	if _, err := logicUnderTest.SyncES(&types.SyncESReq{}); err != nil {
+		t.Fatalf("触发同步失败: %v", err)
+	}
+	if len(fake.called) != 1 {
+		t.Fatalf("持锁成功时应执行一次同步: calls=%d", len(fake.called))
+	}
+	var setArgs []string
+	for _, cmd := range server.Commands() {
+		if strings.EqualFold(cmd[0], "set") {
+			setArgs = cmd
+		}
+	}
+	if len(setArgs) < 5 || setArgs[1] != constants.LOCK_TASK_ES_SYNC || setArgs[4] != "3600" {
+		t.Fatalf("手动同步未使用 ES 同步锁与过期时间: %v", setArgs)
+	}
+	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_SUCCESS || (*records)[0].TaskName != constants.TASK_ES_SYNC_NAME {
+		t.Fatalf("成功任务记录不正确: %+v", *records)
+	}
+}
+
+// TestSyncESSkipsOnLockConflictAndRecordsFailure 校验锁被占用时跳过同步并记录失败原因
+func TestSyncESSkipsOnLockConflictAndRecordsFailure(t *testing.T) {
+	fake := newSyncESFuncFake(nil)
+	stubSyncFunc(t, fake)
+	stubSyncDispatchInline(t)
+	stubManualTaskLockWait(t, 150*time.Millisecond)
+	records := stubTaskRunRecordCapture(t)
+
+	client, server := newManualTaskRedisClient(t, func(args []string) []byte {
+		if strings.EqualFold(args[0], "set") {
+			return commontestkit.RESPInt(0)
+		}
+		return commontestkit.RESPError("ERR unknown command")
+	})
+	svcCtx := newSyncESTestContext(t)
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
+	attachTaskRunRecordPublisher(svcCtx)
+	logicUnderTest := NewSyncESLogic(context.Background(), svcCtx)
+	t.Cleanup(func() { _ = logicUnderTest.ZeroLogger.Close() })
+
+	if _, err := logicUnderTest.SyncES(&types.SyncESReq{}); err != nil {
+		t.Fatalf("锁冲突不应影响触发接口返回: %v", err)
+	}
+	if len(fake.called) != 0 {
+		t.Fatal("锁被占用时不应执行全量同步")
+	}
+	for _, cmd := range server.Commands() {
+		if strings.EqualFold(cmd[0], "eval") {
+			t.Fatal("未持有锁时不应执行解锁命令")
+		}
+	}
+	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_FAILURE ||
+		!strings.Contains((*records)[0].ErrorMessage, constants.LOCK_TASK_ES_SYNC) {
+		t.Fatalf("锁冲突应记录失败原因: %+v", *records)
+	}
+}
+
+// TestSyncESWithoutRedisRecordsLockFailure 校验缺少 Redis 时拒绝执行并记录失败
+func TestSyncESWithoutRedisRecordsLockFailure(t *testing.T) {
+	fake := newSyncESFuncFake(nil)
+	stubSyncFunc(t, fake)
+	stubSyncDispatchInline(t)
+	records := stubTaskRunRecordCapture(t)
+	svcCtx := newSyncESTestContext(t)
+	attachTaskRunRecordPublisher(svcCtx)
+	logicUnderTest := NewSyncESLogic(context.Background(), svcCtx)
+	t.Cleanup(func() { _ = logicUnderTest.ZeroLogger.Close() })
+
+	if _, err := logicUnderTest.SyncES(&types.SyncESReq{}); err != nil {
+		t.Fatalf("触发同步失败: %v", err)
+	}
+	if len(fake.called) != 0 {
+		t.Fatal("缺少 Redis 无法保证互斥时不应执行同步")
+	}
+	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_FAILURE {
+		t.Fatalf("缺少 Redis 应记录失败: %+v", *records)
+	}
 }

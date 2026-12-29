@@ -140,3 +140,59 @@ func TestNotificationListRejectsNilModelAndInvalidPayload(t *testing.T) {
 		}
 	})
 }
+
+// concurrentNotificationModelFake 用屏障验证列表与未读数查询并发执行
+type concurrentNotificationModelFake struct {
+	testkit.NotificationModelFake
+	arrived chan struct{}
+	release chan struct{}
+}
+
+// List 到达屏障后返回预置列表
+func (m *concurrentNotificationModelFake) List(_ context.Context, userID int64, beforeSeq *uint64, limit int) ([]*userNotifications.UserNotifications, bool, error) {
+	m.arrived <- struct{}{}
+	<-m.release
+	return m.Rows, m.HasMore, m.ListErr
+}
+
+// UnreadCount 到达屏障后返回预置未读数
+func (m *concurrentNotificationModelFake) UnreadCount(_ context.Context, userID int64) (int64, error) {
+	m.arrived <- struct{}{}
+	<-m.release
+	return m.Unread, m.UnreadCountError
+}
+
+// TestNotificationListRunsTwoQueriesConcurrently 校验列表与未读数查询通过 mr.Finish 并发执行
+func TestNotificationListRunsTwoQueriesConcurrently(t *testing.T) {
+	model := &concurrentNotificationModelFake{
+		NotificationModelFake: testkit.NotificationModelFake{Unread: 5},
+		arrived:               make(chan struct{}, 2),
+		release:               make(chan struct{}),
+	}
+	svcCtx := testkit.NewNotificationTestContext(t, model)
+	logic := NewNotificationListLogic(context.Background(), svcCtx)
+
+	type result struct {
+		resp *types.NotificationListResp
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		resp, err := logic.NotificationList(&types.NotificationListReq{UserId: 7})
+		done <- result{resp: resp, err: err}
+	}()
+
+	for i := 0; i < 2; i++ {
+		select {
+		case <-model.arrived:
+		case <-time.After(time.Second):
+			close(model.release)
+			t.Fatal("列表与未读数查询未并发执行")
+		}
+	}
+	close(model.release)
+	got := <-done
+	if got.err != nil || got.resp == nil || got.resp.UnreadCount != 5 || len(got.resp.Items) != 0 {
+		t.Fatalf("并发查询结果不正确: %+v, %v", got.resp, got.err)
+	}
+}

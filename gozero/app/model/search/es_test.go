@@ -83,6 +83,10 @@ func TestSearchArticleBuildsQueryAndFillsStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("搜索失败: %v", err)
 	}
+	if spring.calls != 0 {
+		t.Fatalf("SearchArticle 不应同步执行统计回填，应交给上层并发编排: calls=%d", spring.calls)
+	}
+	model.FillArticleStats(context.Background(), articles, []int64{articles[0].ID, articles[1].ID})
 	if total != 2 || len(articles) != 2 {
 		t.Fatalf("结果数量不正确: total=%d len=%d", total, len(articles))
 	}

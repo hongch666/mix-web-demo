@@ -44,7 +44,9 @@ func (p *PubSub) Start(ctx context.Context, handler MessageHandler) {
 	if p == nil || p.client == nil || p.channel == "" || handler == nil {
 		return
 	}
-	go p.run(ctx, handler)
+	utils.SafeGo(p.logger, "redis-pubsub-run", func() {
+		p.run(ctx, handler)
+	})
 }
 
 // run 订阅循环：建立频道订阅并持续分发消息，断线后记录日志、等待 1 秒后自动重连

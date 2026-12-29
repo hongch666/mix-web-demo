@@ -3,8 +3,12 @@ package task
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
+	"app/common/constants"
+	commontestkit "app/common/testkit"
 	"app/internal/svc"
 	"app/internal/types"
 )
@@ -45,7 +49,18 @@ func TestRealtimeAuditCleanupRunsBackgroundTaskWithServiceContext(t *testing.T) 
 	fake := &cleanupRealtimeAuditFuncFake{called: make(chan struct{}, 1)}
 	stubCleanupRealtimeAuditFunc(t, fake)
 	stubCleanupRealtimeAuditDispatchInline(t)
+	client, _ := newManualTaskRedisClient(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
 	svcCtx := newSyncESTestContext(t)
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
 	logic := NewRealtimeAuditCleanupLogic(context.Background(), svcCtx)
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
@@ -65,7 +80,18 @@ func TestRealtimeAuditCleanupToleratesBackgroundFailure(t *testing.T) {
 	fake := &cleanupRealtimeAuditFuncFake{called: make(chan struct{}, 1), returnErr: errors.New("cleanup failed")}
 	stubCleanupRealtimeAuditFunc(t, fake)
 	stubCleanupRealtimeAuditDispatchInline(t)
+	client, _ := newManualTaskRedisClient(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
 	svcCtx := newSyncESTestContext(t)
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
 	logic := NewRealtimeAuditCleanupLogic(context.Background(), svcCtx)
 	t.Cleanup(func() { _ = logic.ZeroLogger.Close() })
 
@@ -74,4 +100,80 @@ func TestRealtimeAuditCleanupToleratesBackgroundFailure(t *testing.T) {
 		t.Fatalf("后台清理失败不应影响触发返回: %+v, %v", resp, err)
 	}
 	<-fake.called
+}
+
+// TestRealtimeAuditCleanupAcquiresLockBeforeRun 校验手动清理获取清理锁成功后执行并记录成功
+func TestRealtimeAuditCleanupAcquiresLockBeforeRun(t *testing.T) {
+	fake := &cleanupRealtimeAuditFuncFake{called: make(chan struct{}, 1)}
+	stubCleanupRealtimeAuditFunc(t, fake)
+	stubCleanupRealtimeAuditDispatchInline(t)
+	records := stubTaskRunRecordCapture(t)
+
+	client, server := newManualTaskRedisClient(t, func(args []string) []byte {
+		switch strings.ToLower(args[0]) {
+		case "set":
+			return commontestkit.RESPOK()
+		case "eval":
+			return commontestkit.RESPInt(1)
+		default:
+			return commontestkit.RESPError("ERR unknown command")
+		}
+	})
+	svcCtx := newSyncESTestContext(t)
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
+	attachTaskRunRecordPublisher(svcCtx)
+	logicUnderTest := NewRealtimeAuditCleanupLogic(context.Background(), svcCtx)
+	t.Cleanup(func() { _ = logicUnderTest.ZeroLogger.Close() })
+
+	if _, err := logicUnderTest.RealtimeAuditCleanup(&types.RealtimeAuditCleanupReq{}); err != nil {
+		t.Fatalf("触发手动清理失败: %v", err)
+	}
+	if len(fake.called) != 1 {
+		t.Fatalf("持锁成功时应执行一次清理: calls=%d", len(fake.called))
+	}
+	var setArgs []string
+	for _, cmd := range server.Commands() {
+		if strings.EqualFold(cmd[0], "set") {
+			setArgs = cmd
+		}
+	}
+	if len(setArgs) < 5 || setArgs[1] != constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP || setArgs[4] != "120" {
+		t.Fatalf("手动清理未使用审计清理锁与过期时间: %v", setArgs)
+	}
+	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_SUCCESS ||
+		(*records)[0].TaskName != constants.TASK_REALTIME_AUDIT_CLEANUP_NAME {
+		t.Fatalf("成功任务记录不正确: %+v", *records)
+	}
+}
+
+// TestRealtimeAuditCleanupSkipsOnLockConflict 校验清理锁被占用时跳过并记录失败原因
+func TestRealtimeAuditCleanupSkipsOnLockConflict(t *testing.T) {
+	fake := &cleanupRealtimeAuditFuncFake{called: make(chan struct{}, 1)}
+	stubCleanupRealtimeAuditFunc(t, fake)
+	stubCleanupRealtimeAuditDispatchInline(t)
+	stubManualTaskLockWait(t, 150*time.Millisecond)
+	records := stubTaskRunRecordCapture(t)
+
+	client, _ := newManualTaskRedisClient(t, func(args []string) []byte {
+		if strings.EqualFold(args[0], "set") {
+			return commontestkit.RESPInt(0)
+		}
+		return commontestkit.RESPError("ERR unknown command")
+	})
+	svcCtx := newSyncESTestContext(t)
+	svcCtx.InfrastructureContext = &svc.InfrastructureContext{RedisClient: client}
+	attachTaskRunRecordPublisher(svcCtx)
+	logicUnderTest := NewRealtimeAuditCleanupLogic(context.Background(), svcCtx)
+	t.Cleanup(func() { _ = logicUnderTest.ZeroLogger.Close() })
+
+	if _, err := logicUnderTest.RealtimeAuditCleanup(&types.RealtimeAuditCleanupReq{}); err != nil {
+		t.Fatalf("锁冲突不应影响触发接口返回: %v", err)
+	}
+	if len(fake.called) != 0 {
+		t.Fatal("锁被占用时不应执行清理")
+	}
+	if len(*records) != 1 || (*records)[0].Status != constants.RESULT_FAILURE ||
+		!strings.Contains((*records)[0].ErrorMessage, constants.LOCK_TASK_REALTIME_AUDIT_CLEANUP) {
+		t.Fatalf("锁冲突应记录失败原因: %+v", *records)
+	}
 }

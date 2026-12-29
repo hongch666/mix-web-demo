@@ -28,10 +28,15 @@ type SqlToolsGetTablesLogic struct {
 
 // 获取表结构信息
 func NewSqlToolsGetTablesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *SqlToolsGetTablesLogic {
+	var logger *utils.ZeroLogger
+	if svcCtx != nil && svcCtx.Logger != nil {
+		logger = svcCtx.Logger.WithContext(ctx)
+	}
 	logic := &SqlToolsGetTablesLogic{
-		ctx:        ctx,
-		svcCtx:     svcCtx,
-		ZeroLogger: svcCtx.Logger.WithContext(ctx),
+		ctx:         ctx,
+		svcCtx:      svcCtx,
+		ZeroLogger:  logger,
+		schemaModel: nil,
 	}
 	if svcCtx != nil && svcCtx.ModelContext != nil {
 		logic.schemaModel = svcCtx.SqlToolsModel

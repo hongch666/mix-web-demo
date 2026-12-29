@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -979,5 +980,49 @@ func TestWSHubApplyAuditOnConnectAndClose(t *testing.T) {
 	writer.Close()
 	if len(store.events) < 2 {
 		t.Fatalf("连接建立与关闭应写入审计记录，实际 %d 条", len(store.events))
+	}
+}
+
+// TestClientDispatchAsyncTaskLimitsConcurrency 校验单连接异步任务受并发上限约束，超出时丢弃而不堆积协程
+func TestClientDispatchAsyncTaskLimitsConcurrency(t *testing.T) {
+	client := &Client{ZeroLogger: commontestkit.NewTestLogger(t)}
+	started := make(chan struct{}, constants.WebSocketAsyncTaskLimit+2)
+	release := make(chan struct{})
+	var active, maxActive atomic.Int32
+
+	for i := 0; i < constants.WebSocketAsyncTaskLimit+3; i++ {
+		client.dispatchAsyncTask("websocket_test", func() {
+			current := active.Add(1)
+			for {
+				peak := maxActive.Load()
+				if current <= peak || maxActive.CompareAndSwap(peak, current) {
+					break
+				}
+			}
+			started <- struct{}{}
+			<-release
+			active.Add(-1)
+		})
+	}
+
+	for i := 0; i < constants.WebSocketAsyncTaskLimit; i++ {
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			close(release)
+			t.Fatalf("异步任务启动数不足，期望 %d", constants.WebSocketAsyncTaskLimit)
+		}
+	}
+	select {
+	case <-started:
+		close(release)
+		t.Fatal("超出单连接并发上限的任务应被丢弃")
+	default:
+	}
+
+	close(release)
+	waitUntil(t, time.Second, func() bool { return active.Load() == 0 })
+	if maxActive.Load() > constants.WebSocketAsyncTaskLimit {
+		t.Fatalf("并发峰值 %d 超过单连接上限 %d", maxActive.Load(), constants.WebSocketAsyncTaskLimit)
 	}
 }

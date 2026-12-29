@@ -95,6 +95,8 @@ type SearchModel interface {
 	SearchArticle(ctx context.Context, searchDTO ArticleSearchDTO, esScript string, weights *SearchWeights, paramMap ScriptParamMapping) ([]ArticleES, int, error)
 	// GetArticlesByIDs 按文章 ID 批量读取索引文档，用于把图谱扩召回的文章补进候选集
 	GetArticlesByIDs(ctx context.Context, articleIDs []int64) ([]ArticleES, error)
+	// FillArticleStats 用 Spring 实时统计覆盖 ES 文档快照，供检索链路与向量、图谱增强并发执行
+	FillArticleStats(ctx context.Context, articles []ArticleES, articleIDs []int64)
 }
 
 // SearchModel 的默认实现，持有 ES 客户端、Spring 客户端与查询 DSL 日志配置
