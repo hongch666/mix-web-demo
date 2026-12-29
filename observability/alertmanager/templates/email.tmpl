@@ -1,0 +1,37 @@
+{{ define "email.cn.title" }}{{ if .CommonAnnotations.summary }}{{ .CommonAnnotations.summary }}{{ else }}{{ .CommonLabels.alertname }}{{ end }}{{ end }}
+
+{{ define "email.default.subject" }}【{{ if eq .Status "firing" }}告警触发{{ else }}告警恢复{{ end }}】{{ template "email.cn.title" . }}（{{ .CommonLabels.service }} / {{ if eq .CommonLabels.severity "critical" }}严重{{ else if eq .CommonLabels.severity "warning" }}警告{{ else }}{{ .CommonLabels.severity }}{{ end }}）{{ end }}
+
+{{ define "email.cn.advice" }}{{ if eq .CommonLabels.alertname "MixServiceDown" }}服务指标端点不可达，先在部署机执行 ./mix compose status 与 ./mix compose logs <service> 检查容器是否存活；若为 gateway，还需确认网关容器与 hcsy 网络 DNS 是否正常{{ else if eq .CommonLabels.alertname "MixGatewayProbeFailed" }}blackbox 经 APISIX 探测 /swagger/spring.json 失败，说明外部入口可能已不可达，优先检查网关容器与 spring 服务健康状态{{ else if eq .CommonLabels.alertname "MixGatewayErrorRate" }}APISIX 网关 5xx 比例过高，查看网关 access.log 与上游健康检查，确认对应业务服务是否就绪{{ else if eq .CommonLabels.alertname "MixGatewayRateLimited" }}网关限流拒绝过多，确认是否为突发流量或重复点击，必要时复核 gateway/apisix/apisix.yaml 的 limit-req 阈值{{ else if eq .CommonLabels.alertname "MixDownstreamFailures" }}下游 HTTP 调用持续失败，检查 Nacos 中目标服务是否存在失效或遗留实例，并核对内部令牌与网络连通性{{ else if eq .CommonLabels.alertname "MixGrpcDownstreamFailures" }}gRPC 调用失败率过高，核对 Nacos 中目标的 grpc_port 元数据与实例可达性，清理失效实例{{ else if eq .CommonLabels.alertname "MixGrpcFallbackHigh" }}gRPC 回退 HTTP 比例过高，检查 gRPC 服务端端口、Nacos 元数据与网络连通性{{ else if eq .CommonLabels.alertname "MixGrpcServerInternalErrors" }}gRPC 服务端内部错误过多，查看对应 RPC 方法的服务端日志与 Trace{{ else if eq .CommonLabels.alertname "MixHighHttpErrorRate" }}HTTP 5xx 比例超过 5%，按 Grafana 中的错误日志与 Trace 定位异常接口及下游依赖{{ else if eq .CommonLabels.alertname "MixHighHttpLatency" }}HTTP P95 延迟偏高，按 Trace 定位慢查询、慢下游或缓存击穿{{ else if eq .CommonLabels.alertname "MixRabbitQueueBacklog" }}RabbitMQ 队列持续积压，检查 NestJS 日志消费与 FastAPI 同步消费者是否正常运行{{ else if eq .CommonLabels.alertname "MixRabbitQueueWithoutConsumer" }}RabbitMQ 队列有积压且无消费者，检查对应服务的 MQ 消费者启动日志{{ else if eq .CommonLabels.alertname "MixRabbitMetricsUnavailable" }}RabbitMQ 指标端点不可用，确认 mq 容器与 rabbitmq_prometheus 插件状态{{ else if eq .CommonLabels.alertname "MixAlertmanagerDown" }}Alertmanager 不可用，告警邮件可能中断，检查 alertmanager 容器状态{{ else if eq .CommonLabels.alertname "MixTaskOverdue" }}定时任务超过预期时间未成功，检查 /task/* 手动触发接口与分布式锁状态{{ else if eq .CommonLabels.alertname "MixChatSseFailures" }}聊天 SSE 持续失败，检查 GoZero 实时连接 hub 与 WebSocket/SSE 链路{{ else if eq .CommonLabels.alertname "MixRedisTimeouts" }}Redis 调用持续超时，检查 Redis 负载、连接池与慢命令{{ else if eq .CommonLabels.alertname "MixMysqlPoolPressure" }}MySQL 连接池持续繁忙，检查慢 SQL、连接泄漏与连接池上限{{ else }}请到 Grafana 查看对应指标、日志与 Trace，定位异常来源{{ end }}{{ end }}
+
+{{ define "email.default.html" }}<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:16px;background:#f5f6f8;color:#1f2329;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6">
+  <div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e5e6eb;border-radius:6px;padding:20px">
+    <h2 style="margin:0 0 12px;font-size:18px;color:{{ if eq .Status "firing" }}#d93026{{ else }}#1a7f37{{ end }}">
+      {{ if eq .Status "firing" }}告警触发{{ else }}告警恢复{{ end }}：{{ template "email.cn.title" . }}
+    </h2>
+    <table style="width:100%;border-collapse:collapse;margin-bottom:16px">
+      <tr><td style="padding:6px 10px;width:120px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">状态</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ if eq .Status "firing" }}触发中（{{ len .Alerts.Firing }} 条）{{ else }}已恢复（{{ len .Alerts.Resolved }} 条）{{ end }}</td></tr>
+      <tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">级别</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ if eq .CommonLabels.severity "critical" }}严重（critical）{{ else if eq .CommonLabels.severity "warning" }}警告（warning）{{ else }}{{ .CommonLabels.severity }}{{ end }}</td></tr>
+      <tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">服务</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .CommonLabels.service }}</td></tr>
+      {{ if .CommonLabels.target_service }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">被调服务</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .CommonLabels.target_service }}</td></tr>{{ end }}
+      {{ if .CommonLabels.instance }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">实例 / 探测目标</td><td style="padding:6px 10px;border:1px solid #e5e6eb;word-break:break-all">{{ .CommonLabels.instance }}</td></tr>{{ end }}
+      <tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">规则名</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .CommonLabels.alertname }}</td></tr>
+      {{ with index .Alerts 0 }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">首次触发（UTC）</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .StartsAt }}</td></tr>{{ end }}
+      {{ if .ExternalURL }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">告警平台</td><td style="padding:6px 10px;border:1px solid #e5e6eb"><a href="{{ .ExternalURL }}">{{ .ExternalURL }}</a></td></tr>{{ end }}
+    </table>
+    <h3 style="margin:0 0 6px;font-size:15px">处置建议</h3>
+    <p style="margin:0 0 16px;padding:10px 12px;background:#f7f8fa;border-left:3px solid #3370ff">{{ template "email.cn.advice" . }}</p>
+    <h3 style="margin:0 0 6px;font-size:15px">告警明细</h3>
+    {{ range .Alerts }}<div style="margin-bottom:10px;padding:10px 12px;border:1px solid #e5e6eb;border-radius:4px">
+      <div><strong>{{ if eq .Status "firing" }}触发中{{ else }}已恢复{{ end }}</strong>：{{ if .Annotations.summary }}{{ .Annotations.summary }}{{ else }}{{ .Labels.alertname }}{{ end }}</div>
+      {{ if .Labels.instance }}<div>实例：{{ .Labels.instance }}</div>{{ end }}
+      <div>开始时间（UTC）：{{ .StartsAt }}{{ if eq .Status "resolved" }}，恢复时间（UTC）：{{ .EndsAt }}{{ end }}</div>
+      {{ if .GeneratorURL }}<div><a href="{{ .GeneratorURL }}">查看 Prometheus 规则</a></div>{{ end }}
+    </div>{{ end }}
+    <p style="margin:16px 0 0;color:#8f959e;font-size:12px">本邮件由 Alertmanager 自动发送，恢复通知会自动跟进；可到 Grafana 通过 trace_id 联查日志与链路</p>
+  </div>
+</body>
+</html>{{ end }}
