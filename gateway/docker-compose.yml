@@ -18,6 +18,8 @@ services:
       GATEWAY_MODE: dev
       # Nacos 开启鉴权时填 http://用户名:密码@nacos:8848，凭据只放本机 .env，不写入本文件
       NACOS_DISCOVERY_HOST: ${NACOS_DISCOVERY_HOST:-http://nacos:8848}
+      # 网关服务发现命名空间，未配置时默认为 public，需与四个服务注册的 NACOS_NAMESPACE 一致
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-public}
     depends_on:
       gateway-log-init:
         condition: service_completed_successfully

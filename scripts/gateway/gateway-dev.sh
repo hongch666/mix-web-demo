@@ -23,6 +23,18 @@ RESTART_INTERVAL=15
 
 cd "$WORKDIR/gateway" || exit 1
 
+# 完整目录 dev 启动时从根目录 .env 读取网关变量，与完整目录 compose 共用同一份配置
+ENV_FILE="$WORKDIR/.env"
+
+# 按根目录 .env 是否存在决定是否显式传入 env-file，避免缺少文件时报错
+compose_gateway() {
+    if [ -f "$ENV_FILE" ]; then
+        docker compose --env-file "$ENV_FILE" "$@"
+    else
+        docker compose "$@"
+    fi
+}
+
 # 各服务在 dev 模式下的宿主机端口，与容器编排里的健康检查保持一致
 service_port() {
     case $1 in
@@ -81,7 +93,7 @@ check_upstreams() {
 }
 
 wait_services || true
-docker compose up -d
+compose_gateway up -d
 
 deadline=$((SECONDS + WAIT_SECONDS))
 last_restart=$SECONDS
@@ -97,7 +109,7 @@ while [ $SECONDS -lt $deadline ]; do
     if [ $((SECONDS - last_restart)) -ge $RESTART_INTERVAL ]; then
         attempt=$((attempt + 1))
         echo "[gateway] 重建服务发现缓存（第 $attempt 次 restart）"
-        docker compose restart >/dev/null 2>&1 || true
+        compose_gateway restart >/dev/null 2>&1 || true
         last_restart=$SECONDS
     fi
 done
@@ -113,4 +125,7 @@ if [ $ready -ne 1 ]; then
 fi
 
 # 交回前台跟随日志，Ctrl+C 仍是 compose 默认的停止行为
+if [ -f "$ENV_FILE" ]; then
+    exec docker compose --env-file "$ENV_FILE" up
+fi
 exec docker compose up

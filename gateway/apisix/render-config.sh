@@ -15,7 +15,18 @@ case "${APISIX_OTEL_ENABLED:-false}" in
         ;;
 esac
 
-sed "s/__APISIX_OTEL_SAMPLER__/$otel_sampler/" \
+# Nacos 服务发现命名空间：未配置或留空时为 public，需与四个服务注册的 NACOS_NAMESPACE 保持一致
+nacos_namespace="${NACOS_NAMESPACE:-public}"
+[ -n "$nacos_namespace" ] || nacos_namespace="public"
+case "$nacos_namespace" in
+    *[!A-Za-z0-9._-]*)
+        echo "NACOS_NAMESPACE 仅支持字母、数字与 . _ - 字符，当前: $nacos_namespace" >&2
+        exit 1
+        ;;
+esac
+
+sed -e "s/__APISIX_OTEL_SAMPLER__/$otel_sampler/" \
+    -e "s/__NACOS_NAMESPACE__/$nacos_namespace/g" \
     /usr/local/apisix/conf/apisix.yaml.template \
     > /usr/local/apisix/conf/apisix.yaml
 

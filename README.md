@@ -2466,6 +2466,7 @@ APIFOX_CLI_REGISTRY=https://registry.npmjs.org/   # 换安装源，脚本会去�
 | `NACOS_CONFIG_URL`                                | Variable | 部署机可访问的 Nacos 地址                    |
 | `NACOS_CONFIG_GROUP`                              | Variable | 配置分组，默认 `DEFAULT_GROUP`               |
 | `NACOS_CONFIG_NAMESPACE`                          | Variable | 命名空间 ID，公共命名空间可填 `public`       |
+| `NACOS_NAMESPACE`                                 | Variable | 网关服务发现命名空间，默认 `public`，需与四个服务注册的 `NACOS_NAMESPACE` 一致 |
 | `NACOS_CONFIG_USERNAME` / `NACOS_CONFIG_PASSWORD` | Secret   | Nacos 认证凭证，通过 GitHub 注入时须成对填写 |
 
 部署脚本按 GitHub 注入的环境变量、部署机 `.env`、`.env.example`、默认值的顺序读取参数。业务配置仍以 Nacos 为来源，部署时导出为临时 `*.env.docker` 文件，结束后清理。

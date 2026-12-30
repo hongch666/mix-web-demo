@@ -66,6 +66,8 @@ jobs:
       NACOS_CONFIG_URL: ${{ vars.NACOS_CONFIG_URL }}
       NACOS_CONFIG_GROUP: ${{ vars.NACOS_CONFIG_GROUP }}
       NACOS_CONFIG_NAMESPACE: ${{ vars.NACOS_CONFIG_NAMESPACE }}
+      # 网关服务发现命名空间，未配置时由 compose 与渲染脚本回退为 public
+      NACOS_NAMESPACE: ${{ vars.NACOS_NAMESPACE }}
       NACOS_CONFIG_USERNAME: ${{ secrets.NACOS_CONFIG_USERNAME }}
       NACOS_CONFIG_PASSWORD: ${{ secrets.NACOS_CONFIG_PASSWORD }}
     timeout-minutes: 30

@@ -277,6 +277,9 @@ NACOS_CONFIG_URL=http://127.0.0.1:8848
 # 配置中心与注册中心为同一个 Nacos，CI 由现有 Nacos 账号密码自动推导容器网络服务发现地址，无需配置
 # NACOS_DISCOVERY_HOST=http://nacos:8848
 
+# 网关服务发现命名空间，CI 由 vars.NACOS_NAMESPACE 注入，未配置时默认为 public
+# NACOS_NAMESPACE=public
+
 # 命名空间留空表示 public；分组默认 DEFAULT_GROUP（CI 由 vars 覆盖）
 # NACOS_CONFIG_NAMESPACE=
 # NACOS_CONFIG_GROUP=DEFAULT_GROUP
