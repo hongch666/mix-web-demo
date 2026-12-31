@@ -30,6 +30,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
    * 拦截处理过程中的异常，区分业务异常与其他异常提取消息与状态码，记录详细错误日志后输出统一响应
    */
   catch(exception: unknown, host: ArgumentsHost): void {
+    if (host.getType() !== "http") {
+      throw exception;
+    }
     const ctx = host.switchToHttp();
     const response: FastifyReply = ctx.getResponse<FastifyReply>();
     const request: FastifyRequest = ctx.getRequest<FastifyRequest>();

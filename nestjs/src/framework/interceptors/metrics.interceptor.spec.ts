@@ -40,6 +40,7 @@ describe("MetricsInterceptor接口指标拦截器", () => {
     };
     const response = { statusCode: options.statusCode ?? 200 };
     return {
+      getType: () => "http",
       switchToHttp: () => ({
         getRequest: () => request,
         getResponse: () => response,

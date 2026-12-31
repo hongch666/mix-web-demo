@@ -29,6 +29,9 @@ export class ApiLogInterceptor implements NestInterceptor {
    * 读取 @ApiLog 装饰器配置，记录请求日志并计时，请求结束后将接口调用明细异步发送到 api-log-queue 消息队列
    */
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (context.getType() !== "http") {
+      return next.handle();
+    }
     // 获取装饰器配置
     const logConfig: ApiLogOptions | undefined =
       this.reflector.get<ApiLogOptions>(API_LOG_KEY, context.getHandler());

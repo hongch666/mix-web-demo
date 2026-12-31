@@ -8,6 +8,7 @@ export { parseCreatedAtCursor } from "./createdAtCursor.util";
 export { buildCreatedAtSeekFilter } from "./createdAtCursor.util";
 export type { CreatedAtCursor } from "./createdAtCursor.util";
 export { InternalTokenUtil } from "./internalToken.util";
+export { authenticateSubgraph, formatSubgraphError } from "./graphql.util";
 export { success } from "./response";
 export { error } from "./response";
 export type { ApiResponse } from "./response";

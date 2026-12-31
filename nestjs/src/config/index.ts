@@ -87,6 +87,17 @@ export function isTaskEnabled(config: Record<string, unknown>): boolean {
   return true;
 }
 
+/** 读取 GraphQL 网关和子图开关 */
+export function isGraphqlEnabled(config: Record<string, unknown>): boolean {
+  const graphql = config.graphql;
+  return !(
+    graphql &&
+    typeof graphql === "object" &&
+    "enabled" in graphql &&
+    graphql.enabled === false
+  );
+}
+
 // 读取并解析 application.yaml
 const yamlPath: string = path.join(__dirname, "application.yaml");
 const fileContents: string = fs.readFileSync(yamlPath, "utf8");

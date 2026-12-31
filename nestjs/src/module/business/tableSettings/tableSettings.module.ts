@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { TableSettings } from "./entities/tableSettings.entity";
 import { TableSettingsController } from "./tableSettings.controller";
+import { TableSettingsResolver } from "./tableSettings.resolver";
 import { TableSettingsService } from "./tableSettings.service";
 
 /**
@@ -10,7 +11,7 @@ import { TableSettingsService } from "./tableSettings.service";
 @Module({
   imports: [TypeOrmModule.forFeature([TableSettings])],
   controllers: [TableSettingsController],
-  providers: [TableSettingsService],
+  providers: [TableSettingsService, TableSettingsResolver],
   exports: [TableSettingsService],
 })
 export class TableSettingsModule {}

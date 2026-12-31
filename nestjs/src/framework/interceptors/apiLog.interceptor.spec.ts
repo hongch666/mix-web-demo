@@ -29,6 +29,7 @@ describe("ApiLogInterceptor接口日志拦截器", () => {
     const logger = { info: jest.fn(), error: jest.fn() };
     const context = {
       getHandler: () => function updateUser(): void {},
+      getType: () => "http",
       switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
     const next: CallHandler = { handle: () => of("done") };
@@ -74,6 +75,7 @@ describe("ApiLogInterceptor接口日志拦截器", () => {
     const logger = { info: jest.fn(), error: jest.fn() };
     const context = {
       getHandler: () => function unknownRoute(): void {},
+      getType: () => "http",
       switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
     const next: CallHandler = { handle: () => of("done") };
@@ -118,6 +120,7 @@ describe("ApiLogInterceptor接口日志拦截器", () => {
     const logger = { info: jest.fn(), error: jest.fn() };
     const context = {
       getHandler: () => function cleanupApiLog(): void {},
+      getType: () => "http",
       switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
     const next: CallHandler = { handle: () => of("done") };

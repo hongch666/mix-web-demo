@@ -1,3 +1,4 @@
+import { Messages } from "src/common/constants";
 import { Injectable } from "@nestjs/common";
 import { getGrpcPackageDefinition } from "./grpcCodec";
 import type {
@@ -29,7 +30,7 @@ export class GrpcHandlerRegistry {
       ? `/${resolvedService}/${rpcName}`
       : `/${rpcName}`;
     if (this.handlers.has(key)) {
-      throw new Error(`gRPC handler 重复注册，路由冲突: ${key}`);
+      throw new Error(`${Messages.GRPC_HANDLER_DUPLICATE_PREFIX}${key}`);
     }
     const registration: GrpcHandlerRegistration = {
       handler,

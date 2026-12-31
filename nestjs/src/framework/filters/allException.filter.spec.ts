@@ -7,6 +7,7 @@ describe("AllExceptionsFilter异常过滤器", () => {
   it("验证业务异常转换为统一响应", () => {
     const response = { status: jest.fn().mockReturnThis(), send: jest.fn() };
     const host = {
+      getType: () => "http",
       switchToHttp: () => ({
         getResponse: () => response,
         getRequest: () => ({ method: "GET", url: "/test" }),

@@ -1,3 +1,4 @@
+import { Messages } from "src/common/constants";
 import * as protoLoader from "@grpc/proto-loader";
 import { Types } from "mongoose";
 import { GRPC_DESCRIPTOR_MODULES, GRPC_FIELD_TYPES } from "./grpcDescriptors";
@@ -168,7 +169,7 @@ function resolveMapEntries(raw: unknown): Array<[string, unknown]> {
   }
   if (!isPlainObject(raw)) {
     throw new Error(
-      `gRPC 编码失败：map 字段期望普通对象，但收到非对象类型 ${describeValueType(raw)}`,
+      `${Messages.GRPC_MAP_ENCODING_INVALID_PREFIX}${describeValueType(raw)}`,
     );
   }
   return Object.entries(raw);
@@ -180,7 +181,7 @@ function resolveMapEntries(raw: unknown): Array<[string, unknown]> {
 function assertMessageObject(raw: unknown): void {
   if (!isEncodableMessageObject(raw)) {
     throw new Error(
-      `gRPC 编码失败：message 字段期望对象，但收到不匹配类型 ${describeValueType(raw)}`,
+      `${Messages.GRPC_MESSAGE_ENCODING_INVALID_PREFIX}${describeValueType(raw)}`,
     );
   }
 }
