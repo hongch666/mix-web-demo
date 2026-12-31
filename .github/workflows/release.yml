@@ -252,6 +252,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # 海外 GitHub Runner 走官方 PyPI/Debian 全球 CDN，避免跨境拉阿里云镜像只有几十 kB/s 触发 40 分钟超时
+          build-args: |
+            ${{ matrix.service == 'fastapi' && 'PIP_INDEX_URL=https://pypi.org/simple' || '' }}
+            ${{ matrix.service == 'fastapi' && 'PIP_TRUSTED_HOST=pypi.org' || '' }}
+            ${{ matrix.service == 'fastapi' && 'APT_MIRROR=deb.debian.org' || '' }}
           cache-from: type=registry,ref=${{ vars.DOCKER_IMAGE_PREFIX }}mix-${{ matrix.service }}:buildcache
           cache-to: type=registry,ref=${{ vars.DOCKER_IMAGE_PREFIX }}mix-${{ matrix.service }}:buildcache,mode=max
 
