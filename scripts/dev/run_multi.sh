@@ -38,7 +38,7 @@ tmux select-pane -t "$FASTAPI_PANE" -T "4. FastAPI"
 # 创建 Gateway 在新窗口
 bash "$WORKDIR/scripts/gateway/gateway-cleanup.sh"
 tmux new-window -t $SESSION -n gateway -c "$WORKDIR"
-tmux send-keys -t $SESSION:gateway "source '$WORKDIR/scripts/observability/otel-env.sh' gateway && cd gateway && echo 'Starting APISIX Gateway...' && docker compose up" C-m
+tmux send-keys -t $SESSION:gateway "cd gateway && if [ -f '$WORKDIR/.env' ]; then set -a && . '$WORKDIR/.env' && set +a; fi && source '$WORKDIR/scripts/observability/otel-env.sh' gateway && echo 'Starting APISIX Gateway...' && docker compose up" C-m
 
 # 切回主服务窗口并聚焦 Spring
 tmux select-window -t $SESSION:services
