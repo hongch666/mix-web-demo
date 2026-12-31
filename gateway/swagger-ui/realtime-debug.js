@@ -274,6 +274,25 @@
 
   // ==================== WebSocket 聊天 ====================
 
+  function renderJsonBody(element, text) {
+    var view = root.MixJsonView;
+    if (view) {
+      view.render(element, typeof text === "string" ? text : JSON.stringify(text, null, 2));
+      return;
+    }
+    var pretty = text;
+    if (typeof text === "string") {
+      try {
+        pretty = JSON.stringify(JSON.parse(text), null, 2);
+      } catch (error) {
+        pretty = text;
+      }
+    } else {
+      pretty = JSON.stringify(pretty, null, 2);
+    }
+    element.textContent = pretty;
+  }
+
   function wsLog(direction, text, level) {
     var logEl = byId("rtWsLog");
     if (!logEl) {
@@ -287,15 +306,7 @@
     line.appendChild(head);
     var body = document.createElement("pre");
     body.className = "rt-log-body";
-    var pretty = text;
-    if (typeof text === "string") {
-      try {
-        pretty = JSON.stringify(JSON.parse(text), null, 2);
-      } catch (error) {
-        pretty = text;
-      }
-    }
-    body.textContent = typeof pretty === "string" ? pretty : JSON.stringify(pretty, null, 2);
+    renderJsonBody(body, text);
     line.appendChild(body);
     appendChildAndScroll(logEl, line, 400);
   }
@@ -498,7 +509,7 @@
       line.appendChild(head);
       var body = document.createElement("pre");
       body.className = "rt-log-body";
-      body.textContent = frame.parsed ? JSON.stringify(frame.parsed, null, 2) : frame.data;
+      renderJsonBody(body, frame.parsed ? JSON.stringify(frame.parsed, null, 2) : frame.data);
       line.appendChild(body);
       logEl.appendChild(line);
     });

@@ -2,6 +2,9 @@
   "use strict";
 
   const ports = { spring: 8081, gozero: 8082, nestjs: 8083, fastapi: 8084 };
+  const jsonView =
+    (typeof window !== "undefined" && window.MixJsonView) ||
+    (typeof require === "function" ? require("./json-view.js") : null);
 
   function endpoint(base, service, mode) {
     if (!service) return new URL(base("/graphql")).href;
@@ -37,7 +40,8 @@
   function buildQuery(operationName, root, types, selected) {
     const variables = {};
     const declarations = [];
-    function render(field, path) {
+    function render(field, path, depth) {
+      const indent = "  ".repeat(depth);
       const args = field.args.filter((arg) => arg.type.endsWith("!") || arg.defaultValue !== undefined)
         .map((arg) => {
           const variable = path.includes(".") ? path.replaceAll(".", "_") + "_" + arg.name : arg.name;
@@ -47,13 +51,15 @@
         });
       const type = types[namedType(field.type)];
       const children = type?.filter((child) => selected.has(`${path}.${child.name}`))
-        .map((child) => render(child, `${path}.${child.name}`));
-      const selection = type ? ` { ${children?.join(" ") || "__typename"} }` : "";
-      return field.name + (args.length ? `(${args.join(", ")})` : "") + selection;
+        .map((child) => render(child, `${path}.${child.name}`, depth + 1));
+      const selection = type
+        ? ` {\n${children?.join("\n") || indent + "  __typename"}\n${indent}}`
+        : "";
+      return indent + field.name + (args.length ? `(${args.join(", ")})` : "") + selection;
     }
-    const body = render(root, root.name);
+    const body = render(root, root.name, 1);
     const signature = declarations.length ? `(${declarations.join(", ")})` : "";
-    return { query: `query ${operationName}${signature} { ${body} }`, variables };
+    return { query: `query ${operationName}${signature} {\n${body}\n}`, variables };
   }
 
   function selectedFields(query) {
@@ -87,10 +93,20 @@
   }
 
   function formatResponse(content) {
+    if (jsonView) return jsonView.format(content);
     try {
       return JSON.stringify(JSON.parse(content), null, 2);
-    } catch {
+    } catch (error) {
       return content;
+    }
+  }
+
+  function renderResult(result, statusLine, content) {
+    if (!result) return;
+    if (jsonView) {
+      result.innerHTML = jsonView.escapeHtml(statusLine) + "\n" + jsonView.highlight(content);
+    } else {
+      result.textContent = `${statusLine}\n${formatResponse(content)}`;
     }
   }
 
@@ -225,7 +241,7 @@
           .map(([key, value]) => `-H ${quote(key + ": " + value)}`).join(" ")} --data-raw ${quote(body)}`;
         const response = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
         const content = await response.text();
-        result.textContent = `HTTP ${response.status} · ${Math.round(performance.now() - start)} ms\n${formatResponse(content)}`;
+        renderResult(result, `HTTP ${response.status} · ${Math.round(performance.now() - start)} ms`, content);
         historyItems.unshift({ service, index: list.value, query: query.value, variables: vars.value, name: operation().operationName });
         if (historyItems.length > 20) historyItems.pop();
         history.replaceChildren(new Option("请求历史", ""), ...historyItems.map((item, index) => new Option(item.name, index)));

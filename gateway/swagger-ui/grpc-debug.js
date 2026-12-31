@@ -343,20 +343,31 @@
     els.response.textContent = "";
   }
 
-  function showResponse(outputs, hasError) {
+  function setResponse(resultText) {
     var els = elements();
+    var view = root.MixJsonView;
+    if (view) {
+      view.render(els.response, resultText);
+    } else {
+      els.response.textContent = resultText;
+    }
+  }
+
+  function showResponse(outputs, hasError) {
     if (hasError) {
-      els.response.textContent = outputs.length
-        ? JSON.stringify(outputs.length === 1 ? outputs[0] : outputs, null, 2)
-        : "";
+      setResponse(
+        outputs.length
+          ? JSON.stringify(outputs.length === 1 ? outputs[0] : outputs, null, 2)
+          : "",
+      );
       return;
     }
     setStatus("调用成功（grpc-status=0）", false);
     if (!outputs.length) {
-      els.response.textContent = "（响应无消息帧）";
+      setResponse("（响应无消息帧）");
       return;
     }
-    els.response.textContent = JSON.stringify(outputs.length === 1 ? outputs[0] : outputs, null, 2);
+    setResponse(JSON.stringify(outputs.length === 1 ? outputs[0] : outputs, null, 2));
   }
 
   function sendRequest() {
@@ -477,11 +488,7 @@
           }
           showError("gRPC 错误 grpc-status=" + status + (decoded ? "：" + decoded : ""));
           if (outputs.length) {
-            els.response.textContent = JSON.stringify(
-              outputs.length === 1 ? outputs[0] : outputs,
-              null,
-              2,
-            );
+            setResponse(JSON.stringify(outputs.length === 1 ? outputs[0] : outputs, null, 2));
           }
           return;
         }

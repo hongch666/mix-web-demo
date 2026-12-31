@@ -2316,6 +2316,45 @@
         border-color: #475569;
       }
 
+      /* ============== JSON 高亮（调试面板响应/日志共用） ============== */
+      .json-key {
+        color: #0369a1;
+      }
+      .json-string {
+        color: #15803d;
+      }
+      .json-number {
+        color: #b45309;
+      }
+      .json-boolean {
+        color: #7c3aed;
+      }
+      .json-null {
+        color: #64748b;
+        font-style: italic;
+      }
+      .json-punctuation {
+        color: #64748b;
+      }
+      body[data-theme="dark"] .json-key {
+        color: #7dd3fc;
+      }
+      body[data-theme="dark"] .json-string {
+        color: #86efac;
+      }
+      body[data-theme="dark"] .json-number {
+        color: #fcd34d;
+      }
+      body[data-theme="dark"] .json-boolean {
+        color: #c4b5fd;
+      }
+      body[data-theme="dark"] .json-null {
+        color: #94a3b8;
+      }
+      body[data-theme="dark"] .json-punctuation {
+        color: #94a3b8;
+      }
+
       /* ============== 长连接调试面板 ============== */
       .realtime-debug {
         min-height: calc(100vh - var(--navbar-h));
@@ -3420,10 +3459,11 @@
     <script src="/swagger-ui/markdown-export.js?v=20261226f" charset="UTF-8"></script>
     <script src="/swagger-ui/env-store.js?v=20261226b" charset="UTF-8"></script>
     <script src="/swagger-ui/protobuf.min.js?v=20261226" charset="UTF-8"></script>
-    <script src="/swagger-ui/grpc-debug.js?v=20261226c" charset="UTF-8"></script>
+    <script src="/swagger-ui/json-view.js?v=20270101" charset="UTF-8"></script>
+    <script src="/swagger-ui/grpc-debug.js?v=20270101" charset="UTF-8"></script>
     <script src="/swagger-ui/graphql-debug.js?v=20270101" charset="UTF-8"></script>
     <script src="/swagger-ui/marked.min.js?v=20261226" charset="UTF-8"></script>
-    <script src="/swagger-ui/realtime-debug.js?v=20261226c" charset="UTF-8"></script>
+    <script src="/swagger-ui/realtime-debug.js?v=20270101" charset="UTF-8"></script>
     <script src="/swagger-ui/schema-models.js?v=20261227" charset="UTF-8"></script>
     <script>
       (function () {
@@ -4395,7 +4435,11 @@
           verifyStatus.className = "verify-result-status " + statusClass;
           verifyStatus.textContent = statusText;
           verifyRespHeaders.textContent = headersText || "（无）";
-          verifyRespBody.textContent = bodyText || "（空）";
+          if (window.MixJsonView) {
+            window.MixJsonView.render(verifyRespBody, bodyText || "（空）");
+          } else {
+            verifyRespBody.textContent = bodyText || "（空）";
+          }
         }
 
         function sendVerifyRequest() {

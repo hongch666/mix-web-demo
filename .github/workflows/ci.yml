@@ -301,6 +301,7 @@ jobs:
               - 'fastapi/pyproject.toml'
               - 'fastapi/uv.lock'
               - 'gateway/swagger-ui/graphql-*'
+              - 'gateway/swagger-ui/json-view*'
               - 'scripts/codegen/gen-graphql.sh'
               - 'scripts/codegen/gen-graphql-supergraph.mjs'
               - 'scripts/codegen/graphql-operations.json'
@@ -352,7 +353,7 @@ jobs:
           bash scripts/codegen/gen-graphql.sh
           node scripts/codegen/gen-graphql-supergraph.mjs
           git diff --exit-code -- gozero/app/internal/graphql nestjs/src/module/common/graphqlGateway/supergraph.generated.ts gateway/swagger-ui/graphql-descriptors.json
-          node --test gateway/swagger-ui/graphql-debug.test.mjs
+          node --test gateway/swagger-ui/graphql-debug.test.mjs gateway/swagger-ui/json-view.test.mjs
   docs-consistency:
     name: Docs Consistency
     needs: changes

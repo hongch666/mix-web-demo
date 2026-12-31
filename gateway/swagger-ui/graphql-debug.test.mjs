@@ -11,7 +11,7 @@ test("generates variables and nested selection for a published query", () => {
   const selected = selectedFields("query ArticleDetailQuery($id: ID!) { article(id: $id) { id } }");
   assert.deepEqual([...selected], ["article", "article.id"]);
   assert.deepEqual(buildQuery("ArticleDetailQuery", root, types, selected), {
-    query: "query ArticleDetailQuery($id: ID!) { article(id: $id) { id } }",
+    query: "query ArticleDetailQuery($id: ID!) {\n  article(id: $id) {\n    id\n  }\n}",
     variables: { id: "1" },
   });
 });
