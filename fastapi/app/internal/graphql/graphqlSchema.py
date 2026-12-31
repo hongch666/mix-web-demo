@@ -14,5 +14,5 @@ class Query(StatsQueries, UserQueries, ChatQueries):
 schema = strawberry.federation.Schema(
     query=Query,
     federation_version="2.3",
-    extensions=[DisableIntrospection],
+    extensions=[DisableIntrospection()],
 )
