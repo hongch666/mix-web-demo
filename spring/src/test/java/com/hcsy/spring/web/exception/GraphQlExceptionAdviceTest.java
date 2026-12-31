@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import com.hcsy.spring.common.exceptions.BusinessException;
 
+import graphql.Scalars;
+import graphql.execution.ExecutionStepInfo;
+import graphql.language.Field;
 import graphql.schema.DataFetchingEnvironment;
 
 class GraphQlExceptionAdviceTest {
@@ -19,10 +22,10 @@ class GraphQlExceptionAdviceTest {
         var error = new BusinessException(429, "TOO_MANY_REQUESTS", "请求过于频繁，请稍后再试");
 
         var environment = mock(DataFetchingEnvironment.class);
-        when(environment.getField()).thenReturn(graphql.language.Field.newField("article").build());
+        when(environment.getField()).thenReturn(Field.newField("article").build());
         when(environment.getExecutionStepInfo())
-            .thenReturn(graphql.execution.ExecutionStepInfo.newExecutionStepInfo()
-                .type(graphql.Scalars.GraphQLString).build());
+            .thenReturn(ExecutionStepInfo.newExecutionStepInfo()
+                .type(Scalars.GraphQLString).build());
         var result = advice.resolve(error, environment);
 
         assertThat(result.getExtensions()).containsAllEntriesOf(Map.of(
