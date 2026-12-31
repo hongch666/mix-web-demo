@@ -54,6 +54,7 @@ type ComplexityRoot struct {
 
 	Notification struct {
 		ArticleID   func(childComplexity int) int
+		Author      func(childComplexity int) int
 		AuthorID    func(childComplexity int) int
 		AuthorName  func(childComplexity int) int
 		Content     func(childComplexity int) int
@@ -148,6 +149,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Notification.ArticleID(childComplexity), true
+	case "Notification.author":
+		if e.complexity.Notification.Author == nil {
+			break
+		}
+
+		return e.complexity.Notification.Author(childComplexity), true
 	case "Notification.authorId":
 		if e.complexity.Notification.AuthorID == nil {
 			break
@@ -870,6 +877,39 @@ func (ec *executionContext) fieldContext_Notification_authorName(_ context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Notification_author(ctx context.Context, field graphql.CollectedField, obj *Notification) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Notification_author,
+		func(ctx context.Context) (any, error) {
+			return obj.Author, nil
+		},
+		nil,
+		ec.marshalOUser2ᚖappᚋinternalᚋgraphqlᚐUser,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Notification_author(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Notification",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_User_id(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type User", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Notification_publishedAt(ctx context.Context, field graphql.CollectedField, obj *Notification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1144,6 +1184,8 @@ func (ec *executionContext) fieldContext_NotificationPage_items(_ context.Contex
 				return ec.fieldContext_Notification_authorId(ctx, field)
 			case "authorName":
 				return ec.fieldContext_Notification_authorName(ctx, field)
+			case "author":
+				return ec.fieldContext_Notification_author(ctx, field)
 			case "publishedAt":
 				return ec.fieldContext_Notification_publishedAt(ctx, field)
 			case "senderId":
@@ -3260,6 +3302,8 @@ func (ec *executionContext) _Notification(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "author":
+			out.Values[i] = ec._Notification_author(ctx, field, obj)
 		case "publishedAt":
 			out.Values[i] = ec._Notification_publishedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

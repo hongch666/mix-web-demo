@@ -570,6 +570,11 @@
           "args": []
         },
         {
+          "name": "author",
+          "type": "User",
+          "args": []
+        },
+        {
           "name": "publishedAt",
           "type": "String!",
           "args": []
@@ -3889,6 +3894,11 @@
             "args": []
           },
           {
+            "name": "author",
+            "type": "User",
+            "args": []
+          },
+          {
             "name": "publishedAt",
             "type": "String!",
             "args": []
@@ -4006,7 +4016,7 @@
       "operations": [
         {
           "operationName": "gozeroNotificationsQuery",
-          "query": "query gozeroNotificationsQuery {\n  notifications {\n    items {\n      id\n      seq\n      type\n      articleId\n      title\n      authorId\n      authorName\n      publishedAt\n      senderId\n      senderName\n      sender {\n        id\n      }\n      messageId\n      content\n      isRead\n      createdAt\n    }\n    hasMore\n    nextBeforeSeq\n    unreadCount\n  }\n}",
+          "query": "query gozeroNotificationsQuery {\n  notifications {\n    items {\n      id\n      seq\n      type\n      articleId\n      title\n      authorId\n      authorName\n      author {\n        id\n      }\n      publishedAt\n      senderId\n      senderName\n      sender {\n        id\n      }\n      messageId\n      content\n      isRead\n      createdAt\n    }\n    hasMore\n    nextBeforeSeq\n    unreadCount\n  }\n}",
           "variables": {},
           "responseSchema": {
             "type": [
@@ -4051,6 +4061,17 @@
                         },
                         "authorName": {
                           "type": "string"
+                        },
+                        "author": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            }
+                          }
                         },
                         "publishedAt": {
                           "type": "string"

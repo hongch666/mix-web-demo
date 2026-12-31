@@ -19,6 +19,7 @@ func toNotification(row types.NotificationListItem) *Notification {
 	}
 	if row.AuthorId > 0 {
 		item.AuthorID = optionalID(uint64(row.AuthorId))
+		item.Author = &User{ID: *item.AuthorID}
 	}
 	if row.SenderId > 0 {
 		item.SenderID = optionalID(uint64(row.SenderId))
