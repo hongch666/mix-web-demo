@@ -10,6 +10,7 @@ type Notification struct {
 	Title       string  `json:"title"`
 	AuthorID    *string `json:"authorId,omitempty"`
 	AuthorName  string  `json:"authorName"`
+	Author      *User   `json:"author,omitempty"`
 	PublishedAt string  `json:"publishedAt"`
 	SenderID    *string `json:"senderId,omitempty"`
 	SenderName  string  `json:"senderName"`
