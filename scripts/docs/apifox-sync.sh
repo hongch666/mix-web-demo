@@ -986,6 +986,15 @@ main() {
     fi
 
     delete_unmatched=$(env_flag APIFOX_DELETE_UNMATCHED_RESOURCES "$DEFAULT_DELETE_UNMATCHED_RESOURCES")
+    if [ "$delete_unmatched" = "true" ] && [ "$dry_run" != "true" ]; then
+        local graphql_folder_status
+        graphql_folder_status=$(APIFOX_PROJECT_ID="$project_id" APIFOX_ACCESS_TOKEN="$token" \
+            bash "$WORKDIR/scripts/docs/apifox-graphql-sync.sh" --has-folder) || graphql_folder_status="unknown"
+        if [ "$graphql_folder_status" != "no" ]; then
+            delete_unmatched="false"
+            print_info "使用增量导入保护独立 GraphQL 目录"
+        fi
+    fi
     update_folder_of_changed=$(env_flag APIFOX_UPDATE_FOLDER_OF_CHANGED_ENDPOINT "true")
 
     print_info "Apifox 项目: $project_id（$base_url）"

@@ -40,6 +40,9 @@ on:
       - 'proto/**'
       - 'scripts/docs/apifox-grpc-sync.sh'
       - 'scripts/docs/apifox-grpc-sync.mjs'
+      - 'scripts/docs/apifox-graphql-sync.sh'
+      - 'scripts/docs/apifox-graphql-sync.mjs'
+      - 'gateway/swagger-ui/graphql-descriptors.json'
       # 同步脚本或工作流自身改动时，重新跑一次，避免改动只在本地生效
       - 'scripts/docs/apifox-sync.sh'
       - 'scripts/docs/apifox-readme-sync.sh'
@@ -47,6 +50,11 @@ on:
       - '.github/workflows/apifox-sync.yml'
   workflow_dispatch:
     inputs:
+      scope:
+        description: 同步范围
+        type: choice
+        options: [default, graphql]
+        default: default
       services:
         description: 只同步指定服务（空格分隔：spring gozero nestjs fastapi），留空不同步接口
         required: false
@@ -102,11 +110,49 @@ env:
   #   APIFOX_BASE_URL / APIFOX_API_VERSION / APIFOX_LOCALE
 
 jobs:
+  graphql-sync:
+    name: GraphQL 查询同步
+    needs: [sync]
+    if: always() && (needs.sync.result == 'success' || needs.sync.result == 'skipped') && (github.event_name == 'push' || inputs.scope == 'graphql')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 检查 GraphQL 产物是否变更
+        id: graphql
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
+            ! git diff --quiet "$BEFORE" HEAD -- gateway/swagger-ui/graphql-descriptors.json scripts/docs/apifox-graphql-sync.sh scripts/docs/apifox-graphql-sync.mjs; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.graphql.outputs.changed == 'true'
+        with:
+          node-version: "22"
+      - name: 校验 GraphQL Apifox payload
+        if: steps.graphql.outputs.changed == 'true'
+        run: |
+          npm i -g apifox-cli --no-audit --no-fund
+          bash ./mix apifox --graphql --dry-run
+      - name: 同步 GraphQL 命名查询
+        if: steps.graphql.outputs.changed == 'true' && !inputs.dry_run
+        env:
+          APIFOX_ACCESS_TOKEN: ${{ secrets.APIFOX_ACCESS_TOKEN }}
+          APIFOX_PROJECT_ID: ${{ vars.APIFOX_PROJECT_ID }}
+          APIFOX_FOLDER_GRAPHQL: ${{ vars.APIFOX_FOLDER_GRAPHQL }}
+        run: bash ./mix apifox --graphql
+
   # ---------------------------------------------------------------------------
   # 变更检测：分别算出「接口要同步哪些服务」与「README 是否要同步」
   # ---------------------------------------------------------------------------
   changes:
     name: 变更检测
+    if: github.event_name == 'push' || inputs.scope != 'graphql'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -369,8 +415,8 @@ jobs:
   # ---------------------------------------------------------------------------
   notify:
     name: 失败通知
-    needs: [changes, sync]
-    if: always() && (needs.changes.result == 'failure' || needs.sync.result == 'failure')
+    needs: [changes, sync, graphql-sync]
+    if: always() && (needs.changes.result == 'failure' || needs.sync.result == 'failure' || needs.graphql-sync.result == 'failure')
     uses: ./.github/workflows/notify.yml
     secrets: inherit
     with:
@@ -380,6 +426,7 @@ jobs:
       details: |
         变更检测=${{ needs.changes.result }}
         同步结果=${{ needs.sync.result }}
+        GraphQL 同步=${{ needs.graphql-sync.result }}
         接口服务=${{ needs.changes.outputs.services || '无' }}
         README 同步=${{ needs.changes.outputs.readme || 'false' }}
       note: |

@@ -10,6 +10,7 @@
 # 用法：./scripts/tools/internal-token.sh [service] [options]
 #   service                   可选，spring、gozero、nestjs、fastapi；不传时随机挑一个
 #   --service NAME            与位置参数等价
+#   --service-name NAME       指定令牌中的调用方标识，缺省等于签发服务
 #   --user-id N               令牌里的 userId，-1 表示系统调用（默认 -1）
 #   --ttl 24h                 有效期，支持 30s / 5m / 2h / 7d 或纯秒数（默认 24h）
 #   --secret VALUE            直接指定签名密钥，优先于 .env 与环境变量
@@ -59,6 +60,7 @@ show_usage() {
     echo "用法: ./scripts/tools/internal-token.sh [service] [options]"
     echo "  service                   可选，spring、gozero、nestjs、fastapi；不传时随机挑一个"
     echo "  --service NAME            与位置参数等价"
+    echo "  --service-name NAME       指定令牌中的调用方标识"
     echo "  --user-id N               令牌里的 userId，-1 表示系统调用（默认 -1）"
     echo "  --ttl 24h                 有效期，支持 30s / 5m / 2h / 7d 或纯秒数（默认 24h）"
     echo "  --secret VALUE            直接指定签名密钥，优先于 .env 与环境变量"
@@ -78,6 +80,7 @@ show_usage() {
 # ==================== 参数解析 ====================
 
 SERVICE=""
+CALLER_SERVICE=""
 USER_ID="-1"
 TTL="24h"
 SECRET=""
@@ -95,6 +98,8 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --service) SERVICE="$2"; shift 2 ;;
         --service=*) SERVICE="${1#*=}"; shift ;;
+        --service-name) CALLER_SERVICE="$2"; shift 2 ;;
+        --service-name=*) CALLER_SERVICE="${1#*=}"; shift ;;
         --user-id) USER_ID="$2"; shift 2 ;;
         --user-id=*) USER_ID="${1#*=}"; shift ;;
         --ttl) TTL="$2"; shift 2 ;;
@@ -242,7 +247,7 @@ EXPIRES_IN=""
 SECRET_SOURCE=""
 
 generate_token() {
-    local args=(--service-name "$SERVICE" --user-id "$USER_ID" --ttl "$TTL" --json --quiet)
+    local args=(--service-name "${CALLER_SERVICE:-$SERVICE}" --user-id "$USER_ID" --ttl "$TTL" --json --quiet)
 
     if [ -n "$SECRET" ]; then
         args+=(--secret "$SECRET")
