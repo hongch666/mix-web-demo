@@ -86,6 +86,14 @@
     return result;
   }
 
+  function formatResponse(content) {
+    try {
+      return JSON.stringify(JSON.parse(content), null, 2);
+    } catch {
+      return content;
+    }
+  }
+
   let initialized = false;
   async function init(options) {
     if (initialized) return;
@@ -217,7 +225,7 @@
           .map(([key, value]) => `-H ${quote(key + ": " + value)}`).join(" ")} --data-raw ${quote(body)}`;
         const response = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
         const content = await response.text();
-        result.textContent = `HTTP ${response.status} · ${Math.round(performance.now() - start)} ms\n${content}`;
+        result.textContent = `HTTP ${response.status} · ${Math.round(performance.now() - start)} ms\n${formatResponse(content)}`;
         historyItems.unshift({ service, index: list.value, query: query.value, variables: vars.value, name: operation().operationName });
         if (historyItems.length > 20) historyItems.pop();
         history.replaceChildren(new Option("请求历史", ""), ...historyItems.map((item, index) => new Option(item.name, index)));
@@ -230,7 +238,7 @@
     loadScope();
   }
 
-  const api = { init, endpoint, interpolate, buildQuery, selectedFields };
+  const api = { init, endpoint, interpolate, buildQuery, selectedFields, formatResponse };
   if (typeof module === "object" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.MixGraphqlDebug = api;
 })();
