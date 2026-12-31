@@ -1,0 +1,101 @@
+extend schema @link(
+  url: "https://specs.apollo.dev/federation/v2.3",
+  import: ["@key", "@shareable", "@inaccessible"]
+)
+
+scalar Long
+
+type Query {
+  article(id: ID!): Article
+  articleComments(articleId: ID!, page: Int! = 1, pageSize: Int! = 10, sortWay: String! = "create_time"): CommentPage
+  articleAiComments(articleId: ID!): [AiComment!]
+  userSocialSummary(userId: ID!): User
+  authorArticles(userId: ID!, page: Int! = 1, pageSize: Int! = 10): ArticlePage
+  currentUserAvatar: User
+  currentUserSummary: User
+  searchContext: SearchContext! @shareable
+}
+
+type SearchContext @key(fields: "userId") {
+  userId: ID! @inaccessible
+  categories: [Category!]
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  name: String
+  img: String
+  signature: String
+  followerCount: Long
+  viewerFocused: Boolean
+}
+
+type Article {
+  id: ID!
+  title: String
+  content: String
+  userId: ID
+  username: String
+  tags: String
+  status: Int
+  views: Int
+  subCategoryId: ID
+  subCategoryName: String
+  categoryId: ID
+  categoryName: String
+  createAt: String
+  updateAt: String
+  author: User
+  likeCount: Long
+  collectCount: Long
+  viewerLiked: Boolean
+  viewerCollected: Boolean
+}
+
+type ArticlePage {
+  list: [Article!]!
+  total: Long!
+  page: Int!
+  pageSize: Int!
+}
+
+type CommentPage {
+  list: [Comment!]!
+  total: Long!
+  page: Int!
+  pageSize: Int!
+}
+
+type Comment {
+  id: ID!
+  content: String
+  star: Float
+  username: String
+  pic: String
+  articleTitle: String
+  createTime: String
+  updateTime: String
+}
+
+type AiComment {
+  content: String
+  star: Float
+  aiType: String
+  pic: String
+}
+
+type Category {
+  id: ID!
+  name: String
+  createTime: String
+  updateTime: String
+  subCategories: [SubCategory!]!
+}
+
+type SubCategory {
+  id: ID!
+  name: String
+  categoryId: ID
+  createTime: String
+  updateTime: String
+}

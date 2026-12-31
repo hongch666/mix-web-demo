@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
@@ -26,6 +27,7 @@ import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.ArticleCollect;
 import com.hcsy.spring.entity.vo.ArticleCollectVO;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
+import com.hcsy.spring.entity.vo.IdCountVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.infra.repository.ArticleCollectRepository;
 import com.hcsy.spring.infra.repository.ArticleRepository;
@@ -96,6 +98,20 @@ public class ArticleCollectServiceImpl implements ArticleCollectService {
     @Override
     public Mono<Boolean> isCollected(Long articleId, Long userId) {
         return articleCollectRepository.existsByArticleIdAndUserId(articleId, userId);
+    }
+
+    @Override
+    public Mono<Map<Long, Long>> getCollectCountsByArticleIds(List<Long> ids) {
+        return ids.isEmpty()
+            ? Mono.just(Map.of())
+            : articleCollectRepository.countGroupByArticleIdIn(ids).collectMap(IdCountVO::getId, IdCountVO::getCount);
+    }
+
+    @Override
+    public Mono<Set<Long>> listCollectedArticleIds(Long viewer, List<Long> ids) {
+        return ids.isEmpty()
+            ? Mono.just(Set.of())
+            : articleCollectRepository.listCollectedArticleIds(viewer, ids).collectList().map(Set::copyOf);
     }
 
     /**

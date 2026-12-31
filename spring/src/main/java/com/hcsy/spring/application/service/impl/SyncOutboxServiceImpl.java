@@ -60,7 +60,7 @@ public class SyncOutboxServiceImpl implements SyncOutboxService {
         return transaction.transactional(Mono.defer(() -> {
             List<String> distinctTargets = targets.stream().distinct().toList();
             if (!QUEUES.keySet().containsAll(distinctTargets)) {
-                return Mono.error(new IllegalArgumentException("未知同步目标"));
+                return Mono.error(new IllegalArgumentException(Messages.SYNC_TARGET_UNKNOWN));
             }
             return insert(event, distinctTargets, SyncAction.VIEW.value().equals(event.getAction())
                 && event.getIds() != null && event.getIds().size() == 1);

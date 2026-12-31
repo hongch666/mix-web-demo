@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
@@ -26,6 +27,7 @@ import com.hcsy.spring.entity.event.InteractionNotificationEvent;
 import com.hcsy.spring.entity.po.ArticleLike;
 import com.hcsy.spring.entity.vo.ArticleLikeVO;
 import com.hcsy.spring.entity.vo.ArticleRelationSyncVO;
+import com.hcsy.spring.entity.vo.IdCountVO;
 import com.hcsy.spring.entity.vo.MapDataVO;
 import com.hcsy.spring.infra.repository.ArticleLikeRepository;
 import com.hcsy.spring.infra.repository.ArticleRepository;
@@ -96,6 +98,20 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
     @Override
     public Mono<Boolean> isLiked(Long articleId, Long userId) {
         return articleLikeRepository.existsByArticleIdAndUserId(articleId, userId);
+    }
+
+    @Override
+    public Mono<Map<Long, Long>> getLikeCountsByArticleIds(List<Long> ids) {
+        return ids.isEmpty()
+            ? Mono.just(Map.of())
+            : articleLikeRepository.countGroupByArticleIdIn(ids).collectMap(IdCountVO::getId, IdCountVO::getCount);
+    }
+
+    @Override
+    public Mono<Set<Long>> listLikedArticleIds(Long viewer, List<Long> ids) {
+        return ids.isEmpty()
+            ? Mono.just(Set.of())
+            : articleLikeRepository.listLikedArticleIds(viewer, ids).collectList().map(Set::copyOf);
     }
 
     /**

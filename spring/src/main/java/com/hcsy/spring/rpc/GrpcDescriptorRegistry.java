@@ -19,6 +19,8 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
+import com.hcsy.spring.common.constants.Messages;
+
 import com.google.protobuf.DescriptorProtos;
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.DynamicMessage;
@@ -42,7 +44,7 @@ public class GrpcDescriptorRegistry {
         try {
             Resource[] resources = new PathMatchingResourcePatternResolver().getResources(PROTOSET_PATTERN);
             if (resources.length == 0) {
-                throw new IllegalStateException("缺少 gRPC 描述符资源 " + PROTOSET_PATTERN);
+                throw new IllegalStateException(Messages.GRPC_DESCRIPTOR_MISSING_PREFIX + PROTOSET_PATTERN);
             }
             Arrays.sort(resources, Comparator.comparing(resource -> {
                 String filename = resource.getFilename();
@@ -70,9 +72,9 @@ public class GrpcDescriptorRegistry {
                 }
             }
         } catch (IOException error) {
-            throw new UncheckedIOException("读取 gRPC 描述符失败", error);
+            throw new UncheckedIOException(Messages.GRPC_DESCRIPTOR_READ_FAILED, error);
         } catch (Descriptors.DescriptorValidationException error) {
-            throw new IllegalStateException("构建 gRPC 描述符失败: " + error.getMessage(), error);
+            throw new IllegalStateException(Messages.GRPC_DESCRIPTOR_LOAD_FAILED_PREFIX + error.getMessage(), error);
         }
     }
 
@@ -82,7 +84,7 @@ public class GrpcDescriptorRegistry {
     public String fullMethod(String serviceFullName, String methodName) {
         String path = GrpcPaths.path(serviceFullName, methodName);
         if (!methodsByPath.containsKey(path)) {
-            throw new IllegalArgumentException("描述符集中不存在 RPC: " + path);
+            throw new IllegalArgumentException(Messages.GRPC_RPC_PATH_NOT_FOUND_PREFIX + path);
         }
         return path;
     }
@@ -94,7 +96,7 @@ public class GrpcDescriptorRegistry {
         String normalized = GrpcPaths.normalize(rpcPath);
         Descriptors.MethodDescriptor descriptor = methodsByPath.get(normalized);
         if (descriptor == null) {
-            throw new IllegalArgumentException("描述符集中不存在 RPC: " + normalized);
+            throw new IllegalArgumentException(Messages.GRPC_RPC_PATH_NOT_FOUND_PREFIX + normalized);
         }
         return descriptor;
     }
@@ -160,7 +162,7 @@ public class GrpcDescriptorRegistry {
             }
             if (!progressed) {
                 List<String> stuck = remaining.stream().map(DescriptorProtos.FileDescriptorProto::getName).toList();
-                throw new IllegalStateException("描述符集存在缺失依赖或循环依赖: " + stuck);
+                throw new IllegalStateException(Messages.GRPC_DESCRIPTOR_DEPENDENCY_FAILED_PREFIX + stuck);
             }
             pending = remaining;
         }
@@ -187,7 +189,7 @@ public class GrpcDescriptorRegistry {
             try {
                 return DynamicMessage.parseFrom(type, stream);
             } catch (IOException error) {
-                throw new UncheckedIOException("DynamicMessage 解析失败", error);
+                throw new UncheckedIOException(Messages.GRPC_DYNAMIC_MESSAGE_INVALID, error);
             }
         }
     }

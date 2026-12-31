@@ -155,4 +155,11 @@ public class BusinessException extends RuntimeException {
     public String getErrorMessage() {
         return errorMessage != null ? errorMessage : getMessage();
     }
+
+    /**
+     * 返回业务错误标识，未设置时回退到通用业务错误
+     */
+    public String getErrorCode() {
+        return errorCode != null ? errorCode : "BUSINESS_ERROR";
+    }
 }

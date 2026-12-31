@@ -85,7 +85,7 @@ public class NestjsClient {
             Object data = objectMapper.convertValue(dataNode, Object.class);
             return Result.success(data);
         } catch (IllegalArgumentException error) {
-            throw new BusinessException(HttpCode.INTERNAL_SERVER_ERROR, "下游返回结果解析失败", error);
+            throw new BusinessException(HttpCode.INTERNAL_SERVER_ERROR, Messages.REMOTE_RESPONSE_PARSE_FAILED, error);
         }
     }
 }

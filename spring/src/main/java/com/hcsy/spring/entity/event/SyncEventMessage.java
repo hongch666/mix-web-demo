@@ -3,6 +3,8 @@ package com.hcsy.spring.entity.event;
 import java.util.List;
 import java.util.UUID;
 
+import com.hcsy.spring.common.constants.Messages;
+
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 
@@ -30,7 +32,7 @@ public record SyncEventMessage(
      */
     public static SyncEventMessage from(ChangeEvent event, String target) {
         if (event == null) {
-            throw new IllegalArgumentException("同步事件不能为空");
+            throw new IllegalArgumentException(Messages.SYNC_EVENT_REQUIRED);
         }
         String eventId = event.getEventId();
         if (eventId == null || eventId.isBlank()) {

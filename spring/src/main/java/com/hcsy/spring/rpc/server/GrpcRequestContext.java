@@ -53,11 +53,12 @@ public class GrpcRequestContext {
     public long requireLong(String... keys) {
         Object value = findParam(keys);
         if (value == null) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "缺少必填参数: " + keys[0]);
+            throw new BusinessException(HttpCode.BAD_REQUEST,
+                Messages.GRPC_REQUIRED_PARAMETER_MISSING_PREFIX + keys[0]);
         }
         long parsed = toLong(value, keys[0]);
         if (parsed <= 0) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "参数必须为正整数 ID: " + keys[0]);
+            throw new BusinessException(HttpCode.BAD_REQUEST, Messages.GRPC_ID_PARAMETER_INVALID_PREFIX + keys[0]);
         }
         return parsed;
     }
@@ -72,7 +73,7 @@ public class GrpcRequestContext {
     public int paramInt(int defaultValue, String... keys) {
         long value = paramLong(defaultValue, keys);
         if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "参数超出整数范围: " + keys[0]);
+            throw new BusinessException(HttpCode.BAD_REQUEST, Messages.GRPC_PARAMETER_OUT_OF_RANGE_PREFIX + keys[0]);
         }
         return (int) value;
     }
@@ -87,7 +88,8 @@ public class GrpcRequestContext {
     public String requiredString(String... keys) {
         String value = paramString(null, keys);
         if (value == null || value.isBlank()) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "缺少必填参数: " + keys[0]);
+            throw new BusinessException(HttpCode.BAD_REQUEST,
+                Messages.GRPC_REQUIRED_PARAMETER_MISSING_PREFIX + keys[0]);
         }
         return value;
     }
@@ -104,7 +106,8 @@ public class GrpcRequestContext {
             try {
                 return LocalDateTime.parse(value, SPACE_DATE_TIME);
             } catch (DateTimeParseException error) {
-                throw new BusinessException(HttpCode.BAD_REQUEST, "日期时间格式不正确: " + keys[0], error);
+                throw new BusinessException(HttpCode.BAD_REQUEST, Messages.GRPC_DATETIME_INVALID_PREFIX + keys[0],
+                    error);
             }
         }
     }
@@ -121,7 +124,7 @@ public class GrpcRequestContext {
             try {
                 return LocalDateTime.parse(value).toLocalDate();
             } catch (DateTimeParseException error) {
-                throw new BusinessException(HttpCode.BAD_REQUEST, "日期格式不正确: " + keys[0], error);
+                throw new BusinessException(HttpCode.BAD_REQUEST, Messages.GRPC_DATE_INVALID_PREFIX + keys[0], error);
             }
         }
     }
@@ -164,7 +167,8 @@ public class GrpcRequestContext {
     public LocalDateTime requireDateTime(String... keys) {
         LocalDateTime value = paramDateTime(null, keys);
         if (value == null) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "缺少必填参数: " + keys[0]);
+            throw new BusinessException(HttpCode.BAD_REQUEST,
+                Messages.GRPC_REQUIRED_PARAMETER_MISSING_PREFIX + keys[0]);
         }
         return value;
     }
@@ -173,7 +177,8 @@ public class GrpcRequestContext {
     public LocalDate requireDate(String... keys) {
         LocalDate value = paramDate(null, keys);
         if (value == null) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "缺少必填参数: " + keys[0]);
+            throw new BusinessException(HttpCode.BAD_REQUEST,
+                Messages.GRPC_REQUIRED_PARAMETER_MISSING_PREFIX + keys[0]);
         }
         return value;
     }
@@ -239,7 +244,7 @@ public class GrpcRequestContext {
         try {
             return Long.parseLong(value.toString().trim());
         } catch (NumberFormatException error) {
-            throw new BusinessException(HttpCode.BAD_REQUEST, "参数数值格式不正确: " + key, error);
+            throw new BusinessException(HttpCode.BAD_REQUEST, Messages.GRPC_NUMBER_INVALID_PREFIX + key, error);
         }
     }
 }

@@ -28,8 +28,20 @@ management:
       export:
         enabled: true
 
+# GraphQL 配置
+graphql:
+  enabled: ${GRAPHQL_ENABLED:true} # 是否接受内部子图请求
+
 # 应用名、序列化策略与 MySQL、Redis、RabbitMQ 连接
 spring:
+  # ===== 内部 GraphQL 子图 =====
+  graphql:
+    path: /_graphql # 子图内部路径
+    graphiql:
+      enabled: false # 关闭浏览器查询界面
+    schema:
+      introspection:
+        enabled: false # 关闭运行时 schema 内省
   application:
     name: ${NACOS_SERVICE_NAME:spring}
   jackson:

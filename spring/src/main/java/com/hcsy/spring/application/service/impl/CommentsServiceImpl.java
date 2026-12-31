@@ -309,17 +309,18 @@ public class CommentsServiceImpl implements CommentsService {
     public Mono<Void> replaceAiComments(Long articleId, AiCommentsReplaceDTO dto) {
         Set<Long> authors = dto.comments().stream().map(AiCommentsReplaceDTO.Item::userId).collect(Collectors.toSet());
         if (authors.size() != dto.comments().size()) {
-            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, "同一作者只能提交一条 AI 评论"));
+            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, Messages.AI_COMMENT_DUPLICATE));
         }
         return transactionalOperator.transactional(
             articleRepository.lockById(articleId)
-                .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, "文章不存在")))
+                .switchIfEmpty(Mono.error(new BusinessException(HttpCode.NOT_FOUND, Messages.UNDEFINED_ARTICLE)))
                 .thenMany(userRepository.findAllById(authors))
                 .filter(user -> Defaults.AI_ROLE.equals(user.getRole()))
                 .count()
                 .flatMap(count -> {
                     if (count != authors.size()) {
-                        return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, "AI 评论作者无效"));
+                        return Mono
+                            .error(new BusinessException(HttpCode.BAD_REQUEST, Messages.AI_COMMENT_AUTHOR_INVALID));
                     }
                     LocalDateTime now = LocalDateTime.now();
                     List<Comments> comments = dto.comments().stream().map(item -> {

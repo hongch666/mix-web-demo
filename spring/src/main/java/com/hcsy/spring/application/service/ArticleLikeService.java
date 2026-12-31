@@ -1,6 +1,8 @@
 package com.hcsy.spring.application.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.vo.ArticleLikeVO;
@@ -27,6 +29,10 @@ public interface ArticleLikeService {
      * 查询用户是否已点赞指定文章
      */
     Mono<Boolean> isLiked(Long articleId, Long userId);
+
+    Mono<Map<Long, Long>> getLikeCountsByArticleIds(List<Long> ids);
+
+    Mono<Set<Long>> listLikedArticleIds(Long viewer, List<Long> ids);
 
     /**
      * 分页查询用户的点赞列表并组装点赞视图

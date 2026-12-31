@@ -30,6 +30,7 @@ import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO.Week;
 import com.hcsy.spring.entity.vo.FocusFollowerIdsVO;
 import com.hcsy.spring.entity.vo.FocusSyncVO;
 import com.hcsy.spring.entity.vo.FocusUserVO;
+import com.hcsy.spring.entity.vo.IdCountVO;
 import com.hcsy.spring.infra.repository.FocusRepository;
 import com.hcsy.spring.infra.repository.UserRepository;
 
@@ -109,6 +110,20 @@ public class FocusServiceImpl implements FocusService {
     @Override
     public Mono<Boolean> isFocused(Long userId, Long focusId) {
         return focusRepository.existsByUserIdAndFocusId(userId, focusId);
+    }
+
+    @Override
+    public Mono<Map<Long, Long>> getFollowerCountsByUserIds(List<Long> ids) {
+        return ids.isEmpty()
+            ? Mono.just(Map.of())
+            : focusRepository.countGroupByFocusIdIn(ids).collectMap(IdCountVO::getId, IdCountVO::getCount);
+    }
+
+    @Override
+    public Mono<Set<Long>> listFocusedUserIds(Long viewer, List<Long> ids) {
+        return ids.isEmpty()
+            ? Mono.just(Set.of())
+            : focusRepository.listFocusedUserIds(viewer, ids).collectList().map(Set::copyOf);
     }
 
     /**

@@ -1,6 +1,8 @@
 package com.hcsy.spring.application.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.vo.ArticleCollectVO;
@@ -27,6 +29,10 @@ public interface ArticleCollectService {
      * 查询用户是否已收藏指定文章
      */
     Mono<Boolean> isCollected(Long articleId, Long userId);
+
+    Mono<Map<Long, Long>> getCollectCountsByArticleIds(List<Long> ids);
+
+    Mono<Set<Long>> listCollectedArticleIds(Long viewer, List<Long> ids);
 
     /**
      * 分页查询用户的收藏列表并组装收藏视图

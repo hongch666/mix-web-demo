@@ -9,6 +9,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 
 import com.hcsy.spring.common.constants.HttpCode;
+import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.common.exceptions.BusinessException;
 import com.hcsy.spring.rpc.GrpcDescriptorRegistry;
 import com.hcsy.spring.rpc.client.GrpcJsonClient;
@@ -50,7 +51,7 @@ public class FastAPIClient {
 
     /** 执行原 HTTP 读取 AI 用户配置分支供回退或开关关闭时调用 */
     private Mono<Set<Long>> getConfiguredAiUserIdsHttp() {
-        String message = "无法读取 AI 用户配置";
+        String message = Messages.AI_USER_CONFIG_FETCH_FAILED;
         return serviceWebClient.request(HttpMethod.GET, "fastapi", "/ai-users/internal/configured-user-ids",
             ServiceRequestOptions.empty(), message)
             .switchIfEmpty(Mono.error(new BusinessException(HttpCode.SERVICE_UNAVAILABLE, message)))
@@ -65,7 +66,7 @@ public class FastAPIClient {
 
     /** 解析 FastAPI gRPC 响应 data 数字数组并转为 Set，格式异常映射 503 */
     private Set<Long> parseUserIds(JsonNode dataNode) {
-        String message = "无法读取 AI 用户配置";
+        String message = Messages.AI_USER_CONFIG_FETCH_FAILED;
         if (dataNode == null || !dataNode.isArray()) {
             throw new BusinessException(HttpCode.SERVICE_UNAVAILABLE, message);
         }

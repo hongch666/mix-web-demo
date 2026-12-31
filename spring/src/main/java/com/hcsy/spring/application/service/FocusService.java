@@ -3,6 +3,8 @@ package com.hcsy.spring.application.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.hcsy.spring.entity.dto.PageDTO;
 import com.hcsy.spring.entity.vo.AuthorFollowStatisticsVO;
@@ -35,6 +37,10 @@ public interface FocusService {
      * 查询用户是否已关注目标用户
      */
     Mono<Boolean> isFocused(Long userId, Long focusId);
+
+    Mono<Map<Long, Long>> getFollowerCountsByUserIds(List<Long> ids);
+
+    Mono<Set<Long>> listFocusedUserIds(Long viewer, List<Long> ids);
 
     /**
      * 分页查询用户的关注列表并补充被关注用户信息
