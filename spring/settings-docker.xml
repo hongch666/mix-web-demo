@@ -4,9 +4,9 @@
           xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
   <mirrors>
     <mirror>
-      <id>aliyun-public-http</id>
+      <id>aliyun-public-https</id>
       <name>Aliyun Maven Public Mirror</name>
-      <url>http://maven.aliyun.com/repository/public</url>
+      <url>https://maven.aliyun.com/repository/public</url>
       <mirrorOf>*</mirrorOf>
     </mirror>
   </mirrors>
