@@ -57,9 +57,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
       httpStatus = exception.getStatus();
       errorIdentifier = exception.getErrorIdentifier();
     } else if (exception instanceof HttpException) {
-      // 其他 HttpException 只返回通用错误信息
-      message = Messages.ERROR_DEFAULT_MSG;
+      // 保留框架 4xx 的原始语义，5xx 仍对外隐藏内部错误详情
       httpStatus = exception.getStatus();
+      const res: string | object = exception.getResponse();
+      if (httpStatus < HttpCode.INTERNAL_SERVER_ERROR) {
+        if (typeof res === "string") {
+          message = res;
+        } else {
+          const exceptionResponse = res as HttpExceptionResponse;
+          if (typeof exceptionResponse.message === "string") {
+            message = exceptionResponse.message;
+          } else if (Array.isArray(exceptionResponse.message)) {
+            message = exceptionResponse.message.join("; ");
+          }
+        }
+      }
       errorIdentifier = ErrorIds.NESTJS_SERVER_ERROR;
     } else if (typeof exception === "string") {
       // 其他字符串异常也只返回通用错误信息

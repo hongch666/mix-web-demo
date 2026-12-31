@@ -279,20 +279,75 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # 与质量门禁一致：无 GraphQL 输入/产物/生成器变更时秒级快速通过，保证 required check 恒定产出
+      - id: gate
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            run:
+              - 'spring/src/main/resources/graphql/**'
+              - 'spring/src/main/java/com/hcsy/spring/web/graphql/**'
+              - 'gozero/app/internal/graphql/**'
+              - 'gozero/app/internal/boot/graphql.go'
+              - 'gozero/app/go.mod'
+              - 'gozero/app/go.sum'
+              - 'nestjs/src/module/business/tableSettings/tableSettings.schema.ts'
+              - 'nestjs/src/module/common/graphqlGateway/supergraph.generated.ts'
+              - 'nestjs/package.json'
+              - 'nestjs/package-lock.json'
+              - 'fastapi/app/internal/graphql/**'
+              - 'fastapi/app/core/middleware/graphqlCorsMiddleware.py'
+              - 'fastapi/pyproject.toml'
+              - 'fastapi/uv.lock'
+              - 'gateway/swagger-ui/graphql-*'
+              - 'scripts/codegen/gen-graphql.sh'
+              - 'scripts/codegen/gen-graphql-supergraph.mjs'
+              - 'scripts/codegen/graphql-operations.json'
+              - '.github/workflows/ci.yml'
+      - name: 变更判定
+        id: run-gate
+        env:
+          CHANGED: ${{ steps.gate.outputs.run }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+          MANUAL: ${{ inputs.services }}
+        run: |
+          if [ -z "${MANUAL:-}" ] && [ "$GATE_OUTCOME" != "success" ]; then
+            echo "::error::GraphQL 变更检测失败，不能按快速通过处理"
+            exit 1
+          fi
+          if [ "$CHANGED" = "true" ] || [ -n "${MANUAL:-}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::无 GraphQL 契约或生成物变更，本次快速通过"
+          fi
+      - if: steps.run-gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - uses: actions/setup-go@v5
+          cache: npm
+          cache-dependency-path: nestjs/package-lock.json
+      - if: steps.run-gate.outputs.run == 'true'
+        uses: actions/setup-go@v5
         with:
           go-version-file: gozero/app/go.mod
           cache-dependency-path: gozero/app/go.sum
-      - uses: actions/setup-python@v5
+      - if: steps.run-gate.outputs.run == 'true'
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v6
-      - run: npm ci --prefix nestjs --ignore-scripts --no-audit --no-fund
-      - run: uv sync --project fastapi --frozen --no-dev
+      - if: steps.run-gate.outputs.run == 'true'
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: fastapi/uv.lock
+      - if: steps.run-gate.outputs.run == 'true'
+        run: npm ci --prefix nestjs --ignore-scripts --no-audit --no-fund
+      - if: steps.run-gate.outputs.run == 'true'
+        run: uv sync --project fastapi --frozen --no-dev
       - name: 检查子图与联邦生成物
+        if: steps.run-gate.outputs.run == 'true'
         run: |
           bash scripts/codegen/gen-graphql.sh
           node scripts/codegen/gen-graphql-supergraph.mjs
@@ -305,10 +360,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # 文档校验与 proto 生成均只读工作树文件，不依赖 git 历史，浅检出即可
       - uses: actions/checkout@v4
-        with:
-          # 检出完整历史，供文档/变更检测步骤使用
-          fetch-depth: 0
 
       # 文档产物或网关黑名单单独变更时也要全量检测：网关黑名单会注入各服务 403 响应说明
       - id: artifacts
@@ -457,57 +510,126 @@ jobs:
         run: ./mix client-contracts
 
       # ---------- gRPC proto 契约治理（不改变本 job 的固定 check 名称 Docs Consistency） ----------
-      - name: 安装固定版本 buf 与 Go/Python 生成环境
+      # 只有 proto 契约、生成物或生成器变更时才执行 buf/protoc 全量重生成与零 diff 校验
+      - id: proto-gate
         if: always()
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            proto:
+              - 'proto/**'
+              - 'buf.yaml'
+              - 'scripts/codegen/gen-grpc.sh'
+              - 'scripts/codegen/gen-proto.py'
+              - 'scripts/codegen/grpc_usage.py'
+              - 'spring/docs/openapi.json'
+              - 'gozero/app/docs/openapi.json'
+              - 'nestjs/docs/openapi.json'
+              - 'fastapi/docs/openapi.json'
+              - 'gozero/app/internal/rpc/**'
+              - 'fastapi/app/internal/rpc/**'
+              - 'spring/src/main/resources/grpc/**'
+              - 'nestjs/src/module/common/grpc/grpcDescriptors.ts'
+              - 'nestjs/src/module/common/grpc/grpcDescriptorModules/**'
+              - 'gateway/swagger-ui/grpc-descriptors.json'
+              - '.github/workflows/ci.yml'
+      - name: proto 变更判定
+        id: proto-run
+        if: always()
+        env:
+          CHANGED: ${{ steps.proto-gate.outputs.proto }}
+          GATE_OUTCOME: ${{ steps.proto-gate.outcome }}
+          MANUAL: ${{ inputs.services }}
+        run: |
+          if [ -z "${MANUAL:-}" ] && [ "$GATE_OUTCOME" != "success" ]; then
+            echo "::error::proto 变更检测失败，不能按快速通过处理"
+            exit 1
+          fi
+          if [ "$CHANGED" = "true" ] || [ -n "${MANUAL:-}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::无 proto 契约或生成物变更，proto 治理快速通过"
+          fi
+
+      # 固定版本工具跨 run 复用，避免每次都下载 buf/protoc、pip 与 go install
+      # 全部落在 runner 用户可写的 ~/.cache 下，避免 /usr/local/bin 的缓存恢复权限问题
+      - name: 缓存 proto 生成工具
+        if: always() && steps.proto-run.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/mix-proto-tools
+            ~/.cache/mix-grpc-tools
+          key: mix-proto-tools-${{ runner.os }}-buf1.76.0-protoc4.33.2-go1.36.11-grpc1.5.1-grpcio1.78.0-protobuf6.33.5
+
+      - name: 安装固定版本 buf
+        if: always() && steps.proto-run.outputs.run == 'true'
         env:
           BUF_VERSION: "1.76.0"
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 \
-            "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64" \
-            -o /tmp/buf
-          sudo install -m 0755 /tmp/buf /usr/local/bin/buf
-          rm -f /tmp/buf
-          buf --version
+          TOOLS="$HOME/.cache/mix-proto-tools"
+          mkdir -p "$TOOLS/bin"
+          if [ ! -x "$TOOLS/bin/buf" ] || [ "$("$TOOLS/bin/buf" --version 2>/dev/null)" != "$BUF_VERSION" ]; then
+            curl -fsSL --retry 3 \
+              "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64" \
+              -o "$TOOLS/bin/buf"
+            chmod +x "$TOOLS/bin/buf"
+          fi
+          echo "$TOOLS/bin" >> "$GITHUB_PATH"
+          "$TOOLS/bin/buf" --version
 
       - uses: actions/setup-go@v5
-        if: always()
+        if: always() && steps.proto-run.outputs.run == 'true'
         with:
           go-version-file: gozero/app/go.mod
           cache: true
           cache-dependency-path: gozero/app/go.sum
 
       - uses: actions/setup-python@v5
-        if: always()
+        if: always() && steps.proto-run.outputs.run == 'true'
         with:
           python-version: "3.12"
 
       - name: 校验 proto 契约 buf lint
-        if: always()
+        if: always() && steps.proto-run.outputs.run == 'true'
         run: buf lint
 
       - uses: actions/setup-node@v4
-        if: always()
+        if: always() && steps.proto-run.outputs.run == 'true'
         with:
           node-version: "20"
+          cache: npm
+          cache-dependency-path: nestjs/package-lock.json
 
       - name: 校验 proto 与生成代码同步提交（重新生成后无 diff）
-        if: always()
+        if: always() && steps.proto-run.outputs.run == 'true'
         run: |
           set -euo pipefail
+          TOOLS="$HOME/.cache/mix-proto-tools"
           # 生成脚本末尾用仓库锁定的 Prettier 格式化 NestJS 描述符模块，先安装依赖保证 Prettier 存在
           (cd nestjs && npm ci --no-audit --no-fund --ignore-scripts)
           # 独立虚拟环境提供 grpcio-tools/protobuf，避免污染其它步骤的 python/venv
-          python3 -m venv .proto-gen-venv
-          .proto-gen-venv/bin/pip install --no-cache-dir "grpcio-tools==1.78.0" "protobuf==6.33.5"
+          if ! "$TOOLS/venv/bin/python" -c 'import grpc_tools, google.protobuf' >/dev/null 2>&1; then
+            python3 -m venv "$TOOLS/venv"
+            "$TOOLS/venv/bin/pip" install --no-cache-dir "grpcio-tools==1.78.0" "protobuf==6.33.5"
+          fi
           # 固定 protoc 4.33.2（libprotoc 33.2）与 Go 插件版本，避免 Runner 预装工具版本差异导致生成头零 diff 误报
-          mkdir -p /tmp/grpc-pinned/bin
-          curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/com/google/protobuf/protoc/4.33.2/protoc-4.33.2-linux-x86_64.exe" -o /tmp/grpc-pinned/protoc
-          chmod +x /tmp/grpc-pinned/protoc
-          GOBIN=/tmp/grpc-pinned/bin GOTOOLCHAIN=local go install "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"
-          GOBIN=/tmp/grpc-pinned/bin GOTOOLCHAIN=local go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1"
-          export PROTOC="/tmp/grpc-pinned/protoc"
-          export PATH="$PWD/.proto-gen-venv/bin:/tmp/grpc-pinned/bin:$PATH"
+          mkdir -p "$TOOLS/pinned/bin"
+          if [ ! -x "$TOOLS/pinned/protoc" ]; then
+            curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/com/google/protobuf/protoc/4.33.2/protoc-4.33.2-linux-x86_64.exe" -o "$TOOLS/pinned/protoc"
+            chmod +x "$TOOLS/pinned/protoc"
+          fi
+          if [ ! -x "$TOOLS/pinned/bin/protoc-gen-go" ]; then
+            GOBIN="$TOOLS/pinned/bin" GOTOOLCHAIN=local go install "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"
+          fi
+          if [ ! -x "$TOOLS/pinned/bin/protoc-gen-go-grpc" ]; then
+            GOBIN="$TOOLS/pinned/bin" GOTOOLCHAIN=local go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1"
+          fi
+          export PROTOC="$TOOLS/pinned/protoc"
+          export PATH="$TOOLS/venv/bin:$TOOLS/pinned/bin:$PATH"
           hash -r
           bash scripts/codegen/gen-grpc.sh
           echo "buf lint（生成脚本内复检）完成"

@@ -1,5 +1,7 @@
 anyio>=4.0.0
 fastapi==0.116.1
+strawberry-graphql[fastapi]==0.287.2
+graphql-core>=3.2,<3.3
 uvicorn==0.35.0
 pydantic==2.11.9
 pytest>=8.0.0

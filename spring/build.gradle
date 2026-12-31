@@ -4,6 +4,8 @@ plugins {
     id 'io.spring.dependency-management' version '1.1.4'
     // 备用构建的代码格式化插件，与 Maven 侧使用同一套格式化规则
     id 'com.diffplug.spotless' version '6.25.0'
+    // 覆盖率统计，与 Maven 侧 jacoco-maven-plugin 0.8.12 对齐
+    id 'jacoco'
 }
 
 group = 'com.hcsy'
@@ -38,6 +40,9 @@ dependencyManagement {
 dependencies {
     // Spring Boot Starters
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
+    implementation 'org.springframework.boot:spring-boot-starter-graphql'
+    implementation 'com.apollographql.federation:federation-graphql-java-support:5.3.0'
+    implementation 'com.graphql-java:graphql-java-extended-scalars:22.0'
     compileOnly 'org.springframework.boot:spring-boot-configuration-processor'
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -100,11 +105,31 @@ dependencies {
     // Test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'io.projectreactor:reactor-test'
+    testImplementation 'io.opentelemetry:opentelemetry-sdk:1.65.0'
+    testImplementation 'io.opentelemetry:opentelemetry-sdk-testing:1.65.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+    finalizedBy tasks.named('jacocoTestReport')
+}
+
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true
+        html.required = true
+    }
+    classDirectories.setFrom(files(classDirectories.files.collect { dir ->
+        fileTree(dir) {
+            exclude 'com/hcsy/spring/entity/**', 'com/hcsy/spring/common/constants/**', 'com/hcsy/spring/Main.class'
+        }
+    }))
 }
 
 // 代码规范校验：gradle spotlessApply 格式化，gradle spotlessCheck 校验

@@ -44,6 +44,9 @@ services:
     image: prom/alertmanager:v0.31.0
     user: "0:0"
     restart: unless-stopped
+    # 邮件模板用 .StartsAt.Local 输出东八区时间，容器时区需与之一致
+    environment:
+      TZ: Asia/Shanghai
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |

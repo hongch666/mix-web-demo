@@ -26,6 +26,7 @@ app/internal/agents     LangChain Agent 与工具
 
 ### 硬性约定
 
+- **依赖双清单必须同步**：本地 dev/测试走 `pyproject.toml` + `uv.lock`（`uv sync`），Docker builder 只装 `requirements.txt`（`pip install -r requirements.txt`）。新增依赖时两处都要加，否则本地 `pytest` 全绿而镜像启动直接 `ModuleNotFoundError`、健康检查永远不通过并触发整条部署回滚（2026-12 新增 GraphQL 联邦子图时只在 `pyproject.toml` 加了 `strawberry-graphql[fastapi]` 与 `graphql-core`，漏改 `requirements.txt`，导致 `mix-fastapi:a8627cb` 上线 unhealthy）。CI 的 `quality/fastapi` 用 `.venv` 跑单测，不会覆盖镜像的依赖清单，不能靠它兜底；改完依赖后本地用 `docker build fastapi` 或 `pip install -r requirements.txt` 复核一次 `python -c 'import main'`
 - 依赖注入分三层，各有固定登记处：
   - 定义层 `internal/{clients,crud,cache}/` 各文件底部：类 + 构造 + `@lru_cache` 工厂三位一体
   - 注册层 `app/dependencies/` 包（`database.py`、`mappers.py`、`caches.py`、`clients.py`、`services.py`、`tools.py`、`llm.py`）：集中定义 `Annotated` 别名（`DbSession`、`XxxServiceDep`、`XxxToolDep`），由包 `__init__.py` 统一导出

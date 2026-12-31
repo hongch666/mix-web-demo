@@ -5,6 +5,12 @@ import {
 import { getConnectionToken } from "@nestjs/mongoose";
 import { Test } from "@nestjs/testing";
 import { getDataSourceToken } from "@nestjs/typeorm";
+import { FastifyAdapter } from "@nestjs/platform-fastify";
+import { GraphqlGatewayService } from "src/module/common/graphqlGateway";
+import { OssService } from "src/module/integration/oss";
+import { DatabaseService } from "src/module/common/database";
+import { GrpcServerService } from "src/module/common/grpc";
+import { NacosService } from "src/module/common/nacos";
 
 // uuid@14 为 ESM-only 包，jest-runtime 的 CJS require 无法加载（生产 Node 20.19+ 与 Bun 均支持），冒烟测试只关心 DI 图解析，与 uuid 的真实实现无关，这里按单测规范在工厂中提供被用到的成员
 jest.mock("uuid", () => ({ v4: () => "mocked-uuid" }));
@@ -66,6 +72,10 @@ const internalTokenUtilStub = {
   validateInternalToken: (): unknown => ({ userId: -1 }),
 };
 
+const nacosServiceStub = {
+  getServiceInstances: async (): Promise<never[]> => [],
+};
+
 /**
  * AppModule 冒烟测试
  *
@@ -89,6 +99,8 @@ describe("AppModule 冒烟测试", () => {
       .useValue(amqpConnectionStub)
       .overrideProvider(InternalTokenUtil)
       .useValue(internalTokenUtilStub)
+      .overrideProvider(NacosService)
+      .useValue(nacosServiceStub)
       .compile();
 
     try {
@@ -99,4 +111,55 @@ describe("AppModule 冒烟测试", () => {
       await moduleRef.close();
     }
   });
+
+  it("Nest 初始化后仍应注册 GraphQL 网关路由", async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(getDataSourceToken())
+      .useValue(noop)
+      .overrideProvider(getConnectionToken())
+      .useValue(mongooseConnectionStub)
+      .overrideProvider(RedisKeys.REDIS_CLIENT)
+      .useValue(null)
+      .overrideProvider(AmqpConnectionManager)
+      .useValue(amqpConnectionManagerStub)
+      .overrideProvider(AmqpConnection)
+      .useValue(amqpConnectionStub)
+      .overrideProvider(InternalTokenUtil)
+      .useValue(internalTokenUtilStub)
+      .overrideProvider(NacosService)
+      .useValue(nacosServiceStub)
+      .overrideProvider(OssService)
+      .useValue({ onModuleInit: async () => undefined })
+      .overrideProvider(DatabaseService)
+      .useValue({ onApplicationBootstrap: async () => undefined })
+      .overrideProvider(GrpcServerService)
+      .useValue({ onApplicationBootstrap: async () => undefined })
+      .compile();
+    const adapter = new FastifyAdapter();
+    const app = moduleRef.createNestApplication(adapter, { logger: false });
+    const fastify = app.getHttpAdapter().getInstance();
+    await app.get(GraphqlGatewayService).register(fastify);
+    try {
+      await app.init();
+      const response = await fastify.inject({
+        method: "POST",
+        url: "/graphql",
+        headers: { "x-user-id": "42" },
+        payload: {
+          operationName: "Unregistered",
+          query: "query Unregistered { unknown }",
+        },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        errors: [{ extensions: { httpStatus: 400 } }],
+      });
+      expect(response.body).not.toContain("Cannot POST /graphql");
+    } finally {
+      await app.close();
+      await moduleRef.close();
+    }
+  }, 20_000);
 });

@@ -19,7 +19,7 @@
       {{ if .CommonLabels.target_service }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">被调服务</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .CommonLabels.target_service }}</td></tr>{{ end }}
       {{ if .CommonLabels.instance }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">实例 / 探测目标</td><td style="padding:6px 10px;border:1px solid #e5e6eb;word-break:break-all">{{ .CommonLabels.instance }}</td></tr>{{ end }}
       <tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">规则名</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .CommonLabels.alertname }}</td></tr>
-      {{ with index .Alerts 0 }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">首次触发（UTC）</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .StartsAt }}</td></tr>{{ end }}
+      {{ with index .Alerts 0 }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">首次触发（东八区）</td><td style="padding:6px 10px;border:1px solid #e5e6eb">{{ .StartsAt.Local.Format "2006-01-02 15:04:05 (UTC+8)" }}</td></tr>{{ end }}
       {{ if .ExternalURL }}<tr><td style="padding:6px 10px;color:#646a73;background:#f7f8fa;border:1px solid #e5e6eb">告警平台</td><td style="padding:6px 10px;border:1px solid #e5e6eb"><a href="{{ .ExternalURL }}">{{ .ExternalURL }}</a></td></tr>{{ end }}
     </table>
     <h3 style="margin:0 0 6px;font-size:15px">处置建议</h3>
@@ -28,7 +28,7 @@
     {{ range .Alerts }}<div style="margin-bottom:10px;padding:10px 12px;border:1px solid #e5e6eb;border-radius:4px">
       <div><strong>{{ if eq .Status "firing" }}触发中{{ else }}已恢复{{ end }}</strong>：{{ if .Annotations.summary }}{{ .Annotations.summary }}{{ else }}{{ .Labels.alertname }}{{ end }}</div>
       {{ if .Labels.instance }}<div>实例：{{ .Labels.instance }}</div>{{ end }}
-      <div>开始时间（UTC）：{{ .StartsAt }}{{ if eq .Status "resolved" }}，恢复时间（UTC）：{{ .EndsAt }}{{ end }}</div>
+      <div>开始时间（东八区）：{{ .StartsAt.Local.Format "2006-01-02 15:04:05 (UTC+8)" }}{{ if eq .Status "resolved" }}，恢复时间（东八区）：{{ .EndsAt.Local.Format "2006-01-02 15:04:05 (UTC+8)" }}{{ end }}</div>
       {{ if .GeneratorURL }}<div><a href="{{ .GeneratorURL }}">查看 Prometheus 规则</a></div>{{ end }}
     </div>{{ end }}
     <p style="margin:16px 0 0;color:#8f959e;font-size:12px">本邮件由 Alertmanager 自动发送，恢复通知会自动跟进；可到 Grafana 通过 trace_id 联查日志与链路</p>
