@@ -33,6 +33,7 @@ common/constants|utils  常量与工具（RedisUtil、JwtUtil、UserContext）
 ### 硬性约定
 
 - **Java 类型统一导入**：生产和测试源码使用文件顶部的 `import` 引入类型，代码中使用短类名。同包类型与 `java.lang` 类型直接使用短类名。注解、泛型、类字面量和静态成员引用同样适用。`./mix lint spring` 检查全限定类型名并报告文件与行号
+- **Maven 与 Gradle 双构建清单必须同步**：`pom.xml` 是 CI 与 Docker 实际使用的构建文件，`build.gradle` 是 `./mix dev --java-build gradle` 的备用构建文件，两者都要声明相同的运行期/测试依赖、BOM 版本、Spotless 规则与 JaCoCo 排除项（当前 JaCoCo 版本 0.8.12）。新增依赖（含 `testImplementation` 与 `@Test` 用到的 SDK）时两处都要加，否则 CI/Docker 全绿而 Gradle 启动或测试直接 `ClassNotFoundException` / 编译失败（2026-12 新增 GraphQL 联邦子图时只改了 `pom.xml`，漏了 `build.gradle` 的 `spring-boot-starter-graphql`、`federation-graphql-java-support`、`graphql-java-extended-scalars`，与 FastAPI `pyproject.toml`/`requirements.txt` 漂移属同一类问题）
 
 - **控制器返回类型禁止匿名 Map**：一律用 `entity/vo/` 下的 VO 并给字段加 `@Schema`，`./mix lint spring` 会检查（`scripts/quality/controller-vo.py`）。把原先的 `Map<String, Object>` 换成 VO 时，类上必须加 `@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)` 保持 `user_id`、`create_time` 这类下划线字段名，否则 FastAPI/GoZero 按原字段名解析会取不到值；只有运行时结构不固定（动态列、动态键）时才允许 Map，并在方法或其注解上方写 `// vo-exempt: 原因`，整类场景写 `// vo-exempt-class: 原因`
 - **依赖方向**：`web` 调用 `application/service`，应用服务使用 `infra` 的客户端与 Repository；`application/task` 调用业务服务，`web/sync` 的切面调用同步服务。`common` 不依赖 `web` 或 `application`；`entity/assembler` 现有实现依赖 `infra/repository`，新增跨层组件前先确认依赖方向
