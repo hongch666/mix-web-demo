@@ -21,6 +21,7 @@ test("interpolates only configured variables and derives both endpoint modes", (
   assert.equal(endpoint(base, "", "dev"), "https://example.com/api/graphql");
   assert.equal(endpoint(base, "spring", "compose"), "https://example.com/api/internal-proxy/spring/_graphql");
   assert.equal(endpoint(base, "fastapi", "dev"), "http://localhost:8084/_graphql");
+  assert.equal(endpoint((path) => "https://example.com" + path, "", "compose"), "https://example.com/graphql");
   assert.equal(interpolate('{"id":"{{userId}}"}', () => "43"), '{"id":"43"}');
   assert.throws(() => interpolate("{{missing}}", () => undefined), /missing/);
 });

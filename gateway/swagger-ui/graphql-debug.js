@@ -192,6 +192,7 @@
         const service = scope.value;
         const mode = options.mode();
         const url = endpoint(options.base, service, mode);
+        copy.title = url;
         const headers = { "Content-Type": "application/json" };
         const safeHeaders = { ...headers };
         if (!service || mode !== "dev") {
