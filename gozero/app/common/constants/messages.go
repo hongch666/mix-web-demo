@@ -692,3 +692,20 @@ const (
 	// gRPC 服务端请求耗时指标的说明文案
 	METRIC_HELP_GRPC_SERVER_DURATION = "gRPC 服务端请求耗时"
 )
+
+// ===== GraphQL =====
+
+const (
+	// 搜索历史实体键与登录用户不匹配时返回
+	GRAPHQL_SEARCH_HISTORY_FORBIDDEN = "无权查看其他用户的搜索历史"
+	// 未读计数请求包含其他用户身份时返回
+	GRAPHQL_NOTIFICATION_FORBIDDEN = "无权查看其他用户的通知"
+	// 子图请求参数校验失败时返回
+	GRAPHQL_ARGUMENTS_INVALID = "GraphQL 查询参数无效"
+	// 记录子图字段路径和执行异常的日志模板
+	GRAPHQL_FIELD_EXECUTION_FAILED = "GraphQL 字段执行失败 %v: %v"
+	// 子图执行失败时向调用方返回的脱敏文案
+	GRAPHQL_SERVICE_BUSY = "服务繁忙，请稍后再试"
+	// 无法从请求上下文解析已登录用户时返回
+	GRAPHQL_LOGIN_REQUIRED = "用户未登录"
+)

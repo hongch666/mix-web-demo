@@ -43,6 +43,9 @@ func CreateServer(c config.Config, ctx *svc.ServiceContext) *rest.Server {
 
 	// 注册所有业务处理器
 	handler.RegisterHandlers(server, ctx)
+	if c.Graphql.Enabled {
+		registerGraphqlRoute(server, c, ctx)
+	}
 
 	// 按开关注册定时任务调度器，生命周期随 ServiceContext 管理
 	registerTaskScheduler(c, ctx)

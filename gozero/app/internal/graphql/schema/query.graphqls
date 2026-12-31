@@ -1,0 +1,46 @@
+extend schema @link(
+  url: "https://specs.apollo.dev/federation/v2.3",
+  import: ["@key", "@shareable", "@inaccessible"]
+)
+
+scalar Long
+
+type Query {
+  notifications(beforeSeq: ID, limit: Int! = 20): NotificationPage
+  notificationUnreadCount(userId: ID): Long
+  searchContext: SearchContext! @shareable
+}
+
+type SearchContext @key(fields: "userId") {
+  userId: ID! @inaccessible
+  searchHistory: [String!]
+}
+
+type NotificationPage {
+  items: [Notification!]!
+  hasMore: Boolean!
+  nextBeforeSeq: ID
+  unreadCount: Long!
+}
+
+type Notification {
+  id: ID!
+  seq: ID!
+  type: String!
+  articleId: ID
+  title: String!
+  authorId: ID
+  authorName: String!
+  publishedAt: String!
+  senderId: ID
+  senderName: String!
+  sender: User
+  messageId: ID
+  content: String!
+  isRead: Boolean!
+  createdAt: String!
+}
+
+type User @key(fields: "id", resolvable: false) {
+  id: ID!
+}
