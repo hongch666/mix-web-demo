@@ -26,6 +26,16 @@ describe("AllExceptionsFilter异常过滤器", () => {
     expect(response.send).toHaveBeenCalled();
   });
 
+  it("透传 GraphQL 上下文异常交由 GraphQL 错误格式化处理", () => {
+    const error = new Error("resolver failed");
+    const host = { getType: () => "graphql" } as unknown as ArgumentsHost;
+    const logger = { error: jest.fn() };
+    expect(() =>
+      new AllExceptionsFilter(logger as never).catch(error, host),
+    ).toThrow(error);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
   it("保留框架 404 的真实路由错误并隐藏 500 的内部详情", () => {
     const response = { status: jest.fn().mockReturnThis(), send: jest.fn() };
     const host = {
