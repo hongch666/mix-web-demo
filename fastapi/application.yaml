@@ -119,6 +119,10 @@ internal_token:
   secret: ${INTERNAL_TOKEN_SECRET:}
   expiration: ${INTERNAL_TOKEN_EXPIRATION:60000} # 令牌有效期（毫秒）
 
+# GraphQL 配置
+graphql:
+  enabled: ${GRAPHQL_ENABLED:true} # 是否启用内部子图
+
 # gRPC 内部服务配置
 grpc:
   server:

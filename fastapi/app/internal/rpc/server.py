@@ -378,7 +378,7 @@ def _default_access_log() -> bool:
         return _as_bool(cfg.get("access_log", True), True)
     except Exception as exc:
         Logger.warning(
-            f"[gRPC] server 配置 access_log 读取异常，采用默认值 True: {type(exc).__name__}"
+            f"{Messages.GRPC_SERVER_ACCESS_LOG_INVALID_PREFIX}{type(exc).__name__}"
         )
         return True
 
@@ -470,7 +470,7 @@ async def start_grpc_server(
     bound_port = server.add_insecure_port(f"0.0.0.0:{port}")
     if bound_port == 0:
         await server.stop(grace=0)
-        raise RuntimeError(f"gRPC 端口绑定失败: {port}")
+        raise RuntimeError(f"{Messages.GRPC_BIND_FAILED_PREFIX}{port}")
     await server.start()
     Logger.info(f"[gRPC] server started service=fastapi listen=0.0.0.0:{bound_port}")
     return server

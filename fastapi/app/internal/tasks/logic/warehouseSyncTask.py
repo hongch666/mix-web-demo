@@ -64,10 +64,10 @@ def _parse_watermark(value: Optional[str]) -> datetime:
     try:
         return datetime.fromisoformat(text.replace("Z", "+00:00")).replace(tzinfo=None)
     except ValueError as exc:
-        Logger.error(
-            f"[warehouse] 非法时间格式，拒绝写入 1970 脏数据: value={text[:100]!r}"
-        )
-        raise ValueError(f"非法时间格式: {text[:100]!r}") from exc
+        Logger.error(f"{Messages.WAREHOUSE_INVALID_DATE_WARNING_PREFIX}{text[:100]!r}")
+        raise ValueError(
+            f"{Messages.WAREHOUSE_DATETIME_INVALID_PREFIX}{text[:100]!r}"
+        ) from exc
 
 
 def _format_watermark(value: datetime) -> str:

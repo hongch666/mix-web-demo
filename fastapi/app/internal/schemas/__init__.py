@@ -47,9 +47,12 @@ from .syncEventDTO import SyncEventMessage
 from .userDTO import (
     ActionTrendResponse,
     ArticleViewDistributionResponse,
+    ArticleViewItem,
     AuthorFollowStatisticsResponse,
+    AuthorFollowWeek,
     UserFollowerResponse,
     UserProfileResponse,
+    UserTimelineItem,
 )
 from .vectorSearchDTO import (
     VectorMatchedChunkDTO,
@@ -86,6 +89,9 @@ __all__: list[str] = [
     "AiUserProfile",
     "AiUserUpdate",
     "AiChatModelMetadata",
+    "ArticleViewItem",
+    "AuthorFollowWeek",
+    "UserTimelineItem",
     "AiChatRequest",
     "AiChatResponse",
     "AiChatResponseData",
