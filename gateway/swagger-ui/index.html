@@ -3063,6 +3063,7 @@
         <button type="button" data-mode="internal">内部接口</button>
         <button type="button" data-mode="schema">数据模型</button>
         <button type="button" data-mode="grpc">gRPC 调试</button>
+        <button type="button" data-mode="graphql">GraphQL 调试</button>
         <button type="button" data-mode="realtime">长连接调试</button>
       </div>
       <div class="nav-actions">
@@ -3238,6 +3239,36 @@
       <div class="main-content">
         <div id="swagger-ui"></div>
         <div id="schema-models" class="schema-models" hidden></div>
+        <div id="graphql-debug" class="grpc-debug" hidden>
+          <div class="grpc-debug-toolbar">
+            <label>查询范围
+              <select id="graphqlScope">
+                <option value="">对外聚合</option>
+                <option value="spring">Spring</option>
+                <option value="gozero">GoZero</option>
+                <option value="nestjs">NestJS</option>
+                <option value="fastapi">FastAPI</option>
+              </select>
+            </label>
+            <label>操作 <select id="graphqlOperations"></select></label>
+            <button type="button" id="graphqlSend">发送</button>
+            <button type="button" id="graphqlCopy">复制 cURL</button>
+            <select id="graphqlHistory" aria-label="请求历史"><option value="">请求历史</option></select>
+          </div>
+          <div class="grpc-debug-body">
+            <div class="grpc-debug-pane">
+              <label for="graphqlQuery">Query</label>
+              <textarea id="graphqlQuery" spellcheck="false" rows="14"></textarea>
+              <label for="graphqlVariables">Variables</label>
+              <textarea id="graphqlVariables" spellcheck="false" rows="7"></textarea>
+              <div id="graphqlFields" class="grpc-debug-fields"></div>
+            </div>
+            <div class="grpc-debug-pane">
+              <div class="grpc-debug-pane-title">响应</div>
+              <pre id="graphqlResult" class="grpc-debug-response" aria-live="polite"></pre>
+            </div>
+          </div>
+        </div>
         <div id="grpc-debug" class="grpc-debug" hidden>
           <div class="grpc-debug-header">
             <div class="grpc-debug-title">gRPC 调试</div>
@@ -3390,6 +3421,7 @@
     <script src="/swagger-ui/env-store.js?v=20261226b" charset="UTF-8"></script>
     <script src="/swagger-ui/protobuf.min.js?v=20261226" charset="UTF-8"></script>
     <script src="/swagger-ui/grpc-debug.js?v=20261226c" charset="UTF-8"></script>
+    <script src="/swagger-ui/graphql-debug.js?v=20261231" charset="UTF-8"></script>
     <script src="/swagger-ui/marked.min.js?v=20261226" charset="UTF-8"></script>
     <script src="/swagger-ui/realtime-debug.js?v=20261226c" charset="UTF-8"></script>
     <script src="/swagger-ui/schema-models.js?v=20261227" charset="UTF-8"></script>
@@ -3428,6 +3460,8 @@
         var tabs = document.querySelectorAll(".tab");
         var container = document.getElementById("swagger-ui");
         var grpcDebugPanel = document.getElementById("grpc-debug");
+        var graphqlDebugPanel = document.getElementById("graphql-debug");
+        var graphqlInternal = false;
         var realtimeDebugPanel = document.getElementById("realtime-debug");
         var schemaModelsPanel = document.getElementById("schema-models");
         var sidebarTitleEl = document.getElementById("sidebarTitle");
@@ -3998,7 +4032,7 @@
                 ? "当前网关为 dev 模式：内部接口直连 localhost 端口（服务运行在宿主机）"
                 : "当前网关为 compose 模式：内部接口经 /internal-proxy 网关代理转发（不暴露业务端口）";
           }
-          var internal = currentMode === "internal";
+          var internal = currentMode === "internal" || (currentMode === "graphql" && graphqlInternal);
           var showGatewayToken = !internal || gatewayMode === "compose";
           if (gatewayTokenArea) {
             gatewayTokenArea.hidden = !showGatewayToken;
@@ -4110,6 +4144,8 @@
         // 切换主视图：外部/内部接口显示 Swagger UI，数据模型、gRPC 与长连接显示各自面板
         function setPanelMode(mode) {
           var showGrpc = mode === "grpc";
+          var showGraphql = mode === "graphql";
+          graphqlDebugPanel.hidden = !showGraphql;
           var showRealtime = mode === "realtime";
           var showSchema = mode === "schema";
           if (grpcDebugPanel) {
@@ -4121,14 +4157,14 @@
           if (schemaModelsPanel) {
             schemaModelsPanel.hidden = !showSchema;
           }
-          container.style.display = showGrpc || showRealtime || showSchema ? "none" : "";
-          if (showGrpc || showRealtime || showSchema) {
+          container.style.display = showGrpc || showGraphql || showRealtime || showSchema ? "none" : "";
+          if (showGrpc || showGraphql || showRealtime || showSchema) {
             if (scrollTimer) {
               clearInterval(scrollTimer);
               scrollTimer = null;
             }
           }
-          if (showGrpc || showRealtime) {
+          if (showGrpc || showGraphql || showRealtime) {
             sidebar.classList.remove("visible");
             closeDrawer();
             document.body.classList.remove("has-sidebar");
@@ -4149,6 +4185,18 @@
                 item.classList.toggle("active", item === btn);
               });
               updateModeUi();
+              if (mode === "graphql") {
+                setPanelMode("graphql");
+                window.MixGraphqlDebug.init({
+                  base: function (path) { return env ? env.gatewayUrl(path) : window.location.origin + path; },
+                  mode: function () { return gatewayMode; },
+                  gatewayToken: function () { return (env ? env.get("devToken") : currentToken) || ""; },
+                  internalToken: function () { return (env && env.get("graphqlInternalToken")) || currentInternalToken || ""; },
+                  variable: function (key) { return env && env.get(key); },
+                  onScope: function (internal) { graphqlInternal = internal; updateModeUi(); },
+                });
+                return;
+              }
               if (mode === "schema") {
                 setPanelMode("schema");
                 loadModelsForActiveTab();
