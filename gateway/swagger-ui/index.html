@@ -4188,7 +4188,7 @@
               if (mode === "graphql") {
                 setPanelMode("graphql");
                 window.MixGraphqlDebug.init({
-                  base: function (path) { return env ? env.gatewayUrl(path) : window.location.origin + path; },
+                  base: function (path) { return externalServersBase() + path; },
                   mode: function () { return gatewayMode; },
                   gatewayToken: function () { return (env ? env.get("devToken") : currentToken) || ""; },
                   internalToken: function () { return (env && env.get("graphqlInternalToken")) || currentInternalToken || ""; },
