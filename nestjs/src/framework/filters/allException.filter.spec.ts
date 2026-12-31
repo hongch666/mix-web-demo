@@ -1,4 +1,8 @@
-import { ArgumentsHost } from "@nestjs/common";
+import {
+  ArgumentsHost,
+  HttpException,
+  NotFoundException,
+} from "@nestjs/common";
 import { BusinessException } from "src/common/exceptions";
 import { AllExceptionsFilter } from "./allException.filter";
 
@@ -20,5 +24,39 @@ describe("AllExceptionsFilter异常过滤器", () => {
     );
     expect(response.status).toHaveBeenCalledWith(422);
     expect(response.send).toHaveBeenCalled();
+  });
+
+  it("保留框架 404 的真实路由错误并隐藏 500 的内部详情", () => {
+    const response = { status: jest.fn().mockReturnThis(), send: jest.fn() };
+    const host = {
+      getType: () => "http",
+      switchToHttp: () => ({
+        getResponse: () => response,
+        getRequest: () => ({ method: "POST", url: "/graphql" }),
+      }),
+    } as unknown as ArgumentsHost;
+    const logger = { error: jest.fn() };
+    new AllExceptionsFilter(logger as never).catch(
+      new NotFoundException("Cannot POST /graphql"),
+      host,
+    );
+    expect(response.status).toHaveBeenCalledWith(404);
+    expect(response.send).toHaveBeenCalledWith({
+      code: 404,
+      msg: "Cannot POST /graphql",
+      data: null,
+    });
+
+    response.status.mockClear();
+    response.send.mockClear();
+    new AllExceptionsFilter(logger as never).catch(
+      new HttpException("database connection string", 500),
+      host,
+    );
+    expect(response.send).toHaveBeenCalledWith({
+      code: 500,
+      msg: "NestJS服务器错误",
+      data: null,
+    });
   });
 });
