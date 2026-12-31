@@ -11,8 +11,13 @@ ARG HTTPS_PROXY
 WORKDIR /app
 
 # 依赖装在独立虚拟环境里，便于整体复制到运行阶段，避免把构建缓存与工具链带进正式镜像
-ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
-    PIP_TRUSTED_HOST=mirrors.aliyun.com
+# pip 源支持构建参数覆盖：本地国内构建默认阿里云镜像，GitHub 海外 Runner 由 CI 传官方 PyPI CDN 避免跨境慢下载
+ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple
+ARG PIP_TRUSTED_HOST=mirrors.aliyun.com
+ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
+    PIP_TRUSTED_HOST=${PIP_TRUSTED_HOST} \
+    PIP_RETRIES=5 \
+    PIP_TIMEOUT=60
 
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
@@ -53,13 +58,14 @@ ENV PYTHONUNBUFFERED=1 \
     TZ=Asia/Shanghai
 
 # 词云需使用中文字体
-# 源改为 HTTPS（走代理稳定），保留代理环境变量
+# apt 源支持构建参数覆盖：本地默认阿里云镜像，GitHub 海外 Runner 由 CI 传 deb.debian.org 全球 CDN
+ARG APT_MIRROR=mirrors.aliyun.com
 RUN set -eux; \
     if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
-    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|http://|https://|g' /etc/apt/sources.list.d/debian.sources; \
+    sed -i "s|deb.debian.org|${APT_MIRROR}|g; s|http://|https://|g" /etc/apt/sources.list.d/debian.sources; \
     fi; \
     if [ -f /etc/apt/sources.list ]; then \
-    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|http://|https://|g' /etc/apt/sources.list; \
+    sed -i "s|deb.debian.org|${APT_MIRROR}|g; s|http://|https://|g" /etc/apt/sources.list; \
     fi; \
     apt-get -o Acquire::Retries=5 update; \
     apt-get -o Acquire::Retries=5 \

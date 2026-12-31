@@ -32,7 +32,7 @@ description: mix-web-demo 容器镜像与分发专项规范，覆盖镜像命名
 - 两个阶段必须使用同一基础镜像 tag（当前 `python:3.12-slim-bookworm`），否则字节码 magic number 与 ABI 不匹配；升级 Python 版本要两处同步改
 - 仍会出现在镜像中且属预期：`application.yaml`（`load_config` 按 `Path(__file__).parents[3]` 定位，`.pyc` 与 `.py` 同目录时结果一致）、`/opt/venv` 下第三方库的 `.py`、`logs/`、`static/`
 - 已知边界：`.pyc` 可被反编译（提高门槛而非绝对保护）、traceback 不再打印源码行、容器内不能开 `--reload`（热重载依赖 `.py`）
-- 改依赖或包结构后正常重建即可；`requirements.txt` 只在 builder 阶段需要，runtime 已删除，新增依赖必须与 `pyproject.toml` 同步（完整约定见 `mix-fastapi` 硬性约定）
+- 改依赖或包结构后正常重建即可；`requirements.txt` 只在 builder 阶段需要，runtime 已删除，它是从 `uv.lock` 导出的生产依赖精确锁版本清单（不含 `pytest` 等 dev 依赖）；新增或变更生产依赖改 `pyproject.toml` 后必须执行 `python script/exportRequirements.py` 同步生成，禁止手工只改一份（完整约定见 `mix-fastapi` 硬性约定）
 
 ### .dockerignore 约定（四个业务服务）
 

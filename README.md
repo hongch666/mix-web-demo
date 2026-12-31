@@ -622,24 +622,17 @@ bun install # 或者使用bun安装
 #### FastAPI 部分
 
 ```bash
-# 使用标准 venv 和 requirements.txt
-cd fastapi
-# 创建虚拟环境
-python3 -m venv venv
-# 激活虚拟环境
-source venv/bin/activate
-# 安装依赖
-pip install -r requirements.txt
-
-# 使用 uv 进行项目管理
+# 使用 uv 进行项目管理（推荐，默认同步包含 dev 开发依赖组）
 cd fastapi
 # 配置 uv 虚拟环境
 uv venv --python 3.12 # 创建虚拟环境时指定 Python
 # 激活虚拟环境
 source .venv/bin/activate
-# 同步依赖（可以使用国内镜像）
+# 同步依赖（默认包含 pytest/ruff/pyright 等 dev 组开发依赖，可以使用国内镜像）
 uv sync
 ```
+
+> 依赖清单同步：`requirements.txt` 由 `uv.lock` 导出，仅包含生产依赖的精确锁定版本（不含 pytest 等 dev 依赖），供 Docker 镜像与发布包使用。修改 `pyproject.toml` 依赖后执行 `python script/exportRequirements.py` 一键更新，不要手工修改 `requirements.txt`。
 
 > 项目使用 uv 进行依赖管理，配置文件为 `pyproject.toml`。镜像源配置在 `~/.config/uv/uv.toml`，内容如下
 
