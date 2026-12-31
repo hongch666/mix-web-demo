@@ -1,6 +1,9 @@
 import { MiddlewareConsumer, Module, RequestMethod } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { ApolloFederationDriver } from "@nestjs/apollo";
+import type { ApolloFederationDriverConfig } from "@nestjs/apollo";
+import { GraphQLModule } from "@nestjs/graphql";
 import type { MongooseModuleOptions } from "@nestjs/mongoose";
 import { MongooseModule } from "@nestjs/mongoose";
 import { ScheduleModule } from "@nestjs/schedule";
@@ -9,7 +12,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import mongoose from "mongoose";
 import { ClsModule } from "nestjs-cls";
 import type { DatabaseConfig, MongoDbConfig } from "src/common/interfaces";
-import config, { isTaskEnabled } from "src/config";
+import config, { isGraphqlEnabled, isTaskEnabled } from "src/config";
 import { AllExceptionsFilter } from "src/framework/filters";
 import {
   InternalTokenGuard,
@@ -18,7 +21,12 @@ import {
 } from "src/framework/guards";
 import { ApiLogInterceptor } from "src/framework/interceptors";
 import { BusinessModule } from "src/module/business/business.module";
+import {
+  TableSettingsModule,
+  tableSettingsTypeDefs,
+} from "src/module/business/tableSettings";
 import { CommonModule } from "src/module/common/common.module";
+import { GraphqlGatewayModule } from "src/module/common/graphqlGateway";
 import {
   LoggerModule,
   LoggerService,
@@ -28,6 +36,13 @@ import { RabbitMQModule } from "src/module/common/rabbitmq";
 import { IntegrationModule } from "src/module/integration/integration.module";
 import { SystemModule } from "src/module/system/system.module";
 import { ClsMiddleware } from "src/framework/middleware";
+import { GraphQLJSON } from "graphql-type-json";
+import {
+  formatSubgraphError,
+  authenticateSubgraph,
+  InternalTokenUtil,
+} from "src/common/utils";
+import { NacosModule } from "src/module/common/nacos";
 
 /**
  * NestJS 根模块，聚合 TypeORM、Mongoose、Redis、RabbitMQ、CLS 等基础设施配置，并注册全局过滤器、拦截器与守卫
@@ -102,6 +117,30 @@ import { ClsMiddleware } from "src/framework/middleware";
     IntegrationModule,
     SystemModule,
     BusinessModule,
+    ...(isGraphqlEnabled(config)
+      ? [
+          GraphqlGatewayModule,
+          GraphQLModule.forRootAsync<ApolloFederationDriverConfig>({
+            driver: ApolloFederationDriver,
+            imports: [NacosModule],
+            inject: [InternalTokenUtil, LoggerService],
+            useFactory: (tokens: InternalTokenUtil, logger: LoggerService) => ({
+              driver: ApolloFederationDriver,
+              path: "/_graphql",
+              include: [TableSettingsModule],
+              typeDefs: tableSettingsTypeDefs,
+              resolvers: { JSON: GraphQLJSON },
+              introspection: false,
+              playground: false,
+              allowBatchedHttpRequests: false,
+              context: async (request: import("fastify").FastifyRequest) =>
+                authenticateSubgraph(request, tokens),
+              formatError: (formatted, error) =>
+                formatSubgraphError(formatted, error, logger),
+            }),
+          }),
+        ]
+      : []),
   ],
   controllers: [],
   providers: [

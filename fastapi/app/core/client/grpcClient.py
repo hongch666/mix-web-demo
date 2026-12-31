@@ -119,7 +119,9 @@ def load_grpc_client_settings(
         ("access_log", defaults.access_log),
     ):
         if key not in client_cfg:
-            Logger.warning(f"[gRPC] client 配置缺少 {key}，采用默认值 {default}")
+            Logger.warning(
+                f"{Messages.GRPC_CLIENT_CONFIG_MISSING_PREFIX}{key}{Messages.GRPC_CONFIG_USE_DEFAULT}{default}"
+            )
     if "enabled" in client_cfg:
         enabled = _as_bool(client_cfg["enabled"], defaults.enabled)
     if "fallback_http" in client_cfg:
@@ -131,22 +133,22 @@ def load_grpc_client_settings(
     try:
         timeout_ms = float(raw_timeout)
         if timeout_ms <= 0:
-            raise ValueError("timeout 必须为正数")
+            raise ValueError(Messages.GRPC_TIMEOUT_INVALID)
     except (TypeError, ValueError):
         timeout_ms = defaults.timeout_ms
         Logger.warning(
-            f"[gRPC] client 配置 {_FALLBACK_HTTP_TIMEOUT_KEY} 解析异常，采用默认值 {timeout_ms:g}"
+            f"{Messages.GRPC_CLIENT_CONFIG_PREFIX}{_FALLBACK_HTTP_TIMEOUT_KEY}{Messages.GRPC_CONFIG_PARSE_USE_DEFAULT}{timeout_ms:g}"
         )
 
     raw_max_msg: Any = client_cfg.get("max_message_size", defaults.max_message_size)
     try:
         max_message_size = int(raw_max_msg)
         if max_message_size <= 0:
-            raise ValueError("max_message_size 必须为正数")
+            raise ValueError(Messages.GRPC_MAX_MESSAGE_SIZE_INVALID)
     except (TypeError, ValueError):
         max_message_size = defaults.max_message_size
         Logger.warning(
-            f"[gRPC] client 配置 max_message_size 解析异常，采用默认值 {max_message_size}"
+            f"{Messages.GRPC_CLIENT_CONFIG_PREFIX}max_message_size{Messages.GRPC_CONFIG_PARSE_USE_DEFAULT}{max_message_size}"
         )
 
     return GrpcClientSettings(
@@ -222,7 +224,9 @@ class GrpcChannelPool:
         try:
             await channel.close()
         except Exception as exc:
-            Logger.warning(f"[gRPC] client 关闭 Channel 异常: {type(exc).__name__}")
+            Logger.warning(
+                f"{Messages.GRPC_CLIENT_CLOSE_FAILED_PREFIX}{type(exc).__name__}"
+            )
 
     async def _evict_stale_channels(self, service_name: str, active: set[str]) -> None:
         """关闭并移除该服务上一次已知但本次刷新已不在健康目标集合中的旧 Channel"""
@@ -589,7 +593,9 @@ class GrpcInternalClient:
         filtered: str = "".join(ch for ch in raw if 32 <= ord(ch) <= 126)
         if filtered:
             return filtered
-        Logger.warning(f"[gRPC] metadata 字段 {field_label} 为非 ASCII 内容已省略")
+        Logger.warning(
+            f"{Messages.GRPC_METADATA_PREFIX}{field_label}{Messages.GRPC_METADATA_NON_ASCII_SUFFIX}"
+        )
         return None
 
     def _build_metadata(self) -> tuple[tuple[str, str], ...]:
@@ -613,7 +619,7 @@ class GrpcInternalClient:
             )
         except Exception as exc:
             Logger.error(
-                f"{Messages.INTERNAL_TOKEN_GENERATION_FAILED(exc)}，gRPC 本次不设置 internal-token 继续调用"
+                f"{Messages.INTERNAL_TOKEN_GENERATION_FAILED(exc)}{Messages.GRPC_TOKEN_FALLBACK_SUFFIX}"
             )
 
         if user_id is not None:

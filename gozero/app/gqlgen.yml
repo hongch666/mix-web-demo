@@ -1,0 +1,21 @@
+schema:
+  - internal/graphql/schema/*.graphqls
+exec:
+  filename: internal/graphql/generated.go
+model:
+  filename: internal/graphql/models.generated.go
+federation:
+  filename: internal/graphql/federation.generated.go
+  version: 2
+resolver:
+  layout: follow-schema
+  dir: internal/graphql
+  filename_template: "{name}.resolvers.go"
+models:
+  SearchContext:
+    fields:
+      searchHistory:
+        resolver: true
+  Long:
+    model:
+      - github.com/99designs/gqlgen/graphql.Int64

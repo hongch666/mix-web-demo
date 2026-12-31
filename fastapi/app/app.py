@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.core.config import load_config
 from app.core.constants import SwaggerConfig
 from app.core.errors import exception_handlers
 from app.core.middleware import middlewares
@@ -42,4 +43,9 @@ def create_app() -> FastAPI:
     for router in routers:
         app.include_router(router)
 
+    # lazy-import: 仅在创建应用时初始化 GraphQL schema
+    from app.internal.graphql import setup_graphql
+
+    if load_config("graphql").get("enabled", True):
+        setup_graphql(app)
     return app

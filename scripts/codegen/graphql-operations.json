@@ -1,0 +1,152 @@
+[
+  {
+    "operationName": "ArticleDetailQuery",
+    "query": "query ArticleDetailQuery($id: ID!) { article(id: $id) { id title content userId username tags views status createAt updateAt categoryId categoryName subCategoryId subCategoryName likeCount collectCount viewerLiked viewerCollected author { id name img signature followerCount viewerFocused } } }",
+    "variables": {
+      "id": "1"
+    }
+  },
+  {
+    "operationName": "ArticleCommentsQuery",
+    "query": "query ArticleCommentsQuery($articleId: ID!, $page: Int!, $pageSize: Int!, $sortWay: String!) { articleComments(articleId: $articleId, page: $page, pageSize: $pageSize, sortWay: $sortWay) { total page pageSize list { id content star username pic articleTitle createTime updateTime } } }",
+    "variables": {
+      "articleId": "1",
+      "page": 1,
+      "pageSize": 10,
+      "sortWay": "create_time"
+    }
+  },
+  {
+    "operationName": "ArticleAiCommentsQuery",
+    "query": "query ArticleAiCommentsQuery($articleId: ID!) { articleAiComments(articleId: $articleId) { content star aiType pic } }",
+    "variables": {
+      "articleId": "1"
+    }
+  },
+  {
+    "operationName": "AuthorSummaryQuery",
+    "query": "query AuthorSummaryQuery($userId: ID!) { userSocialSummary(userId: $userId) { id name img signature followerCount viewerFocused } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "AuthorArticlesQuery",
+    "query": "query AuthorArticlesQuery($userId: ID!, $page: Int!, $pageSize: Int!) { authorArticles(userId: $userId, page: $page, pageSize: $pageSize) { total page pageSize list { id title content tags username views status categoryName subCategoryName createAt updateAt } } }",
+    "variables": {
+      "userId": "1",
+      "page": 1,
+      "pageSize": 10
+    }
+  },
+  {
+    "operationName": "CurrentUserAvatarQuery",
+    "query": "query CurrentUserAvatarQuery { currentUserAvatar { id name img } }",
+    "variables": {}
+  },
+  {
+    "operationName": "CurrentUserSummaryQuery",
+    "query": "query CurrentUserSummaryQuery { currentUserSummary { id name img signature } }",
+    "variables": {}
+  },
+  {
+    "operationName": "SiteStatsOverviewQuery",
+    "query": "query SiteStatsOverviewQuery { siteStatsOverview { statistics { totalViews totalArticles totalUsers avgViews totalLikes averageLikes totalCollects averageCollects } top10 { id title username views tags createAt } byCategory { name value } monthly { month count } } }",
+    "variables": {}
+  },
+  {
+    "operationName": "WordCloudQuery",
+    "query": "query WordCloudQuery { wordCloudQuery }",
+    "variables": {}
+  },
+  {
+    "operationName": "UserStatsProfileQuery",
+    "query": "query UserStatsProfileQuery($userId: ID!) { userStatsProfile(userId: $userId) { userId userName totalArticles totalViewsReceived totalLikesReceived totalCollectsReceived totalFollowers totalLikesGiven totalCollectsGiven totalComments totalFocus lastActiveTime } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "NewFollowersQuery",
+    "query": "query NewFollowersQuery($userId: ID!, $period: String!) { userStatsTrends(userId: $userId) { newFollowers(period: $period) { period timeline { date month year count } } } }",
+    "variables": {
+      "userId": "1",
+      "period": "day"
+    }
+  },
+  {
+    "operationName": "ArticleViewDistributionQuery",
+    "query": "query ArticleViewDistributionQuery($userId: ID!) { userStatsTrends(userId: $userId) { articleViewDistribution { totalViews articles { articleId title views } } } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "AuthorFollowStatisticsQuery",
+    "query": "query AuthorFollowStatisticsQuery($userId: ID!) { userStatsTrends(userId: $userId) { authorFollowStatistics { totalAuthors newActiveFollows weeklyNewActiveFollows { startDate endDate count } } } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "MonthlyCommentTrendQuery",
+    "query": "query MonthlyCommentTrendQuery($userId: ID!) { userStatsTrends(userId: $userId) { monthlyCommentTrend { total dailyTrends { date count } } } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "MonthlyLikeTrendQuery",
+    "query": "query MonthlyLikeTrendQuery($userId: ID!) { userStatsTrends(userId: $userId) { monthlyLikeTrend { total dailyTrends { date count } } } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "MonthlyCollectTrendQuery",
+    "query": "query MonthlyCollectTrendQuery($userId: ID!) { userStatsTrends(userId: $userId) { monthlyCollectTrend { total dailyTrends { date count } } } }",
+    "variables": {
+      "userId": "1"
+    }
+  },
+  {
+    "operationName": "NotificationsQuery",
+    "query": "query NotificationsQuery($beforeSeq: ID, $limit: Int!) { notifications(beforeSeq: $beforeSeq, limit: $limit) { hasMore nextBeforeSeq unreadCount items { id seq type articleId title authorId authorName publishedAt senderId senderName sender { id name img } messageId content isRead createdAt } } }",
+    "variables": {
+      "beforeSeq": null,
+      "limit": 20
+    }
+  },
+  {
+    "operationName": "NotificationUnreadCountQuery",
+    "query": "query NotificationUnreadCountQuery { notificationUnreadCount }",
+    "variables": {}
+  },
+  {
+    "operationName": "ChatBootstrapQuery",
+    "query": "query ChatBootstrapQuery { chatBootstrap { models modelMetadata { serviceKey userId name img } } }",
+    "variables": {}
+  },
+  {
+    "operationName": "SearchContextQuery",
+    "query": "query SearchContextQuery { searchContext { categories { id name subCategories { id name categoryId } } searchHistory } }",
+    "variables": {}
+  },
+  {
+    "operationName": "CategoriesQuery",
+    "query": "query CategoriesQuery { searchContext { categories { id name subCategories { id name categoryId } } } }",
+    "variables": {}
+  },
+  {
+    "operationName": "SearchHistoryQuery",
+    "query": "query SearchHistoryQuery { searchContext { searchHistory } }",
+    "variables": {}
+  },
+  {
+    "operationName": "TableSettingsQuery",
+    "query": "query TableSettingsQuery($tableKey: String!) { tableSettings(tableKey: $tableKey) { id tableKey columns createAt updateAt } }",
+    "variables": {
+      "tableKey": "articles"
+    }
+  }
+]

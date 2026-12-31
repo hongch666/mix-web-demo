@@ -74,6 +74,9 @@ public interface ArticleLikeRepository extends ReactiveCrudRepository<ArticleLik
         """)
     Flux<IdCountVO> countGroupByArticleIdIn(@Param("ids") Collection<Long> articleIds);
 
+    @Query("SELECT article_id FROM likes WHERE user_id = :viewer AND article_id IN (:ids)")
+    Flux<Long> listLikedArticleIds(@Param("viewer") Long viewer, @Param("ids") Collection<Long> ids);
+
     /**
      * 按天分组统计用户在指定时间段内的点赞数量并按日期升序返回，用于点赞月度趋势统计
      */

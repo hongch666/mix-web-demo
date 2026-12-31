@@ -74,6 +74,9 @@ public interface ArticleCollectRepository extends ReactiveCrudRepository<Article
         """)
     Flux<IdCountVO> countGroupByArticleIdIn(@Param("ids") Collection<Long> articleIds);
 
+    @Query("SELECT article_id FROM collects WHERE user_id = :viewer AND article_id IN (:ids)")
+    Flux<Long> listCollectedArticleIds(@Param("viewer") Long viewer, @Param("ids") Collection<Long> ids);
+
     /**
      * 按天分组统计用户在指定时间段内的收藏数量并按日期升序返回，用于收藏月度趋势统计
      */

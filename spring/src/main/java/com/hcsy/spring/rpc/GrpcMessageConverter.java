@@ -3,6 +3,8 @@ package com.hcsy.spring.rpc;
 import java.util.List;
 import java.util.Map;
 
+import com.hcsy.spring.common.constants.Messages;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -269,7 +271,8 @@ public final class GrpcMessageConverter {
             case BOOLEAN -> node.isBoolean() ? node.booleanValue() : Boolean.parseBoolean(node.asText().trim());
             case STRING -> node.isTextual() ? node.textValue() : node.asText();
             case ENUM -> enumFromJson(field, node);
-            default -> throw new IllegalArgumentException("不支持的字段类型: " + field.getFullName());
+            default ->
+                throw new IllegalArgumentException(Messages.GRPC_FIELD_TYPE_UNSUPPORTED_PREFIX + field.getFullName());
         };
     }
 
@@ -284,7 +287,8 @@ public final class GrpcMessageConverter {
         if (value != null) {
             return value;
         }
-        throw new IllegalArgumentException("未知枚举值: " + node.asText() + " for " + field.getFullName());
+        throw new IllegalArgumentException(
+            Messages.GRPC_ENUM_VALUE_UNKNOWN_PREFIX + node.asText() + " for " + field.getFullName());
     }
 
     private static JsonNode findFieldNode(JsonNode node, Descriptors.FieldDescriptor field) {

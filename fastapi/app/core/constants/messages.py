@@ -3269,3 +3269,117 @@ class Messages:
 
     AI_HISTORY_REQUIRED_ID_MISSING: str = "AI历史记录缺少主键或用户 ID"
     """序列化 AI 历史记录时缺少必需主键或用户 ID 的错误消息"""
+
+    # ===== GraphQL =====
+
+    GRAPHQL_ARGUMENTS_INVALID: str = "GraphQL 查询参数无效"
+    """子图请求参数校验失败时返回"""
+
+    GRAPHQL_SERVICE_BUSY: str = "服务繁忙，请稍后再试"
+    """子图执行失败时向调用方返回的脱敏文案"""
+
+    GRAPHQL_FIELD_EXECUTION_FAILED_PREFIX: str = "GraphQL 字段执行失败 "
+    """子图执行异常日志中字段路径之前的前缀"""
+
+    # ===== 模型与 MCP =====
+
+    AI_MODEL_NOT_CONFIGURED: str = "该 AI 模型未配置"
+    """请求未配置模型的提示"""
+
+    MCP_PROFILE_NOT_FOUND: str = "MCP 档案不存在"
+    """读取不存在档案的提示"""
+
+    MCP_TEST_TIMEOUT: str = "无法连接 MCP 或发现工具超时"
+    """连通性测试超时的提示"""
+
+    MCP_PROFILE_DISABLE_REQUIRED: str = "请先停用此 MCP 档案"
+    """删除启用中档案的提示"""
+
+    MCP_PROFILE_NAME_CONFLICT: str = "MCP 档案名称已被占用"
+    """档案名称冲突的提示"""
+
+    MCP_PROFILE_NAME_IMMUTABLE: str = "MCP 档案名称创建后不可修改"
+    """更新档案时尝试重命名的提示"""
+
+    MCP_STDIO_COMMAND_REQUIRED: str = "stdio MCP 需要配置命令"
+    """启动 stdio 服务时缺少命令的提示"""
+
+    MCP_REMOTE_URL_INVALID: str = "远程 MCP 地址格式无效"
+    """远程服务地址解析抛出异常时返回"""
+
+    MCP_REMOTE_HTTP_URL_REQUIRED: str = "远程 MCP 需要有效的 HTTP(S) 地址"
+    """远程服务地址缺少有效协议或主机时返回"""
+
+    MCP_TRANSPORT_UNSUPPORTED: str = "MCP 传输方式不支持"
+    """调用 MCP 客户端时收到未知传输类型的提示"""
+
+    MCP_TEST_SUCCESS: str = "连接成功"
+    """连通性测试完成并取得工具清单时的提示"""
+
+    AI_MODEL_CONFIG_NOT_FOUND: str = "模型配置不存在"
+    """按配置键读取不到模型记录时返回"""
+
+    SPRING_AI_USER_NOT_FOUND: str = "Spring AI 用户不存在"
+    """关联配置前找不到对应 Spring 用户时返回"""
+
+    AI_MODEL_NONE_AVAILABLE: str = "当前未配置可用 AI 模型"
+    """未指定模型且无法找到可用默认模型时返回"""
+
+    AI_MODEL_SUSPENDED: str = "该 AI 模型已停用"
+    """请求模型对应的账号处于停用状态时返回"""
+
+    # ===== gRPC 与数据同步 =====
+
+    GRPC_CLIENT_CONFIG_MISSING_PREFIX: str = "[gRPC] client 配置缺少 "
+    """报告客户端配置缺少某个键的日志前缀"""
+
+    GRPC_TIMEOUT_INVALID: str = "timeout 必须为正数"
+    """客户端超时配置非正值时用于触发默认值回退"""
+
+    GRPC_MAX_MESSAGE_SIZE_INVALID: str = "max_message_size 必须为正数"
+    """接收消息大小限制非正值时用于触发默认值回退"""
+
+    GRPC_CLIENT_CLOSE_FAILED_PREFIX: str = "[gRPC] client 关闭 Channel 异常: "
+    """连接池关闭单条连接失败的日志前缀"""
+
+    GRPC_METADATA_PREFIX: str = "[gRPC] metadata 字段 "
+    """客户端元数据校验告警的日志前缀"""
+
+    GRPC_BIND_FAILED_PREFIX: str = "gRPC 端口绑定失败: "
+    """记录 gRPC 监听端口绑定失败的异常前缀"""
+
+    WAREHOUSE_DATETIME_INVALID_PREFIX: str = "非法时间格式: "
+    """仓库同步拒绝无法解析的原始时间值时使用"""
+
+    # ===== 运行时配置与模型冲突 =====
+
+    GRPC_SERVER_HTTP_ONLY_SUFFIX: str = "已降级为仅 HTTP，未注册 grpc_port"
+    """gRPC 服务无法启动时说明服务发现状态"""
+
+    GRPC_CONFIG_USE_DEFAULT: str = "，采用默认值 "
+    """客户端使用默认设置时的日志片段"""
+
+    GRPC_METADATA_NON_ASCII_SUFFIX: str = " 为非 ASCII 内容已省略"
+    """元数据值无法通过 ASCII 校验时的说明"""
+
+    GRPC_TOKEN_FALLBACK_SUFFIX: str = "，gRPC 本次不设置 internal-token 继续调用"
+    """签发内部令牌失败后继续调用的说明"""
+
+    GRPC_CLIENT_CONFIG_PREFIX: str = "[gRPC] client 配置 "
+    """客户端配置告警的日志前缀"""
+
+    GRPC_CONFIG_PARSE_USE_DEFAULT: str = " 解析异常，采用默认值 "
+    """配置项解析失败时的说明"""
+
+    GRPC_SERVER_ACCESS_LOG_INVALID_PREFIX: str = (
+        "[gRPC] server 配置 access_log 读取异常，采用默认值 True: "
+    )
+    """读取服务端访问日志开关失败时的告警前缀"""
+
+    WAREHOUSE_INVALID_DATE_WARNING_PREFIX: str = (
+        "[warehouse] 非法时间格式，拒绝写入 1970 脏数据: value="
+    )
+    """同步数据时间格式异常时的告警前缀"""
+
+    AI_USER_CONFIG_CONFLICT: str = "聊天服务标识或 AI 用户已被占用"
+    """服务标识或用户已绑定其他配置的提示"""

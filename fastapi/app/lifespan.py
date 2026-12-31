@@ -110,7 +110,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
             Logger.error(
                 f"[gRPC] server start failed service=fastapi port={grpc_port} "
                 f"error={type(error).__name__}: {error} "
-                "已降级为仅 HTTP，未注册 grpc_port"
+                f"{Messages.GRPC_SERVER_HTTP_ONLY_SUFFIX}"
             )
 
     # 注册 Nacos 服务

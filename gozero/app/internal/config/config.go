@@ -21,7 +21,13 @@ type Config struct {
 	InternalToken InternalTokenConfig `json:"internal-token"`
 	RemoteCall    RemoteCallConfig    `json:"remote-call"`
 	Grpc          GrpcConfig          `json:"grpc"`
+	Graphql       GraphqlConfig       `json:"graphql"`
 	Realtime      RealtimeConfig      `json:"realtime"`
+}
+
+// GraphqlConfig 控制内部 GraphQL 子图的注册
+type GraphqlConfig struct {
+	Enabled bool `json:"enabled"`
 }
 
 // RealtimeConfig 实时通信相关配置

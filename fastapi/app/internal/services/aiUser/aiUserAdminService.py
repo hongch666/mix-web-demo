@@ -5,6 +5,7 @@ from typing import Literal
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.constants import Messages
 from app.core.errors import BusinessException
 from app.internal.cache import AiUserConfigCache
 from app.internal.clients import SpringClient
@@ -135,7 +136,7 @@ class AiUserAdminService:
         )
         target = next((config for config in configs if config.user_id == user_id), None)
         if target is None:
-            raise BusinessException.not_found("模型配置不存在")
+            raise BusinessException.not_found(Messages.AI_MODEL_CONFIG_NOT_FOUND)
         index = configs.index(target)
         adjacent = index - 1 if direction == "up" else index + 1
         if not 0 <= adjacent < len(configs):
@@ -155,7 +156,7 @@ class AiUserAdminService:
     ) -> AiUserConfigData:
         row = await db.get(AiUserConfig, config_id)
         if row is None:
-            raise BusinessException.not_found("模型配置不存在")
+            raise BusinessException.not_found(Messages.AI_MODEL_CONFIG_NOT_FOUND)
         await self._require_ai_user(user_id)
         row.user_id = user_id
         return await self._save(db, row)
@@ -168,12 +169,12 @@ class AiUserAdminService:
 
     async def _require_ai_user(self, user_id: int) -> None:
         if not any(user["id"] == user_id for user in await self._spring.get_ai_users()):
-            raise BusinessException.not_found("Spring AI 用户不存在")
+            raise BusinessException.not_found(Messages.SPRING_AI_USER_NOT_FOUND)
 
     async def _require_config(self, db: AsyncSession, user_id: int) -> AiUserConfig:
         row = await self._mapper.get_by_user_id(db, user_id)
         if row is None:
-            raise BusinessException.not_found("模型配置不存在")
+            raise BusinessException.not_found(Messages.AI_MODEL_CONFIG_NOT_FOUND)
         return row
 
     async def _save(self, db: AsyncSession, row: AiUserConfig) -> AiUserConfigData:
@@ -185,7 +186,7 @@ class AiUserAdminService:
         except IntegrityError as error:
             await db.rollback()
             raise BusinessException.conflict(
-                "聊天服务标识或 AI 用户已被占用"
+                Messages.AI_USER_CONFIG_CONFLICT
             ) from error
         await self._cache.invalidate()
         return data

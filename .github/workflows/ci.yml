@@ -271,6 +271,33 @@ jobs:
   # 文档一致性：重新生成静态 OpenAPI 产物并与仓库产物比对，发现「改了接口没跑 ./mix swag」
   # 固定产出单个 check（docs-consistency），未变更时快速通过，满足分支保护 required check
   # ---------------------------------------------------------------------------
+  graphql-consistency:
+    name: GraphQL 契约一致性
+    if: ${{ always() && needs.changes.result == 'success' }}
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gozero/app/go.mod
+          cache-dependency-path: gozero/app/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci --prefix nestjs --ignore-scripts --no-audit --no-fund
+      - run: uv sync --project fastapi --frozen --no-dev
+      - name: 检查子图与联邦生成物
+        run: |
+          bash scripts/codegen/gen-graphql.sh
+          node scripts/codegen/gen-graphql-supergraph.mjs
+          git diff --exit-code -- gozero/app/internal/graphql nestjs/src/module/common/graphqlGateway/supergraph.generated.ts gateway/swagger-ui/graphql-descriptors.json
+          node --test gateway/swagger-ui/graphql-debug.test.mjs
   docs-consistency:
     name: Docs Consistency
     needs: changes
@@ -509,8 +536,8 @@ jobs:
   # ---------------------------------------------------------------------------
   notify:
     name: 失败通知
-    needs: [changes, quality, docs-consistency]
-    if: always() && (needs.changes.result == 'failure' || needs.quality.result == 'failure' || needs.docs-consistency.result == 'failure')
+    needs: [changes, quality, docs-consistency, graphql-consistency]
+    if: always() && (needs.changes.result == 'failure' || needs.quality.result == 'failure' || needs.docs-consistency.result == 'failure' || needs.graphql-consistency.result == 'failure')
     uses: ./.github/workflows/notify.yml
     # 邮件凭据统一走仓库 Secret，调用方只做透传
     secrets: inherit
@@ -522,6 +549,7 @@ jobs:
         变更检测=${{ needs.changes.result }}
         质量门禁=${{ needs.quality.result }}（spring / gozero / nestjs / fastapi 矩阵）
         文档一致性=${{ needs.docs-consistency.result }}
+        GraphQL 契约一致性=${{ needs.graphql-consistency.result }}
         PR=${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || '非 PR 触发' }}
       note: |
         常见原因：lint / 编译 / 单测未通过，或改了接口没重新生成 OpenAPI 产物

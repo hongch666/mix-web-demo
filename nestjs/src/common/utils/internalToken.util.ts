@@ -48,6 +48,7 @@ export class InternalTokenUtil {
   async generateInternalToken(
     userId: number,
     serviceName: string,
+    expiration = this.expiration,
   ): Promise<string> {
     const claims: InternalTokenClaims = {
       userId,
@@ -56,7 +57,7 @@ export class InternalTokenUtil {
     };
 
     // 计算过期时间（毫秒转秒）
-    const expiresIn = Math.floor(this.expiration / 1000);
+    const expiresIn = Math.floor(expiration / 1000);
 
     return jwt.sign(claims, this.secret, { expiresIn });
   }

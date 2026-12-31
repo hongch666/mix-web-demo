@@ -8,6 +8,7 @@ import { FastifyAdapter } from "@nestjs/platform-fastify";
 import type { OpenAPIObject } from "@nestjs/swagger";
 import { SwaggerModule } from "@nestjs/swagger";
 import type { ValidationError } from "class-validator";
+import type { FastifyInstance } from "fastify";
 import {
   Defaults,
   ErrorIds,
@@ -16,12 +17,14 @@ import {
   SwaggerConfig,
 } from "src/common/constants";
 import { BusinessException } from "src/common/exceptions";
+import config, { isGraphqlEnabled } from "src/config";
 import { AllExceptionsFilter } from "src/framework/filters";
 import {
   FieldNamingInterceptor,
   MetricsInterceptor,
 } from "src/framework/interceptors";
 import { LoggerService } from "src/module/common/logger";
+import { GraphqlGatewayService } from "src/module/common/graphqlGateway";
 import { AppModule } from "./app.module";
 import { buildSwaggerDocument } from "./swagger";
 
@@ -81,6 +84,39 @@ export async function createApp(): Promise<NestFastifyApplication> {
 
   // 配置 Fastify 以接受没有 Content-Type 的请求（解决 DELETE 请求的 Unsupported Media Type 错误）
   const fastifyInstance = app.getHttpAdapter().getInstance();
+  fastifyInstance.addHook("onRequest", async (request, reply) => {
+    if (request.routeOptions.url !== "/_graphql") {
+      return;
+    }
+    reply.header("Cache-Control", "no-store");
+    const origin = request.headers.origin;
+    if (
+      origin === "http://localhost:8080" ||
+      origin === "http://127.0.0.1:8080"
+    ) {
+      reply
+        .header("Access-Control-Allow-Origin", origin)
+        .header("Vary", "Origin");
+      if (request.method === "OPTIONS") {
+        return reply
+          .header("Access-Control-Allow-Methods", "POST")
+          .header(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type, X-User-Id, X-Internal-Token",
+          )
+          .code(204)
+          .send();
+      }
+    }
+    if (request.method !== "POST") {
+      return reply.header("Allow", "POST").code(405).send();
+    }
+  });
+  if (isGraphqlEnabled(config)) {
+    await app
+      .get(GraphqlGatewayService)
+      .register(fastifyInstance as unknown as FastifyInstance);
+  }
   // 使用安全的正则表达式来处理各种 Content-Type
   fastifyInstance.addContentTypeParser(
     /^.*/,

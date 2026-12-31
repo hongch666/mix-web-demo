@@ -25,16 +25,18 @@ def validate_mcp_connection(config: McpServerConfig) -> None:
     """按传输方式校验数据库档案的必填连接字段"""
     if config.transport_type == "stdio":
         if not (config.command or "").strip():
-            raise BusinessException.bad_request("stdio MCP 需要配置命令")
+            raise BusinessException.bad_request(Messages.MCP_STDIO_COMMAND_REQUIRED)
     elif config.transport_type in {"sse", "streamable_http"}:
         try:
             url = urlsplit(config.url or "")
         except ValueError as error:
-            raise BusinessException.bad_request("远程 MCP 地址格式无效") from error
+            raise BusinessException.bad_request(
+                Messages.MCP_REMOTE_URL_INVALID
+            ) from error
         if url.scheme not in {"http", "https"} or not url.hostname:
-            raise BusinessException.bad_request("远程 MCP 需要有效的 HTTP(S) 地址")
+            raise BusinessException.bad_request(Messages.MCP_REMOTE_HTTP_URL_REQUIRED)
     else:
-        raise BusinessException.bad_request("MCP 传输方式不支持")
+        raise BusinessException.bad_request(Messages.MCP_TRANSPORT_UNSUPPORTED)
 
 
 class MCPServerTools:

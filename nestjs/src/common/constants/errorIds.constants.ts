@@ -85,4 +85,21 @@ export class ErrorIds {
   static readonly MONGO_COLLECTION_NOT_ALLOWED = "MONGO_COLLECTION_NOT_ALLOWED";
   /** 错误标识：使用了禁用的查询操作符 */
   static readonly MONGO_FORBIDDEN_OPERATOR = "MONGO_FORBIDDEN_OPERATOR";
+
+  // ===== GraphQL 与通用错误 =====
+
+  /** 联邦网关拒绝超过查询频率配额的请求 */
+  static readonly RATE_LIMITED = "RATE_LIMITED";
+  /** GraphQL 请求缺少有效的登录或子图认证 */
+  static readonly UNAUTHENTICATED = "UNAUTHENTICATED";
+  /** GraphQL 查询参数或文档校验失败 */
+  static readonly BAD_USER_INPUT = "BAD_USER_INPUT";
+  /** 联邦网关无法完成对子图的调用 */
+  static readonly SUBGRAPH_REQUEST_FAILED = "SUBGRAPH_REQUEST_FAILED";
+  /** 内部子图拒绝不受支持的 HTTP 方法 */
+  static readonly METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
+  /** GraphQL 或业务异常使用的内部服务错误标识 */
+  static readonly INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR";
+  /** GraphQL 或业务异常默认使用的业务错误标识 */
+  static readonly BUSINESS_ERROR = "BUSINESS_ERROR";
 }

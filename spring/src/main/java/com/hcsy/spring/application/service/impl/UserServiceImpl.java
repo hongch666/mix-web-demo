@@ -767,7 +767,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public Mono<User> createAiUser(AiUserProfileDTO profile) {
         if (!hasText(profile.name())) {
-            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, "AI 用户名不能为空"));
+            return Mono.error(new BusinessException(HttpCode.BAD_REQUEST, Messages.AI_USERNAME_REQUIRED));
         }
         User user = new User();
         user.setName(profile.name().strip());

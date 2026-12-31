@@ -2,3 +2,4 @@
 export { TableSettingsController } from "./tableSettings.controller";
 export { TableSettingsModule } from "./tableSettings.module";
 export { TableSettingsService } from "./tableSettings.service";
+export { tableSettingsTypeDefs } from "./tableSettings.schema";

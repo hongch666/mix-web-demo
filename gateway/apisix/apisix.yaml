@@ -315,6 +315,24 @@ routes:
         # 认证服务不可达时返回 503，避免与无权限的 403 混淆
         status_on_error: 503
 
+  # 对外联邦 GraphQL 查询入口
+  - id: graphql-gateway
+    uri: /graphql
+    methods: [POST, OPTIONS]
+    priority: 50
+    upstream_id: nestjs
+    plugins:
+      <<: *auth
+      limit-req:
+        rate: 15
+        burst: 30
+        nodelay: true
+        key_type: var_combination
+        key: "$http_authorization$remote_addr"
+        rejected_code: 429
+        rejected_msg: '{"errors":[{"message":"请求过于频繁，请稍后再试","extensions":{"code":"RATE_LIMITED","errorId":"RATE_LIMITED","httpStatus":429,"msg":"请求过于频繁，请稍后再试","service":"graphql-gateway"}}]}'
+        policy: local
+
   # AI 类路由复用锚点：认证 + 按「token 或 IP」限流
   # forward-auth 在 limit-req 之后执行，此时拿不到 X-User-Id，故用请求自带的 Authorization 头或 query token 作为 key
   # 流式对话建连后长期占用 LLM，限制建连速率即可控制并发规模；扩容多副本时须改回 redis 策略

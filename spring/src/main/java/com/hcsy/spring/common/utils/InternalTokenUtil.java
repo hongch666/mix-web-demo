@@ -96,6 +96,20 @@ public class InternalTokenUtil {
         return getClaims(token).get("userId", Long.class);
     }
 
+    /** 验证子图的调用方、有效期和签名用户 */
+    public boolean isGraphqlGatewayToken(String token, String userId) {
+        try {
+            long viewer = userId == null ? -1L : Long.parseLong(userId);
+            Claims claims = getClaims(token);
+            return claims.getExpiration() != null
+                && "internal".equals(claims.get("tokenType", String.class))
+                && "graphql-gateway".equals(claims.get("serviceName", String.class))
+                && Long.valueOf(viewer > 0 ? viewer : -1L).equals(claims.get("userId", Long.class));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     /**
      * 获取令牌剩余有效期（毫秒）
      */

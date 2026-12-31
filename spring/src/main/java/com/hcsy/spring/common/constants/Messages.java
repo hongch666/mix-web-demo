@@ -465,4 +465,75 @@ public class Messages {
 
     /** 取消发布文章触发知识图谱删除的操作描述 */
     public static final String UNPUBLISH_GRAPH_SYNC_DESCRIPTION = "取消发布了1篇文章，同步删除知识图谱节点";
+
+    // ===== GraphQL =====
+
+    /** 文档中的实体 ID 无法转换为合法数据库主键时返回 */
+    public static final String GRAPHQL_POSITIVE_ID_REQUIRED = "ID 必须为正整数";
+    /** 列表查询的页码或每页数量越界时返回 */
+    public static final String GRAPHQL_PAGE_INVALID = "页码必须大于零，每页数量必须在 1 到 100 之间";
+    /** 记录子图字段路径和执行异常的日志模板 */
+    public static final String GRAPHQL_FIELD_EXECUTION_FAILED = "GraphQL 字段执行失败 {}";
+
+    // ===== 业务与基础设施异常 =====
+
+    /** 下游响应解析失败的提示 */
+    public static final String REMOTE_RESPONSE_PARSE_FAILED = "下游返回结果解析失败";
+    /** FastAPI 用户配置读取失败的提示 */
+    public static final String AI_USER_CONFIG_FETCH_FAILED = "无法读取 AI 用户配置";
+    /** 转换同步事件消息时缺少源事件的提示 */
+    public static final String SYNC_EVENT_REQUIRED = "同步事件不能为空";
+    /** 浏览事件配置的合并窗口校验 */
+    public static final String SYNC_OUTBOX_PERIOD_INVALID = "浏览事件合并窗口必须为正数";
+    /** 创建 AI 用户时用户名为空的提示 */
+    public static final String AI_USERNAME_REQUIRED = "AI 用户名不能为空";
+    /** AI 评论使用无效作者的提示 */
+    public static final String AI_COMMENT_AUTHOR_INVALID = "AI 评论作者无效";
+    /** 同一作者重复评论的提示 */
+    public static final String AI_COMMENT_DUPLICATE = "同一作者只能提交一条 AI 评论";
+    /** 同步事件无法匹配到已注册下游时使用 */
+    public static final String SYNC_TARGET_UNKNOWN = "未知同步目标";
+    /** 关闭后再次向日志写入器提交数据时记录 */
+    public static final String LOG_WRITER_CLOSED = "日志写入器已关闭";
+    /** 日志目录创建失败时附加实际路径的前缀 */
+    public static final String LOG_DIRECTORY_CREATE_FAILED_PREFIX = "无法创建日志目录 ";
+
+    // ===== gRPC =====
+
+    /** 注册项与契约不一致时的多余项前缀 */
+    public static final String GRPC_RPC_CONTRACT_MISMATCH_EXTRA = " 多余=";
+    /** 注册项与契约不一致时的缺失项前缀 */
+    public static final String GRPC_RPC_CONTRACT_MISMATCH_PREFIX = "gRPC RPC 适配注册与 proto 契约不一致，缺失=";
+    /** RPC 注册冲突的日志前缀 */
+    public static final String GRPC_RPC_REGISTRATION_DUPLICATE_PREFIX = "重复的 gRPC RPC 适配注册: ";
+    /** 动态消息反序列化失败的提示 */
+    public static final String GRPC_DYNAMIC_MESSAGE_INVALID = "DynamicMessage 解析失败";
+    /** 描述符依赖解析失败的前缀 */
+    public static final String GRPC_DESCRIPTOR_DEPENDENCY_FAILED_PREFIX = "描述符集存在缺失依赖或循环依赖: ";
+    /** 描述符无法定位 RPC 路径的前缀 */
+    public static final String GRPC_RPC_PATH_NOT_FOUND_PREFIX = "描述符集中不存在 RPC: ";
+    /** 描述符构建异常的前缀 */
+    public static final String GRPC_DESCRIPTOR_LOAD_FAILED_PREFIX = "构建 gRPC 描述符失败: ";
+    /** 启动时未找到已打包描述符的异常前缀 */
+    public static final String GRPC_DESCRIPTOR_MISSING_PREFIX = "缺少 gRPC 描述符资源 ";
+    /** 读取描述符资源流失败时使用 */
+    public static final String GRPC_DESCRIPTOR_READ_FAILED = "读取 gRPC 描述符失败";
+    /** 消息转换找不到字段类型适配器时使用 */
+    public static final String GRPC_FIELD_TYPE_UNSUPPORTED_PREFIX = "不支持的字段类型: ";
+    /** 输入名称或编号无法匹配枚举值时使用 */
+    public static final String GRPC_ENUM_VALUE_UNKNOWN_PREFIX = "未知枚举值: ";
+    /** 目标地址缺少合法主机或端口时使用 */
+    public static final String GRPC_TARGET_INVALID_PREFIX = "非法 gRPC target: ";
+    /** 从多个别名均无法取得必填值时使用 */
+    public static final String GRPC_REQUIRED_PARAMETER_MISSING_PREFIX = "缺少必填参数: ";
+    /** 必填标识未解析成正整数时使用 */
+    public static final String GRPC_ID_PARAMETER_INVALID_PREFIX = "参数必须为正整数 ID: ";
+    /** 整数参数超出目标类型取值范围时使用 */
+    public static final String GRPC_PARAMETER_OUT_OF_RANGE_PREFIX = "参数超出整数范围: ";
+    /** 日期时间参数无法转换成服务层类型时使用 */
+    public static final String GRPC_DATETIME_INVALID_PREFIX = "日期时间格式不正确: ";
+    /** 日期参数反序列化失败时使用 */
+    public static final String GRPC_DATE_INVALID_PREFIX = "日期格式不正确: ";
+    /** 数值参数无法转换时使用 */
+    public static final String GRPC_NUMBER_INVALID_PREFIX = "参数数值格式不正确: ";
 }

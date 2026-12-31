@@ -9,6 +9,7 @@ import java.util.function.LongSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.config.properties.GrpcProperties;
 
 import io.grpc.Channel;
@@ -93,7 +94,7 @@ public class GrpcChannelFactory {
     protected ManagedChannel createChannel(String target) {
         int separator = target.lastIndexOf(':');
         if (separator <= 0 || separator == target.length() - 1) {
-            throw new IllegalArgumentException("非法 gRPC target: " + target);
+            throw new IllegalArgumentException(Messages.GRPC_TARGET_INVALID_PREFIX + target);
         }
         String host = target.substring(0, separator);
         if (host.startsWith("[") && host.endsWith("]")) {

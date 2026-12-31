@@ -13,6 +13,7 @@ import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.hcsy.spring.common.constants.Messages;
 import com.hcsy.spring.config.properties.GrpcProperties;
 import com.hcsy.spring.rpc.GrpcDescriptorRegistry;
 import com.hcsy.spring.rpc.GrpcPaths;
@@ -58,7 +59,7 @@ public class SpringGrpcServerFactory {
         for (GrpcEndpointProvider provider : providers) {
             provider.endpoints().forEach((key, value) -> {
                 if (handlers.putIfAbsent(key, value) != null) {
-                    throw new IllegalStateException("重复的 gRPC RPC 适配注册: " + key);
+                    throw new IllegalStateException(Messages.GRPC_RPC_REGISTRATION_DUPLICATE_PREFIX + key);
                 }
             });
         }
@@ -165,7 +166,8 @@ public class SpringGrpcServerFactory {
             missing.removeAll(actual);
             Set<String> extra = new TreeSet<>(actual);
             extra.removeAll(expected);
-            throw new IllegalStateException("gRPC RPC 适配注册与 proto 契约不一致，缺失=" + missing + " 多余=" + extra);
+            throw new IllegalStateException(Messages.GRPC_RPC_CONTRACT_MISMATCH_PREFIX + missing
+                + Messages.GRPC_RPC_CONTRACT_MISMATCH_EXTRA + extra);
         }
     }
 }

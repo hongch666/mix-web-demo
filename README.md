@@ -2211,6 +2211,12 @@ APIFOX_PROJECT_ID=你的项目ID
 
 执行时按服务逐个串行导入，并打印各服务的「新增 / 更新 / 忽略 / 失败」计数；任一服务产物缺失或导入失败都会以非零状态码退出。
 
+#### GraphQL 查询同步
+
+`./mix apifox --graphql --dry-run` 校验 GraphQL 请求与响应定义，`./mix apifox --graphql` 将命名查询同步到目标项目的顶层 `GraphQL` 目录。追加 `public` 或服务名可限定同步范围。`./mix apifox-check --graphql` 从目标项目只读校验查询定义。默认增量同步，`--prune` 仅清理脚本创建、已从描述符移除的查询。REST 同步识别到独立 GraphQL 目录时使用增量导入。
+
+对外查询及前端联调示例见 `gateway/swagger-ui/graphql-descriptors.json`。子图调试使用绑定当前用户的内部令牌，例如 `./mix token nestjs --service-name graphql-gateway --user-id 1 --no-apifox --no-grpc`，将 Bearer 令牌粘贴到 Swagger 调试面板或配置到 Apifox 的 `graphqlInternalToken` 变量。
+
 #### gRPC proto 契约导入（./mix apifox --grpc）
 
 `.proto` 契约不能直接走开放 API 的 `/v1/projects/<pid>/import-openapi`（该接口与 Apifox CLI 的 `import` 都只接受 OpenAPI/HTTP/Postman 等格式，Apifox 网页端把带 `google.api.http` 注解的 proto 转成 HTTP 接口，也不适合纯内部 gRPC 契约）。仓库改用 **Apifox 客户端自身的原生 gRPC 导入通道**（`POST/PUT /api/v1/projects/<pid>/project-data-sources`），把 `.proto` 作为原生 gRPC 模块导入，生成 `rpc-modules` / `rpc-services` / `rpc-methods` / `rpc-messages`（UNARY 方法、完整包名路径 `/fastapi.search.XxxService/Method`、请求/响应消息 schema 关联齐全）。

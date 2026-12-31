@@ -98,6 +98,7 @@ show_help() {
     echo "  client-contracts        - Verify internal Client routes against downstream OpenAPI docs"
     echo "  apifox [services...]     - Sync service docs + README to Apifox (offline, needs .env)"
     echo "  apifox --grpc [services] - Sync root proto/ contracts as native gRPC interfaces (needs .env)"
+    echo "  apifox --graphql [--dry-run] [--prune] - Sync native GraphQL queries"
     echo "  apifox-check             - Check Apifox endpoint/model reference integrity (read-only, needs .env)"
     echo "  apifox-readme            - Sync README.md into an Apifox Markdown doc (needs .env)"
     echo "  goctl-api [args...]      - Generate GoZero API code"
@@ -367,15 +368,23 @@ case $COMMAND in
         ;;
     apifox)
         apifox_grpc="false"
+        apifox_graphql="false"
         apifox_args=()
         for apifox_arg in "${@:2}"; do
             if [ "$apifox_arg" = "--grpc" ]; then
                 apifox_grpc="true"
+            elif [ "$apifox_arg" = "--graphql" ]; then
+                apifox_graphql="true"
             else
                 apifox_args+=("$apifox_arg")
             fi
         done
-        if [ "$apifox_grpc" = "true" ]; then
+        if [ "$apifox_grpc" = "true" ] && [ "$apifox_graphql" = "true" ]; then
+            echo "--grpc and --graphql are mutually exclusive" >&2
+            exit 2
+        elif [ "$apifox_graphql" = "true" ]; then
+            bash "$SCRIPTS_DIR/docs/apifox-graphql-sync.sh" "${apifox_args[@]}"
+        elif [ "$apifox_grpc" = "true" ]; then
             echo "Syncing gRPC proto contracts to Apifox..."
             bash "$SCRIPTS_DIR/docs/apifox-grpc-sync.sh" "${apifox_args[@]}"
         else
@@ -384,8 +393,12 @@ case $COMMAND in
         fi
         ;;
     apifox-check)
-        echo "Checking Apifox endpoint/model references..."
-        bash "$SCRIPTS_DIR/docs/apifox-check.sh" "${@:2}"
+        if [ "${2:-}" = "--graphql" ]; then
+            bash "$SCRIPTS_DIR/docs/apifox-graphql-sync.sh" --check "${@:3}"
+        else
+            echo "Checking Apifox endpoint/model references..."
+            bash "$SCRIPTS_DIR/docs/apifox-check.sh" "${@:2}"
+        fi
         ;;
     apifox-readme)
         echo "Syncing README.md to Apifox Markdown document..."

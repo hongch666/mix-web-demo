@@ -18,6 +18,9 @@ export class MetricsInterceptor implements NestInterceptor {
    * 按请求方法、路由与状态码统计请求次数，并在请求结束时上报以秒为单位的响应耗时
    */
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (context.getType() !== "http") {
+      return next.handle();
+    }
     const request: FastifyRequest = context.switchToHttp().getRequest();
     const method: string = request.method;
     const route: string = request.routeOptions?.url || "UNKNOWN";

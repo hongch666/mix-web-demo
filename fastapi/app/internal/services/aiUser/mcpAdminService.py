@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.constants import Messages
 from app.core.errors import BusinessException
 from app.internal.agents import MCPServerTools, validate_mcp_connection
 from app.internal.cache import McpConfigCache
@@ -81,7 +82,7 @@ class McpAdminService:
             else McpServerConfig(enabled=0)
         )
         if row_id and row.server_name != request.server_name:
-            raise BusinessException.bad_request("MCP 档案名称创建后不可修改")
+            raise BusinessException.bad_request(Messages.MCP_PROFILE_NAME_IMMUTABLE)
         row.server_name = request.server_name
         row.transport_type = request.transport_type
         row.description = request.description
@@ -104,14 +105,16 @@ class McpAdminService:
             await db.commit()
         except IntegrityError as error:
             await db.rollback()
-            raise BusinessException.conflict("MCP 档案名称已被占用") from error
+            raise BusinessException.conflict(
+                Messages.MCP_PROFILE_NAME_CONFLICT
+            ) from error
         await self._cache.invalidate()
         return item
 
     async def remove(self, db: AsyncSession, row_id: int) -> None:
         row = await self._require_row(db, row_id, lock=True)
         if row.enabled:
-            raise BusinessException.conflict("请先停用此 MCP 档案")
+            raise BusinessException.conflict(Messages.MCP_PROFILE_DISABLE_REQUIRED)
         await db.delete(row)
         await db.commit()
         await self._cache.invalidate()
@@ -139,12 +142,12 @@ class McpAdminService:
         except BusinessException as error:
             return McpTestResult(success=False, message=error.message)
         except Exception:
-            return McpTestResult(success=False, message="无法连接 MCP 或发现工具超时")
+            return McpTestResult(success=False, message=Messages.MCP_TEST_TIMEOUT)
         return McpTestResult(
             success=True,
             tool_count=len(tools),
             tool_names=[tool.name for tool in tools[:10]],
-            message="连接成功",
+            message=Messages.MCP_TEST_SUCCESS,
         )
 
     @staticmethod
@@ -153,7 +156,7 @@ class McpAdminService:
     ) -> McpServerConfig:
         row = await db.get(McpServerConfig, row_id, with_for_update=lock)
         if row is None:
-            raise BusinessException.not_found("MCP 档案不存在")
+            raise BusinessException.not_found(Messages.MCP_PROFILE_NOT_FOUND)
         return row
 
     @staticmethod

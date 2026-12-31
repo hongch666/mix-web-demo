@@ -73,6 +73,9 @@ public interface FocusRepository extends ReactiveCrudRepository<Focus, Long> {
         """)
     Flux<IdCountVO> countGroupByFocusIdIn(@Param("ids") Collection<Long> userIds);
 
+    @Query("SELECT focus_id FROM focus WHERE user_id = :viewer AND focus_id IN (:ids)")
+    Flux<Long> listFocusedUserIds(@Param("viewer") Long viewer, @Param("ids") Collection<Long> ids);
+
     /**
      * 统计指定用户在时间段内新增的粉丝数量
      */

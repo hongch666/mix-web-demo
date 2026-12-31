@@ -28,6 +28,9 @@ export class FieldNamingInterceptor implements NestInterceptor {
     context: ExecutionContext,
     next: CallHandler,
   ): Observable<JsonValue> {
+    if (context.getType() !== "http") {
+      return next.handle();
+    }
     return next
       .handle()
       .pipe(map((data: unknown) => transformResponseKeys(data) as JsonValue));

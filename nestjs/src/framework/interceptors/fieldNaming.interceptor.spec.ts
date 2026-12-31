@@ -14,7 +14,10 @@ describe("FieldNamingInterceptor字段命名拦截器", () => {
         }),
     };
     const result = await firstValueFrom(
-      new FieldNamingInterceptor().intercept({} as ExecutionContext, next),
+      new FieldNamingInterceptor().intercept(
+        { getType: () => "http" } as ExecutionContext,
+        next,
+      ),
     );
     expect(result).toEqual({
       user_id: 1,

@@ -1,5 +1,5 @@
 import { HttpException } from "@nestjs/common";
-import { HttpCode } from "src/common/constants";
+import { ErrorIds, HttpCode } from "src/common/constants";
 
 /**
  * 业务异常 - 用于返回可向客户端显示的错误信息
@@ -14,7 +14,7 @@ export class BusinessException extends HttpException {
   constructor(
     message: string,
     status: number = HttpCode.BAD_REQUEST,
-    error: string = "BUSINESS_ERROR",
+    error: string = ErrorIds.BUSINESS_ERROR,
   ) {
     super(message, status);
     this.error = error;
@@ -104,7 +104,7 @@ export class BusinessException extends HttpException {
    */
   static internalServerError(
     message: string,
-    error: string = "INTERNAL_SERVER_ERROR",
+    error: string = ErrorIds.INTERNAL_SERVER_ERROR,
   ): BusinessException {
     return new BusinessException(
       message,

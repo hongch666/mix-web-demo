@@ -1381,4 +1381,54 @@ export class Messages {
     "解析任务执行记录消息失败: ";
   /** 任务执行记录投递失败时的日志前缀 */
   static readonly TASK_RUN_PUBLISH_FAILED = "投递任务执行记录失败: ";
+
+  // ===== GraphQL =====
+
+  /** 内部子图收到不受支持的 HTTP 方法时返回 */
+  static readonly GRAPHQL_POST_REQUIRED = "只支持 POST 请求";
+  /** 子图请求参数校验失败时返回 */
+  static readonly GRAPHQL_ARGUMENTS_INVALID = "GraphQL 查询参数无效";
+  /** 无法从请求上下文解析已登录用户时返回 */
+  static readonly GRAPHQL_LOGIN_REQUIRED = "用户未登录";
+  /** 公开入口收到无法解析的查询文档时返回 */
+  static readonly GRAPHQL_SYNTAX_INVALID = "GraphQL 查询语法无效";
+  /** 统计类查询超过用户请求配额时返回 */
+  static readonly GRAPHQL_RATE_LIMITED = "请求过于频繁，请稍后再试";
+  /** 公开入口收到批量请求或非对象请求体时返回 */
+  static readonly GRAPHQL_BODY_INVALID = "请求体必须是一个 GraphQL 对象";
+  /** 查询体过大或操作名称未获发布时返回 */
+  static readonly GRAPHQL_QUERY_NOT_ALLOWED =
+    "GraphQL 查询超出大小限制或未登记";
+  /** 请求文档包含多项操作或操作类型不受支持时返回 */
+  static readonly GRAPHQL_OPERATION_INVALID =
+    "请求必须包含一个已登记的只读操作";
+  /** 遍历选择集达到深度或复杂度门限时返回 */
+  static readonly GRAPHQL_COMPLEXITY_EXCEEDED =
+    "GraphQL 查询超出深度或复杂度限制";
+  /** 查询超过字段数或别名数配额时返回 */
+  static readonly GRAPHQL_FIELDS_EXCEEDED = "GraphQL 查询字段或别名过多";
+  /** 查询未使用登记操作对应的根字段时返回 */
+  static readonly GRAPHQL_ROOT_MISMATCH = "GraphQL 根字段与操作清单不符";
+  /** 查询引用缺失或循环片段时返回 */
+  static readonly GRAPHQL_FRAGMENT_INVALID = "GraphQL 片段引用无效";
+  /** 下游子图拒绝网关令牌时返回 */
+  static readonly GRAPHQL_SUBGRAPH_AUTH_FAILED = "子图认证失败";
+  /** 下游子图无法完成请求时返回 */
+  static readonly GRAPHQL_SUBGRAPH_UNAVAILABLE = "服务繁忙，请稍后再试";
+  /** 操作计数器的 Prometheus HELP 文案 */
+  static readonly METRIC_HELP_GRAPHQL_OPERATIONS = "GraphQL 查询按执行结果计数";
+  /** 操作耗时直方图的 Prometheus HELP 文案 */
+  static readonly METRIC_HELP_GRAPHQL_DURATION = "GraphQL 查询耗时";
+
+  // ===== gRPC =====
+
+  /** 注册处理器时发现重复 RPC 路径的错误前缀 */
+  static readonly GRPC_HANDLER_DUPLICATE_PREFIX =
+    "gRPC handler 重复注册，路由冲突: ";
+  /** 映射字段收到无法编码的值时的错误前缀 */
+  static readonly GRPC_MAP_ENCODING_INVALID_PREFIX =
+    "gRPC 编码失败：map 字段期望普通对象，但收到非对象类型 ";
+  /** 消息字段收到无法编码的值时的错误前缀 */
+  static readonly GRPC_MESSAGE_ENCODING_INVALID_PREFIX =
+    "gRPC 编码失败：message 字段期望对象，但收到不匹配类型 ";
 }

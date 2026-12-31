@@ -1,0 +1,5244 @@
+{
+  "publicSchema": {
+    "queryFields": [
+      {
+        "name": "siteStatsOverview",
+        "type": "SiteStatsOverview!",
+        "args": []
+      },
+      {
+        "name": "wordCloudQuery",
+        "type": "String!",
+        "args": []
+      },
+      {
+        "name": "userStatsProfile",
+        "type": "UserStatsProfile!",
+        "args": [
+          {
+            "name": "userId",
+            "type": "ID!"
+          }
+        ]
+      },
+      {
+        "name": "userStatsTrends",
+        "type": "UserStatsTrends!",
+        "args": [
+          {
+            "name": "userId",
+            "type": "ID!"
+          }
+        ]
+      },
+      {
+        "name": "chatBootstrap",
+        "type": "ChatBootstrap!",
+        "args": []
+      },
+      {
+        "name": "notifications",
+        "type": "NotificationPage",
+        "args": [
+          {
+            "name": "beforeSeq",
+            "type": "ID"
+          },
+          {
+            "name": "limit",
+            "type": "Int!",
+            "defaultValue": 20
+          }
+        ]
+      },
+      {
+        "name": "notificationUnreadCount",
+        "type": "Long",
+        "args": [
+          {
+            "name": "userId",
+            "type": "ID"
+          }
+        ]
+      },
+      {
+        "name": "searchContext",
+        "type": "SearchContext!",
+        "args": []
+      },
+      {
+        "name": "tableSettings",
+        "type": "TableSettings",
+        "args": [
+          {
+            "name": "tableKey",
+            "type": "String!"
+          }
+        ]
+      },
+      {
+        "name": "article",
+        "type": "Article",
+        "args": [
+          {
+            "name": "id",
+            "type": "ID!"
+          }
+        ]
+      },
+      {
+        "name": "articleComments",
+        "type": "CommentPage",
+        "args": [
+          {
+            "name": "articleId",
+            "type": "ID!"
+          },
+          {
+            "name": "page",
+            "type": "Int!",
+            "defaultValue": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "Int!",
+            "defaultValue": 10
+          },
+          {
+            "name": "sortWay",
+            "type": "String!",
+            "defaultValue": "create_time"
+          }
+        ]
+      },
+      {
+        "name": "articleAiComments",
+        "type": "[AiComment!]",
+        "args": [
+          {
+            "name": "articleId",
+            "type": "ID!"
+          }
+        ]
+      },
+      {
+        "name": "userSocialSummary",
+        "type": "User",
+        "args": [
+          {
+            "name": "userId",
+            "type": "ID!"
+          }
+        ]
+      },
+      {
+        "name": "authorArticles",
+        "type": "ArticlePage",
+        "args": [
+          {
+            "name": "userId",
+            "type": "ID!"
+          },
+          {
+            "name": "page",
+            "type": "Int!",
+            "defaultValue": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "Int!",
+            "defaultValue": 10
+          }
+        ]
+      },
+      {
+        "name": "currentUserAvatar",
+        "type": "User",
+        "args": []
+      },
+      {
+        "name": "currentUserSummary",
+        "type": "User",
+        "args": []
+      }
+    ],
+    "types": {
+      "ActionTrend": [
+        {
+          "name": "total",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "dailyTrends",
+          "type": "[UserTimeline!]!",
+          "args": []
+        }
+      ],
+      "AiComment": [
+        {
+          "name": "content",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "star",
+          "type": "Float",
+          "args": []
+        },
+        {
+          "name": "aiType",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "pic",
+          "type": "String",
+          "args": []
+        }
+      ],
+      "Article": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "title",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "content",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "userId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "username",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "tags",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "status",
+          "type": "Int",
+          "args": []
+        },
+        {
+          "name": "views",
+          "type": "Int",
+          "args": []
+        },
+        {
+          "name": "subCategoryId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "subCategoryName",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "categoryId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "categoryName",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "createAt",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "updateAt",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "author",
+          "type": "User",
+          "args": []
+        },
+        {
+          "name": "likeCount",
+          "type": "Long",
+          "args": []
+        },
+        {
+          "name": "collectCount",
+          "type": "Long",
+          "args": []
+        },
+        {
+          "name": "viewerLiked",
+          "type": "Boolean",
+          "args": []
+        },
+        {
+          "name": "viewerCollected",
+          "type": "Boolean",
+          "args": []
+        }
+      ],
+      "ArticlePage": [
+        {
+          "name": "list",
+          "type": "[Article!]!",
+          "args": []
+        },
+        {
+          "name": "total",
+          "type": "Long!",
+          "args": []
+        },
+        {
+          "name": "page",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "pageSize",
+          "type": "Int!",
+          "args": []
+        }
+      ],
+      "ArticleView": [
+        {
+          "name": "articleId",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "title",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "views",
+          "type": "Int!",
+          "args": []
+        }
+      ],
+      "ArticleViewDistribution": [
+        {
+          "name": "totalViews",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "articles",
+          "type": "[ArticleView!]!",
+          "args": []
+        }
+      ],
+      "AuthorFollowPeriod": [
+        {
+          "name": "startDate",
+          "type": "Date!",
+          "args": []
+        },
+        {
+          "name": "endDate",
+          "type": "Date!",
+          "args": []
+        },
+        {
+          "name": "count",
+          "type": "Int!",
+          "args": []
+        }
+      ],
+      "AuthorFollowStatistics": [
+        {
+          "name": "totalAuthors",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "newActiveFollows",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "weeklyNewActiveFollows",
+          "type": "[AuthorFollowPeriod!]!",
+          "args": []
+        }
+      ],
+      "Category": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "createTime",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "updateTime",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "subCategories",
+          "type": "[SubCategory!]!",
+          "args": []
+        }
+      ],
+      "CategoryArticleCount": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "name",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "value",
+          "type": "Int!",
+          "args": []
+        }
+      ],
+      "ChatBootstrap": [
+        {
+          "name": "models",
+          "type": "[String!]!",
+          "args": []
+        },
+        {
+          "name": "modelMetadata",
+          "type": "[ChatModelMetadata!]!",
+          "args": []
+        }
+      ],
+      "ChatModelMetadata": [
+        {
+          "name": "serviceKey",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "userId",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "name",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "img",
+          "type": "String",
+          "args": []
+        }
+      ],
+      "Comment": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "content",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "star",
+          "type": "Float",
+          "args": []
+        },
+        {
+          "name": "username",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "pic",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "articleTitle",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "createTime",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "updateTime",
+          "type": "String",
+          "args": []
+        }
+      ],
+      "CommentPage": [
+        {
+          "name": "list",
+          "type": "[Comment!]!",
+          "args": []
+        },
+        {
+          "name": "total",
+          "type": "Long!",
+          "args": []
+        },
+        {
+          "name": "page",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "pageSize",
+          "type": "Int!",
+          "args": []
+        }
+      ],
+      "MonthlyPublishCount": [
+        {
+          "name": "month",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "count",
+          "type": "Int!",
+          "args": []
+        }
+      ],
+      "Notification": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "seq",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "type",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "articleId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "title",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "authorId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "authorName",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "publishedAt",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "senderId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "senderName",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "sender",
+          "type": "User",
+          "args": []
+        },
+        {
+          "name": "messageId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "content",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "isRead",
+          "type": "Boolean!",
+          "args": []
+        },
+        {
+          "name": "createdAt",
+          "type": "String!",
+          "args": []
+        }
+      ],
+      "NotificationPage": [
+        {
+          "name": "items",
+          "type": "[Notification!]!",
+          "args": []
+        },
+        {
+          "name": "hasMore",
+          "type": "Boolean!",
+          "args": []
+        },
+        {
+          "name": "nextBeforeSeq",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "unreadCount",
+          "type": "Long!",
+          "args": []
+        }
+      ],
+      "Query": [
+        {
+          "name": "siteStatsOverview",
+          "type": "SiteStatsOverview!",
+          "args": []
+        },
+        {
+          "name": "wordCloudQuery",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "userStatsProfile",
+          "type": "UserStatsProfile!",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "userStatsTrends",
+          "type": "UserStatsTrends!",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "chatBootstrap",
+          "type": "ChatBootstrap!",
+          "args": []
+        },
+        {
+          "name": "notifications",
+          "type": "NotificationPage",
+          "args": [
+            {
+              "name": "beforeSeq",
+              "type": "ID"
+            },
+            {
+              "name": "limit",
+              "type": "Int!",
+              "defaultValue": 20
+            }
+          ]
+        },
+        {
+          "name": "notificationUnreadCount",
+          "type": "Long",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID"
+            }
+          ]
+        },
+        {
+          "name": "searchContext",
+          "type": "SearchContext!",
+          "args": []
+        },
+        {
+          "name": "tableSettings",
+          "type": "TableSettings",
+          "args": [
+            {
+              "name": "tableKey",
+              "type": "String!"
+            }
+          ]
+        },
+        {
+          "name": "article",
+          "type": "Article",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "articleComments",
+          "type": "CommentPage",
+          "args": [
+            {
+              "name": "articleId",
+              "type": "ID!"
+            },
+            {
+              "name": "page",
+              "type": "Int!",
+              "defaultValue": 1
+            },
+            {
+              "name": "pageSize",
+              "type": "Int!",
+              "defaultValue": 10
+            },
+            {
+              "name": "sortWay",
+              "type": "String!",
+              "defaultValue": "create_time"
+            }
+          ]
+        },
+        {
+          "name": "articleAiComments",
+          "type": "[AiComment!]",
+          "args": [
+            {
+              "name": "articleId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "userSocialSummary",
+          "type": "User",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "authorArticles",
+          "type": "ArticlePage",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            },
+            {
+              "name": "page",
+              "type": "Int!",
+              "defaultValue": 1
+            },
+            {
+              "name": "pageSize",
+              "type": "Int!",
+              "defaultValue": 10
+            }
+          ]
+        },
+        {
+          "name": "currentUserAvatar",
+          "type": "User",
+          "args": []
+        },
+        {
+          "name": "currentUserSummary",
+          "type": "User",
+          "args": []
+        }
+      ],
+      "SearchContext": [
+        {
+          "name": "searchHistory",
+          "type": "[String!]",
+          "args": []
+        },
+        {
+          "name": "categories",
+          "type": "[Category!]",
+          "args": []
+        }
+      ],
+      "SiteStatistics": [
+        {
+          "name": "totalViews",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalArticles",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalUsers",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "avgViews",
+          "type": "Float!",
+          "args": []
+        },
+        {
+          "name": "totalLikes",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "averageLikes",
+          "type": "Float!",
+          "args": []
+        },
+        {
+          "name": "totalCollects",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "averageCollects",
+          "type": "Float!",
+          "args": []
+        }
+      ],
+      "SiteStatsOverview": [
+        {
+          "name": "statistics",
+          "type": "SiteStatistics",
+          "args": []
+        },
+        {
+          "name": "top10",
+          "type": "[TopArticle!]",
+          "args": []
+        },
+        {
+          "name": "byCategory",
+          "type": "[CategoryArticleCount!]",
+          "args": []
+        },
+        {
+          "name": "monthly",
+          "type": "[MonthlyPublishCount!]",
+          "args": []
+        }
+      ],
+      "SubCategory": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "categoryId",
+          "type": "ID",
+          "args": []
+        },
+        {
+          "name": "createTime",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "updateTime",
+          "type": "String",
+          "args": []
+        }
+      ],
+      "TableSettings": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "userId",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "tableKey",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "columns",
+          "type": "JSON!",
+          "args": []
+        },
+        {
+          "name": "createAt",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "updateAt",
+          "type": "String!",
+          "args": []
+        }
+      ],
+      "TopArticle": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "title",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "userId",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "username",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "tags",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "views",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "likes",
+          "type": "Int",
+          "args": []
+        },
+        {
+          "name": "collects",
+          "type": "Int",
+          "args": []
+        },
+        {
+          "name": "createAt",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "updateAt",
+          "type": "String",
+          "args": []
+        }
+      ],
+      "User": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "img",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "signature",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "followerCount",
+          "type": "Long",
+          "args": []
+        },
+        {
+          "name": "viewerFocused",
+          "type": "Boolean",
+          "args": []
+        }
+      ],
+      "UserFollowerTrend": [
+        {
+          "name": "period",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "timeline",
+          "type": "[UserTimeline!]!",
+          "args": []
+        }
+      ],
+      "UserStatsProfile": [
+        {
+          "name": "userId",
+          "type": "ID!",
+          "args": []
+        },
+        {
+          "name": "userName",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "totalArticles",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalViewsReceived",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalLikesReceived",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalCollectsReceived",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalFollowers",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalLikesGiven",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalCollectsGiven",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalComments",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "totalFocus",
+          "type": "Int!",
+          "args": []
+        },
+        {
+          "name": "lastActiveTime",
+          "type": "String",
+          "args": []
+        }
+      ],
+      "UserStatsTrends": [
+        {
+          "name": "newFollowers",
+          "type": "UserFollowerTrend",
+          "args": [
+            {
+              "name": "period",
+              "type": "String!",
+              "defaultValue": "day"
+            }
+          ]
+        },
+        {
+          "name": "articleViewDistribution",
+          "type": "ArticleViewDistribution",
+          "args": []
+        },
+        {
+          "name": "authorFollowStatistics",
+          "type": "AuthorFollowStatistics",
+          "args": []
+        },
+        {
+          "name": "monthlyCommentTrend",
+          "type": "ActionTrend",
+          "args": []
+        },
+        {
+          "name": "monthlyLikeTrend",
+          "type": "ActionTrend",
+          "args": []
+        },
+        {
+          "name": "monthlyCollectTrend",
+          "type": "ActionTrend",
+          "args": []
+        }
+      ],
+      "UserTimeline": [
+        {
+          "name": "date",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "month",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "year",
+          "type": "String",
+          "args": []
+        },
+        {
+          "name": "count",
+          "type": "Int!",
+          "args": []
+        }
+      ]
+    },
+    "operations": [
+      {
+        "operationName": "ArticleDetailQuery",
+        "query": "query ArticleDetailQuery($id: ID!) {\n  article(id: $id) {\n    id\n    title\n    content\n    userId\n    username\n    tags\n    views\n    status\n    createAt\n    updateAt\n    categoryId\n    categoryName\n    subCategoryId\n    subCategoryName\n    likeCount\n    collectCount\n    viewerLiked\n    viewerCollected\n    author {\n      id\n      name\n      img\n      signature\n      followerCount\n      viewerFocused\n    }\n  }\n}",
+        "variables": {
+          "id": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "article": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "content": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "userId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "username": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "views": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "createAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updateAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "categoryId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "categoryName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "subCategoryId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "subCategoryName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "likeCount": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "collectCount": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "viewerLiked": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "viewerCollected": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "img": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "signature": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "followerCount": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "viewerFocused": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "ArticleCommentsQuery",
+        "query": "query ArticleCommentsQuery($articleId: ID!, $page: Int!, $pageSize: Int!, $sortWay: String!) {\n  articleComments(\n    articleId: $articleId\n    page: $page\n    pageSize: $pageSize\n    sortWay: $sortWay\n  ) {\n    total\n    page\n    pageSize\n    list {\n      id\n      content\n      star\n      username\n      pic\n      articleTitle\n      createTime\n      updateTime\n    }\n  }\n}",
+        "variables": {
+          "articleId": "1",
+          "page": 1,
+          "pageSize": 10,
+          "sortWay": "create_time"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "articleComments": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer"
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "pageSize": {
+                  "type": "integer"
+                },
+                "list": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "content": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "star": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "username": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "pic": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "articleTitle": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "createTime": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "updateTime": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "ArticleAiCommentsQuery",
+        "query": "query ArticleAiCommentsQuery($articleId: ID!) {\n  articleAiComments(articleId: $articleId) {\n    content\n    star\n    aiType\n    pic\n  }\n}",
+        "variables": {
+          "articleId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "articleAiComments": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "star": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "aiType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "pic": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "AuthorSummaryQuery",
+        "query": "query AuthorSummaryQuery($userId: ID!) {\n  userSocialSummary(userId: $userId) {\n    id\n    name\n    img\n    signature\n    followerCount\n    viewerFocused\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userSocialSummary": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "img": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "followerCount": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "viewerFocused": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "AuthorArticlesQuery",
+        "query": "query AuthorArticlesQuery($userId: ID!, $page: Int!, $pageSize: Int!) {\n  authorArticles(userId: $userId, page: $page, pageSize: $pageSize) {\n    total\n    page\n    pageSize\n    list {\n      id\n      title\n      content\n      tags\n      username\n      views\n      status\n      categoryName\n      subCategoryName\n      createAt\n      updateAt\n    }\n  }\n}",
+        "variables": {
+          "userId": "1",
+          "page": 1,
+          "pageSize": 10
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "authorArticles": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer"
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "pageSize": {
+                  "type": "integer"
+                },
+                "list": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "content": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "tags": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "username": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "views": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "status": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "categoryName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "subCategoryName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "createAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "updateAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "CurrentUserAvatarQuery",
+        "query": "query CurrentUserAvatarQuery {\n  currentUserAvatar {\n    id\n    name\n    img\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "currentUserAvatar": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "img": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "CurrentUserSummaryQuery",
+        "query": "query CurrentUserSummaryQuery {\n  currentUserSummary {\n    id\n    name\n    img\n    signature\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "currentUserSummary": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "img": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "SiteStatsOverviewQuery",
+        "query": "query SiteStatsOverviewQuery {\n  siteStatsOverview {\n    statistics {\n      totalViews\n      totalArticles\n      totalUsers\n      avgViews\n      totalLikes\n      averageLikes\n      totalCollects\n      averageCollects\n    }\n    top10 {\n      id\n      title\n      username\n      views\n      tags\n      createAt\n    }\n    byCategory {\n      name\n      value\n    }\n    monthly {\n      month\n      count\n    }\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "siteStatsOverview": {
+              "type": "object",
+              "properties": {
+                "statistics": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "totalViews": {
+                      "type": "integer"
+                    },
+                    "totalArticles": {
+                      "type": "integer"
+                    },
+                    "totalUsers": {
+                      "type": "integer"
+                    },
+                    "avgViews": {
+                      "type": "number"
+                    },
+                    "totalLikes": {
+                      "type": "integer"
+                    },
+                    "averageLikes": {
+                      "type": "number"
+                    },
+                    "totalCollects": {
+                      "type": "integer"
+                    },
+                    "averageCollects": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "top10": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "username": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "views": {
+                        "type": "integer"
+                      },
+                      "tags": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "createAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "byCategory": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "monthly": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "month": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "WordCloudQuery",
+        "query": "query WordCloudQuery {\n  wordCloudQuery\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "wordCloudQuery": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "operationName": "UserStatsProfileQuery",
+        "query": "query UserStatsProfileQuery($userId: ID!) {\n  userStatsProfile(userId: $userId) {\n    userId\n    userName\n    totalArticles\n    totalViewsReceived\n    totalLikesReceived\n    totalCollectsReceived\n    totalFollowers\n    totalLikesGiven\n    totalCollectsGiven\n    totalComments\n    totalFocus\n    lastActiveTime\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsProfile": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "userName": {
+                  "type": "string"
+                },
+                "totalArticles": {
+                  "type": "integer"
+                },
+                "totalViewsReceived": {
+                  "type": "integer"
+                },
+                "totalLikesReceived": {
+                  "type": "integer"
+                },
+                "totalCollectsReceived": {
+                  "type": "integer"
+                },
+                "totalFollowers": {
+                  "type": "integer"
+                },
+                "totalLikesGiven": {
+                  "type": "integer"
+                },
+                "totalCollectsGiven": {
+                  "type": "integer"
+                },
+                "totalComments": {
+                  "type": "integer"
+                },
+                "totalFocus": {
+                  "type": "integer"
+                },
+                "lastActiveTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "NewFollowersQuery",
+        "query": "query NewFollowersQuery($userId: ID!, $period: String!) {\n  userStatsTrends(userId: $userId) {\n    newFollowers(period: $period) {\n      period\n      timeline {\n        date\n        month\n        year\n        count\n      }\n    }\n  }\n}",
+        "variables": {
+          "userId": "1",
+          "period": "day"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsTrends": {
+              "type": "object",
+              "properties": {
+                "newFollowers": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "period": {
+                      "type": "string"
+                    },
+                    "timeline": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "month": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "year": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "ArticleViewDistributionQuery",
+        "query": "query ArticleViewDistributionQuery($userId: ID!) {\n  userStatsTrends(userId: $userId) {\n    articleViewDistribution {\n      totalViews\n      articles {\n        articleId\n        title\n        views\n      }\n    }\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsTrends": {
+              "type": "object",
+              "properties": {
+                "articleViewDistribution": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "totalViews": {
+                      "type": "integer"
+                    },
+                    "articles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "articleId": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "views": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "AuthorFollowStatisticsQuery",
+        "query": "query AuthorFollowStatisticsQuery($userId: ID!) {\n  userStatsTrends(userId: $userId) {\n    authorFollowStatistics {\n      totalAuthors\n      newActiveFollows\n      weeklyNewActiveFollows {\n        startDate\n        endDate\n        count\n      }\n    }\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsTrends": {
+              "type": "object",
+              "properties": {
+                "authorFollowStatistics": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "totalAuthors": {
+                      "type": "integer"
+                    },
+                    "newActiveFollows": {
+                      "type": "integer"
+                    },
+                    "weeklyNewActiveFollows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "startDate": {
+                            "type": "string"
+                          },
+                          "endDate": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "MonthlyCommentTrendQuery",
+        "query": "query MonthlyCommentTrendQuery($userId: ID!) {\n  userStatsTrends(userId: $userId) {\n    monthlyCommentTrend {\n      total\n      dailyTrends {\n        date\n        count\n      }\n    }\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsTrends": {
+              "type": "object",
+              "properties": {
+                "monthlyCommentTrend": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "dailyTrends": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "MonthlyLikeTrendQuery",
+        "query": "query MonthlyLikeTrendQuery($userId: ID!) {\n  userStatsTrends(userId: $userId) {\n    monthlyLikeTrend {\n      total\n      dailyTrends {\n        date\n        count\n      }\n    }\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsTrends": {
+              "type": "object",
+              "properties": {
+                "monthlyLikeTrend": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "dailyTrends": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "MonthlyCollectTrendQuery",
+        "query": "query MonthlyCollectTrendQuery($userId: ID!) {\n  userStatsTrends(userId: $userId) {\n    monthlyCollectTrend {\n      total\n      dailyTrends {\n        date\n        count\n      }\n    }\n  }\n}",
+        "variables": {
+          "userId": "1"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "userStatsTrends": {
+              "type": "object",
+              "properties": {
+                "monthlyCollectTrend": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "dailyTrends": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "NotificationsQuery",
+        "query": "query NotificationsQuery($beforeSeq: ID, $limit: Int!) {\n  notifications(beforeSeq: $beforeSeq, limit: $limit) {\n    hasMore\n    nextBeforeSeq\n    unreadCount\n    items {\n      id\n      seq\n      type\n      articleId\n      title\n      authorId\n      authorName\n      publishedAt\n      senderId\n      senderName\n      sender {\n        id\n        name\n        img\n      }\n      messageId\n      content\n      isRead\n      createdAt\n    }\n  }\n}",
+        "variables": {
+          "beforeSeq": null,
+          "limit": 20
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "notifications": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "hasMore": {
+                  "type": "boolean"
+                },
+                "nextBeforeSeq": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "unreadCount": {
+                  "type": "integer"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "articleId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "authorId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "authorName": {
+                        "type": "string"
+                      },
+                      "publishedAt": {
+                        "type": "string"
+                      },
+                      "senderId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "senderName": {
+                        "type": "string"
+                      },
+                      "sender": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "img": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      },
+                      "messageId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "content": {
+                        "type": "string"
+                      },
+                      "isRead": {
+                        "type": "boolean"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "NotificationUnreadCountQuery",
+        "query": "query NotificationUnreadCountQuery {\n  notificationUnreadCount\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "notificationUnreadCount": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "operationName": "ChatBootstrapQuery",
+        "query": "query ChatBootstrapQuery {\n  chatBootstrap {\n    models\n    modelMetadata {\n      serviceKey\n      userId\n      name\n      img\n    }\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "chatBootstrap": {
+              "type": "object",
+              "properties": {
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "modelMetadata": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "serviceKey": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "img": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "SearchContextQuery",
+        "query": "query SearchContextQuery {\n  searchContext {\n    categories {\n      id\n      name\n      subCategories {\n        id\n        name\n        categoryId\n      }\n    }\n    searchHistory\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "searchContext": {
+              "type": "object",
+              "properties": {
+                "categories": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "subCategories": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "categoryId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "searchHistory": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "CategoriesQuery",
+        "query": "query CategoriesQuery {\n  searchContext {\n    categories {\n      id\n      name\n      subCategories {\n        id\n        name\n        categoryId\n      }\n    }\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "searchContext": {
+              "type": "object",
+              "properties": {
+                "categories": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "subCategories": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "categoryId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "SearchHistoryQuery",
+        "query": "query SearchHistoryQuery {\n  searchContext {\n    searchHistory\n  }\n}",
+        "variables": {},
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "searchContext": {
+              "type": "object",
+              "properties": {
+                "searchHistory": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "operationName": "TableSettingsQuery",
+        "query": "query TableSettingsQuery($tableKey: String!) {\n  tableSettings(tableKey: $tableKey) {\n    id\n    tableKey\n    columns\n    createAt\n    updateAt\n  }\n}",
+        "variables": {
+          "tableKey": "articles"
+        },
+        "responseSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "tableSettings": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "tableKey": {
+                  "type": "string"
+                },
+                "columns": {},
+                "createAt": {
+                  "type": "string"
+                },
+                "updateAt": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "subgraphs": {
+    "spring": {
+      "queryFields": [
+        {
+          "name": "article",
+          "type": "Article",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "articleComments",
+          "type": "CommentPage",
+          "args": [
+            {
+              "name": "articleId",
+              "type": "ID!"
+            },
+            {
+              "name": "page",
+              "type": "Int!",
+              "defaultValue": 1
+            },
+            {
+              "name": "pageSize",
+              "type": "Int!",
+              "defaultValue": 10
+            },
+            {
+              "name": "sortWay",
+              "type": "String!",
+              "defaultValue": "create_time"
+            }
+          ]
+        },
+        {
+          "name": "articleAiComments",
+          "type": "[AiComment!]",
+          "args": [
+            {
+              "name": "articleId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "userSocialSummary",
+          "type": "User",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "authorArticles",
+          "type": "ArticlePage",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            },
+            {
+              "name": "page",
+              "type": "Int!",
+              "defaultValue": 1
+            },
+            {
+              "name": "pageSize",
+              "type": "Int!",
+              "defaultValue": 10
+            }
+          ]
+        },
+        {
+          "name": "currentUserAvatar",
+          "type": "User",
+          "args": []
+        },
+        {
+          "name": "currentUserSummary",
+          "type": "User",
+          "args": []
+        },
+        {
+          "name": "searchContext",
+          "type": "SearchContext!",
+          "args": []
+        }
+      ],
+      "types": {
+        "AiComment": [
+          {
+            "name": "content",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "star",
+            "type": "Float",
+            "args": []
+          },
+          {
+            "name": "aiType",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "pic",
+            "type": "String",
+            "args": []
+          }
+        ],
+        "Article": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "title",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "content",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "userId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "username",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "tags",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "status",
+            "type": "Int",
+            "args": []
+          },
+          {
+            "name": "views",
+            "type": "Int",
+            "args": []
+          },
+          {
+            "name": "subCategoryId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "subCategoryName",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "categoryId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "categoryName",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "createAt",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "updateAt",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "author",
+            "type": "User",
+            "args": []
+          },
+          {
+            "name": "likeCount",
+            "type": "Long",
+            "args": []
+          },
+          {
+            "name": "collectCount",
+            "type": "Long",
+            "args": []
+          },
+          {
+            "name": "viewerLiked",
+            "type": "Boolean",
+            "args": []
+          },
+          {
+            "name": "viewerCollected",
+            "type": "Boolean",
+            "args": []
+          }
+        ],
+        "ArticlePage": [
+          {
+            "name": "list",
+            "type": "[Article!]!",
+            "args": []
+          },
+          {
+            "name": "total",
+            "type": "Long!",
+            "args": []
+          },
+          {
+            "name": "page",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "pageSize",
+            "type": "Int!",
+            "args": []
+          }
+        ],
+        "Category": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "name",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "createTime",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "updateTime",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "subCategories",
+            "type": "[SubCategory!]!",
+            "args": []
+          }
+        ],
+        "Comment": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "content",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "star",
+            "type": "Float",
+            "args": []
+          },
+          {
+            "name": "username",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "pic",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "articleTitle",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "createTime",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "updateTime",
+            "type": "String",
+            "args": []
+          }
+        ],
+        "CommentPage": [
+          {
+            "name": "list",
+            "type": "[Comment!]!",
+            "args": []
+          },
+          {
+            "name": "total",
+            "type": "Long!",
+            "args": []
+          },
+          {
+            "name": "page",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "pageSize",
+            "type": "Int!",
+            "args": []
+          }
+        ],
+        "Query": [
+          {
+            "name": "article",
+            "type": "Article",
+            "args": [
+              {
+                "name": "id",
+                "type": "ID!"
+              }
+            ]
+          },
+          {
+            "name": "articleComments",
+            "type": "CommentPage",
+            "args": [
+              {
+                "name": "articleId",
+                "type": "ID!"
+              },
+              {
+                "name": "page",
+                "type": "Int!",
+                "defaultValue": 1
+              },
+              {
+                "name": "pageSize",
+                "type": "Int!",
+                "defaultValue": 10
+              },
+              {
+                "name": "sortWay",
+                "type": "String!",
+                "defaultValue": "create_time"
+              }
+            ]
+          },
+          {
+            "name": "articleAiComments",
+            "type": "[AiComment!]",
+            "args": [
+              {
+                "name": "articleId",
+                "type": "ID!"
+              }
+            ]
+          },
+          {
+            "name": "userSocialSummary",
+            "type": "User",
+            "args": [
+              {
+                "name": "userId",
+                "type": "ID!"
+              }
+            ]
+          },
+          {
+            "name": "authorArticles",
+            "type": "ArticlePage",
+            "args": [
+              {
+                "name": "userId",
+                "type": "ID!"
+              },
+              {
+                "name": "page",
+                "type": "Int!",
+                "defaultValue": 1
+              },
+              {
+                "name": "pageSize",
+                "type": "Int!",
+                "defaultValue": 10
+              }
+            ]
+          },
+          {
+            "name": "currentUserAvatar",
+            "type": "User",
+            "args": []
+          },
+          {
+            "name": "currentUserSummary",
+            "type": "User",
+            "args": []
+          },
+          {
+            "name": "searchContext",
+            "type": "SearchContext!",
+            "args": []
+          }
+        ],
+        "SearchContext": [
+          {
+            "name": "userId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "categories",
+            "type": "[Category!]",
+            "args": []
+          }
+        ],
+        "SubCategory": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "name",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "categoryId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "createTime",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "updateTime",
+            "type": "String",
+            "args": []
+          }
+        ],
+        "User": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "name",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "img",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "signature",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "followerCount",
+            "type": "Long",
+            "args": []
+          },
+          {
+            "name": "viewerFocused",
+            "type": "Boolean",
+            "args": []
+          }
+        ]
+      },
+      "operations": [
+        {
+          "operationName": "springArticleQuery",
+          "query": "query springArticleQuery($id: ID!) {\n  article(id: $id) {\n    id\n    title\n    content\n    userId\n    username\n    tags\n    status\n    views\n    subCategoryId\n    subCategoryName\n    categoryId\n    categoryName\n    createAt\n    updateAt\n    author {\n      id\n      name\n      img\n      signature\n      followerCount\n      viewerFocused\n    }\n    likeCount\n    collectCount\n    viewerLiked\n    viewerCollected\n  }\n}",
+          "variables": {
+            "id": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "article": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "content": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "userId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "username": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "views": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "subCategoryId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "subCategoryName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "categoryId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "categoryName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "updateAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "author": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "img": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "signature": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "followerCount": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "viewerFocused": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
+                  "likeCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "collectCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "viewerLiked": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "viewerCollected": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springArticleCommentsQuery",
+          "query": "query springArticleCommentsQuery($articleId: ID!) {\n  articleComments(articleId: $articleId) {\n    list {\n      id\n      content\n      star\n      username\n      pic\n      articleTitle\n      createTime\n      updateTime\n    }\n    total\n    page\n    pageSize\n  }\n}",
+          "variables": {
+            "articleId": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "articleComments": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "list": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "content": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "star": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "pic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "articleTitle": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "createTime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "updateTime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "page": {
+                    "type": "integer"
+                  },
+                  "pageSize": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springArticleAiCommentsQuery",
+          "query": "query springArticleAiCommentsQuery($articleId: ID!) {\n  articleAiComments(articleId: $articleId) {\n    content\n    star\n    aiType\n    pic\n  }\n}",
+          "variables": {
+            "articleId": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "articleAiComments": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "star": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "aiType": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pic": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springUserSocialSummaryQuery",
+          "query": "query springUserSocialSummaryQuery($userId: ID!) {\n  userSocialSummary(userId: $userId) {\n    id\n    name\n    img\n    signature\n    followerCount\n    viewerFocused\n  }\n}",
+          "variables": {
+            "userId": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "userSocialSummary": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "img": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signature": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "followerCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "viewerFocused": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springAuthorArticlesQuery",
+          "query": "query springAuthorArticlesQuery($userId: ID!) {\n  authorArticles(userId: $userId) {\n    list {\n      id\n      title\n      content\n      userId\n      username\n      tags\n      status\n      views\n      subCategoryId\n      subCategoryName\n      categoryId\n      categoryName\n      createAt\n      updateAt\n      author {\n        id\n        name\n        img\n        signature\n        followerCount\n        viewerFocused\n      }\n      likeCount\n      collectCount\n      viewerLiked\n      viewerCollected\n    }\n    total\n    page\n    pageSize\n  }\n}",
+          "variables": {
+            "userId": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "authorArticles": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "list": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "content": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "userId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tags": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "views": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "subCategoryId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "subCategoryName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "categoryId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "categoryName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "createAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "updateAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "author": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "img": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "signature": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "followerCount": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "viewerFocused": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "likeCount": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "collectCount": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "viewerLiked": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "viewerCollected": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "page": {
+                    "type": "integer"
+                  },
+                  "pageSize": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springCurrentUserAvatarQuery",
+          "query": "query springCurrentUserAvatarQuery {\n  currentUserAvatar {\n    id\n    name\n    img\n    signature\n    followerCount\n    viewerFocused\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "currentUserAvatar": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "img": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signature": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "followerCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "viewerFocused": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springCurrentUserSummaryQuery",
+          "query": "query springCurrentUserSummaryQuery {\n  currentUserSummary {\n    id\n    name\n    img\n    signature\n    followerCount\n    viewerFocused\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "currentUserSummary": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "img": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signature": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "followerCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "viewerFocused": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "springSearchContextQuery",
+          "query": "query springSearchContextQuery {\n  searchContext {\n    userId\n    categories {\n      id\n      name\n      createTime\n      updateTime\n      subCategories {\n        id\n        name\n        categoryId\n        createTime\n        updateTime\n      }\n    }\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "searchContext": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "categories": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "createTime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "updateTime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "subCategories": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "categoryId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "createTime": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "updateTime": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "gozero": {
+      "queryFields": [
+        {
+          "name": "notifications",
+          "type": "NotificationPage",
+          "args": [
+            {
+              "name": "beforeSeq",
+              "type": "ID"
+            },
+            {
+              "name": "limit",
+              "type": "Int!",
+              "defaultValue": 20
+            }
+          ]
+        },
+        {
+          "name": "notificationUnreadCount",
+          "type": "Long",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID"
+            }
+          ]
+        },
+        {
+          "name": "searchContext",
+          "type": "SearchContext!",
+          "args": []
+        }
+      ],
+      "types": {
+        "Notification": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "seq",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "type",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "articleId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "title",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "authorId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "authorName",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "publishedAt",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "senderId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "senderName",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "sender",
+            "type": "User",
+            "args": []
+          },
+          {
+            "name": "messageId",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "content",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "isRead",
+            "type": "Boolean!",
+            "args": []
+          },
+          {
+            "name": "createdAt",
+            "type": "String!",
+            "args": []
+          }
+        ],
+        "NotificationPage": [
+          {
+            "name": "items",
+            "type": "[Notification!]!",
+            "args": []
+          },
+          {
+            "name": "hasMore",
+            "type": "Boolean!",
+            "args": []
+          },
+          {
+            "name": "nextBeforeSeq",
+            "type": "ID",
+            "args": []
+          },
+          {
+            "name": "unreadCount",
+            "type": "Long!",
+            "args": []
+          }
+        ],
+        "Query": [
+          {
+            "name": "notifications",
+            "type": "NotificationPage",
+            "args": [
+              {
+                "name": "beforeSeq",
+                "type": "ID"
+              },
+              {
+                "name": "limit",
+                "type": "Int!",
+                "defaultValue": 20
+              }
+            ]
+          },
+          {
+            "name": "notificationUnreadCount",
+            "type": "Long",
+            "args": [
+              {
+                "name": "userId",
+                "type": "ID"
+              }
+            ]
+          },
+          {
+            "name": "searchContext",
+            "type": "SearchContext!",
+            "args": []
+          }
+        ],
+        "SearchContext": [
+          {
+            "name": "userId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "searchHistory",
+            "type": "[String!]",
+            "args": []
+          }
+        ],
+        "User": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          }
+        ]
+      },
+      "operations": [
+        {
+          "operationName": "gozeroNotificationsQuery",
+          "query": "query gozeroNotificationsQuery {\n  notifications {\n    items {\n      id\n      seq\n      type\n      articleId\n      title\n      authorId\n      authorName\n      publishedAt\n      senderId\n      senderName\n      sender {\n        id\n      }\n      messageId\n      content\n      isRead\n      createdAt\n    }\n    hasMore\n    nextBeforeSeq\n    unreadCount\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "notifications": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "seq": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "articleId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "authorId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "authorName": {
+                          "type": "string"
+                        },
+                        "publishedAt": {
+                          "type": "string"
+                        },
+                        "senderId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "senderName": {
+                          "type": "string"
+                        },
+                        "sender": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "messageId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "content": {
+                          "type": "string"
+                        },
+                        "isRead": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "hasMore": {
+                    "type": "boolean"
+                  },
+                  "nextBeforeSeq": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "unreadCount": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "gozeroNotificationUnreadCountQuery",
+          "query": "query gozeroNotificationUnreadCountQuery {\n  notificationUnreadCount\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "notificationUnreadCount": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "operationName": "gozeroSearchContextQuery",
+          "query": "query gozeroSearchContextQuery {\n  searchContext {\n    userId\n    searchHistory\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "searchContext": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "searchHistory": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nestjs": {
+      "queryFields": [
+        {
+          "name": "tableSettings",
+          "type": "TableSettings",
+          "args": [
+            {
+              "name": "tableKey",
+              "type": "String!"
+            }
+          ]
+        }
+      ],
+      "types": {
+        "Query": [
+          {
+            "name": "tableSettings",
+            "type": "TableSettings",
+            "args": [
+              {
+                "name": "tableKey",
+                "type": "String!"
+              }
+            ]
+          }
+        ],
+        "TableSettings": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "userId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "tableKey",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "columns",
+            "type": "JSON!",
+            "args": []
+          },
+          {
+            "name": "createAt",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "updateAt",
+            "type": "String!",
+            "args": []
+          }
+        ]
+      },
+      "operations": [
+        {
+          "operationName": "nestjsTableSettingsQuery",
+          "query": "query nestjsTableSettingsQuery($tableKey: String!) {\n  tableSettings(tableKey: $tableKey) {\n    id\n    userId\n    tableKey\n    columns\n    createAt\n    updateAt\n  }\n}",
+          "variables": {
+            "tableKey": "example"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "tableSettings": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "userId": {
+                    "type": "string"
+                  },
+                  "tableKey": {
+                    "type": "string"
+                  },
+                  "columns": {},
+                  "createAt": {
+                    "type": "string"
+                  },
+                  "updateAt": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "fastapi": {
+      "queryFields": [
+        {
+          "name": "siteStatsOverview",
+          "type": "SiteStatsOverview!",
+          "args": []
+        },
+        {
+          "name": "wordCloudQuery",
+          "type": "String!",
+          "args": []
+        },
+        {
+          "name": "userStatsProfile",
+          "type": "UserStatsProfile!",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "userStatsTrends",
+          "type": "UserStatsTrends!",
+          "args": [
+            {
+              "name": "userId",
+              "type": "ID!"
+            }
+          ]
+        },
+        {
+          "name": "chatBootstrap",
+          "type": "ChatBootstrap!",
+          "args": []
+        }
+      ],
+      "types": {
+        "ActionTrend": [
+          {
+            "name": "total",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "dailyTrends",
+            "type": "[UserTimeline!]!",
+            "args": []
+          }
+        ],
+        "ArticleView": [
+          {
+            "name": "articleId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "title",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "views",
+            "type": "Int!",
+            "args": []
+          }
+        ],
+        "ArticleViewDistribution": [
+          {
+            "name": "totalViews",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "articles",
+            "type": "[ArticleView!]!",
+            "args": []
+          }
+        ],
+        "AuthorFollowPeriod": [
+          {
+            "name": "startDate",
+            "type": "Date!",
+            "args": []
+          },
+          {
+            "name": "endDate",
+            "type": "Date!",
+            "args": []
+          },
+          {
+            "name": "count",
+            "type": "Int!",
+            "args": []
+          }
+        ],
+        "AuthorFollowStatistics": [
+          {
+            "name": "totalAuthors",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "newActiveFollows",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "weeklyNewActiveFollows",
+            "type": "[AuthorFollowPeriod!]!",
+            "args": []
+          }
+        ],
+        "CategoryArticleCount": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "name",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "value",
+            "type": "Int!",
+            "args": []
+          }
+        ],
+        "ChatBootstrap": [
+          {
+            "name": "models",
+            "type": "[String!]!",
+            "args": []
+          },
+          {
+            "name": "modelMetadata",
+            "type": "[ChatModelMetadata!]!",
+            "args": []
+          }
+        ],
+        "ChatModelMetadata": [
+          {
+            "name": "serviceKey",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "userId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "name",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "img",
+            "type": "String",
+            "args": []
+          }
+        ],
+        "MonthlyPublishCount": [
+          {
+            "name": "month",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "count",
+            "type": "Int!",
+            "args": []
+          }
+        ],
+        "Query": [
+          {
+            "name": "siteStatsOverview",
+            "type": "SiteStatsOverview!",
+            "args": []
+          },
+          {
+            "name": "wordCloudQuery",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "userStatsProfile",
+            "type": "UserStatsProfile!",
+            "args": [
+              {
+                "name": "userId",
+                "type": "ID!"
+              }
+            ]
+          },
+          {
+            "name": "userStatsTrends",
+            "type": "UserStatsTrends!",
+            "args": [
+              {
+                "name": "userId",
+                "type": "ID!"
+              }
+            ]
+          },
+          {
+            "name": "chatBootstrap",
+            "type": "ChatBootstrap!",
+            "args": []
+          }
+        ],
+        "SiteStatistics": [
+          {
+            "name": "totalViews",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalArticles",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalUsers",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "avgViews",
+            "type": "Float!",
+            "args": []
+          },
+          {
+            "name": "totalLikes",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "averageLikes",
+            "type": "Float!",
+            "args": []
+          },
+          {
+            "name": "totalCollects",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "averageCollects",
+            "type": "Float!",
+            "args": []
+          }
+        ],
+        "SiteStatsOverview": [
+          {
+            "name": "statistics",
+            "type": "SiteStatistics",
+            "args": []
+          },
+          {
+            "name": "top10",
+            "type": "[TopArticle!]",
+            "args": []
+          },
+          {
+            "name": "byCategory",
+            "type": "[CategoryArticleCount!]",
+            "args": []
+          },
+          {
+            "name": "monthly",
+            "type": "[MonthlyPublishCount!]",
+            "args": []
+          }
+        ],
+        "TopArticle": [
+          {
+            "name": "id",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "title",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "userId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "username",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "tags",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "views",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "likes",
+            "type": "Int",
+            "args": []
+          },
+          {
+            "name": "collects",
+            "type": "Int",
+            "args": []
+          },
+          {
+            "name": "createAt",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "updateAt",
+            "type": "String",
+            "args": []
+          }
+        ],
+        "UserFollowerTrend": [
+          {
+            "name": "period",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "timeline",
+            "type": "[UserTimeline!]!",
+            "args": []
+          }
+        ],
+        "UserStatsProfile": [
+          {
+            "name": "userId",
+            "type": "ID!",
+            "args": []
+          },
+          {
+            "name": "userName",
+            "type": "String!",
+            "args": []
+          },
+          {
+            "name": "totalArticles",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalViewsReceived",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalLikesReceived",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalCollectsReceived",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalFollowers",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalLikesGiven",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalCollectsGiven",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalComments",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "totalFocus",
+            "type": "Int!",
+            "args": []
+          },
+          {
+            "name": "lastActiveTime",
+            "type": "String",
+            "args": []
+          }
+        ],
+        "UserStatsTrends": [
+          {
+            "name": "newFollowers",
+            "type": "UserFollowerTrend",
+            "args": [
+              {
+                "name": "period",
+                "type": "String!",
+                "defaultValue": "day"
+              }
+            ]
+          },
+          {
+            "name": "articleViewDistribution",
+            "type": "ArticleViewDistribution",
+            "args": []
+          },
+          {
+            "name": "authorFollowStatistics",
+            "type": "AuthorFollowStatistics",
+            "args": []
+          },
+          {
+            "name": "monthlyCommentTrend",
+            "type": "ActionTrend",
+            "args": []
+          },
+          {
+            "name": "monthlyLikeTrend",
+            "type": "ActionTrend",
+            "args": []
+          },
+          {
+            "name": "monthlyCollectTrend",
+            "type": "ActionTrend",
+            "args": []
+          }
+        ],
+        "UserTimeline": [
+          {
+            "name": "date",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "month",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "year",
+            "type": "String",
+            "args": []
+          },
+          {
+            "name": "count",
+            "type": "Int!",
+            "args": []
+          }
+        ]
+      },
+      "operations": [
+        {
+          "operationName": "fastapiSiteStatsOverviewQuery",
+          "query": "query fastapiSiteStatsOverviewQuery {\n  siteStatsOverview {\n    statistics {\n      totalViews\n      totalArticles\n      totalUsers\n      avgViews\n      totalLikes\n      averageLikes\n      totalCollects\n      averageCollects\n    }\n    top10 {\n      id\n      title\n      userId\n      username\n      tags\n      views\n      likes\n      collects\n      createAt\n      updateAt\n    }\n    byCategory {\n      id\n      name\n      value\n    }\n    monthly {\n      month\n      count\n    }\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "siteStatsOverview": {
+                "type": "object",
+                "properties": {
+                  "statistics": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "totalViews": {
+                        "type": "integer"
+                      },
+                      "totalArticles": {
+                        "type": "integer"
+                      },
+                      "totalUsers": {
+                        "type": "integer"
+                      },
+                      "avgViews": {
+                        "type": "number"
+                      },
+                      "totalLikes": {
+                        "type": "integer"
+                      },
+                      "averageLikes": {
+                        "type": "number"
+                      },
+                      "totalCollects": {
+                        "type": "integer"
+                      },
+                      "averageCollects": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "top10": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tags": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "views": {
+                          "type": "integer"
+                        },
+                        "likes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "collects": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "createAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "updateAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "byCategory": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  },
+                  "monthly": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "month": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "fastapiWordCloudQueryQuery",
+          "query": "query fastapiWordCloudQueryQuery {\n  wordCloudQuery\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "wordCloudQuery": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "operationName": "fastapiUserStatsProfileQuery",
+          "query": "query fastapiUserStatsProfileQuery($userId: ID!) {\n  userStatsProfile(userId: $userId) {\n    userId\n    userName\n    totalArticles\n    totalViewsReceived\n    totalLikesReceived\n    totalCollectsReceived\n    totalFollowers\n    totalLikesGiven\n    totalCollectsGiven\n    totalComments\n    totalFocus\n    lastActiveTime\n  }\n}",
+          "variables": {
+            "userId": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "userStatsProfile": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "totalArticles": {
+                    "type": "integer"
+                  },
+                  "totalViewsReceived": {
+                    "type": "integer"
+                  },
+                  "totalLikesReceived": {
+                    "type": "integer"
+                  },
+                  "totalCollectsReceived": {
+                    "type": "integer"
+                  },
+                  "totalFollowers": {
+                    "type": "integer"
+                  },
+                  "totalLikesGiven": {
+                    "type": "integer"
+                  },
+                  "totalCollectsGiven": {
+                    "type": "integer"
+                  },
+                  "totalComments": {
+                    "type": "integer"
+                  },
+                  "totalFocus": {
+                    "type": "integer"
+                  },
+                  "lastActiveTime": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "fastapiUserStatsTrendsQuery",
+          "query": "query fastapiUserStatsTrendsQuery($userId: ID!) {\n  userStatsTrends(userId: $userId) {\n    newFollowers {\n      period\n      timeline {\n        date\n        month\n        year\n        count\n      }\n    }\n    articleViewDistribution {\n      totalViews\n      articles {\n        articleId\n        title\n        views\n      }\n    }\n    authorFollowStatistics {\n      totalAuthors\n      newActiveFollows\n      weeklyNewActiveFollows {\n        startDate\n        endDate\n        count\n      }\n    }\n    monthlyCommentTrend {\n      total\n      dailyTrends {\n        date\n        month\n        year\n        count\n      }\n    }\n    monthlyLikeTrend {\n      total\n      dailyTrends {\n        date\n        month\n        year\n        count\n      }\n    }\n    monthlyCollectTrend {\n      total\n      dailyTrends {\n        date\n        month\n        year\n        count\n      }\n    }\n  }\n}",
+          "variables": {
+            "userId": "1"
+          },
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "userStatsTrends": {
+                "type": "object",
+                "properties": {
+                  "newFollowers": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "period": {
+                        "type": "string"
+                      },
+                      "timeline": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "month": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "year": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "articleViewDistribution": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "totalViews": {
+                        "type": "integer"
+                      },
+                      "articles": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "articleId": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "views": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "authorFollowStatistics": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "totalAuthors": {
+                        "type": "integer"
+                      },
+                      "newActiveFollows": {
+                        "type": "integer"
+                      },
+                      "weeklyNewActiveFollows": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "startDate": {
+                              "type": "string"
+                            },
+                            "endDate": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "monthlyCommentTrend": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer"
+                      },
+                      "dailyTrends": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "month": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "year": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "monthlyLikeTrend": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer"
+                      },
+                      "dailyTrends": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "month": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "year": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "monthlyCollectTrend": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer"
+                      },
+                      "dailyTrends": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "month": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "year": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "operationName": "fastapiChatBootstrapQuery",
+          "query": "query fastapiChatBootstrapQuery {\n  chatBootstrap {\n    models\n    modelMetadata {\n      serviceKey\n      userId\n      name\n      img\n    }\n  }\n}",
+          "variables": {},
+          "responseSchema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "chatBootstrap": {
+                "type": "object",
+                "properties": {
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "modelMetadata": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "serviceKey": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "img": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -209,7 +209,7 @@ public class SimpleLogger {
     private void enqueue(LogEntryTask task) {
         synchronized (enqueueLock) {
             if (stopped.get()) {
-                log.error(Messages.LOG_WRITE, "日志写入器已关闭");
+                log.error(Messages.LOG_WRITE, Messages.LOG_WRITER_CLOSED);
                 return;
             }
             startWriter();
@@ -258,7 +258,7 @@ public class SimpleLogger {
         try {
             File logDir = new File(loggingFileProperties.path());
             if (!logDir.exists() && !logDir.mkdirs() && !logDir.exists()) {
-                log.error(Messages.LOG_WRITE, "无法创建日志目录 " + logDir);
+                log.error(Messages.LOG_WRITE, Messages.LOG_DIRECTORY_CREATE_FAILED_PREFIX + logDir);
                 return;
             }
             File logFile = new File(logDir, fileName);
