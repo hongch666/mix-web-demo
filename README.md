@@ -107,6 +107,7 @@
 - [接口文档](#接口文档)
   - [Swagger 说明](#swagger-说明)
     - [运行期访问（网关聚合）](#运行期访问网关聚合)
+    - [网关 Swagger UI 调试面板](#网关-swagger-ui-调试面板)
     - [静态产物生成（./mix swag）](#静态产物生成mix-swag)
     - [Spring 部分](#spring-部分-1)
     - [GoZero 部分](#gozero-部分-1)
@@ -147,6 +148,8 @@
     - [服务间调用工具](#服务间调用工具)
     - [内部调用客户端（Client）规范](#内部调用客户端client规范)
 - [其他说明](#其他说明)
+  - [内部 gRPC 调用说明](#内部-grpc-调用说明)
+  - [GraphQL 聚合查询说明](#graphql-聚合查询说明)
   - [最小可运行目录生成](#最小可运行目录生成)
   - [GoZero 代码生成](#gozero-代码生成)
   - [生成产物校验](#生成产物校验)
@@ -241,6 +244,8 @@
 28. 基于 GitHub Actions 和 GHCR 实现 CI/CD
 29. 基于 Docker Compose 一键拉起四个服务、APISIX 网关与基础中间件，并内置 Prometheus、Grafana、Loki、Tempo 可观测栈
 30. 基于 MySQL 审计表记录验证码发送结果、AI 调用元数据、OAuth2 回调、文章下载与定时/手动任务执行情况，敏感目标只保存摘要与脱敏值
+31. 基于 gRPC 和 Nacos `grpc_port` 实例元数据实现四个服务间的内部调用，契约统一由根目录 `proto/` 生成，`internal-token` metadata 鉴权，只读幂等调用瞬时失败时按规则回退原 HTTP 接口
+32. 基于 Apollo Federation 和 Apollo Gateway 聚合四个服务的只读 GraphQL 子图，由 NestJS 统一暴露 `POST /graphql` 入口，按命名查询白名单、复杂度上限与网关限流校验
 
 ### 服务说明
 
@@ -534,6 +539,8 @@ docker exec mq rabbitmq-plugins enable rabbitmq_prometheus
 - NestJS：Node.js 后端框架，支撑系统日志处理和第三方服务
 - FastAPI：Python 后端服务，支撑系统数据分析和 Agent 服务
 - Apache APISIX：API 网关
+- gRPC：四个服务间内部调用协议，契约位于根目录 `proto/`，Nacos `grpc_port` 元数据寻址，失败可回退 HTTP
+- Apollo Federation / Apollo Gateway：四个服务各自暴露 GraphQL 子图，由 NestJS 聚合为对外只读查询入口
 - JWT：身份验证
 - Nacos：服务发现
 - MySQL：关系型数据库，系统核心数据库
@@ -1478,8 +1485,12 @@ Windows 统一使用 Git Bash 执行下列 bash 脚本，仓库不再提供 Powe
 | `apifox-readme-sync.sh`     | scripts/docs/          | 将根目录 README.md 同步到 Apifox 指定 Markdown 文档（走 Apifox CLI 的 doc create/update）                                                                                                                                                                                            | Linux/macOS                        |
 | `apifox-grpc-sync.sh`       | scripts/docs/          | `apifox-grpc-sync.mjs` 的 bash 包装，供 `./mix apifox --grpc` 与 CI 统一调用                                                                                                                                                                                                         | Linux/macOS/Windows                |
 | `apifox-grpc-sync.mjs`      | scripts/docs/          | 用 protobufjs 把根 `proto/` 构造为 CustomSpec，经 Apifox 原生 `project-data-sources` 导入为原生 gRPC 模块并回读自检（幂等 PUT/POST 与受控清理）                                                                                                                                      | 有 Node >= 20 与 nestjs 依赖的环境 |
+| `apifox-graphql-sync.sh`    | scripts/docs/          | `apifox-graphql-sync.mjs` 的 bash 包装，供 `./mix apifox --graphql`、`./mix apifox-check --graphql` 与 CI 调用                                                                                                                                                                      | Linux/macOS/Windows                |
+| `apifox-graphql-sync.mjs`   | scripts/docs/          | 读取 GraphQL 描述符与命名查询清单，把命名查询同步到 Apifox 顶层 `GraphQL` 目录，支持 `--dry-run`、`--check` 只读校验与 `--prune` 增量清理                                                                                                                                             | 有 Node >= 20 与 nestjs 依赖的环境 |
 | `gen-proto.py`              | scripts/codegen/       | 直接扫描四服务 `docs/openapi.json` 中带 `/internal/` 路径的内部接口自动生成全部 18 个强类型 proto（含搜索域 5 个 RPC，不含仅供 HTTP 调度的 `/task/*`），已发布 RPC 命名与声明顺序从 proto 快照冻结，无需维护路由登记表，支持 `--check` 只读校验                                      | 有 Python 的环境                   |
 | `gen-grpc.sh`               | scripts/codegen/       | 先执行 `gen-proto.py` 更新强类型 proto，再按 `grpc_usage.py` 扫描各服务源码实际使用状态自动裁剪生成 Go pb、Python 驼峰 pb/`.pyi`/grpc 桩、Spring 按 provider 拆分的描述符 `grpc/<provider>.protoset` 与 NestJS 按 provider 拆分的描述符模块 `grpcDescriptors.ts` + `grpcDescriptorModules/`（Swagger gRPC 调试描述符保持全量，不复制 `.proto` 镜像，支持 `--service <provider>`），生成代码提交进仓库并由 CI `docs-consistency` 检查 | Linux/macOS/Windows                |
+| `gen-graphql.sh`            | scripts/codegen/       | 在 `gozero/app` 执行 gqlgen 生成 GoZero GraphQL 子图代码，生成产物提交进仓库并由 CI 的 GraphQL job 校验                                                                                                                                                                              | Linux/macOS/Windows                |
+| `gen-graphql-supergraph.mjs` | scripts/codegen/      | 从四个子图 SDL 组合 Apollo Federation 超图，生成 NestJS 的 `supergraph.generated.ts` 与 Swagger 调试描述符 `gateway/swagger-ui/graphql-descriptors.json`，并校验命名查询清单与公开 schema 一致                                                                                         | 有 Node >= 20 与 nestjs 依赖的环境 |
 | `goctl-api-init.sh`         | scripts/codegen/       | 生成 GoZero API 代码，参数透传给`genApi.sh`                                                                                                                                                                                                                                          | Linux/macOS                        |
 | `goctl-orm-init.sh`         | scripts/codegen/       | 生成 GoZero ORM 代码，参数透传给`genOrm.sh`                                                                                                                                                                                                                                          | Linux/macOS                        |
 | `checkGenerated.sh`         | gozero/script/goctl/   | 校验 goctl 生成产物是否被人工改动（按`gozero/template`重新生成后比对）                                                                                                                                                                                                               | Linux/macOS/Windows                |
@@ -1994,6 +2005,41 @@ PDF 导出依赖 Chromium：运行镜像已安装 `chromium` + `font-noto-cjk`�
 
 在 Swagger UI 的地址栏填入上表中的地址即可查看对应服务的接口文档。
 
+#### 网关 Swagger UI 调试面板
+
+`http://localhost:8080/swagger-ui/` 不是默认 Swagger UI，而是仓库自带的定制页面：静态资源在 `gateway/swagger-ui/`，由 APISIX 的 nginx `location /swagger-ui/` 直接提供（不依赖四个业务服务启动），并注入响应头 `X-Gateway-Mode` 告诉页面当前是 `dev`（服务跑在宿主机，`./mix dev seq`）还是 `compose`（服务在容器网络）。
+
+顶部模式切换：
+
+| 模式 | 展示内容与调试链路 |
+| ---- | ------------------ |
+| 外部接口 | 只列非 `internal` 接口，请求发往网关地址，公共请求头自动带 `Authorization: Bearer {{devToken}}` |
+| 内部接口 | 只列 `/<资源>/internal/*` 接口；`dev` 模式直连 `http://localhost:808x`，`compose` 模式经网关 `/internal-proxy/<service>/*`（`forward-auth` + `X-Internal-Token`）转发；两条链路按 `X-Gateway-Mode` 互斥启用 |
+| 数据模型 | 跨服务的 schema 模型浏览（`schema-models.js`） |
+| gRPC 调试 | 见下方「gRPC 调试面板」 |
+| GraphQL 调试 | 见下方「GraphQL 调试面板」 |
+| 长连接调试 | 同源调试 WebSocket `/ws`（query token）、SSE `/sse`（`Authorization` 头）与 AI 聊天流 `POST /ai-chat/stream`（必须走 `Authorization` 头，支持 native 与 openai 两种流式帧格式） |
+
+令牌与环境变量：
+
+- 「网关 Token」与「内部令牌」：网关 Token 以 `Authorization: Bearer` 形式发送，登录接口响应会自动写入 `devToken`，也可手动粘贴；内部令牌填 `./mix token` 生成的内部 JWT，供内部接口、子图调试与 gRPC metadata 使用
+- 「环境变量」面板（`env-store.js`，保存在浏览器 localStorage）：支持 `{{变量名}}`，可用于参数、请求头、请求体、gRPC 请求 JSON 与长连接消息；登录、验证码、微信二维码、登出响应会自动写入或清理 `devToken` 等变量；登录/注册/改密/重置密码接口的密码字段可直接填明文，发送前自动转为 64 位 SHA256 摘要
+- 「令牌校验」面板：内置「网关令牌校验」「内部令牌校验」「网关存活探针」预设，可自定义方法、地址、请求头与请求体；相对路径发往当前网关，完整 URL 直连目标地址（内部令牌没有独立校验接口，用受保护接口的 200/401 判断）
+- 「导出 Markdown」按当前加载的 OpenAPI 实时导出文档（`markdown-export.js`），另有主题切换
+
+gRPC 调试面板（`grpc-debug.js`）：
+
+- 服务与方法来自 `gateway/swagger-ui/grpc-descriptors.json`（`gen-grpc.sh` 由 `proto/` 生成的全量 18 个 proto 描述符），页面用 `protobuf.min.js` 按描述符动态编解码，请求 JSON 字段名与 proto `json_name` 一致
+- 请求经网关 `/grpc-web/<service>/*`（APISIX `grpc-web` 插件转发到各服务 gRPC 端口）发出：先由 `forward-auth` 校验顶部网关 Token，服务端再校验面板里填写的 `internal-token` metadata（`./mix token` 生成，输入框与环境变量 `internalToken` 双向同步，支持 `{{变量名}}`），两层都要填
+- 面板展示本次调用的实际端点与请求字段定义，便于核对消息结构
+
+GraphQL 调试面板（`graphql-debug.js`）：
+
+- 查询范围可选「对外聚合」（`POST /graphql`，经网关 `forward-auth`，用顶部网关 Token）或单个子图：`dev` 模式直连 `http://localhost:808x/_graphql`，`compose` 模式经网关 `/internal-proxy/<service>/_graphql`；子图调试使用环境变量 `graphqlInternalToken`（未配置时回退顶部内部令牌 `internalToken`），并自动补 `X-User-Id`
+- 操作下拉来自命名查询清单 `scripts/codegen/graphql-operations.json`，默认选择集与字段树来自 `gateway/swagger-ui/graphql-descriptors.json` 的 `publicSchema`/`subgraphs`，变量可写 `{{变量名}}`；支持请求历史与「复制 cURL」（cURL 中网关 Token 以 `{{devToken}}` 占位，避免令牌落进剪贴板）
+
+> 描述符与前端脚本受 CI 校验：`gen-grpc.sh`、`gen-graphql-supergraph.mjs` 生成后比对零 diff，`graphql-debug.test.mjs`、`json-view.test.mjs` 为调试面板单测。
+
 #### 静态产物生成（./mix swag）
 
 不需要启动任何服务即可生成四个服务的 OpenAPI 文档，产物落在各自服务的 `docs/` 目录并随仓库提交，便于 diff 审阅：
@@ -2208,7 +2254,7 @@ APIFOX_PROJECT_ID=你的项目ID
 
 `./mix apifox --graphql --dry-run` 校验 GraphQL 请求与响应定义，`./mix apifox --graphql` 将命名查询同步到目标项目的顶层 `GraphQL` 目录。追加 `public` 或服务名可限定同步范围。`./mix apifox-check --graphql` 从目标项目只读校验查询定义。默认增量同步，`--prune` 仅清理脚本创建、已从描述符移除的查询。REST 同步识别到独立 GraphQL 目录时使用增量导入。
 
-对外查询及前端联调示例见 `gateway/swagger-ui/graphql-descriptors.json`。子图调试使用绑定当前用户的内部令牌，例如 `./mix token nestjs --service-name graphql-gateway --user-id 1 --no-apifox --no-grpc`，将 Bearer 令牌粘贴到 Swagger 调试面板或配置到 Apifox 的 `graphqlInternalToken` 变量。
+对外查询及前端联调示例见 `gateway/swagger-ui/graphql-descriptors.json`，Swagger 页面内的调试入口与令牌用法见[网关 Swagger UI 调试面板](#网关-swagger-ui-调试面板)。子图调试使用绑定当前用户的内部令牌，例如 `./mix token nestjs --service-name graphql-gateway --user-id 1 --no-apifox --no-grpc`，配置到 Apifox 的 `graphqlInternalToken` 变量。
 
 #### gRPC proto 契约导入（./mix apifox --grpc）
 
@@ -2933,6 +2979,66 @@ app/internal/clients/nestjsClient.py                         # NestJS 客户端
 - 类名使用 PascalCase `<TargetService>Client`
 
 ## 其他说明
+
+### 内部 gRPC 调用说明
+
+对外业务仍走 HTTP（APISIX 网关），四个服务之间的内部调用除原有 HTTP 外，还提供与内部 HTTP 接口一一对应的 gRPC 接口：`/internal/*` 接口在 gRPC 上以同名能力暴露，供服务间调用与调试使用。
+
+#### 契约与代码生成
+
+- 唯一契约源是根目录 `proto/`（`buf.yaml` 统一 lint 规则，关闭 `PACKAGE_VERSION_SUFFIX`），共 18 个 proto（Spring 10、GoZero 1、NestJS 4、FastAPI 3）、18 个 Service、94 个 UNARY 方法；仅供 HTTP 调度的 `/task/*` 不在其中
+- `proto/**` 由 `scripts/codegen/gen-proto.py` 扫描四个服务已提交的 `docs/openapi.json` 生成：OpenAPI 中路径含 `/internal/` 的 operation 才纳入，已发布 RPC 命名与声明顺序从 proto 快照冻结，禁止手工编辑
+- 生成顺序固定：改内部 DTO 后先 `./mix swag` 更新 OpenAPI，再执行 `bash scripts/codegen/gen-grpc.sh`（内部先跑 `gen-proto.py`，再按 `grpc_usage.py` 扫描到的源码实际使用情况裁剪产物）：Go pb、Python 驼峰 pb/`.pyi`/grpc 桩、Spring 按 provider 拆分的描述符 `grpc/<provider>.protoset`、NestJS 描述符 `grpcDescriptors.ts` + `grpcDescriptorModules/`；Swagger gRPC 调试描述符 `gateway/swagger-ui/grpc-descriptors.json` 保持全量 18 个 proto，支持 `--service <provider>` 局部生成
+- 生成产物提交入库，CI `docs-consistency` 会重生成后比对零 diff
+
+#### 服务端
+
+- 四个服务统一配置 `GRPC_SERVER_ENABLED`（默认 `true`）、`GRPC_SERVER_PORT`（HTTP 端口 +10000，即 Spring `18081`、GoZero `18082`、NestJS `18083`、FastAPI `18084`）、`GRPC_SERVER_ACCESS_LOG`
+- 启动成功后把 `grpc_port` 写入 Nacos 实例 metadata 作为 gRPC 寻址依据；启动失败只记日志并降级为纯 HTTP（不注册 `grpc_port`），不阻断 HTTP 服务启动
+- 服务端鉴权拦截器从 metadata 的 `internal-token`（兼容 `x-internal-token`）读取 `Bearer <token>`，校验内部 JWT（与 HTTP 内部接口同一枚，密钥 `INTERNAL_TOKEN_SECRET`），失败返回 `unauthenticated`；同时透传 `x-user-id`、`x-username`、`x-session-id`、`authorization` 与 OTel trace
+
+#### 客户端
+
+- 四个服务的 client 层按同一语义实现（Spring `GrpcJsonClient`、GoZero `rpcclient`、NestJS `GrpcClientService`、FastAPI `grpcClient`）：`GRPC_CLIENT_ENABLED` 控制是否优先 gRPC，`GRPC_CLIENT_FALLBACK_HTTP` 控制是否回退 HTTP，`GRPC_CLIENT_ACCESS_LOG` 控制成功日志；单次调用超时默认 30000ms，消息收发上限 32 MiB
+- 寻址：从 Nacos 取目标服务带合法 `grpc_port` 的健康实例，轮询 + 5 秒本地缓存，连接复用
+- 重试与回退：仅只读幂等调用遇到 `UNAVAILABLE`/`DEADLINE_EXCEEDED`/`RESOURCE_EXHAUSTED` 时允许切换下一候选实例重试；候选耗尽或寻址失败才按开关回退到原 HTTP 客户端（寻址失败说明请求确定未发出，非幂等写在开关开启时也允许回退）；非幂等写绝不跨目标重发
+- 请求/响应消息与 HTTP DTO 同名同字段，proto 用 `json_name` 保留原 JSON 键名，各语言侧完成 `{code,msg,data}` 互转，业务层调用方式与 HTTP client 保持一致
+
+#### 文档与指标
+
+- Apifox 侧用独立的 `GRPC` 类型项目承载 proto 契约，执行 `./mix apifox --grpc` 同步，详见 [gRPC proto 契约导入（./mix apifox --grpc）](#grpc-proto-契约导入mix-apifox---grpc)
+- gRPC 指标（`mix_grpc_client_requests_total` 等）与告警规则见[可观测性组件](#可观测性组件)
+
+### GraphQL 聚合查询说明
+
+系统对外提供一个基于 Apollo Federation 的只读 GraphQL 聚合入口 `POST /graphql`，把四个服务的子图合并成一张公开 schema，由 NestJS 内嵌 Apollo Gateway 执行。
+
+#### 子图与超图生成
+
+- 四个服务各自暴露内部子图 `POST /_graphql`：
+  - Spring：`spring-boot-starter-graphql` + `FederationSchemaFactory`，SDL 在 `spring/src/main/resources/graphql/query.graphqls`，端点由 `spring.graphql.path` 固定为 `/_graphql`，graphiql 与 introspection 关闭
+  - GoZero：gqlgen 联邦模式（`gozero/app/internal/graphql/`），由 `bash scripts/codegen/gen-graphql.sh` 重新生成
+  - NestJS：`@nestjs/graphql` 的 `ApolloFederationDriver`，SDL 来自 `tableSettings.schema.ts`，playground 与 introspection 关闭
+  - FastAPI：`strawberry-graphql` 联邦 v2.3（`fastapi/app/internal/graphql/`），关闭 introspection
+- 超图由 `node scripts/codegen/gen-graphql-supergraph.mjs` 从四个子图 SDL 组合（`@apollo/composition`），产出 `nestjs/src/module/common/graphqlGateway/supergraph.generated.ts`（含 `operationRoots` 白名单映射）与 `gateway/swagger-ui/graphql-descriptors.json`（调试面板与前端联调用的 `publicSchema`/`subgraphs` 描述）
+- 对外只开放命名查询清单 `scripts/codegen/graphql-operations.json` 中的 23 个查询（如 `ArticleDetailQuery`、`SiteStatsOverviewQuery`、`ChatBootstrapQuery`），每个查询绑定唯一根字段；新增对外查询需同时更新该清单并重跑超图生成
+- CI 的 GraphQL 专项 job 会重跑子图与超图生成，比对 `gozero/app/internal/graphql`、`supergraph.generated.ts`、`graphql-descriptors.json` 零 diff，并运行调试面板单测
+
+#### 请求链路与安全
+
+1. 网关：`/graphql` 路由（仅 `POST` 与 `OPTIONS`）先经 `forward-auth`（Spring 校验登录并注入 `X-User-Id`、`X-Username`、`X-Session-Id`），再按 `$http_authorization$remote_addr` 做 `limit-req` 限流（15 次/秒、突发 30、本地计数），超限返回 GraphQL 风格 429，`errors[].extensions.code=RATE_LIMITED`
+2. NestJS 网关（`GraphqlGatewayService`）：`/graphql` 路由 body 上限 80KB，要求 `X-User-Id` 为正整数（否则 401 `UNAUTHENTICATED`）；内嵌 Apollo Server，关闭 introspection、批量请求、持久化查询与落地页；请求先过 `validateGraphqlRequest` 策略校验——`operationName` 必须在查询清单内且与唯一根字段匹配、只允许单个 `query` 操作、查询文本 ≤64KB 且 token ≤4000、选择深度 ≤8、字段 ≤160、根字段仅 1 个、别名 ≤12、总选择节点 ≤350、禁止未定义或循环片段；`WordCloudQuery`、`SiteStatsOverviewQuery` 两个统计类重查询另按用户 10 秒窗口限 5 次（单窗口最多 10000 个用户），超限返回 429 `RATE_LIMITED`
+3. 子图调用（`NacosSubgraphDataSource`）：按超图里的子图服务名从 Nacos 发现健康实例，轮询并在失败时最多尝试两个实例（整体超时 5s，多实例时单实例 2.5s 后切换）；每个请求由 NestJS 内部令牌工具现场签发 30 秒有效、`serviceName=graphql-gateway`、绑定当前用户 ID 的内部 JWT，写入 `internal-token: Bearer <token>`，并透传用户头与 `traceparent`/`tracestate`
+4. 子图侧：`/_graphql` 只允许 `POST`，四个子图统一校验内部令牌（服务名 `graphql-gateway`、`userId` 与透传 `X-User-Id` 一致），鉴权失败返回 GraphQL 风格 401；Spring、NestJS、FastAPI 子图关闭 introspection（GoZero 子图未显式关闭，仅靠内部令牌约束访问）；各子图将业务错误统一为带 `extensions`（`code`、`errorId`、`httpStatus`、`msg`、`service`）的 `errors` 项
+5. 可观测性与限流：沿用 OTel 链路；NestJS 暴露 `mix_graphql_operations_total{operation_name,outcome=success|partial|error|rejected}` 与 `mix_graphql_operation_duration_seconds{operation_name}`
+
+#### 开关
+
+- 四个服务统一使用 `GRAPHQL_ENABLED`（默认 `true`）：关闭后 Spring 的 `/_graphql` 返回 404，GoZero 不注册子图路由，FastAPI 不注册子图路由，NestJS 既不注册子图也不挂载 `/graphql` 网关
+
+#### Apifox 同步
+
+- `./mix apifox --graphql` 把命名查询同步到顶层 `GraphQL` 目录，`./mix apifox-check --graphql` 只读校验，详见 [GraphQL 查询同步](#graphql-查询同步)
 
 ### 最小可运行目录生成
 
